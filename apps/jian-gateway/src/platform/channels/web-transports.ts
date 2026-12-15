@@ -193,7 +193,15 @@ export class WebChannelTransports {
 
   async telegram(
     token: string,
-    method: 'getMe' | 'setWebhook' | 'deleteWebhook' | 'sendMessage',
+    method:
+      | 'getMe'
+      | 'setWebhook'
+      | 'deleteWebhook'
+      | 'sendChatAction'
+      | 'sendMessage'
+      | 'getUserProfilePhotos'
+      | 'getFile'
+      | 'getChat',
     body = {},
     signal?: AbortSignal,
   ): Promise<unknown> {
@@ -210,6 +218,67 @@ export class WebChannelTransports {
     );
     if (!result.data?.ok) throw new ChannelError(502, 'Telegram rejected the request.');
     return result.data.result;
+  }
+
+  async telegramPhotoUrl(
+    token: string,
+    chatId: string,
+    actorId: string,
+    group: boolean,
+    signal: AbortSignal,
+  ) {
+    const fileId = group
+      ? z
+          .object({ photo: z.object({ small_file_id: z.string() }).optional() })
+          .parse(await this.telegram(token, 'getChat', { chat_id: chatId }, signal)).photo
+          ?.small_file_id
+      : z
+          .object({ photos: z.array(z.array(z.object({ file_id: z.string() }))) })
+          .parse(
+            await this.telegram(
+              token,
+              'getUserProfilePhotos',
+              { user_id: Number(actorId), limit: 1 },
+              signal,
+            ),
+          ).photos[0]?.[0]?.file_id;
+    if (!fileId) return;
+    const { file_path } = z
+      .object({ file_path: z.string().regex(/^[a-z0-9_-]+\/[a-z0-9_-]+\.jpe?g$/i) })
+      .parse(await this.telegram(token, 'getFile', { file_id: fileId }, signal));
+    return `https://api.telegram.org/file/bot${token}/${file_path}`;
+  }
+
+  async preview(url: string, signal: AbortSignal) {
+    const response = await this.fetcher(url, { redirect: 'error', signal });
+    const reader = response.body?.getReader();
+    if (!reader || !response.ok) {
+      await reader?.cancel();
+      throw new ChannelError(502, 'Could not download the contact photo.');
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 96 * 1024) throw new ChannelError(502, 'Contact photo exceeds the size limit.');
+        chunks.push(value);
+      }
+    } finally {
+      await reader.cancel();
+    }
+    const bytes = Buffer.concat(chunks);
+    if (
+      bytes[0] !== 255 ||
+      bytes[1] !== 216 ||
+      bytes[2] !== 255 ||
+      bytes.at(-2) !== 255 ||
+      bytes.at(-1) !== 217
+    )
+      throw new ChannelError(502, 'Invalid contact photo.');
+    return `data:image/jpeg;base64,${bytes.toString('base64')}`;
   }
 
   async telegramIdentity(token: string) {

@@ -9,11 +9,13 @@ import {
   type ConnectChannel,
 } from '../../core/channels/channel.js';
 import { type CommunicationRunner, communicationKey } from '../../core/communications/runner.js';
+import type { ConversationAudio } from '../../core/media/audio.js';
 import type { Logger } from '../../core/ports/index.js';
 import { type RuntimeTool, toolInputSchema } from '../../core/runtime/runtime-tools.js';
 import type { JianDatabase } from '../database/postgres-database.js';
 import { channelInbox, contacts, emailThreads, runs } from '../database/schema.js';
 import type { MasterKeyring } from '../security/master-keyring.js';
+import { clearExpiredBrowserRequests } from './channel-browser.js';
 import { ChannelQueue } from './channel-queue.js';
 import {
   agentScope,
@@ -25,7 +27,10 @@ import {
   publicContact,
   stableId,
 } from './channel-store.js';
+import { refreshContactAvatars } from './contact-avatars.js';
 import { claimContact } from './contact-lease.js';
+import { type PersonalToolFiles, PersonalWhatsApp } from './personal-whatsapp.js';
+import { maintainTyping } from './typing.js';
 import {
   type ChannelCredentials,
   equalSecret,
@@ -34,6 +39,7 @@ import {
   WebChannelTransports,
 } from './web-transports.js';
 import { WhatsAppChannels } from './whatsapp.js';
+import { receiveWhatsAppMedia, whatsappContent } from './whatsapp-media.js';
 
 const tokenPrefix = 'jian_chan_';
 const contactRequest = z.strictObject({
@@ -56,23 +62,42 @@ export class ChannelService {
   private intervals: ReturnType<typeof setInterval>[] = [];
   private readonly work = new Map<string, Promise<void>>();
 
+  readonly personalWhatsApp: PersonalWhatsApp;
+  personalTools(scope: AgentScope, signal?: AbortSignal, files?: PersonalToolFiles) {
+    return this.personalWhatsApp.tools(scope, this.whatsapp, signal, files);
+  }
+
   constructor(
     database: { db: JianDatabase },
     keyring: MasterKeyring,
     private readonly runner: CommunicationRunner,
     private readonly logger: Logger,
+    audio: Pick<ConversationAudio, 'transcribe'>,
     private readonly web = new WebChannelTransports(),
   ) {
     this.store = new ChannelStore({ database }, keyring);
-    this.whatsapp = new WhatsAppChannels(this.store, keyring, logger);
+    this.personalWhatsApp = new PersonalWhatsApp(this.store, keyring, audio, logger);
+    this.whatsapp = new WhatsAppChannels(
+      this.store,
+      keyring,
+      logger,
+      this.personalWhatsApp.archive.bind(this.personalWhatsApp),
+      this.personalWhatsApp.saveNames.bind(this.personalWhatsApp),
+      this.personalWhatsApp.saveChats.bind(this.personalWhatsApp),
+    );
     this.queue = new ChannelQueue(
       this.store,
       runner,
       logger,
       async (channel, delivery, signal) => {
-        if (!delivery.notice) throw new ChannelError(400, 'A message needs text.');
         if (channel.type === 'whatsapp')
-          return this.whatsapp.send(channel, delivery.chatId, delivery.notice, signal);
+          return this.whatsapp.send(
+            channel,
+            delivery.chatId,
+            await whatsappContent(this.store.db, delivery, signal),
+            signal,
+          );
+        if (!delivery.notice) throw new ChannelError(400, 'A message needs text.');
         const credential = await this.store.credentials(channel);
         if (credential?.type === 'telegram') {
           const sent = z
@@ -111,6 +136,22 @@ export class ChannelService {
         throw new ChannelError(503, 'The channel is unavailable.');
       },
       (channel) => channel.type !== 'whatsapp' || this.whatsapp.connected(channel.id),
+      (channel, incoming, signal) =>
+        receiveWhatsAppMedia(channel, incoming, keyring, audio, logger, signal),
+      (channel, address, generation, signal) => {
+        if (channel.type === 'whatsapp')
+          return this.whatsapp.typing(channel, address, generation, signal);
+        maintainTyping(signal, async () => {
+          const credential = await this.store.credentials(channel);
+          if (signal.aborted || credential?.type !== 'telegram') return;
+          await this.web.telegram(
+            credential.botToken,
+            'sendChatAction',
+            { chat_id: address, action: 'typing' },
+            signal,
+          );
+        });
+      },
     );
   }
 
@@ -134,6 +175,8 @@ export class ChannelService {
       timer.unref();
       this.intervals.push(timer);
     };
+    loop('browser-cleanup', () => clearExpiredBrowserRequests(this.store.db), 60000);
+    loop('avatars', () => refreshContactAvatars(this.store, this.whatsapp, this.web, signal), 5000);
     loop('pairing', () => this.whatsapp.tick(signal), 2_000);
     loop('inbox', () => this.queue.processInbox(signal), 1_000);
     loop('deliveries', () => this.queue.processDeliveries(signal), 1_000);
@@ -143,6 +186,7 @@ export class ChannelService {
     this.worker?.abort();
     for (const timer of this.intervals) clearInterval(timer);
     await Promise.allSettled(this.work.values());
+    await this.queue.drain();
     await this.whatsapp.stop();
     this.worker = undefined;
     this.intervals = [];
@@ -357,7 +401,8 @@ export class ChannelService {
       {
         spec: {
           name: 'list_contacts',
-          description: 'List enabled channels and approved contacts.',
+          description:
+            'List enabled channels and approved contacts. Matching non-null personId values identify the same person across channels.',
           inputSchema: toolInputSchema(listSchema),
         },
         execute: async (input) => {

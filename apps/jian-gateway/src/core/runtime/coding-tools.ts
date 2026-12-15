@@ -158,6 +158,7 @@ export type CodingWorkspace = {
   >]: CodingOperation<K>;
 } & {
   roots?: readonly CodingWorkspace[];
+  saveAttachment?(path: string, data: Uint8Array, signal?: AbortSignal): Promise<void>;
   processes?: {
     [K in 'shell' | 'run_script' | 'process_output' | 'stop_process']: CodingOperation<K>;
   };

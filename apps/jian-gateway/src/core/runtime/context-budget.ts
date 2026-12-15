@@ -11,7 +11,23 @@ export class ContextBudgetError extends InvalidChatRequestError {
   }
 }
 
+// Image data is decoded by the provider. Reserve a per-image allowance instead
+// of counting the base64 transport string as text. Request byte limits still apply.
+const IMAGE_TOKEN_ALLOWANCE = 4096;
+
 function estimateTokens(value: ChatMessage | LlmToolSpec): number {
+  if ('role' in value && value.role === 'user' && Array.isArray(value.content)) {
+    let images = 0;
+    const content = value.content.map((part) => {
+      if (part.type !== 'image') return part;
+      images++;
+      return { ...part, data: '' };
+    });
+    return (
+      images * IMAGE_TOKEN_ALLOWANCE +
+      Math.ceil(Buffer.byteLength(JSON.stringify({ ...value, content })) / 4)
+    );
+  }
   return Math.ceil(Buffer.byteLength(JSON.stringify(value)) / 4);
 }
 

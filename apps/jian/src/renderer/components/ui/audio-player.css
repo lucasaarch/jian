@@ -7,6 +7,10 @@
     gap: 0.75rem;
   }
 
+  .audio-player:not([data-actions]) {
+    gap: min(0.75rem, 3%);
+  }
+
   .audio-player[data-actions] {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -45,12 +49,13 @@
     display: flex;
     height: 100%;
     align-items: center;
-    gap: 2px;
+    /* Leave space for all 48 peaks even in a narrow message bubble. */
+    gap: min(2px, 0.85%);
   }
 
   .audio-bars span {
     min-height: 3px;
-    min-width: 1px;
+    min-width: 0;
     flex: 1;
     border-radius: 9999px;
     background: color-mix(in oklab, var(--muted) 40%, transparent);

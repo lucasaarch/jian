@@ -6,6 +6,7 @@ import { Inspector, Sidebar } from '../shell/slots';
 import { ConversationToolbar } from './ChatContextBar';
 import { ConversationActivityPopover } from './ConversationActivityPopover';
 import { ConversationControls } from './ConversationControls';
+import { PendingConversationRequests } from './ConversationInterventions';
 
 const meta = {
   title: 'Components/Conversation Interventions',
@@ -143,5 +144,26 @@ export const BesideInspector: Story = {
     });
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  },
+};
+
+export const ApproveWithoutOpeningToolbar: Story = {
+  args: {
+    control: {
+      ...meta.args.control,
+      requests: meta.args.control.requests.filter(({ kind }) => kind === 'approval'),
+      steering: [{ id: 'queued', text: 'Queued follow-up.' }],
+    },
+  },
+  render: (args) => <PendingConversationRequests {...args} />,
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.queryByText('Queued follow-up.')).toBeNull();
+    const approval = within(canvas.getByRole('region', { name: 'Approval requested' }));
+    await userEvent.click(approval.getByRole('button', { name: 'Approve' }));
+    await expect(args.onUpdate).toHaveBeenCalledWith({
+      action: 'approve',
+      id: 'approval-1',
+      approved: true,
+    });
   },
 };

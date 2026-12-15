@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path';
 import { asClass, asFunction, asValue, createContainer, InjectionMode, Lifetime } from 'awilix';
 import { CreateAgent } from './core/agents/create-agent.js';
 import { DeleteAgent } from './core/agents/delete-agent.js';
+import { instructionTools } from './core/agents/instruction-tools.js';
 import { ReadAgents } from './core/agents/read-agents.js';
 import { UpdateAgent } from './core/agents/update-agent.js';
 import { ReadGatewayCatalog } from './core/catalog/read-gateway-catalog.js';
@@ -37,6 +38,7 @@ import type { JianGatewayConfig } from './platform/config/config.js';
 import { PostgresAgentRepository } from './platform/database/postgres-agent-repository.js';
 import { PostgresAgentSkillPreferences } from './platform/database/postgres-agent-skill-preferences.js';
 import { PostgresAutonomyStore } from './platform/database/postgres-autonomy-store.js';
+import { PostgresConversationFiles } from './platform/database/postgres-conversation-files.js';
 import { PostgresDatabase } from './platform/database/postgres-database.js';
 import { PostgresGatewayCatalogRepository } from './platform/database/postgres-gateway-catalog-repository.js';
 import { PostgresGatewayDefaultsStore } from './platform/database/postgres-gateway-defaults-store.js';
@@ -57,6 +59,7 @@ import { AgentSkillsController } from './platform/http/controllers/agent-skills-
 import { AgentsController } from './platform/http/controllers/agents-controller.js';
 import { AudioController } from './platform/http/controllers/audio-controller.js';
 import { AutonomyController } from './platform/http/controllers/autonomy-controller.js';
+import { ConversationFilesController } from './platform/http/controllers/conversation-files-controller.js';
 import { GatewayCatalogController } from './platform/http/controllers/gateway-catalog-controller.js';
 import { GatewayDefaultsController } from './platform/http/controllers/gateway-defaults-controller.js';
 import { GatewayEventsController } from './platform/http/controllers/gateway-events-controller.js';
@@ -169,8 +172,12 @@ export function createJianContainer(config: JianGatewayConfig) {
     ).singleton(),
     agentSkillPreferences: asClass(PostgresAgentSkillPreferences).singleton(),
     agentSkills: asFunction(
-      ({ agentSkillPreferences, database }) =>
-        new AgentSkills(agentSkillPreferences, new PostgresWorkspaceSkillStore(database)),
+      ({ agentSkillPreferences, database, channelFeature }) =>
+        new AgentSkills(
+          agentSkillPreferences,
+          new PostgresWorkspaceSkillStore(database),
+          channelFeature.hasPersonalWhatsApp,
+        ),
     ).singleton(),
     agentSkillsController: asClass(AgentSkillsController).singleton(),
     codingWorkspace: asFunction(() =>
@@ -238,8 +245,13 @@ export function createJianContainer(config: JianGatewayConfig) {
     groupsController: asClass(GroupsController).singleton(),
     autonomyStore: asClass(PostgresAutonomyStore).singleton(),
     autonomyController: asClass(AutonomyController).singleton(),
+    conversationFiles: asFunction(
+      ({ database }) => new PostgresConversationFiles(database.db),
+    ).singleton(),
+    conversationFilesController: asClass(ConversationFilesController).singleton(),
     agentRuntime: asFunction(
       ({
+        conversationFiles,
         completeChat,
         toolCatalog,
         localImportStore,
@@ -255,6 +267,8 @@ export function createJianContainer(config: JianGatewayConfig) {
         scheduleFeature,
         channelFeature,
         readAgents,
+        agentRepository,
+        updateAgent,
         agentSkills,
       }) =>
         new AgentRuntime(
@@ -271,11 +285,24 @@ export function createJianContainer(config: JianGatewayConfig) {
             agentSkills,
             coding: codingWorkspace,
             autonomyStore,
-            communications: ({ tenantId, agentId }, signal) => [
-              ...scheduleFeature.forAgent(tenantId, agentId, signal),
-              ...channelFeature.tools(tenantId, agentId, signal),
-              ...peerTools(readAgents, runCommunication, tenantId, agentId, signal),
-            ],
+            conversationFiles,
+            audioReader: conversationAudio,
+            instructions: ({ tenantId, agentId }, signal) =>
+              instructionTools(agentRepository, updateAgent, tenantId, agentId, signal),
+            communications: async (scope, signal, attach) => {
+              const { tenantId, agentId, source } = scope;
+              return [
+                ...(tenantId === 'local' && !source
+                  ? await channelFeature.personalTools({ tenantId, agentId }, signal, {
+                      attach,
+                      read: (id: string) => conversationFiles.read(scope, id),
+                    })
+                  : []),
+                ...scheduleFeature.forAgent(tenantId, agentId, signal),
+                ...channelFeature.tools(tenantId, agentId, signal),
+                ...peerTools(readAgents, runCommunication, tenantId, agentId, signal),
+              ];
+            },
           },
         ),
     ).singleton(),
@@ -310,6 +337,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         workspaceSkillsController,
         webSearchController,
         generatedImagesController,
+        conversationFilesController,
         audioController,
         liveVoiceController,
         marketplaceController,
@@ -332,6 +360,7 @@ export function createJianContainer(config: JianGatewayConfig) {
         workspaceSkillsController,
         webSearchController,
         generatedImagesController,
+        conversationFilesController,
         audioController,
         liveVoiceController,
         marketplaceController,

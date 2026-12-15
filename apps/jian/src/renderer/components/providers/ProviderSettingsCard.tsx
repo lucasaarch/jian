@@ -7,11 +7,13 @@ import { RowContextMenu, rowMenuItem } from '../ui/RowContextMenu';
 export function ProviderSettingsCard({
   name,
   icon,
+  heading: Heading = 'h3',
   action,
   children,
 }: {
   name: string;
   icon: ReactNode;
+  heading?: 'h2' | 'h3';
   action?: ReactNode;
   children?: ReactNode;
 }) {
@@ -22,7 +24,7 @@ export function ProviderSettingsCard({
           <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center">
             {icon}
           </span>
-          <h3 className="truncate text-sm font-medium">{name}</h3>
+          <Heading className="truncate text-sm font-medium">{name}</Heading>
         </div>
         {action}
       </div>
@@ -42,19 +44,29 @@ export function ProviderAccountRow({
   name,
   detail,
   actionsFor = name,
+  onOpen,
+  tooltip = 'Account actions',
   actions,
   disabled,
 }: {
   name: string;
   detail: string;
   actionsFor?: string;
+  onOpen?: () => void;
+  tooltip?: string;
   actions: AccountAction[];
   disabled?: boolean;
 }) {
+  const summary = (
+    <>
+      <span className="text-sm wrap-anywhere">{name}</span>
+      <span className="text-[11px] text-muted wrap-anywhere">{detail}</span>
+    </>
+  );
   return (
     <RowContextMenu
       label={`Actions for ${actionsFor}`}
-      tooltip="Account actions"
+      tooltip={tooltip}
       className="group/account relative border-t border-glass-edge px-3.5 py-1.5"
       items={actions.map(({ label, icon: Icon, run, danger }, index) => (
         <Fragment key={label}>
@@ -74,10 +86,18 @@ export function ProviderAccountRow({
     >
       {(trigger) => (
         <div className="flex min-w-0 items-center justify-between gap-3">
-          <div className="grid min-w-0 gap-0.5">
-            <p className="text-sm wrap-anywhere">{name}</p>
-            <p className="text-[11px] text-muted wrap-anywhere">{detail}</p>
-          </div>
+          {onOpen ? (
+            <button
+              type="button"
+              onClick={onOpen}
+              disabled={disabled}
+              className="grid min-w-0 flex-1 gap-0.5 rounded-control text-left focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {summary}
+            </button>
+          ) : (
+            <div className="grid min-w-0 gap-0.5">{summary}</div>
+          )}
           <span className="pointer-events-none shrink-0 opacity-0 transition-opacity group-hover/account:pointer-events-auto group-hover/account:opacity-100 group-has-[:focus-visible]/account:pointer-events-auto group-has-[:focus-visible]/account:opacity-100 group-data-menu-open/account:pointer-events-auto group-data-menu-open/account:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 motion-reduce:transition-none">
             {trigger}
           </span>

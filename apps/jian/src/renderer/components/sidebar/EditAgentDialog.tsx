@@ -2,6 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { agentRoles } from '../../lib/agents/roles';
 import { agentQuery, updateAgentMutation } from '../../queries/agents';
+import { AgentFace } from '../avatar/AgentFace';
+import { FaceActions } from '../avatar/FaceActions';
 import { Button } from '../ui/Button';
 import { fieldClassName } from '../ui/fieldStyle';
 import { InputField } from '../ui/InputField';
@@ -19,8 +21,10 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
   const update = useMutation(updateAgentMutation(agent.gatewayId));
   const formId = useId();
   const roleId = useId();
+  const [instructions, setInstructions] = useState<string>();
   const [selectedRole, setSelectedRole] = useState<string>();
   const roleValue = selectedRole ?? details.data?.role ?? '';
+  const [avatar, setAvatar] = useState<string>();
   const [name, setName] = useState(agent.name);
   const nextName = name.trim();
   const validName = Boolean(nextName) && nextName.length <= 80 && nextName.split(' ').length <= 2;
@@ -45,15 +49,34 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
             onSubmit={(event) => {
               event.preventDefault();
               if (!open || !validName || update.isPending) return;
-              const form = new FormData(event.currentTarget);
               const role = agentRoles.find(({ id }) => id === roleValue)?.id ?? null;
-              const instructions = String(form.get('instructions') ?? '').trim() || null;
               update.mutate(
-                { id: agent.id, changes: { name: nextName, role, instructions } },
+                {
+                  id: agent.id,
+                  changes: {
+                    name: nextName,
+                    role,
+                    ...(instructions !== undefined && {
+                      instructions: instructions.trim() || null,
+                    }),
+                    ...(avatar !== undefined && { avatar }),
+                  },
+                },
                 { onSuccess: onClose },
               );
             }}
           >
+            <div className="flex items-center gap-3">
+              <AgentFace
+                agent={{ name, avatar: avatar ?? details.data.avatar }}
+                className="size-14"
+              />
+              <FaceActions
+                agent={{ name, avatar: avatar ?? details.data.avatar }}
+                onChange={setAvatar}
+                disabled={update.isPending}
+              />
+            </div>
             <InputField
               label="Name"
               autoComplete="off"
@@ -81,7 +104,8 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
               Instructions
               <textarea
                 name="instructions"
-                defaultValue={details.data.instructions ?? ''}
+                value={instructions ?? details.data.instructions ?? ''}
+                onChange={(event) => setInstructions(event.target.value)}
                 maxLength={20_000}
                 rows={6}
                 disabled={update.isPending}

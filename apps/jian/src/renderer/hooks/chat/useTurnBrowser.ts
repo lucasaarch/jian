@@ -1,11 +1,12 @@
 import { useIsPresent } from 'motion/react';
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   type BrowserRequest,
   type BrowserScope,
   browserScopeKey,
   type InspectorReply,
 } from '../../../shared/browser';
+import { channelsApi } from '../../api/channels';
 import { llmApi } from '../../api/llm';
 import { useShell } from '../../components/shell/shellContext';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -31,49 +32,102 @@ export function useTurnBrowser(composerFocus: number) {
     };
   }, [present, composerFocus]);
 
-  return (scope: BrowserScope, signal: AbortSignal) => {
-    const bridge = window.jian?.browser;
-    const visible = view.current;
-    if (!bridge || !visible || visible.composerFocus !== composerFocus) return;
-    const access = AbortSignal.any([visible.signal, signal]);
-    const handled = new Set<string>();
-    const key = browserScopeKey(scope);
-    return async (event: BrowserRequest, conversationId: string | undefined) => {
-      const { requestId, command } = event;
-      if (
-        !conversationId ||
-        event.conversationId !== conversationId ||
-        (scope.conversationId && scope.conversationId !== conversationId) ||
-        handled.has(requestId)
-      )
-        return;
-      handled.add(requestId);
-      const selection = useWorkspaceStore.getState().selection;
-      let reply: InspectorReply;
-      // The Inspector keeps its draft key until the first reply completes.
-      if (access.aborted || !selection || browserScopeKey(selection) !== key) {
-        reply = { error: 'Open this conversation in Jian Desktop to use its browser.' };
-      } else {
-        reveal.current();
-        const stop = () => bridge.cancelControl(requestId);
-        access.addEventListener('abort', stop, { once: true });
-        try {
-          reply = await bridge.control(key, requestId, command);
-        } catch {
-          reply = {
-            error: 'The browser action could not be confirmed. Check the page before retrying.',
-          };
-        } finally {
-          access.removeEventListener('abort', stop);
+  return useCallback(
+    (scope: BrowserScope, signal: AbortSignal, channel = false) => {
+      const bridge = window.jian?.browser;
+      const visible = view.current;
+      if (!bridge || !visible || visible.composerFocus !== composerFocus) return;
+      const access = AbortSignal.any([visible.signal, signal]);
+      const handled = new Set<string>();
+      const key = browserScopeKey(scope);
+      return async (event: BrowserRequest, conversationId: string | undefined) => {
+        const { requestId, command } = event;
+        if (
+          !conversationId ||
+          event.conversationId !== conversationId ||
+          (scope.conversationId && scope.conversationId !== conversationId) ||
+          handled.has(requestId)
+        )
+          return;
+        handled.add(requestId);
+        const selection = useWorkspaceStore.getState().selection;
+        let reply: InspectorReply;
+        // The Inspector keeps its draft key until the first reply completes.
+        if (access.aborted || !selection || browserScopeKey(selection) !== key) {
+          reply = { error: 'Open this conversation in Jian Desktop to use its browser.' };
+        } else {
+          reveal.current();
+          const stop = () => bridge.cancelControl(requestId);
+          access.addEventListener('abort', stop, { once: true });
+          try {
+            reply = await bridge.control(key, requestId, command);
+          } catch {
+            reply = {
+              error: 'The browser action could not be confirmed. Check the page before retrying.',
+            };
+          } finally {
+            access.removeEventListener('abort', stop);
+          }
         }
+        signal.throwIfAborted();
+        if (channel)
+          return channelsApi.answerBrowser(
+            scope.gatewayId,
+            scope.agentId,
+            conversationId,
+            { requestId, reply },
+            signal,
+          );
+        await llmApi.answerBrowser(
+          scope.gatewayId,
+          { id: scope.agentId, conversationId },
+          { requestId, reply },
+          signal,
+        );
+      };
+    },
+    [composerFocus],
+  );
+}
+
+export function useChannelBrowser(
+  gatewayId: string,
+  agentId: string,
+  conversationId: string,
+  focus: number,
+  active: boolean,
+) {
+  const present = useIsPresent();
+  const begin = useTurnBrowser(focus);
+  useEffect(() => {
+    if (!active || !present) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const answer = begin({ gatewayId, agentId, conversationId }, signal, true);
+    if (!answer) return;
+    let busy = false;
+    const poll = async () => {
+      if (busy || signal.aborted || document.hidden) return;
+      busy = true;
+      try {
+        const { request } = await channelsApi.claimBrowser(
+          gatewayId,
+          agentId,
+          conversationId,
+          signal,
+        );
+        if (request && !signal.aborted) await answer(request, conversationId);
+      } catch {
+        // A lost reply must not cause the same command to run again.
+      } finally {
+        busy = false;
       }
-      signal.throwIfAborted();
-      await llmApi.answerBrowser(
-        scope.gatewayId,
-        { id: scope.agentId, conversationId },
-        { requestId, reply },
-        signal,
-      );
     };
-  };
+    void poll();
+    const timer = setInterval(poll, 700);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [gatewayId, agentId, conversationId, active, begin, present]);
 }

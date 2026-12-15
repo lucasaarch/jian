@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { CalendarClock, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { type ScheduleInput, schedulesApi } from '../../api/schedules';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { schedulesQuery } from '../../queries/schedules';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EmptyState, NoMatches } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
 import { ScheduleDetail, showScheduleTime } from './ScheduleDetail';
@@ -73,8 +74,17 @@ export function SchedulesPage({ agent }: { agent: WorkspaceAgent }) {
           </Button>
         </Card>
       ) : null}
-      {matching?.length === 0 ? (
-        <Card>{search ? 'No schedules match.' : 'No schedules yet.'}</Card>
+      {list.isSuccess && matching?.length === 0 ? (
+        search.trim() ? (
+          <NoMatches searchOnly title="No matching schedules" onClear={() => setSearch('')} />
+        ) : (
+          <EmptyState
+            placement="page"
+            icon={CalendarClock}
+            title="No schedules yet"
+            description="Create a schedule to run a task once or on a recurring basis."
+          />
+        )
       ) : null}
       {matching?.length ? (
         <Card className="divide-y divide-glass-edge" padding="none">

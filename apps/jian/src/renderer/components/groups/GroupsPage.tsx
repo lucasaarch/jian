@@ -7,6 +7,7 @@ import type { WorkspaceNavigation } from '../../hooks/workspace/useWorkspaceNavi
 import { groupsQuery } from '../../queries/groups';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EmptyState, NoMatches } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
 import { Select } from '../ui/Select';
@@ -28,7 +29,12 @@ export function GroupsPage({
   if (!gateway)
     return (
       <Page title="Groups">
-        <Card>Connect a gateway to use groups.</Card>
+        <EmptyState
+          placement="page"
+          icon={UsersRound}
+          title="No gateway connected"
+          description="Connect a gateway to use groups."
+        />
       </Page>
     );
   const gatewayId = gateway.connection.id;
@@ -92,15 +98,19 @@ function GroupDirectory({
             onChange={setSearch}
           />
           {gateways.length > 1 ? (
-            <Select
-              label="Gateway"
-              options={gateways.map(({ connection }) => ({
-                value: connection.id,
-                label: connection.name,
-              }))}
-              value={gatewayId}
-              onChange={(id) => go({ kind: 'groups', gatewayId: id })}
-            />
+            <div className="w-40 max-w-full shrink-0">
+              <Select
+                look="field"
+                compact
+                label="Gateway"
+                options={gateways.map(({ connection }) => ({
+                  value: connection.id,
+                  label: connection.name,
+                }))}
+                value={gatewayId}
+                onChange={(id) => go({ kind: 'groups', gatewayId: id })}
+              />
+            </div>
           ) : null}
           <Button
             type="button"
@@ -123,8 +133,21 @@ function GroupDirectory({
           </Button>
         </Card>
       ) : null}
-      {list.data && !visible.length ? (
-        <Card>{search ? 'No groups match.' : 'No groups yet.'}</Card>
+      {list.isSuccess && !visible.length ? (
+        search.trim() ? (
+          <NoMatches searchOnly title="No matching groups" onClear={() => setSearch('')} />
+        ) : (
+          <EmptyState
+            placement="page"
+            icon={UsersRound}
+            title="No groups yet"
+            description={
+              gateway.agents.length
+                ? 'Create a group to bring agents into the same conversation.'
+                : 'Create an agent first, then add it to a group.'
+            }
+          />
+        )
       ) : null}
       {visible.length ? (
         <Card padding="none" className="divide-y divide-glass-edge">

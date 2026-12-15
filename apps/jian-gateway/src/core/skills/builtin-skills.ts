@@ -1,16 +1,22 @@
 import type { SkillLibrary } from '../runtime/skill-library.js';
+import { agentInstructionsSkill } from './agent-instructions.js';
 import { autonomySkill } from './autonomy.js';
 import { codingSkill } from './coding.js';
 import { communicationsSkill } from './communications.js';
+import { conversationFilesSkill } from './conversation-files.js';
 import { inspectorBrowserSkill } from './inspector-browser.js';
 import { liveVoiceSkill } from './live-voice.js';
 import { memoryKeepingSkill } from './memory-keeping.js';
+import { personalWhatsAppSkill, personalWhatsAppSkillName } from './personal-whatsapp.js';
 import { skillCreator } from './skill-creator.js';
 
 export type BuiltinSkill = { name: string; description: string; instructions: string };
 
 export const builtinSkillNames = new Set([
+  agentInstructionsSkill.name,
   communicationsSkill.name,
+  personalWhatsAppSkillName,
+  conversationFilesSkill(false).name,
   autonomySkill.name,
   liveVoiceSkill.name,
   inspectorBrowserSkill.name,
@@ -20,7 +26,11 @@ export const builtinSkillNames = new Set([
 ]);
 
 export function availableBuiltinSkills(available: {
+  instructions?: boolean;
   communications?: boolean;
+  personalWhatsApp?: { media: boolean; sendFiles: boolean };
+  files?: boolean;
+  download?: boolean;
   autonomy?: boolean;
   memories: boolean;
   memoryPrograms: boolean;
@@ -31,7 +41,10 @@ export function availableBuiltinSkills(available: {
 }): BuiltinSkill[] {
   return [
     liveVoiceSkill,
+    ...(available.files ? [conversationFilesSkill(Boolean(available.download))] : []),
+    ...(available.instructions ? [agentInstructionsSkill] : []),
     ...(available.communications ? [communicationsSkill] : []),
+    ...(available.personalWhatsApp ? [personalWhatsAppSkill(available.personalWhatsApp)] : []),
     ...(available.autonomy ? [autonomySkill] : []),
     ...(available.browser ? [inspectorBrowserSkill] : []),
     ...(available.memories ? [memoryKeepingSkill(available.memoryPrograms)] : []),

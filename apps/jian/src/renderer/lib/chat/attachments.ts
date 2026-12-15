@@ -60,7 +60,7 @@ export function needsTranscription({ file }: DraftAttachment, acceptsAudio: bool
   return isAudioType(type) && !(acceptsAudio && nativeAudio.has(type));
 }
 
-function isAudioType(mediaType: string): mediaType is AudioInput['mediaType'] {
+export function isAudioType(mediaType: string): mediaType is AudioInput['mediaType'] {
   return audioTypes.includes(mediaType);
 }
 

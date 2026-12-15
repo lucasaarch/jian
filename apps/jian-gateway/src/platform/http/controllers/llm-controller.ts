@@ -191,6 +191,7 @@ export class LlmController implements HttpController {
                 archived: z.boolean(),
                 sources: chatSources.optional(),
                 lastCompletedAt: z.iso.datetime().optional(),
+                channel: z.enum(['whatsapp', 'telegram']).optional(),
                 status: z.enum(['idle', 'running', 'done', 'pending']),
               }),
             ),
@@ -232,7 +233,9 @@ export class LlmController implements HttpController {
                 role: z.enum(['system', 'user', 'assistant', 'tool']),
                 content: z.unknown(),
                 createdAt: z.iso.datetime(),
+                receivedAudio: z.object({ id: z.uuid(), mediaType: z.string() }).optional(),
                 liveDelegated: z.boolean().optional(),
+                inProgress: z.boolean().optional(),
                 liveCall: z
                   .object({
                     durationMs: z.number().int().nonnegative(),

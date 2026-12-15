@@ -8,11 +8,6 @@ export class GracefulShutdown {
     private readonly logger: Logger,
   ) {}
 
-  install(): void {
-    process.on('SIGINT', this.onSignal);
-    process.on('SIGTERM', this.onSignal);
-  }
-
   shutdown(signal: NodeJS.Signals): Promise<void> {
     this.shutdownPromise ??= this.gateway
       .stop(signal)
@@ -23,8 +18,4 @@ export class GracefulShutdown {
       .finally(() => this.logger.flush());
     return this.shutdownPromise;
   }
-
-  private readonly onSignal = (signal: NodeJS.Signals): void => {
-    void this.shutdown(signal);
-  };
 }

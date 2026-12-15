@@ -1,8 +1,9 @@
+import { Plug } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { type GatewayConnection, LOCAL_GATEWAY_ID } from '../../../shared/desktop';
 import type { MarketplaceCatalog } from '../../api/marketplace';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
-import { Card } from '../ui/Card';
+import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { MarketplacePage } from './MarketplacePage';
 import { OfficialPlugins } from './OfficialPlugins';
@@ -111,7 +112,12 @@ export function PluginsWorkspace({
       intro={pluginIntro}
       toolbar={toolbar({ query: '', onQueryChange: () => {} })}
     >
-      <Card>Connect the local Jian gateway to manage official plugins.</Card>
+      <EmptyState
+        placement="page"
+        icon={Plug}
+        title="Local gateway unavailable"
+        description="Connect the local Jian gateway to manage official plugins."
+      />
     </Page>
   );
 }

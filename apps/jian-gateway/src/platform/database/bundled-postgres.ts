@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { recoverEmbeddedServer } from './embedded-recovery.js';
 
 const exec = promisify(execFile);
 type Execute = (file: string, args: string[]) => Promise<unknown>;
@@ -63,6 +64,12 @@ export class BundledPostgres {
     }
   }
 
+  recover(password: string) {
+    return recoverEmbeddedServer(this.directory, password, async () => {
+      await this.execute(this.executable, ['stop', '-D', this.directory, '-m', 'smart', '-W']);
+    });
+  }
+
   async start(): Promise<void> {
     // pg_ctl gives the gateway sole ownership of shutdown. Importing the JS launcher
     // installs a competing signal handler that stops the database before the pool drains.
@@ -74,7 +81,7 @@ export class BundledPostgres {
       '-l',
       join(this.directory, 'pg_ctl.log'),
       '-o',
-      `-h 127.0.0.1 -p ${this.port}`,
+      `-h 127.0.0.1 -p ${this.port} -c jian.gateway_pid=${process.pid}`,
       '-w',
       '-t',
       '20',

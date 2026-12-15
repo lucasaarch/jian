@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test';
+import { encodeBot } from '../../../lib/bot/descriptor';
 import { BotStudio } from './BotStudio';
 
 const meta = {
@@ -36,7 +37,9 @@ export const DressUp: Story = {
     await clickOption('Hat');
     await clickOption('Wizard');
     await clickOption('Done');
-    await expect(args.onDone).toHaveBeenCalledWith({ ...args.bot, shape: 'cat', hat: 'wizard' });
+    await expect(args.onDone).toHaveBeenCalledWith(
+      encodeBot({ ...args.bot, shape: 'cat', hat: 'wizard' }),
+    );
   },
 };
 
@@ -48,7 +51,9 @@ export const EyeColor: Story = {
     await clickOption('Cyclops');
     await clickOption('Blue eyes');
     await clickOption('Done');
-    await expect(args.onDone).toHaveBeenCalledWith({ ...args.bot, eyes: 'cyclops', iris: 'blue' });
+    await expect(args.onDone).toHaveBeenCalledWith(
+      encodeBot({ ...args.bot, eyes: 'cyclops', iris: 'blue' }),
+    );
   },
 };
 

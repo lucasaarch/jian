@@ -3,6 +3,7 @@ import type { CompleteChat } from './complete-chat.js';
 import {
   type ConversationScope,
   type ConversationTitleRepository,
+  type ConversationTitleSource,
   LlmConversationNotFoundError,
   MAX_CONVERSATION_TITLE_LENGTH,
   NEW_THREAD_TITLE,
@@ -25,7 +26,7 @@ export class ConversationTitleUnavailableError extends Error {
 }
 
 export class ConversationTitleGenerationError extends Error {
-  constructor() {
+  constructor(readonly reason: 'timeout' | 'provider' | 'invalid' = 'provider') {
     super('Could not generate a title with the connected provider.');
     this.name = 'ConversationTitleGenerationError';
   }
@@ -56,22 +57,34 @@ export class GenerateConversationTitle {
     const prompt = firstMessageText(source.firstMessage);
     if (!prompt || !source.model) throw new ConversationTitleUnavailableError();
 
+    return this.generate(scope.tenantId, source.model, prompt);
+  }
+
+  private async generate(
+    tenantId: string,
+    model: NonNullable<ConversationTitleSource['model']>,
+    prompt: string,
+  ) {
+    const signal = AbortSignal.timeout(TITLE_TIMEOUT_MS);
     let output = '';
     try {
       for await (const event of this.completeChat.stream({
-        tenantId: scope.tenantId,
-        ...source.model,
+        tenantId,
+        ...model,
+        ...(model.provider === 'openai' && /^gpt-[56]/.test(model.modelId)
+          ? { reasoningEffort: 'low' as const }
+          : {}),
         messages: [
           { role: 'system', content: TITLE_INSTRUCTIONS },
           { role: 'user', content: prompt },
         ],
         maxOutputTokens: MAX_OUTPUT_TOKENS,
-        abortSignal: AbortSignal.timeout(TITLE_TIMEOUT_MS),
+        abortSignal: signal,
       })) {
         if (event.type === 'text-delta') output += event.text;
       }
     } catch {
-      throw new ConversationTitleGenerationError();
+      throw new ConversationTitleGenerationError(signal.aborted ? 'timeout' : 'provider');
     }
 
     const title = output
@@ -81,27 +94,67 @@ export class GenerateConversationTitle {
       .slice(0, MAX_CONVERSATION_TITLE_LENGTH)
       .trim();
     if (!title || title.toLowerCase() === NEW_THREAD_TITLE.toLowerCase()) {
-      throw new ConversationTitleGenerationError();
+      throw new ConversationTitleGenerationError('invalid');
     }
     return title;
   }
 
   async saveInitial(scope: ConversationScope): Promise<void> {
     const startedAt = performance.now();
+    const timing = () => ({
+      conversationId: scope.conversationId,
+      durationMs: Math.round(performance.now() - startedAt),
+    });
+    let stage = 'read';
     try {
-      const title = await this.suggest(scope);
-      await this.repository.setInitialTitle(scope, title);
-      this.logger.info?.('Chat title timing', {
-        conversationId: scope.conversationId,
-        durationMs: Math.round(performance.now() - startedAt),
-      });
-    } catch (error) {
-      if (error instanceof LlmConversationNotFoundError) return;
-      this.logger.warn('Could not generate the initial conversation title', {
-        conversationId: scope.conversationId,
-        durationMs: Math.round(performance.now() - startedAt),
-      });
+      const source = await this.repository.readTitleSource(scope);
+      if (!source) return;
+      const prompt = firstMessageText(source.firstMessage);
+      if (!prompt) return;
+      let title = '';
+      if (source.model) {
+        for (const attempt of [1, 2]) {
+          try {
+            title = await this.generate(scope.tenantId, source.model, prompt);
+            break;
+          } catch (error) {
+            this.logger.warn('Conversation title generation failed', {
+              ...timing(),
+              attempt,
+              reason: error instanceof ConversationTitleGenerationError ? error.reason : 'provider',
+            });
+          }
+        }
+      }
+      stage = 'save';
+      await this.repository.setInitialTitle(scope, title || previewTitle(prompt));
+      this.logger.info?.('Chat title timing', { ...timing(), fallback: !title });
+    } catch {
+      this.logger.warn('Could not persist the initial conversation title', { ...timing(), stage });
     }
+  }
+}
+
+function previewTitle(text: string) {
+  const line = text.split(/\r?\n/, 1)[0]?.trim().replace(/\s+/g, ' ') ?? '';
+  if (
+    !line ||
+    /(?:bearer\s+|(?:password|secret|token|api[-_]?key)\s*[:=]|sk-[\w-]{12,})/i.test(line)
+  )
+    return 'Conversation';
+  const chars = Array.from(line);
+  return chars.length > 64 ? `${chars.slice(0, 63).join('').trimEnd()}…` : line;
+}
+
+// Listings read only a bounded prefix of unresolved turns. Never display partial JSON or file data.
+export function pendingTitle(input: string | null): string {
+  if (!input) return NEW_THREAD_TITLE;
+  try {
+    const messages: unknown = JSON.parse(input);
+    const prompt = Array.isArray(messages) ? firstMessageText(messages[0]) : '';
+    return prompt ? previewTitle(prompt) : NEW_THREAD_TITLE;
+  } catch {
+    return NEW_THREAD_TITLE;
   }
 }
 

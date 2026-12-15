@@ -39,11 +39,14 @@ export const connectionSchema = z.object({
   status: z.enum(['disconnected', 'connecting', 'qr', 'connected', 'error']),
   accountId: z.string().nullable(),
   qr: z.string().nullable(),
+  retrying: z.boolean().optional(),
   error: z.string().nullable(),
 });
 export const contactSchema = z.object({
   id: z.uuid(),
   channelId: z.uuid(),
+  personId: z.uuid().nullable(),
+  isOwner: z.boolean(),
   scope: z.enum(['direct', 'group']),
   address: z.string(),
   title: z.string().nullable(),
@@ -53,6 +56,8 @@ export const contactSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 export const contactPatchSchema = z.strictObject({
+  linkTo: z.uuid().nullable().optional(),
+  isOwner: z.boolean().optional(),
   status: contactSchema.shape.status.optional(),
   aiEnabled: z.boolean().optional(),
 });
@@ -63,7 +68,10 @@ export const incomingSchema = z.object({
   title: z.string().max(200).optional(),
   scope: contactSchema.shape.scope,
   addressed: z.boolean(),
-  text: z.string().min(1).max(16_000),
+  text: z.string().max(16_000),
+  media: z
+    .object({ version: z.literal(1), iv: z.string(), ciphertext: z.string(), tag: z.string() })
+    .optional(),
   subject: z.string().max(500).optional(),
   messageId: z.string().max(500).optional(),
 });
@@ -75,7 +83,7 @@ export const apiIngressSchema = z.strictObject({
   scope: incomingSchema.shape.scope,
   mentioned: z.boolean().optional(),
   replyToAgent: z.boolean().optional(),
-  text: incomingSchema.shape.text,
+  text: incomingSchema.shape.text.min(1),
 });
 
 export type Channel = z.infer<typeof channelSchema>;

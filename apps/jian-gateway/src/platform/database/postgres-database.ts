@@ -102,6 +102,9 @@ export class PostgresDatabase implements DatabaseConnection {
       await this.embeddedPostgres.initialise(this.localPassword);
     }
 
+    if (await this.embeddedPostgres.recover(this.localPassword)) {
+      this.logger.info('Recovered embedded PostgreSQL after an interrupted shutdown');
+    }
     await this.embeddedPostgres.start();
     this.embeddedPostgresStarted = true;
     this.logger.info('Embedded PostgreSQL started', { port: this.databasePort });

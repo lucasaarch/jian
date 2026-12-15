@@ -960,6 +960,48 @@
       "when": 1797309907851,
       "tag": "0136_isolate-communication-threads",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797350045362,
+      "tag": "0137_agent-photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797350395074,
+      "tag": "0138_contact-identities",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1797351454843,
+      "tag": "0139_channel-threads",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1797361198438,
+      "tag": "0140_personal-whatsapp",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1797362737923,
+      "tag": "0141_personal-whatsapp-names",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1797363888165,
+      "tag": "0142_personal-whatsapp-chat-state",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import type { LocalImportSource } from '../../api/local-imports';
 import { useLocalImport } from '../../hooks/useLocalImport';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EmptyState } from '../ui/EmptyState';
 import { type Outer, Page } from '../ui/Page';
 import { Segmented } from '../ui/Segmented';
 import { ImportCandidates } from './ImportCandidates';
@@ -84,9 +85,12 @@ export function LocalImportPage({ outer }: { outer: Outer }) {
             onToggle={toggle}
           />
         ) : (
-          <Card role="status" className="text-sm text-muted">
-            No MCP servers or skills were found for this app.
-          </Card>
+          <EmptyState
+            placement="page"
+            icon={Download}
+            title="Nothing to import"
+            description="This app has no MCP servers or skills available to import."
+          />
         )}
         {limitReached ? (
           <p role="status" className="text-sm text-muted">

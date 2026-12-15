@@ -1,9 +1,14 @@
+import { useQuery } from '@tanstack/react-query';
 import { Bot, LoaderCircle, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { WorkspaceShellModel } from '../../hooks/workspace/useWorkspaceShell';
 import { agentSections } from '../../lib/workspace/places';
+import { channelsQuery, contactsQuery } from '../../queries/channels';
+import { conversationsQuery } from '../../queries/conversations';
 import { ChannelsPage } from '../channels/ChannelsPage';
+import { ContactHistory } from '../channels/ContactHistory';
 import { ContactsPage } from '../channels/ContactsPage';
+import { contactName } from '../channels/contactLabels';
 import { AgentPage } from '../chat/AgentPage';
 import { PluginsWorkspace } from '../customize/PluginsWorkspace';
 import { SkillsWorkspace } from '../customize/SkillsWorkspace';
@@ -82,7 +87,7 @@ export function WorkspaceContent({
             ) : place.section === 'channels' ? (
               <ChannelsPage agent={selected} />
             ) : place.section === 'contacts' ? (
-              <ContactsPage agent={selected} />
+              <ContactsPage agent={selected} onOpenConversation={openConversation} />
             ) : place.section === 'schedules' ? (
               <SchedulesPage agent={selected} />
             ) : (
@@ -162,7 +167,7 @@ export function WorkspaceContent({
             ) : null}
           </AnimatePresence>
           {selected ? (
-            <AgentPage
+            <WorkspaceConversation
               gatewayId={selected.gatewayId}
               agent={selected}
               conversationId={conversationId}
@@ -192,4 +197,34 @@ export function WorkspaceContent({
         </div>
       );
   }
+}
+
+function WorkspaceConversation(props: React.ComponentProps<typeof AgentPage>) {
+  const { agent, gatewayId, conversationId, composerFocus } = props;
+  const threads = useQuery(conversationsQuery(gatewayId, agent.id));
+  const thread = threads.data?.find((item) => item.id === conversationId);
+  // Older threads may be outside the sidebar's recent window.
+  const fallback = Boolean(conversationId && threads.isSuccess && !thread);
+  const contacts = useQuery({ ...contactsQuery(gatewayId, agent.id), enabled: fallback });
+  const contact = fallback
+    ? contacts.data?.find((item) => item.conversationId === conversationId)
+    : undefined;
+  const channels = useQuery({ ...channelsQuery(gatewayId, agent.id), enabled: Boolean(contact) });
+  const channel =
+    thread?.channel ??
+    (contact ? channels.data?.find((item) => item.id === contact.channelId)?.type : undefined);
+  if (conversationId && (channel === 'telegram' || channel === 'whatsapp'))
+    return (
+      <ContactHistory
+        key={conversationId}
+        agent={agent}
+        gatewayId={gatewayId}
+        channel={channel}
+        lastCompletedAt={thread?.lastCompletedAt}
+        title={thread?.title || (contact ? contactName(contact) : agent.name)}
+        conversationId={conversationId}
+        composerFocus={composerFocus}
+      />
+    );
+  return <AgentPage {...props} />;
 }

@@ -8,7 +8,7 @@ import { Select } from '../ui/Select';
 import { ComposerChoice } from './ComposerChoice';
 import { ContextRing } from './ContextRing';
 
-const protectionChoices = [
+export const protectionChoices = [
   { value: 'auto', label: 'Auto', icon: <ShieldCheck size={16} aria-hidden="true" /> },
   { value: 'full', label: 'Full Access', icon: <LockKeyholeOpen size={16} aria-hidden="true" /> },
 ] as const;
@@ -27,7 +27,11 @@ export function ComposerControls({
   protection,
   protectionDisabled,
   onProtection,
+  side = 'top',
+  modelDisabled = false,
 }: MessageModelControls & {
+  side?: 'top' | 'bottom';
+  modelDisabled?: boolean;
   protection: ConversationProtection;
   protectionDisabled: boolean;
   onProtection: (mode: ConversationProtection) => void;
@@ -39,6 +43,7 @@ export function ComposerControls({
       <ContextRing used={contextTokens} limit={model?.contextWindow} />
       <ComposerChoice
         label="Protection"
+        side={side}
         choices={protectionChoices}
         value={protection}
         disabled={protectionDisabled}
@@ -72,7 +77,7 @@ export function ComposerControls({
               <Select
                 label="Model"
                 searchLabel="Search models"
-                side="top"
+                side={side}
                 placeholder="Choose a model"
                 emptyText="No model matches."
                 options={models.map(({ key, label, accountLabel, provider }) => ({
@@ -84,7 +89,7 @@ export function ComposerControls({
                 }))}
                 value={model?.key ?? null}
                 onChange={selectModel}
-                disabled={models.length === 0}
+                disabled={modelDisabled || models.length === 0}
               />
             </motion.div>
           )}
@@ -93,6 +98,8 @@ export function ComposerControls({
       {reasoningEffort ? (
         <ComposerChoice
           label="Effort"
+          side={side}
+          disabled={modelDisabled}
           choices={efforts.map((value) => ({ value, label: effortLabels[value] }))}
           value={reasoningEffort}
           onChange={selectEffort}
@@ -102,6 +109,7 @@ export function ComposerControls({
         <button
           type="button"
           aria-label="Fast"
+          disabled={modelDisabled}
           aria-pressed={fast}
           title={fast ? 'Fast mode is on. This may cost more.' : 'Enable fast mode'}
           onClick={() => setFast(!fast)}

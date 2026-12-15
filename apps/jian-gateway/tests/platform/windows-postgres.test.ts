@@ -12,7 +12,7 @@ describe('Windows embedded PostgreSQL launcher', () => {
       expect(args).toContain('-w');
       if (args.includes('start')) {
         expect(args).toContain('-o');
-        expect(args[args.indexOf('-o') + 1]).toBe('-h 127.0.0.1 -p 54321');
+        expect(args[args.indexOf('-o') + 1]).toMatch(/^-h 127\.0\.0\.1 -p 54321 /);
       }
       operations.push(args[0]);
     };

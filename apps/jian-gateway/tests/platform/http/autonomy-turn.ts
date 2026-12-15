@@ -14,6 +14,7 @@ import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
 import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
 import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
 
+const rule = 'Include the growing season in planting plans.';
 const goal = 'Verify a two-bed layout for the greenhouse.';
 const steering = 'Leave a clear path to the east door.';
 const workerReport = 'Both beds fit without blocking the east door.';
@@ -67,6 +68,25 @@ function modelResponse(messages: ChatMessage[]): LlmEvent[] {
       : [],
   );
   const result = (id: string) => results.find(({ toolCallId }) => toolCallId === id);
+  if (hasText(messages, 'Check the planting preference.', 'user')) {
+    expect(hasText(messages, rule, 'system')).toBe(true);
+    return reply('Preference applied.');
+  }
+  if (hasText(messages, 'Update my planting preference.', 'user')) {
+    const read = result('read-rules');
+    if (!read) return call('read-rules', 'read_instructions', {});
+    const { version } = read.output as { version: number };
+    const write = result('update-rules');
+    if (!write)
+      return call('update-rules', 'update_instructions', {
+        action: 'append',
+        match: ' ',
+        text: rule,
+        expectedVersion: version,
+      });
+    expect(write.output).toMatchObject({ saved: true });
+    return reply('Preference saved.');
+  }
   if (!result('goal')) return call('goal', 'set_session_objective', { text: goal });
   expect(result('goal')?.output).toMatchObject({ objective: { text: goal, status: 'active' } });
   const answer = result('question');
@@ -264,6 +284,25 @@ export async function expectAutonomyTurn(database: PostgresDatabase, config: Jia
     ).toHaveLength(1);
     expect(hasText(saved, finished, 'assistant')).toBe(true);
     expect(hasText(saved, 'Continue working.', 'user')).toBe(false);
+
+    const followUp = (content: string) =>
+      request(`${conversations}/stream`, owner.token, {
+        ...turn,
+        requestId: randomUUID(),
+        conversationId,
+        messages: [{ role: 'user', content }],
+      });
+    const edit = await followUp('Update my planting preference.');
+    expect(edit.status).toBe(200);
+    const review = await pending('approval');
+    expect(review.prompt).toContain(rule);
+    const profile = async () => (await request(`/agents/${agent.id}`, owner.token)).json();
+    expect(await profile()).toMatchObject({ instructions: '' });
+    expect((await update({ action: 'approve', id: review.id, approved: true })).status).toBe(200);
+    await edit.text();
+    expect(await profile()).toMatchObject({ instructions: rule });
+    const next = await followUp('Check the planting preference.');
+    expect(await next.text()).toContain('Preference applied.');
 
     const skills = await request('/workspace/skills', owner.token, { action: 'list' });
     expect(skills.status).toBe(200);

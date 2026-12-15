@@ -40,6 +40,7 @@ export const AgentEntry = memo(function AgentEntry({
   const { data: threads } = useQuery({
     ...conversationsQuery(agent.gatewayId, agent.id),
     enabled: selected || expanded,
+    refetchInterval: 5000,
   });
   const running = useTurnActivityStore(({ active }) => {
     const ids = new Set(

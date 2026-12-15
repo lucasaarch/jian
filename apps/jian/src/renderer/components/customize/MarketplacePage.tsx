@@ -4,7 +4,8 @@ import { type FormEvent, useState } from 'react';
 import { type GatewayConnection, LOCAL_GATEWAY_ID } from '../../../shared/desktop';
 import { type MarketplaceCatalog, marketplaceApi } from '../../api/marketplace';
 import { Button } from '../ui/Button';
-import { Card } from '../ui/Card';
+import { EmptyState, NoMatches } from '../ui/EmptyState';
+
 import { InputField } from '../ui/InputField';
 import { Overlay } from '../ui/Overlay';
 import { Page } from '../ui/Page';
@@ -40,12 +41,16 @@ export function MarketplacePage({
       {...props}
       gatewayPicker={
         gateways.length > 1 || (!gateway && gateways.length) ? (
-          <Select
-            label="Workspace gateway"
-            value={gateway?.id ?? null}
-            options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
-            onChange={setSelected}
-          />
+          <div className="w-40 max-w-full shrink-0">
+            <Select
+              look="field"
+              compact
+              label="Workspace gateway"
+              value={gateway?.id ?? null}
+              options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
+              onChange={setSelected}
+            />
+          </div>
         ) : null
       }
     />
@@ -149,21 +154,25 @@ function MarketplaceCatalogPage({
           </div>
         </Overlay>
       ) : null}
-      {!active ? (
-        <Card className="grid gap-3">
-          <h2 className="text-sm font-medium">Marketplaces</h2>
-          <p className="text-sm text-muted">
-            Browse a public GitHub marketplace and review the instructions before importing skills.
-          </p>
-          <Button type="button" size="field" className="w-fit" onClick={() => onAddingChange(true)}>
-            Add marketplace
-          </Button>
-        </Card>
-      ) : null}
       {!gatewayId ? (
-        <p role="status" className="text-sm text-muted">
-          Choose a gateway to browse the marketplace.
-        </p>
+        <EmptyState
+          placement="page"
+          icon={Package}
+          title="Gateway required"
+          description="Connect or select a gateway to browse a marketplace."
+        />
+      ) : !active ? (
+        <EmptyState
+          placement="page"
+          icon={Package}
+          title="No marketplace selected"
+          description="Browse a public GitHub marketplace to find plugins and import skills."
+          action={
+            <Button type="button" size="field" onClick={() => onAddingChange(true)}>
+              Add marketplace
+            </Button>
+          }
+        />
       ) : null}
       {catalog.error ? (
         <p role="alert" className="text-sm text-bad-ink">
@@ -176,7 +185,24 @@ function MarketplaceCatalogPage({
           <p className="text-sm text-muted">
             {active.repository} · {active.commit.slice(0, 7)}
           </p>
-          {!entries.length ? <p className="text-sm text-muted">No matching plugins.</p> : null}
+          {!entries.length ? (
+            needle || category ? (
+              <NoMatches
+                title="No matching plugins"
+                onClear={() => {
+                  setSearch('');
+                  setCategory('');
+                }}
+              />
+            ) : (
+              <EmptyState
+                placement="page"
+                icon={Package}
+                title="No plugins available"
+                description="This marketplace has no plugins to browse."
+              />
+            )
+          ) : null}
           {[...new Set(entries.map(({ category }) => category?.trim() || 'Other'))]
             .sort()
             .map((category) => {

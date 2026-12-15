@@ -4,6 +4,7 @@ import type { Protection } from './store.js';
 export type ActionDecision = 'allow' | 'review' | 'deny';
 
 const localReads = new Set([
+  'read_instructions',
   'list_agents',
   'ask_agent',
   'list_contacts',
@@ -22,6 +23,9 @@ const localReads = new Set([
   'search_mcp_tools',
   'generate_image',
   'generate_speech',
+  'list_conversation_files',
+  'read_conversation_file',
+  'send_conversation_file',
   'run_memory_program',
   'list_directory',
   'find_files',
@@ -37,7 +41,12 @@ const localReads = new Set([
   'delegate_analysis',
   'search_memory_tools',
 ]);
-const localEdits = new Set(['edit_file', 'write_file', 'apply_patch']);
+const localEdits = new Set([
+  'download_conversation_file',
+  'edit_file',
+  'write_file',
+  'apply_patch',
+]);
 const programs = new Set(['shell', 'run_script', 'run_mcp_program', 'run_memory_program']);
 const memoryActions = new Set([
   'memory.read_memories',
@@ -151,6 +160,14 @@ export function evaluateAction(mode: Protection, call: RuntimeToolCall): ActionD
   }
   const memoryId = memoryOperation(call);
   if (memoryId && memoryActions.has(memoryId)) return 'allow';
+  if (
+    name === 'list_personal_whatsapp' ||
+    name === 'list_unread_personal_whatsapp' ||
+    name === 'search_personal_whatsapp' ||
+    name === 'read_personal_whatsapp' ||
+    name === 'read_personal_whatsapp_media'
+  )
+    return 'allow';
   if (localReads.has(name)) return 'allow';
   if (localEdits.has(name)) {
     if (name === 'apply_patch' && isDeletedByPatch(call) && !input.checkOnly) return 'review';
@@ -210,6 +227,7 @@ function summarizeInput(input: unknown) {
     'id',
     'scheduleId',
     'contactId',
+    'chatId',
     'name',
     'at',
     'cron',
@@ -261,8 +279,26 @@ function summarizeInput(input: unknown) {
 
 export function approvalPrompt(call: RuntimeToolCall): string {
   const record = objectInput(call.input);
+  if (call.toolName === 'update_instructions') {
+    const action = stringField(record, 'action');
+    const excerpt = (key: string) => {
+      const value = stringField(record, key);
+      return value.length > 240 ? `${redact(value)}… (${value.length} characters)` : redact(value);
+    };
+    const match = excerpt('match');
+    const text = excerpt('text');
+    const preview =
+      action === 'edit'
+        ? `Replace “${match}” with “${text}”.`
+        : action === 'clear'
+          ? 'Remove all saved instructions.'
+          : action === 'append'
+            ? `Add “${text}”.`
+            : `Replace all saved instructions with “${text}”.`;
+    return `Change this agent’s Instructions across all conversations? ${preview}`;
+  }
   const message =
-    call.toolName === 'send_contact_message'
+    call.toolName === 'send_contact_message' || call.toolName === 'send_personal_whatsapp'
       ? redact(stringField(record, 'text'))
       : call.toolName === 'manage_schedules'
         ? redact(stringField(record, 'instruction'))

@@ -48,6 +48,9 @@ const meta = {
     let servers: { name: string; transport: 'http'; officialPlugin?: string }[] = detail
       ? [{ name: 'github-work', transport: 'http', officialPlugin: 'github' }]
       : [];
+    let personal = false;
+    let linkAttempts = 0;
+    let pairingReads = 0;
     window.fetch = async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
       const path = new URL(request.url).pathname;
@@ -66,6 +69,27 @@ const meta = {
           case 'history':
             return Response.json({ currentVersion: 1, revisions: [] });
         }
+      }
+      if (path === '/gateways/local/v1/agents/mira/plugins/personal-whatsapp') {
+        if (request.method === 'POST') {
+          personal = true;
+          linkAttempts++;
+          pairingReads = 0;
+        }
+        if (personal && request.method === 'GET') pairingReads++;
+        const retrying = personal && linkAttempts === 1 && pairingReads === 1;
+        const linked = personal && linkAttempts > 1 && pairingReads > 1;
+        if (request.method === 'DELETE') personal = false;
+        return Response.json({
+          status: retrying ? 'error' : linked ? 'connected' : personal ? 'qr' : 'disconnected',
+          retrying,
+          accountId: linked ? '15005550100@s.whatsapp.net' : null,
+          qr:
+            personal && !linked && !retrying
+              ? 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a1sAAAAASUVORK5CYII='
+              : null,
+          error: retrying ? 'WhatsApp did not respond in time. Retrying automatically.' : null,
+        });
       }
       if (path === '/gateways/local/v1/local/plugins') return Response.json(officialPlugins);
       if (path === '/gateways/local/v1/local/mcp/servers') {
@@ -238,5 +262,70 @@ export const OfficialPluginDetailsAndDraft: StoryObj<typeof meta> = {
     );
     await expect(footer.queryByRole('button', { name: /Gateway/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole('textbox', { name: 'Message Mira' })).not.toBeInTheDocument();
+  },
+};
+
+export const PairPersonalWhatsApp: StoryObj<typeof meta> = {
+  render: () => (
+    <div className="flex h-dvh flex-col">
+      <Shell contentVeil={false}>
+        <PluginsWorkspace
+          gateways={[{ id: 'local', name: 'Local', kind: 'local' }]}
+          onImport={() => {}}
+          agents={[
+            {
+              id: 'mira',
+              name: 'Mira',
+              role: 'research-partner',
+              avatar: null,
+              gatewayId: 'local',
+              gatewayName: 'Local',
+            },
+          ]}
+          agentsPending={false}
+          onStartExample={() => {}}
+        />
+      </Shell>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /WhatsApp/ }));
+    await expect(
+      await canvas.findByRole('region', { name: 'Example requests' }),
+    ).toBeInTheDocument();
+    await expect(
+      canvas.queryByRole('region', { name: 'Connected Accounts' }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(await canvas.findByRole('button', { name: /^Connect$/ }));
+    const connection = within(await screen.findByRole('dialog', { name: 'Connect WhatsApp' }));
+    await expect(await connection.findByText('Getting a new QR code…')).toBeVisible();
+    await expect(connection.queryByRole('button', { name: 'Retry connection' })).toBeNull();
+    await waitFor(
+      () => expect(connection.getByRole('img', { name: 'WhatsApp pairing code' })).toBeVisible(),
+      { timeout: 5000 },
+    );
+    await userEvent.click(connection.getByRole('button', { name: /^Disconnect$/ }));
+    await userEvent.click(
+      connection.getByRole('button', { name: 'Disconnect and delete history' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Connect WhatsApp' })).toBeNull(),
+    );
+    await userEvent.click(await canvas.findByRole('button', { name: /^Connect$/ }));
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: 'Connect WhatsApp' })).toBeNull(),
+      { timeout: 5000 },
+    );
+    const accounts = within(await canvas.findByRole('region', { name: 'Connected Accounts' }));
+    await userEvent.click(accounts.getByRole('button', { name: /^Disconnect$/ }));
+    const confirmation = within(
+      await screen.findByRole('dialog', { name: 'Disconnect WhatsApp?' }),
+    );
+    await userEvent.click(
+      confirmation.getByRole('button', { name: 'Disconnect and delete history' }),
+    );
+    await waitFor(() =>
+      expect(canvas.queryByRole('region', { name: 'Connected Accounts' })).toBeNull(),
+    );
   },
 };

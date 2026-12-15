@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type { ConversationScope } from '../llm/conversation-ports.js';
+import { reasoningEfforts } from '../llm/ports.js';
+import { chatProviderKinds } from '../providers/provider.js';
 
 export const protectionSchema = z.enum(['auto', 'full']);
 const objectiveStatusSchema = z.enum(['active', 'blocked', 'completed', 'cancelled']);
@@ -26,8 +28,16 @@ export const controlSteeringSchema = z.object({
   id: z.uuid(),
   text: z.string().min(1).max(4_000),
 });
+export const channelModelSchema = z.strictObject({
+  provider: z.enum(chatProviderKinds),
+  accountId: z.uuid(),
+  modelId: z.string().trim().min(1).max(200),
+  reasoningEffort: z.enum(reasoningEfforts).optional(),
+  fast: z.boolean().optional(),
+});
 export const conversationControlSchema = z.object({
   protection: protectionSchema,
+  channelModel: channelModelSchema.optional(),
   objective: objectiveSchema.nullable(),
   runId: z.uuid().nullable(),
   requests: z.array(controlRequestSchema),
@@ -35,6 +45,7 @@ export const conversationControlSchema = z.object({
   steering: z.array(controlSteeringSchema),
 });
 export const controlActionSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('channel-model'), model: channelModelSchema.nullable() }),
   z.strictObject({ action: z.literal('protection'), mode: protectionSchema }),
   z.strictObject({
     action: z.literal('answer'),

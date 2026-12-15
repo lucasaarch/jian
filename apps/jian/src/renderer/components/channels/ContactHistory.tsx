@@ -1,69 +1,104 @@
+import type { GetAgentResponse } from '@jian/protocol';
 import { useQuery } from '@tanstack/react-query';
-import type { Contact } from '../../api/channels';
-import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
+import { useContext, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useConversationControl } from '../../hooks/chat/useConversationControl';
+import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
+import { useChannelBrowser } from '../../hooks/chat/useTurnBrowser';
 import { historyRows } from '../../lib/chat/messages';
 import { conversationMessagesQuery } from '../../queries/conversations';
-import { GeneratedAudio } from '../chat/GeneratedAudio';
-import { GeneratedImage } from '../chat/GeneratedImage';
-import { Markdown } from '../chat/Markdown';
-import { Button } from '../ui/Button';
-import { Card } from '../ui/Card';
-import { Page } from '../ui/Page';
+import { ConversationToolbar } from '../chat/ChatContextBar';
+import { ConversationActivityPopover } from '../chat/ConversationActivityPopover';
+import { ConversationBody } from '../chat/ConversationBody';
+import { ConversationControls } from '../chat/ConversationControls';
+import { useShell } from '../shell/shellContext';
+import { ToolbarItem } from '../shell/slots';
+import { Veil } from '../ui/Veil';
+import { WorkspacePageFade } from '../workspace/WorkspacePages';
+import { ChannelIcon } from './ChannelIcon';
+import { ChannelModelControls } from './ChannelModelControls';
+import { channelTypeLabel } from './channelLabels';
 
 export function ContactHistory({
   agent,
-  contact,
+  gatewayId,
+  channel,
+  title,
   conversationId,
-  onBack,
+  composerFocus,
+  lastCompletedAt,
 }: {
-  agent: WorkspaceAgent;
-  contact: Contact;
+  agent: Pick<GetAgentResponse, 'name' | 'avatar' | 'id'>;
+  gatewayId: string;
+  channel: 'telegram' | 'whatsapp';
+  title: string;
   conversationId: string;
-  onBack: () => void;
+  composerFocus: number;
+  lastCompletedAt?: string;
 }) {
-  const { gatewayId, id } = agent;
-  const history = useQuery(conversationMessagesQuery(gatewayId, id, conversationId));
-  const rows = historyRows(history.data);
+  const control = useConversationControl(gatewayId, agent.id, conversationId, false, composerFocus);
+  const working = Boolean(control.data?.runId);
+  useChannelBrowser(gatewayId, agent.id, conversationId, composerFocus, working);
+  const history = useQuery({
+    ...conversationMessagesQuery(gatewayId, agent.id, conversationId),
+    refetchInterval: working ? 1100 : lastCompletedAt ? false : 10000,
+  });
+  // The sidebar already polls summaries. Only download an idle transcript when a turn ends.
+  const revision = control.data?.runId ?? lastCompletedAt;
+  const previous = useRef(revision);
+  const { refetch } = history;
+  useEffect(() => {
+    if (previous.current === revision) return;
+    previous.current = revision;
+    void refetch();
+  }, [revision, refetch]);
+  const rows = useMemo(() => historyRows(history.data), [history.data]);
+  const { setScroller, setContent } = useStickToEnd(rows[0]?.id);
+  const pane = useShell().columns.content.body;
+  const fade = useContext(WorkspacePageFade);
   return (
-    <Page
-      title={contact.title || contact.address}
-      byline="Read-only conversation"
-      outer={{ label: 'Contacts', onGo: onBack }}
-    >
-      {history.isPending ? <Card role="status">Loading conversation…</Card> : null}
-      {history.error ? (
-        <Card role="alert">
-          <p>{history.error.message}</p>
-          <Button size="sm" type="button" onClick={() => void history.refetch()}>
-            Try again
-          </Button>
-        </Card>
-      ) : null}
-      {history.data && !rows.length ? <Card>No messages yet.</Card> : null}
-      <div role="log" aria-label="Contact conversation" className="grid gap-3">
-        {rows.map((row) => {
-          if (row.role === 'image')
-            return <GeneratedImage key={row.id} row={row} gatewayId={gatewayId} />;
-          if (row.role === 'audio')
-            return <GeneratedAudio key={row.id} row={row} gatewayId={gatewayId} />;
-          if (row.role !== 'user' && row.role !== 'assistant') return null;
-          return (
-            <Card key={row.id} padding="sm">
-              <p className="mb-1 font-medium">
-                {row.role === 'user' ? contact.title || contact.address : agent.name}
-              </p>
-              {row.role === 'assistant' ? (
-                <Markdown text={row.text} />
-              ) : (
-                <p className="whitespace-pre-wrap wrap-anywhere">{row.text}</p>
-              )}
-              {row.files?.length ? (
-                <p className="text-sm text-muted">{row.files.join(', ')}</p>
-              ) : null}
-            </Card>
-          );
-        })}
-      </div>
-    </Page>
+    <div className="flex min-h-0 flex-1 flex-col [--composer-gap:1.5rem]">
+      <ConversationToolbar>
+        <div className="mr-1 flex min-w-0 items-center gap-2 text-sm">
+          <ChannelIcon type={channel} compact />
+          <span className="truncate" title={channelTypeLabel(channel)}>
+            {title}
+          </span>
+        </div>
+        <ConversationControls
+          control={control.data}
+          pending={control.pending}
+          onUpdate={control.update}
+        />
+        <ConversationActivityPopover
+          control={control.data}
+          pending={control.pending}
+          error={control.error}
+          onUpdate={control.update}
+        />
+      </ConversationToolbar>
+      <ToolbarItem placement="end">
+        <ChannelModelControls gatewayId={gatewayId} agentId={agent.id} control={control} />
+      </ToolbarItem>
+      <ConversationBody
+        conversationId={conversationId}
+        agent={agent}
+        gatewayId={gatewayId}
+        inConversation
+        loading={history.isPending}
+        messages={rows}
+        activityStatus={working ? 'Typing…' : ''}
+        historyError={history.error}
+        onRetry={() => void history.refetch()}
+        setScroller={setScroller}
+        setContent={setContent}
+      />
+      {pane
+        ? createPortal(
+            <Veil edge="top" variants={fade} className="top-0 z-1 h-16 [--veil:var(--canvas)]" />,
+            pane,
+          )
+        : null}
+    </div>
   );
 }

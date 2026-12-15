@@ -6,12 +6,14 @@ import { localMcpApi, type OfficialPlugin, officialPluginsApi } from '../../api/
 import atlassian from '../../assets/plugin-logos/atlassian.svg?no-inline';
 import github from '../../assets/plugin-logos/github.svg?no-inline';
 import linear from '../../assets/plugin-logos/linear.svg?no-inline';
+import whatsapp from '../../assets/plugin-logos/whatsapp.svg?no-inline';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { resetProjectRepositories } from '../../queries/project-repositories';
 import { ToolbarItem } from '../shell/slots';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
+import { EmptyState, NoMatches } from '../ui/EmptyState';
 import { InputField } from '../ui/InputField';
 import { Overlay } from '../ui/Overlay';
 import { Page } from '../ui/Page';
@@ -23,6 +25,7 @@ import {
   OfficialPluginExamples,
   OfficialPluginMark,
 } from './OfficialPluginDetails';
+import { PersonalWhatsApp } from './PersonalWhatsApp';
 import { PluginCatalogRow } from './PluginCatalogRow';
 import { type PluginToolbar, pluginIntro } from './PluginCatalogToolbar';
 import { PluginInformation } from './PluginInformation';
@@ -45,6 +48,7 @@ export function OfficialPlugins({
   onStartExample: (agent: WorkspaceAgent, prompt: string) => void;
 }) {
   const qc = useQueryClient();
+  const [personalOpen, setPersonalOpen] = useState(false);
   const [selected, setSelected] = useState<OfficialPlugin>();
   const [connecting, setConnecting] = useState(false);
   const [remove, setRemove] = useState<string>();
@@ -70,6 +74,15 @@ export function OfficialPlugins({
       ]);
     },
   });
+
+  if (personalOpen)
+    return (
+      <PersonalWhatsApp
+        agents={agents}
+        onBack={() => setPersonalOpen(false)}
+        onStartExample={onStartExample}
+      />
+    );
 
   if (selected) {
     const logo = logos[selected.id];
@@ -116,40 +129,40 @@ export function OfficialPlugins({
         >
           <div className="grid gap-8">
             <OfficialPluginExamples plugin={selected} logo={logo} onChoose={setExample} />
-            <section aria-label="Connected Accounts" className="grid gap-2">
-              <h2 className="text-sm font-medium">
-                Connected Accounts <span className="text-muted">({pluginAccounts.length})</span>
-              </h2>
-              {accounts.isPending ? (
-                <p role="status" className="text-sm text-muted">
-                  Loading accounts…
-                </p>
-              ) : accounts.isError ? (
-                <p role="alert" className="text-sm text-muted">
-                  Could not load the connected accounts.
-                </p>
-              ) : !pluginAccounts.length ? (
-                <Card className="text-sm text-muted">No accounts connected yet.</Card>
-              ) : null}
-              {pluginAccounts.map(({ name }) => (
-                <Card key={name} className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{name}</p>
-                    <p className="text-sm text-muted">Configured</p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="field"
-                    onClick={() => {
-                      disconnect.reset();
-                      setRemove(name);
-                    }}
-                  >
-                    Disconnect
-                  </Button>
-                </Card>
-              ))}
-            </section>
+            {pluginAccounts.length ? (
+              <section aria-label="Connected Accounts" className="grid gap-2">
+                <h2 className="text-sm font-medium">
+                  Connected Accounts <span className="text-muted">({pluginAccounts.length})</span>
+                </h2>
+                {accounts.isPending ? (
+                  <p role="status" className="text-sm text-muted">
+                    Loading accounts…
+                  </p>
+                ) : accounts.isError ? (
+                  <p role="alert" className="text-sm text-muted">
+                    Could not load the connected accounts.
+                  </p>
+                ) : null}
+                {pluginAccounts.map(({ name }) => (
+                  <Card key={name} className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{name}</p>
+                      <p className="text-sm text-muted">Configured</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="field"
+                      onClick={() => {
+                        disconnect.reset();
+                        setRemove(name);
+                      }}
+                    >
+                      Disconnect
+                    </Button>
+                  </Card>
+                ))}
+              </section>
+            ) : null}
             <OfficialPluginApplication
               plugin={selected}
               logo={logo}
@@ -217,7 +230,12 @@ export function OfficialPlugins({
   }
 
   const needle = search.toLowerCase().trim();
-  const categories = [...new Set(plugins.data?.map(({ category: group }) => group) ?? [])].sort();
+  const categories = [
+    ...new Set(['Communication', ...(plugins.data?.map(({ category: group }) => group) ?? [])]),
+  ].sort();
+  const showWhatsApp =
+    (!category || category === 'Communication') &&
+    'whatsapp personal messages communication'.includes(needle);
   const matching =
     plugins.data
       ?.filter(({ name, description, category }) =>
@@ -256,8 +274,37 @@ export function OfficialPlugins({
           </Button>
         </Card>
       ) : null}
-      {plugins.isSuccess && !matching.length ? (
-        <p className="text-sm text-muted">No matching plugins.</p>
+      {showWhatsApp ? (
+        <section className="grid gap-2">
+          <h2 className="text-sm font-medium">Communication</h2>
+          <CatalogGrid catalog>
+            <PluginCatalogRow
+              name="WhatsApp"
+              icon={<img src={whatsapp} alt="" className="size-7 dark:invert" />}
+              description="Read conversations and send messages from your personal account."
+              byline="Plugin · By Jian"
+              onOpen={() => setPersonalOpen(true)}
+            />
+          </CatalogGrid>
+        </section>
+      ) : null}
+      {plugins.isSuccess && accounts.isSuccess && !matching.length && !showWhatsApp ? (
+        needle || category ? (
+          <NoMatches
+            title="No matching plugins"
+            onClear={() => {
+              setSearch('');
+              setCategory('');
+            }}
+          />
+        ) : (
+          <EmptyState
+            placement="page"
+            icon={Plug}
+            title="No plugins available"
+            description="This gateway has no official plugins."
+          />
+        )
       ) : null}
       {[...new Set(matching.map(({ category }) => category))].sort().map((category) => (
         <section key={category} className="grid gap-2">

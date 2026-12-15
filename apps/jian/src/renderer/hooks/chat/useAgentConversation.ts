@@ -12,7 +12,7 @@ import {
   unsupportedAttachments,
 } from '../../lib/chat/attachments';
 import { availableEfforts, type Effort } from '../../lib/chat/effort';
-import { type ConversationMessage, historyRows } from '../../lib/chat/messages';
+import { type ConversationMessage, historyRows, messageBody } from '../../lib/chat/messages';
 import { sourceChoices } from '../../lib/chat/recent-sources';
 import { turnRows } from '../../lib/chat/turnRows';
 import {
@@ -209,8 +209,7 @@ export function useAgentConversation(
         const userMessage: ConversationMessage = {
           id: 'live-prompt',
           role: 'user',
-          text,
-          files: files.map(({ file }) => file.name),
+          ...messageBody(content),
         };
         let current: LiveTurn = {
           messages: [...savedMessages, userMessage],

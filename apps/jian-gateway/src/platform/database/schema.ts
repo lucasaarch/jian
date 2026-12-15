@@ -148,7 +148,7 @@ export const agents = pgTable(
     name: text('name').notNull(),
     role: text('role'),
     instructions: text('instructions').notNull(),
-    // A serialized 3D bot avatar (`bot:shape=…`), never an image URL or data URL.
+    // Avatars travel with the agent. Loading a profile must never contact an image host.
     avatar: text('avatar'),
     model: jsonb('model').$type<ModelConfig>().notNull(),
     identity: jsonb('identity').$type<Identity>().notNull(),
@@ -161,7 +161,10 @@ export const agents = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    check('agents_avatar_is_bot', sql`${table.avatar} IS NULL OR ${table.avatar} LIKE 'bot:%'`),
+    check(
+      'agents_avatar_format',
+      sql`${table.avatar} IS NULL OR ${table.avatar} LIKE 'bot:%' OR (octet_length(${table.avatar}) <= 100000 AND ${table.avatar} ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$')`,
+    ),
     index('agents_tenant_created').on(table.tenantId, table.createdAt),
   ],
 );
@@ -1349,6 +1352,7 @@ export const channels = pgTable(
       .notNull()
       .references(() => agents.id, { onDelete: 'cascade' }),
     type: channelType('type').notNull(),
+    personal: boolean('personal').notNull().default(false),
     // How this connection is addressed on its protocol; how an agent recognises a colleague.
     address: text('address'),
     // The name people type to mention it, where that differs from the address: a Telegram
@@ -1368,7 +1372,7 @@ export const channels = pgTable(
   (table) => [
     // One live channel per type: the rule the screen now shows as connected or not.
     uniqueIndex('channels_live_per_type')
-      .on(table.profileId, table.type)
+      .on(table.profileId, table.type, table.personal)
       .where(sql`${table.revokedAt} is null`),
     uniqueIndex('channels_webhook_token').on(table.webhookTokenHash),
   ],
@@ -1463,6 +1467,27 @@ export const emailDomains = pgTable(
 export const contactScope = pgEnum('contact_scope', ['direct', 'group']);
 export const contactStatus = pgEnum('contact_status', ['pending', 'approved', 'blocked']);
 
+// An Inspector command is transient, claimed once by a desktop viewing this thread.
+export const channelBrowserRequests = pgTable(
+  'channel_browser_requests',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantIdColumn(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    command: jsonb('command')
+      .$type<import('../../core/runtime/browser-tools.js').BrowserCommand>()
+      .notNull(),
+    claimed: boolean('claimed').notNull().default(false),
+    reply: jsonb('reply').$type<import('../../core/runtime/browser-tools.js').BrowserReply>(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('channel_browser_expiry').on(t.expiresAt)],
+);
 export const contacts = pgTable(
   'contacts',
   {
@@ -1474,6 +1499,9 @@ export const contacts = pgTable(
     channelId: uuid('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
+    // Owner-confirmed identity across direct channels. Access and history belong to each contact.
+    personId: uuid('person_id'),
+    isOwner: boolean('is_owner').notNull().default(false),
     scope: contactScope('scope').notNull(),
     // The chat this contact speaks in; for a group, the room itself.
     chatId: text('chat_id').notNull(),
@@ -1499,6 +1527,16 @@ export const contacts = pgTable(
   },
   (table) => [
     uniqueIndex('contacts_identity').on(table.channelId, table.chatId, table.actorId),
+    check(
+      'contacts_owner_direct',
+      sql`not ${table.isOwner} or (${table.scope} = 'direct' and ${table.status} = 'approved')`,
+    ),
+    index('contacts_person')
+      .on(table.tenantId, table.profileId, table.personId)
+      .where(sql`${table.personId} IS NOT NULL`),
+    index('contacts_avatar_refresh')
+      .on(table.avatarCheckedAt)
+      .where(sql`${table.status} <> 'blocked'`),
     index('contacts_pending').on(table.profileId, table.status),
   ],
 );
@@ -1630,6 +1668,68 @@ export const connectionStatus = pgEnum('connection_status', [
 ]);
 
 /** The desired and observed state of one linked device, plus the lease its worker holds. */
+export const personalWhatsAppNames = pgTable(
+  'personal_whatsapp_names',
+  {
+    tenantId: tenantIdColumn(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    chat: text('chat').notNull(),
+    envelope: jsonb('envelope').notNull(),
+    priority: integer('priority').notNull(),
+  },
+  (table) => [
+    uniqueIndex('personal_whatsapp_name_identity').on(table.tenantId, table.channelId, table.chat),
+  ],
+);
+
+export const personalWhatsAppChats = pgTable(
+  'personal_whatsapp_chats',
+  {
+    tenantId: tenantIdColumn(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    chat: text('chat').notNull(),
+    // Null means unknown. -1 means unread with an unknown count.
+    unreadCount: integer('unread_count'),
+    archived: boolean('archived'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('personal_whatsapp_chat_identity').on(table.tenantId, table.channelId, table.chat),
+  ],
+);
+
+export const personalWhatsAppMessages = pgTable(
+  'personal_whatsapp_messages',
+  {
+    tenantId: tenantIdColumn(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    chat: text('chat').notNull(),
+    messageId: text('message_id').notNull(),
+    envelope: jsonb('envelope').notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('personal_whatsapp_message_identity').on(
+      table.tenantId,
+      table.channelId,
+      table.chat,
+      table.messageId,
+    ),
+    index('personal_whatsapp_message_history').on(
+      table.tenantId,
+      table.channelId,
+      table.chat,
+      table.receivedAt,
+    ),
+  ],
+);
+
 export const channelConnections = pgTable('channel_connections', {
   tenantId: tenantIdColumn(),
   channelId: uuid('channel_id')

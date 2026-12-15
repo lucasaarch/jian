@@ -50,6 +50,21 @@ it('keeps a cross-run tool exchange together or drops both halves', () => {
   ]);
 });
 
+it('keeps an attached photo in the model input without charging its base64 as prompt text', () => {
+  const photo: ChatMessage = {
+    role: 'user',
+    content: [
+      { type: 'image', mediaType: 'image/jpeg', data: Buffer.alloc(512 * 1024).toString('base64') },
+    ],
+  };
+  expect(fitFixture([recent], 32_000, [photo]).messages).toEqual([
+    ...instructions,
+    ...recent,
+    photo,
+  ]);
+  expect(() => fitFixture([], 450, [photo])).toThrow(ContextBudgetError);
+});
+
 it('rejects the request before inference if the required latest file cannot fit', () => {
   expect(() =>
     fitFixture([], 450, [

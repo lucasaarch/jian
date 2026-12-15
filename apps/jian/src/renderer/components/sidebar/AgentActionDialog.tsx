@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import type { AgentAction } from '../../hooks/agents/useAgentActions';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
-import { botOf, encodeBot } from '../../lib/bot/descriptor';
+import { botOf } from '../../lib/bot/descriptor';
 import { deleteAgentMutation, updateAgentMutation } from '../../queries/agents';
 import { BotStudio } from '../avatar/studio/BotStudio';
 import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
@@ -43,18 +43,16 @@ function CustomizeAgentDialog({ agent, open, onClose, onExitComplete }: AgentDia
     <BotStudio
       open={open}
       bot={botOf(agent)}
+      avatar={agent.avatar}
       onOpenChange={(next) => {
         if (!next && !update.isPending) onClose();
       }}
       onExitComplete={onExitComplete}
       busy={update.isPending}
       error={update.error?.message}
-      onDone={(bot) => {
+      onDone={(avatar) => {
         if (open && !update.isPending) {
-          update.mutate(
-            { id: agent.id, changes: { avatar: encodeBot(bot) } },
-            { onSuccess: onClose },
-          );
+          update.mutate({ id: agent.id, changes: { avatar } }, { onSuccess: onClose });
         }
       }}
     />

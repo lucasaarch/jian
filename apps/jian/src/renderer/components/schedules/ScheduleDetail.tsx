@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { History } from 'lucide-react';
 import { useState } from 'react';
 import { type ScheduleInput, schedulesApi } from '../../api/schedules';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
@@ -6,6 +7,7 @@ import { scheduleHistoryQuery, scheduleQuery, schedulesKey } from '../../queries
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
+import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { ScheduleForm } from './ScheduleForm';
 
@@ -156,7 +158,14 @@ export function ScheduleDetail({
               </p>
             ) : null}
             {history.isPending ? <Card role="status">Loading run history…</Card> : null}
-            {history.data?.runs.length === 0 ? <Card>No runs yet.</Card> : null}
+            {history.isSuccess && !history.data.runs.length ? (
+              <EmptyState
+                placement="section"
+                icon={History}
+                title="No runs yet"
+                description="Results will appear here after the first run."
+              />
+            ) : null}
             {history.data?.runs.length ? (
               <Card padding="none">
                 <ul className="divide-y divide-glass-edge">

@@ -6,6 +6,7 @@ import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { CatalogGrid } from '../customize/CatalogGrid';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { Switch } from '../ui/Switch';
 
@@ -103,7 +104,12 @@ export function AgentSkillsPage({
         <section className="grid gap-2">
           <h2 className="text-sm font-medium">Workspace skills</h2>
           {!skills.length ? (
-            <p className="text-sm text-muted">There are no workspace skills yet.</p>
+            <EmptyState
+              placement="section"
+              icon={BookOpen}
+              title="No workspace skills yet"
+              description="Open Manage skills to create or import a skill."
+            />
           ) : null}
           <CatalogGrid>
             {skills.map((skill) => (

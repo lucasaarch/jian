@@ -5,6 +5,7 @@ import jianLogo from '../../assets/jian.svg?no-inline';
 import type { WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EmptyState } from '../ui/EmptyState';
 import { GatewayStatus } from '../ui/GatewayStatus';
 import { Page } from '../ui/Page';
 import { GatewayConnectionDialog } from './GatewayConnectionDialog';
@@ -133,7 +134,12 @@ export function MachinesSettings({ gateways }: { gateways: WorkspaceGateway[] })
             })}
           </ul>
           {gateways.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-muted">No saved connections.</p>
+            <EmptyState
+              placement="section"
+              icon={Server}
+              title="No saved connections"
+              description="Connect a gateway to see it here."
+            />
           ) : null}
         </Card>
         {[restart.error, logs.error].filter(Boolean).map((error) => (

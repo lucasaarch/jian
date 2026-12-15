@@ -185,6 +185,13 @@ export type ReadConversationControlResponses = {
      */
     200: {
         protection: 'auto' | 'full';
+        channelModel?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+            reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+            fast?: boolean;
+        };
         objective: {
             text: string;
             status: 'active' | 'blocked' | 'completed' | 'cancelled';
@@ -216,6 +223,15 @@ export type ReadConversationControlResponse = ReadConversationControlResponses[k
 
 export type UpdateConversationControlData = {
     body: {
+        action: 'channel-model';
+        model: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+            reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+            fast?: boolean;
+        } | null;
+    } | {
         action: 'protection';
         mode: 'auto' | 'full';
     } | {
@@ -284,6 +300,13 @@ export type UpdateConversationControlResponses = {
      */
     200: {
         protection: 'auto' | 'full';
+        channelModel?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+            reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+            fast?: boolean;
+        };
         objective: {
             text: string;
             status: 'active' | 'blocked' | 'completed' | 'cancelled';
@@ -682,6 +705,378 @@ export type SendGroupMessageResponses = {
 
 export type SendGroupMessageResponse = SendGroupMessageResponses[keyof SendGroupMessageResponses];
 
+export type DisconnectPersonalWhatsAppData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/plugins/personal-whatsapp';
+};
+
+export type DisconnectPersonalWhatsAppErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DisconnectPersonalWhatsAppError = DisconnectPersonalWhatsAppErrors[keyof DisconnectPersonalWhatsAppErrors];
+
+export type DisconnectPersonalWhatsAppResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+        accountId: string | null;
+        qr: string | null;
+        retrying?: boolean;
+        error: string | null;
+    };
+};
+
+export type DisconnectPersonalWhatsAppResponse = DisconnectPersonalWhatsAppResponses[keyof DisconnectPersonalWhatsAppResponses];
+
+export type GetPersonalWhatsAppData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/plugins/personal-whatsapp';
+};
+
+export type GetPersonalWhatsAppErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetPersonalWhatsAppError = GetPersonalWhatsAppErrors[keyof GetPersonalWhatsAppErrors];
+
+export type GetPersonalWhatsAppResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+        accountId: string | null;
+        qr: string | null;
+        retrying?: boolean;
+        error: string | null;
+    };
+};
+
+export type GetPersonalWhatsAppResponse = GetPersonalWhatsAppResponses[keyof GetPersonalWhatsAppResponses];
+
+export type ConnectPersonalWhatsAppData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/plugins/personal-whatsapp';
+};
+
+export type ConnectPersonalWhatsAppErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ConnectPersonalWhatsAppError = ConnectPersonalWhatsAppErrors[keyof ConnectPersonalWhatsAppErrors];
+
+export type ConnectPersonalWhatsAppResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+        accountId: string | null;
+        qr: string | null;
+        retrying?: boolean;
+        error: string | null;
+    };
+};
+
+export type ConnectPersonalWhatsAppResponse = ConnectPersonalWhatsAppResponses[keyof ConnectPersonalWhatsAppResponses];
+
+export type ClaimChannelBrowserData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/channel-browser';
+};
+
+export type ClaimChannelBrowserErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ClaimChannelBrowserError = ClaimChannelBrowserErrors[keyof ClaimChannelBrowserErrors];
+
+export type ClaimChannelBrowserResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        request: {
+            type: 'browser-request';
+            requestId: string;
+            conversationId: string;
+            command: {
+                tool: 'browser_open';
+                input: {
+                    /**
+                     * HTTP(S) URL or search query.
+                     */
+                    address?: string;
+                    newTab?: boolean;
+                    /**
+                     * Switch to an existing tab before navigating.
+                     */
+                    tabId?: string;
+                };
+            } | {
+                tool: 'browser_snapshot';
+                input: {
+                    /**
+                     * Show only controls.
+                     */
+                    interactive?: boolean;
+                    /**
+                     * Case-insensitive substring.
+                     */
+                    filter?: string;
+                    offset?: number;
+                };
+            } | {
+                tool: 'browser_act';
+                input: {
+                    action: 'click' | 'hover' | 'fill' | 'select' | 'press' | 'scroll' | 'back' | 'forward' | 'reload';
+                    /**
+                     * Exact ref from the latest snapshot.
+                     */
+                    ref?: string;
+                    /**
+                     * Replacement text or option label.
+                     */
+                    text?: string;
+                    key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                    direction?: 'up' | 'down';
+                };
+            };
+        } | null;
+    };
+};
+
+export type ClaimChannelBrowserResponse = ClaimChannelBrowserResponses[keyof ClaimChannelBrowserResponses];
+
+export type AnswerChannelBrowserData = {
+    body: {
+        requestId: string;
+        reply: {
+            result: string;
+        } | {
+            error: string;
+        };
+    };
+    path: {
+        agentId: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/channel-browser/results';
+};
+
+export type AnswerChannelBrowserErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type AnswerChannelBrowserError = AnswerChannelBrowserErrors[keyof AnswerChannelBrowserErrors];
+
+export type AnswerChannelBrowserResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        accepted: boolean;
+    };
+};
+
+export type AnswerChannelBrowserResponse = AnswerChannelBrowserResponses[keyof AnswerChannelBrowserResponses];
+
 export type ListChannelsData = {
     body?: never;
     path: {
@@ -1026,6 +1421,7 @@ export type StopChannelConnectionResponses = {
         status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
         accountId: string | null;
         qr: string | null;
+        retrying?: boolean;
         error: string | null;
     };
 };
@@ -1091,6 +1487,7 @@ export type GetChannelConnectionResponses = {
         status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
         accountId: string | null;
         qr: string | null;
+        retrying?: boolean;
         error: string | null;
     };
 };
@@ -1156,6 +1553,7 @@ export type RestartChannelConnectionResponses = {
         status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
         accountId: string | null;
         qr: string | null;
+        retrying?: boolean;
         error: string | null;
     };
 };
@@ -1219,6 +1617,8 @@ export type ListContactsResponses = {
     200: Array<{
         id: string;
         channelId: string;
+        personId: string | null;
+        isOwner: boolean;
         scope: 'direct' | 'group';
         address: string;
         title: string | null;
@@ -1231,8 +1631,73 @@ export type ListContactsResponses = {
 
 export type ListContactsResponse = ListContactsResponses[keyof ListContactsResponses];
 
+export type GetContactAvatarData = {
+    body?: never;
+    path: {
+        agentId: string;
+        contactId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/contacts/{contactId}/avatar';
+};
+
+export type GetContactAvatarErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetContactAvatarError = GetContactAvatarErrors[keyof GetContactAvatarErrors];
+
+export type GetContactAvatarResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        avatar: string | null;
+        pending: boolean;
+    };
+};
+
+export type GetContactAvatarResponse = GetContactAvatarResponses[keyof GetContactAvatarResponses];
+
 export type UpdateContactData = {
     body: {
+        linkTo?: string | null;
+        isOwner?: boolean;
         status?: 'pending' | 'approved' | 'blocked';
         aiEnabled?: boolean;
     };
@@ -1292,6 +1757,8 @@ export type UpdateContactResponses = {
     200: {
         id: string;
         channelId: string;
+        personId: string | null;
+        isOwner: boolean;
         scope: 'direct' | 'group';
         address: string;
         title: string | null;
@@ -3471,6 +3938,7 @@ export type ListConversationsResponses = {
             repositories: Array<string>;
         };
         lastCompletedAt?: string;
+        channel?: 'whatsapp' | 'telegram';
         status: 'idle' | 'running' | 'done' | 'pending';
     }>;
 };
@@ -3575,7 +4043,12 @@ export type GetConversationResponses = {
         role: 'system' | 'user' | 'assistant' | 'tool';
         content: unknown;
         createdAt: string;
+        receivedAudio?: {
+            id: string;
+            mediaType: string;
+        };
         liveDelegated?: boolean;
+        inProgress?: boolean;
         liveCall?: {
             durationMs: number;
             summary?: string | null;
@@ -5066,6 +5539,55 @@ export type GetGeneratedImageResponses = {
 };
 
 export type GetGeneratedImageResponse = GetGeneratedImageResponses[keyof GetGeneratedImageResponses];
+
+export type DownloadConversationFileData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+        fileId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/files/{fileId}';
+};
+
+export type DownloadConversationFileErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DownloadConversationFileError = DownloadConversationFileErrors[keyof DownloadConversationFileErrors];
+
+export type DownloadConversationFileResponses = {
+    /**
+     * Default Response
+     */
+    200: Blob | File;
+};
+
+export type DownloadConversationFileResponse = DownloadConversationFileResponses[keyof DownloadConversationFileResponses];
 
 export type ListSpeechVoicesData = {
     body?: never;

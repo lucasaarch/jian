@@ -10,19 +10,35 @@ import { InputField } from '../ui/InputField';
 type ControlRequest = ConversationControl['requests'][number];
 type UpdateControl = (action: ConversationControlAction) => Promise<boolean>;
 
+export function PendingConversationRequests(
+  props: Omit<Parameters<typeof ConversationInterventions>[0], 'requestsOnly'>,
+) {
+  if (!props.control?.requests.length) return null;
+  return (
+    <div className="mx-auto mb-3 max-h-[35dvh] w-full max-w-3xl shrink-0 overflow-y-auto px-5">
+      <p className="sr-only" role="status">
+        The agent is waiting for your response.
+      </p>
+      <ConversationInterventions {...props} requestsOnly />
+    </div>
+  );
+}
+
 export function ConversationInterventions({
   control,
   pending,
   error,
   onUpdate,
+  requestsOnly = false,
 }: {
   control: ConversationControl | undefined;
   pending: boolean;
   error: Error | null;
   onUpdate: UpdateControl;
+  requestsOnly?: boolean;
 }) {
   const requests = control?.requests ?? [];
-  const steering = control?.steering ?? [];
+  const steering = requestsOnly ? [] : (control?.steering ?? []);
   if (!requests.length && !steering.length && !error) return null;
   return (
     <section aria-label="Conversation interventions" className="grid gap-2">

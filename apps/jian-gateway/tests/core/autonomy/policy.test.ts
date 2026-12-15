@@ -69,6 +69,13 @@ describe('evaluateAction', () => {
     ).toBe('review');
   });
 
+  it('requires review for lasting instruction changes in Auto', () => {
+    const change = call('update_instructions', { action: 'clear', expectedVersion: 2 });
+    expect(evaluateAction('auto', call('read_instructions'))).toBe('allow');
+    expect(evaluateAction('auto', change)).toBe('review');
+    expect(evaluateAction('full', change)).toBe('allow');
+  });
+
   it('asks for generic MCP calls and unknown tools in every mode except full', () => {
     expect(
       evaluateAction('auto', call('call_mcp_tool', { id: 'calendar.create', arguments: {} })),

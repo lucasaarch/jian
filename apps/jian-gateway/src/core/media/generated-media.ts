@@ -9,6 +9,8 @@ export interface MediaTurnScope {
   attemptId?: string;
   workerId?: string;
   source?: CommunicationSource;
+  contactThread?: boolean;
+  channel?: 'telegram' | 'whatsapp';
   sources?: ChatSources;
 }
 
@@ -18,6 +20,6 @@ export interface GeneratedMedia<Mime extends string> {
 }
 
 export interface GeneratedMediaStore<Mime extends string> {
-  save(scope: MediaTurnScope, media: GeneratedMedia<Mime>): Promise<string>;
+  save(scope: MediaTurnScope, media: GeneratedMedia<Mime>, analysis?: string): Promise<string>;
   read(tenantId: string, id: string): Promise<GeneratedMedia<Mime> | undefined>;
 }

@@ -1,6 +1,6 @@
 import { Palette } from 'lucide-react';
 import { useState } from 'react';
-import { botOf, encodeBot } from '../../lib/bot/descriptor';
+import { botOf } from '../../lib/bot/descriptor';
 import { Button } from '../ui/Button';
 import { BotStudio } from './studio/BotStudio';
 
@@ -32,9 +32,10 @@ export function FaceActions({
       <BotStudio
         open={studioOpen}
         bot={botOf(agent)}
+        avatar={agent.avatar}
         onOpenChange={setStudioOpen}
-        onDone={(edited) => {
-          onChange(encodeBot(edited));
+        onDone={(avatar) => {
+          onChange(avatar);
           setStudioOpen(false);
         }}
       />

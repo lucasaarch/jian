@@ -1,26 +1,76 @@
 import type { GetConversationResponse } from '@jian/protocol';
 import { appendToolEvent, readToolEvent, type ToolActivity } from './activity';
+import { isAudioType } from './attachments';
 import { type ConversationRow, turnRows } from './turnRows';
+
+type ReceivedAudio = NonNullable<GetConversationResponse[number]['receivedAudio']>;
+export type UserAudio =
+  | ReceivedAudio
+  | { data: string; mediaType: string }
+  | { transcript: string };
 
 export interface ConversationMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   files?: string[];
+  audio?: UserAudio[];
+  images?: { src: string; name: string }[];
   liveDelegated?: boolean;
   writing?: boolean;
   streaming?: boolean;
 }
 
-function messageBody(content: unknown): { text: string; files: string[] } {
-  if (typeof content === 'string') return { text: content, files: [] };
-  if (!Array.isArray(content)) return { text: '', files: [] };
+// Older turns and providers without native audio may only retain the transcript.
+function audioTranscript(data: string) {
+  const header = 'Audio transcript\n\n';
+  if (!data.startsWith(btoa(header))) return;
+  try {
+    const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+    return new TextDecoder().decode(bytes).slice(header.length);
+  } catch {
+    return;
+  }
+}
+
+export function messageBody(content: unknown, recording?: ReceivedAudio) {
+  const audio: UserAudio[] = recording ? [recording] : [];
+  const images: NonNullable<ConversationMessage['images']> = [];
+  if (!Array.isArray(content))
+    return { text: typeof content === 'string' ? content : '', files: [], audio, images };
 
   const text: string[] = [];
   const files: string[] = [];
   for (const part of content) {
     if (!part || typeof part !== 'object') continue;
     if (part.type === 'text' && typeof part.text === 'string') text.push(part.text);
+    if (part.type === 'file') {
+      // A channel message has one attachment. Its model-facing file is the transcript.
+      if (recording) continue;
+      if (typeof part.data === 'string') {
+        if (isAudioType(part.mediaType)) {
+          audio.push({ data: part.data, mediaType: part.mediaType });
+          continue;
+        }
+        const transcript = part.mediaType === 'text/plain' && audioTranscript(part.data);
+        if (transcript) {
+          audio.push({ transcript });
+          continue;
+        }
+      }
+    }
+    if (
+      (part.type === 'image' || part.type === 'file') &&
+      ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(part.mediaType) &&
+      typeof part.data === 'string' &&
+      part.data
+    ) {
+      images.push({
+        src: `data:${part.mediaType};base64,${part.data}`,
+        name: typeof part.filename === 'string' && part.filename ? part.filename : 'Attached image',
+      });
+      continue;
+    }
     if (part.type === 'image' || part.type === 'file') {
       files.push(
         typeof part.filename === 'string'
@@ -31,7 +81,7 @@ function messageBody(content: unknown): { text: string; files: string[] } {
       );
     }
   }
-  return { text: text.join('\n'), files };
+  return { text: text.join('\n'), files, audio, images };
 }
 
 export function historyRows(history: GetConversationResponse | undefined): ConversationRow[] {
@@ -41,6 +91,7 @@ export function historyRows(history: GetConversationResponse | undefined): Conve
   let ended: number | undefined;
   let text = '';
   let calls: ToolActivity[] = [];
+  let live = false;
 
   function finishResponse() {
     if (id) {
@@ -49,7 +100,8 @@ export function historyRows(history: GetConversationResponse | undefined): Conve
           id,
           text,
           calls,
-          saved: true,
+          saved: !live,
+          live,
           elapsed: started !== undefined && ended !== undefined ? ended - started : undefined,
         }),
       );
@@ -58,6 +110,7 @@ export function historyRows(history: GetConversationResponse | undefined): Conve
     ended = undefined;
     text = '';
     calls = [];
+    live = false;
   }
 
   for (const message of history ?? []) {
@@ -72,8 +125,8 @@ export function historyRows(history: GetConversationResponse | undefined): Conve
     if (message.role === 'user') {
       finishResponse();
       started = time;
-      const body = messageBody(message.content);
-      if (body.text.trim() || body.files.length) {
+      const body = messageBody(message.content, message.receivedAudio);
+      if (body.text.trim() || body.files.length || body.audio.length || body.images.length) {
         rows.push({
           id: message.id,
           role: 'user',
@@ -84,6 +137,7 @@ export function historyRows(history: GetConversationResponse | undefined): Conve
       continue;
     }
 
+    if (message.inProgress) live = true;
     id ??= message.id;
     ended = time;
     const parts: unknown[] =

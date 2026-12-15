@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
   type AgentScope,
   type Channel,
@@ -22,6 +22,9 @@ import {
   channels,
   contacts,
   emailBindings,
+  personalWhatsAppChats,
+  personalWhatsAppMessages,
+  personalWhatsAppNames,
   secrets,
 } from '../database/schema.js';
 import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
@@ -44,9 +47,10 @@ export const agentScope = (
     | Pick<typeof contacts, 'tenantId' | 'profileId'>,
   scope: AgentScope,
 ) => and(eq(columns.tenantId, scope.tenantId), eq(columns.profileId, scope.agentId));
-export const scopedChannel = (scope: ChannelScope) =>
+export const scopedChannel = (scope: ChannelScope, personal = false) =>
   and(
     agentScope(channels, scope),
+    eq(channels.personal, personal),
     eq(channels.id, scope.channelId),
     isNull(channels.revokedAt),
     inArray(channels.type, channelTypes),
@@ -69,10 +73,13 @@ export function publicChannel(row: ChannelRow): Channel {
     webhookPath: row.type === 'whatsapp' ? null : `/hooks/${row.type}/${row.id}`,
   };
 }
-export function publicContact(row: ContactRow): Contact {
+const { avatar: _avatar, ...contactColumns } = getTableColumns(contacts);
+export function publicContact(row: Omit<ContactRow, 'avatar'>): Contact {
   return {
     id: row.id,
     channelId: row.channelId,
+    personId: row.personId,
+    isOwner: row.isOwner,
     scope: row.scope,
     address: row.chatId,
     title: row.title,
@@ -107,6 +114,7 @@ export class ChannelStore {
         .where(
           and(
             agentScope(channels, scope),
+            eq(channels.personal, false),
             isNull(channels.revokedAt),
             inArray(channels.type, channelTypes),
           ),
@@ -115,8 +123,8 @@ export class ChannelStore {
     ).map(publicChannel);
   }
 
-  async find(scope: ChannelScope): Promise<ChannelRow> {
-    const [row] = await this.db.select().from(channels).where(scopedChannel(scope));
+  async find(scope: ChannelScope, personal = false): Promise<ChannelRow> {
+    const [row] = await this.db.select().from(channels).where(scopedChannel(scope, personal));
     if (!row) throw new ChannelError(404, 'Channel not found.');
     return row;
   }
@@ -157,6 +165,7 @@ export class ChannelStore {
     hash: string,
     identity?: { address: string; handle: string | null },
     credential?: ChannelCredentials,
+    personal = false,
   ): Promise<ChannelRow> {
     return this.db.transaction(async (tx) => {
       const [agent] = await tx
@@ -188,6 +197,7 @@ export class ChannelStore {
           tenantId: scope.tenantId,
           profileId: scope.agentId,
           type,
+          personal,
           webhookTokenHash: hash,
           ...identity,
         })
@@ -258,14 +268,23 @@ export class ChannelStore {
     return publicChannel(row);
   }
 
-  async revoke(scope: ChannelScope): Promise<void> {
+  async revoke(scope: ChannelScope, personal = false): Promise<void> {
     await this.db.transaction(async (tx) => {
+      await this.lockIdentities(tx, scope);
       const [row] = await tx
         .update(channels)
         .set({ enabled: false, revokedAt: new Date() })
-        .where(scopedChannel(scope))
+        .where(scopedChannel(scope, personal))
         .returning({ id: channels.id });
       if (!row) throw new ChannelError(404, 'Channel not found.');
+      const linked = tx
+        .select({ personId: contacts.personId })
+        .from(contacts)
+        .where(and(agentScope(contacts, scope), eq(contacts.channelId, row.id)));
+      await tx
+        .update(contacts)
+        .set({ personId: null })
+        .where(and(agentScope(contacts, scope), inArray(contacts.personId, linked)));
       await tx
         .delete(emailBindings)
         .where(
@@ -281,15 +300,6 @@ export class ChannelStore {
           ),
         );
       await tx
-        .delete(channelAuth)
-        .where(
-          and(
-            eq(channelAuth.tenantId, scope.tenantId),
-            eq(channelAuth.profileId, scope.agentId),
-            eq(channelAuth.channelId, row.id),
-          ),
-        );
-      await tx
         .delete(channelConnections)
         .where(
           and(
@@ -298,6 +308,41 @@ export class ChannelStore {
             eq(channelConnections.channelId, row.id),
           ),
         );
+      await tx
+        .delete(channelAuth)
+        .where(
+          and(
+            eq(channelAuth.tenantId, scope.tenantId),
+            eq(channelAuth.profileId, scope.agentId),
+            eq(channelAuth.channelId, row.id),
+          ),
+        );
+      if (personal) {
+        await tx
+          .delete(personalWhatsAppChats)
+          .where(
+            and(
+              eq(personalWhatsAppChats.tenantId, scope.tenantId),
+              eq(personalWhatsAppChats.channelId, row.id),
+            ),
+          );
+        await tx
+          .delete(personalWhatsAppNames)
+          .where(
+            and(
+              eq(personalWhatsAppNames.tenantId, scope.tenantId),
+              eq(personalWhatsAppNames.channelId, row.id),
+            ),
+          );
+        await tx
+          .delete(personalWhatsAppMessages)
+          .where(
+            and(
+              eq(personalWhatsAppMessages.tenantId, scope.tenantId),
+              eq(personalWhatsAppMessages.channelId, row.id),
+            ),
+          );
+      }
     });
   }
 
@@ -306,7 +351,7 @@ export class ChannelStore {
     if (!ownedChannels.length) return [];
     return (
       await this.db
-        .select()
+        .select(contactColumns)
         .from(contacts)
         .where(
           and(
@@ -317,23 +362,136 @@ export class ChannelStore {
             ),
           ),
         )
-        .orderBy(desc(contacts.updatedAt))
+        .orderBy(
+          sql`case ${contacts.status} when 'pending' then 0 when 'approved' then 1 else 2 end`,
+          desc(contacts.updatedAt),
+        )
         .limit(1000)
     ).map(publicContact);
   }
 
+  async contactAvatar(scope: AgentScope, id: string) {
+    const [row] = await this.db
+      .select({
+        avatar: contacts.avatar,
+        checked: contacts.avatarCheckedAt,
+        enabled: channels.enabled,
+        status: contacts.status,
+      })
+      .from(contacts)
+      .innerJoin(channels, eq(channels.id, contacts.channelId))
+      .where(
+        and(
+          agentScope(contacts, scope),
+          agentScope(channels, scope),
+          isNull(channels.revokedAt),
+          inArray(channels.type, ['whatsapp', 'telegram']),
+          eq(contacts.id, id),
+        ),
+      );
+    if (!row) throw new ChannelError(404, 'Contact not found.');
+    const avatar = row.avatar?.startsWith('data:image/jpeg;base64,') ? row.avatar : null;
+    return {
+      avatar,
+      pending:
+        !avatar &&
+        row.enabled &&
+        row.status !== 'blocked' &&
+        (!row.checked || row.checked.getTime() > Date.now() - 15000),
+    };
+  }
+
+  // A link affects two rows. Serialize changes and channel removal for this agent only.
+  private async lockIdentities(tx: ChannelTransaction, scope: AgentScope) {
+    const [agent] = await tx
+      .select({ id: agents.id })
+      .from(agents)
+      .where(and(eq(agents.tenantId, scope.tenantId), eq(agents.id, scope.agentId)))
+      .for('update');
+    if (!agent) throw new ChannelError(404, 'Agent not found.');
+  }
+
+  private async linkContact(
+    scope: AgentScope,
+    id: string,
+    otherId: string | null,
+  ): Promise<Contact> {
+    if (id === otherId) throw new ChannelError(400, 'Choose another contact.');
+    return this.db.transaction(async (tx) => {
+      await this.lockIdentities(tx, scope);
+      const ids = otherId ? [id, otherId] : [id];
+      const rows = await tx
+        .select({
+          id: contacts.id,
+          type: channels.type,
+          personId: contacts.personId,
+          scope: contacts.scope,
+        })
+        .from(contacts)
+        .innerJoin(channels, eq(channels.id, contacts.channelId))
+        .where(
+          and(
+            agentScope(contacts, scope),
+            agentScope(channels, scope),
+            isNull(channels.revokedAt),
+            inArray(channels.type, ['whatsapp', 'telegram']),
+            inArray(contacts.id, ids),
+          ),
+        )
+        .orderBy(contacts.id)
+        .for('update', { of: contacts });
+      const [first, second] = rows;
+      if (!first || rows.length !== ids.length) throw new ChannelError(404, 'Contact not found.');
+      if (rows.some((row) => row.scope !== 'direct') || first.type === second?.type)
+        throw new ChannelError(400, 'Choose a direct contact on the other channel.');
+      if (otherId && rows.some((row) => row.personId))
+        throw new ChannelError(409, 'Unlink the existing contact first.');
+      if (!otherId && !first.personId)
+        throw new ChannelError(409, 'This contact is already unlinked.');
+      const updated = await tx
+        .update(contacts)
+        .set({ personId: otherId ? randomUUID() : null })
+        .where(
+          and(
+            agentScope(contacts, scope),
+            !otherId && first.personId
+              ? eq(contacts.personId, first.personId)
+              : inArray(contacts.id, ids),
+          ),
+        )
+        .returning(contactColumns);
+      const current = updated.find((row) => row.id === id);
+      if (!current) throw new ChannelError(404, 'Contact not found.');
+      return publicContact(current);
+    });
+  }
+
   async patchContact(scope: AgentScope, id: string, patch: ContactPatch): Promise<Contact> {
+    const { linkTo, ...changes } = patch;
+    if (linkTo !== undefined) {
+      if (Object.keys(changes).length)
+        throw new ChannelError(400, 'Change contact links separately.');
+      return this.linkContact(scope, id, linkTo);
+    }
     return this.db.transaction(async (tx) => {
       const where = and(agentScope(contacts, scope), eq(contacts.id, id));
       const [contact] = await tx.select().from(contacts).where(where).for('update');
       if (!contact) throw new ChannelError(404, 'Contact not found.');
       const [channel] = await tx
-        .select({ id: channels.id })
+        .select({ id: channels.id, type: channels.type })
         .from(channels)
         .where(scopedChannel({ ...scope, channelId: contact.channelId }));
       if (!channel) throw new ChannelError(404, 'Contact not found.');
+      if (
+        changes.isOwner &&
+        (contact.scope !== 'direct' ||
+          (changes.status ?? contact.status) !== 'approved' ||
+          !['whatsapp', 'telegram'].includes(channel.type))
+      )
+        throw new ChannelError(400, 'Only approved direct contacts can be marked as owner.');
       const next = {
-        ...patch,
+        ...changes,
+        ...(changes.status && changes.status !== 'approved' ? { isOwner: false } : {}),
         ...(patch.status === 'blocked'
           ? { heldMessageId: null, heldMessage: null, heldChannelMessage: null }
           : {}),
@@ -344,7 +502,10 @@ export class ChannelStore {
       if (patch.status === 'blocked')
         await tx
           .update(channelInbox)
-          .set({ status: 'discarded' })
+          .set({
+            status: 'discarded',
+            message: sql`${channelInbox.message} - 'media' - 'attachment'`,
+          })
           .where(
             and(
               eq(channelInbox.tenantId, scope.tenantId),
@@ -435,7 +596,7 @@ export class ChannelStore {
           profileId: row.profileId,
           channelId: row.id,
           generation,
-          message: { ...incoming, contactId: contact.id },
+          message: { ...incoming, media: keep ? incoming.media : undefined, contactId: contact.id },
           status: keep ? 'pending' : 'discarded',
         })
         .onConflictDoNothing()
@@ -457,8 +618,8 @@ export class ChannelStore {
     );
   }
 
-  async connection(scope: ChannelScope): Promise<ChannelConnection> {
-    const row = await this.find(scope);
+  async connection(scope: ChannelScope, personal = false): Promise<ChannelConnection> {
+    const row = await this.find(scope, personal);
     if (row.type !== 'whatsapp') throw new ChannelError(404, 'Linked device not found.');
     const [state] = await this.db
       .select()
@@ -485,11 +646,16 @@ export class ChannelStore {
       accountId: state.accountId,
       qr,
       error: state.error,
+      retrying: state.desired && state.status === 'error',
     };
   }
 
-  async setConnection(scope: ChannelScope, desired: boolean): Promise<ChannelConnection> {
-    const channel = await this.find(scope);
+  async setConnection(
+    scope: ChannelScope,
+    desired: boolean,
+    personal = false,
+  ): Promise<ChannelConnection> {
+    const channel = await this.find(scope, personal);
     if (channel.type !== 'whatsapp') throw new ChannelError(404, 'Linked device not found.');
     const where = and(
       eq(channelConnections.tenantId, scope.tenantId),
@@ -527,6 +693,6 @@ export class ChannelStore {
             ),
           );
     });
-    return this.connection(scope);
+    return this.connection(scope, personal);
   }
 }

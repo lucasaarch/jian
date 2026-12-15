@@ -10,6 +10,8 @@ import {
   contactPatchSchema,
   contactSchema,
 } from '../../../core/channels/channel.js';
+import { browserCommand } from '../../../core/runtime/browser-tools.js';
+import { answerBrowser, claimBrowser } from '../../channels/channel-browser.js';
 import type { ChannelService } from '../../channels/channel-service.js';
 import type { HttpController } from '../http-controller.js';
 import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
@@ -55,6 +57,99 @@ export class ChannelsController implements HttpController {
 
   register(app: FastifyInstance) {
     const route = app.withTypeProvider<ZodTypeProvider>();
+    for (const [method, operationId] of [
+      ['GET', 'getPersonalWhatsApp'],
+      ['POST', 'connectPersonalWhatsApp'],
+      ['DELETE', 'disconnectPersonalWhatsApp'],
+    ] as const) {
+      route.route({
+        method,
+        url: `${agents}/plugins/personal-whatsapp`,
+        schema: {
+          ...metadata,
+          'x-jian-desktop': 'local',
+          operationId,
+          params: agentParams,
+          response: { ...errors, 200: connectionSchema },
+        },
+        handler: async (request, reply) => {
+          if (request.tenantId !== 'local') return reply.code(401).send(httpError.unauthorized);
+          const scope = { tenantId: request.tenantId, ...request.params };
+          reply.header('Cache-Control', 'no-store');
+          const plugin = this.service.personalWhatsApp;
+          return result(reply, () =>
+            method === 'GET'
+              ? plugin.status(scope)
+              : method === 'POST'
+                ? plugin.connect(scope)
+                : plugin.disconnect(scope),
+          );
+        },
+      });
+    }
+    const threadParams = agentParams.extend({ conversationId: z.uuid() });
+    const browser = `${agents}/conversations/:conversationId/channel-browser`;
+    route.post(
+      browser,
+      {
+        schema: {
+          ...metadata,
+          operationId: 'claimChannelBrowser',
+          params: threadParams,
+          response: {
+            ...errors,
+            200: z.object({
+              request: z
+                .object({
+                  type: z.literal('browser-request'),
+                  requestId: z.uuid(),
+                  conversationId: z.uuid(),
+                  command: browserCommand,
+                })
+                .nullable(),
+            }),
+          },
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        return {
+          request: await claimBrowser(this.service.store.db, {
+            ...request.params,
+            tenantId: request.tenantId,
+          }),
+        };
+      },
+    );
+    route.post(
+      `${browser}/results`,
+      {
+        schema: {
+          ...metadata,
+          operationId: 'answerChannelBrowser',
+          params: threadParams,
+          body: z.object({
+            requestId: z.uuid(),
+            reply: z.union([
+              z.strictObject({ result: z.string().max(20000) }),
+              z.strictObject({ error: z.string().max(1000) }),
+            ]),
+          }),
+          response: { ...errors, 200: z.object({ accepted: z.boolean() }) },
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        const accepted = await answerBrowser(
+          this.service.store.db,
+          { ...request.params, tenantId: request.tenantId },
+          request.body.requestId,
+          request.body.reply,
+        );
+        if (!accepted) return reply.code(404).send(httpError.notFound);
+        return { accepted };
+      },
+    );
     route.get(
       channels,
       {
@@ -176,6 +271,26 @@ export class ChannelsController implements HttpController {
         return result(reply, () =>
           this.service.store.listContacts({ tenantId, ...request.params }),
         );
+      },
+    );
+    route.get(
+      `${contact}/avatar`,
+      {
+        schema: {
+          ...metadata,
+          operationId: 'getContactAvatar',
+          params: contactParams,
+          response: {
+            ...errors,
+            200: z.object({ avatar: z.string().nullable(), pending: z.boolean() }),
+          },
+        },
+      },
+      async (request, reply) => {
+        if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+        const { contactId, ...scope } = { tenantId: request.tenantId, ...request.params };
+        reply.header('Cache-Control', 'no-store');
+        return result(reply, () => this.service.store.contactAvatar(scope, contactId));
       },
     );
     route.patch(

@@ -2,15 +2,22 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ChevronRight, Plug } from 'lucide-react';
 import { useState } from 'react';
 import { type OfficialPlugin, officialPluginsApi } from '../../api/local-mcp';
-import background from '../../assets/plugin-logos/examples-background.jpg?no-inline';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { AgentFace } from '../avatar/AgentFace';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { EmptyState, NoMatches } from '../ui/EmptyState';
 import { Overlay } from '../ui/Overlay';
 import { SearchField } from '../ui/SearchField';
 
-const examples: Record<OfficialPlugin['id'], readonly string[]> = {
+type ExamplePlugin = Pick<OfficialPlugin, 'name'> & { id: OfficialPlugin['id'] | 'whatsapp' };
+
+const examples: Record<ExamplePlugin['id'], readonly string[]> = {
+  whatsapp: [
+    'Summarize my unread WhatsApp conversations and flag anything that needs a reply.',
+    'Check what time we agreed to meet in a recent WhatsApp conversation.',
+    'Draft a WhatsApp reply based on the last few messages.',
+  ],
   github: [
     'Summarize the open pull requests in a repository, including their reviews and checks.',
     'Read a GitHub issue and draft a concise response to the discussion.',
@@ -33,7 +40,7 @@ export function OfficialPluginMark({
   logo,
   className,
 }: {
-  plugin: OfficialPlugin['id'];
+  plugin: ExamplePlugin['id'];
   logo: string;
   className: string;
 }) {
@@ -51,30 +58,26 @@ export function OfficialPluginExamples({
   logo,
   onChoose,
 }: {
-  plugin: OfficialPlugin;
+  plugin: ExamplePlugin;
   logo: string;
   onChoose: (prompt: string) => void;
 }) {
   return (
     <section aria-label="Example requests" className="grid min-w-0 gap-2">
       <h2 className="text-sm font-medium">Try asking</h2>
-      <div className="relative isolate overflow-hidden rounded-3xl border border-glass-edge bg-surface">
-        <img src={background} alt="" className="absolute inset-0 size-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-br from-surface/70 via-surface/50 to-indigo-950/60" />
-        <ul className="relative mx-auto grid w-full max-w-3xl gap-3 p-4 sm:p-6">
+      <div className="overflow-hidden rounded-panel border border-glass-edge bg-panel">
+        <ul className="divide-y divide-glass-edge">
           {examples[plugin.id].map((prompt) => (
             <li key={prompt}>
               <button
                 type="button"
                 onClick={() => onChoose(prompt)}
                 aria-label={`Use example for ${plugin.name}: ${prompt}`}
-                className="group flex min-h-16 w-full items-center gap-3 rounded-2xl border border-glass-edge/70 bg-canvas/75 px-4 py-3 text-left text-sm leading-relaxed text-ink shadow-glass backdrop-blur-md transition-colors hover:bg-canvas/90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                className="flex min-h-11 w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-ink transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               >
                 <OfficialPluginMark plugin={plugin.id} logo={logo} className="size-4 shrink-0" />
                 <span className="min-w-0 flex-1">{prompt}</span>
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-glass-press transition-colors group-hover:bg-glass-hover">
-                  <ArrowRight size={16} aria-hidden="true" />
-                </span>
+                <ArrowRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
               </button>
             </li>
           ))}
@@ -264,12 +267,20 @@ function OfficialPluginTools({
                 </li>
               ))}
             </ul>
+          ) : catalog.data.length ? (
+            <NoMatches
+              placement="section"
+              searchOnly
+              title="No matching tools"
+              onClear={() => setSearch('')}
+            />
           ) : (
-            <p className="text-sm text-muted">
-              {catalog.data.length
-                ? 'No tools match this search.'
-                : 'No tools were returned. Check the connection and its permissions.'}
-            </p>
+            <EmptyState
+              placement="section"
+              icon={Plug}
+              title="No tools available"
+              description="Check the connection and its permissions."
+            />
           )}
         </>
       ) : null}

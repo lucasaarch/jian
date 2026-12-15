@@ -1,5 +1,7 @@
+import { Server } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
+import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { Select } from '../ui/Select';
 
@@ -23,12 +25,16 @@ export function GatewaySettingsPage({
       intro={intro}
       titleActions={
         gateways.length > 1 && gateway ? (
-          <Select
-            label="Gateway"
-            value={gateway.id}
-            options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
-            onChange={setChosen}
-          />
+          <div className="w-40 max-w-full shrink-0">
+            <Select
+              look="field"
+              compact
+              label="Gateway"
+              value={gateway.id}
+              options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
+              onChange={setChosen}
+            />
+          </div>
         ) : null
       }
     >
@@ -37,7 +43,12 @@ export function GatewaySettingsPage({
           {children(gateway)}
         </div>
       ) : (
-        <p className="text-sm text-muted">Connect a gateway to manage its settings.</p>
+        <EmptyState
+          placement="page"
+          icon={Server}
+          title="No gateway connected"
+          description="Connect a gateway to manage its settings."
+        />
       )}
     </Page>
   );

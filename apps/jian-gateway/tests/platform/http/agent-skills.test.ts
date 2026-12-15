@@ -50,6 +50,7 @@ it('preserves defaults and observes an owner toggle in the next run of only that
       throw new Error('Unexpected history');
     },
   };
+  let linkedAgent: string | undefined;
   const agentSkills = new AgentSkills(
     {
       async disabled(tenantId, agentId) {
@@ -65,6 +66,7 @@ it('preserves defaults and observes an owner toggle in the next run of only that
       },
     },
     store,
+    async (tenantId, agentId) => tenantId === 'owner' && agentId === linkedAgent,
   );
   const app = Fastify();
   app.setValidatorCompiler(validatorCompiler);
@@ -100,6 +102,16 @@ it('preserves defaults and observes an owner toggle in the next run of only that
       skills: [{ enabled: true, name: 'garden' }],
       nextOffset: null,
     });
+    const hasWhatsApp = async (id: string) =>
+      (await request(`${id}/skills`, 'owner'))
+        .json()
+        .builtins.some(({ name }: { name: string }) => name === 'personal-whatsapp');
+    expect(await hasWhatsApp(first)).toBe(false);
+    linkedAgent = first;
+    expect(await hasWhatsApp(first)).toBe(true);
+    expect(await hasWhatsApp(second)).toBe(false);
+    linkedAgent = undefined;
+    expect(await hasWhatsApp(first)).toBe(false);
     expect((await request(`${first}/skills/garden`, 'owner', false)).json()).toEqual({
       enabled: false,
     });

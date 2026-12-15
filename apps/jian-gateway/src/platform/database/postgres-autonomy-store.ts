@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   type ApprovalDecision,
   AutonomyConflictError,
@@ -9,16 +9,20 @@ import {
   type ControlRequest,
   type ControlSteering,
   type ControlWorker,
+  channelModelSchema,
   type Objective,
   type ObjectiveChange,
   type Scope,
   type TurnScope,
 } from '../../core/autonomy/store.js';
 import type { JianDatabase } from './postgres-database.js';
-import { type RunAutonomy, runs, sessions } from './schema.js';
+import { providers, type RunAutonomy, runs, sessions } from './schema.js';
 
 type Transaction = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
-type ConversationControl = Pick<typeof sessions.$inferSelect, 'objective' | 'protection'>;
+type ConversationControl = Pick<
+  typeof sessions.$inferSelect,
+  'objective' | 'protection' | 'origin' | 'model'
+>;
 type LiveRun = { id: string; attemptId: string; state: RunAutonomy };
 const leaseMs = 180_000;
 const maxContinuations = 25;
@@ -51,7 +55,12 @@ function currentLease() {
 
 async function lockConversation(tx: Transaction, scope: Scope): Promise<ConversationControl> {
   const [session] = await tx
-    .select({ protection: sessions.protection, objective: sessions.objective })
+    .select({
+      protection: sessions.protection,
+      objective: sessions.objective,
+      origin: sessions.origin,
+      model: sessions.model,
+    })
     .from(sessions)
     .where(conversationScope(scope))
     .for('update');
@@ -114,7 +123,10 @@ function activeWorker(state: RunAutonomy, workerId: string | undefined): boolean
 
 function control(session: ConversationControl, run: LiveRun | null): Control {
   return {
-    ...session,
+    protection: session.protection,
+    objective: session.objective,
+    ...(session.origin === 'channel' &&
+      session.model && { channelModel: channelModelSchema.safeParse(session.model).data }),
     runId: run?.id ?? null,
     requests:
       run?.state.requests
@@ -191,7 +203,7 @@ function resolveRequest(
 
 function updateRun(
   run: LiveRun,
-  action: Exclude<ControlAction, { action: 'protection' }>,
+  action: Exclude<ControlAction, { action: 'protection' | 'channel-model' }>,
 ): boolean {
   if (action.action === 'answer' || action.action === 'approve')
     return resolveRequest(run.state, action);
@@ -239,6 +251,28 @@ export class PostgresAutonomyStore implements AutonomyStore {
     return this.db.transaction(async (tx) => {
       const session = await lockConversation(tx, scope);
       const run = await lockRun(tx, scope);
+      if (action.action === 'channel-model') {
+        if (session.origin !== 'channel' || run)
+          throw new AutonomyConflictError('Choose a model on an idle channel conversation.');
+        const { model } = action;
+        if (model) {
+          const [account] = await tx
+            .select({ id: providers.id })
+            .from(providers)
+            .where(
+              and(
+                eq(providers.tenantId, scope.tenantId),
+                eq(providers.id, model.accountId),
+                eq(providers.kind, model.provider),
+                eq(providers.active, true),
+                isNull(providers.revokedAt),
+              ),
+            );
+          if (!account) throw new AutonomyConflictError('Select an active model account.');
+        }
+        await tx.update(sessions).set({ model }).where(conversationScope(scope));
+        return ownerControl(tx, scope, { ...session, model }, run);
+      }
       if (action.action === 'protection') {
         const changes = { protection: action.mode };
         await tx.update(sessions).set(changes).where(conversationScope(scope));

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   type AgentScope,
@@ -6,8 +6,12 @@ import {
   type Incoming,
   incomingSchema,
 } from '../../core/channels/channel.js';
-import type { CommunicationRunner } from '../../core/communications/runner.js';
+import type {
+  CommunicationAttachment,
+  CommunicationRunner,
+} from '../../core/communications/runner.js';
 import type { Logger } from '../../core/ports/index.js';
+import { visibleFiles } from '../database/postgres-conversation-files.js';
 import {
   channelConnections,
   channelInbox,
@@ -15,6 +19,8 @@ import {
   contacts,
   deliveries,
   emailThreads,
+  mediaAssets,
+  messages,
 } from '../database/schema.js';
 import {
   agentScope,
@@ -28,10 +34,34 @@ import {
 import { claimContact } from './contact-lease.js';
 
 type Delivery = typeof deliveries.$inferSelect;
-const inboxPayload = incomingSchema.extend({ contactId: z.uuid() });
+const inboxPayload = incomingSchema.extend({
+  contactId: z.uuid(),
+  originalAudio: z
+    .object({
+      data: z.string(),
+      filename: z.string(),
+      mediaType: z.string(),
+      transcript: z.string().optional(),
+      voice: z.boolean(),
+    })
+    .optional(),
+  attachment: z
+    .object({
+      type: z.enum(['image', 'file']),
+      filename: z.string(),
+      mediaType: z.string(),
+      data: z.string(),
+    })
+    .optional(),
+});
 const retryPauseMs = 20_000;
 
 export class ChannelQueue {
+  private readonly active = new Map<string, Promise<void>>();
+  async drain() {
+    await Promise.allSettled(this.active.values());
+  }
+
   private readonly retries = new Map<string, number>();
 
   constructor(
@@ -44,6 +74,17 @@ export class ChannelQueue {
       signal: AbortSignal,
     ) => Promise<string | null>,
     private readonly canSend: (channel: ChannelRow) => boolean,
+    private readonly receiveMedia: (
+      channel: ChannelRow,
+      incoming: Incoming,
+      signal: AbortSignal,
+    ) => Promise<{ text: string; attachment?: CommunicationAttachment }>,
+    private readonly typing: (
+      channel: ChannelRow,
+      address: string,
+      generation: number,
+      signal: AbortSignal,
+    ) => void,
   ) {}
 
   private async acceptTurn(
@@ -99,13 +140,50 @@ export class ChannelQueue {
           );
         if (!pairing) return this.discard(inbox);
       }
-      const timeout = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
+      const timeout =
+        channel.type === 'telegram' || channel.type === 'whatsapp'
+          ? lease.watch(signal, current.isOwner)
+          : AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
+      if (channel.type === 'whatsapp' || channel.type === 'telegram')
+        this.typing(channel, incoming.address, inbox.generation, timeout);
+      if (channel.type === 'whatsapp' && incoming.media) {
+        const resolved = await this.receiveMedia(channel, incoming, timeout);
+        timeout.throwIfAborted();
+        Object.assign(incoming, resolved, { media: undefined });
+        // Preserve exactly the same input across a resumed turn, even after the download expires.
+        await db.transaction(async (tx) => {
+          await lease.fence(tx);
+          await tx
+            .update(channelInbox)
+            .set({ message: incoming })
+            .where(
+              and(
+                eq(channelInbox.id, inbox.id),
+                eq(channelInbox.tenantId, scope.tenantId),
+                eq(channelInbox.channelId, channel.id),
+                eq(channelInbox.status, 'pending'),
+              ),
+            );
+        });
+      }
       const reply = await this.run({
         ...scope,
         conversationId: current.sessionId ?? undefined,
         requestId: inbox.id,
         source: 'channel',
+        sender:
+          channel.type === 'telegram' || channel.type === 'whatsapp'
+            ? {
+                contactId: current.id,
+                personId: current.personId,
+                channel: channel.type,
+                group: current.scope === 'group',
+                isOwner: current.scope === 'direct' && current.isOwner,
+              }
+            : undefined,
         text: incoming.text,
+        attachment: incoming.attachment,
+        originalAudio: incoming.originalAudio,
         signal: timeout,
       });
       await db.transaction(async (tx) => {
@@ -127,6 +205,27 @@ export class ChannelQueue {
               eq(contacts.channelId, channel.id),
             ),
           );
+        if (channel.type === 'whatsapp') {
+          const ids = await replyMedia(tx, scope, reply);
+          for (const [mediaId, sourceRunId] of ids) {
+            await tx
+              .insert(deliveries)
+              .values({
+                id: stableId('channel-media', inbox.id, mediaId),
+                profileId: scope.agentId,
+                tenantId: scope.tenantId,
+                channelId: channel.id,
+                chatId: incoming.address,
+                mediaId,
+                sourceRunId,
+                // now() is constant inside a transaction. Preserve tool order instead of UUID order.
+                createdAt: sql`clock_timestamp()`,
+                status: 'pending',
+                connectionGeneration: inbox.generation || null,
+              })
+              .onConflictDoNothing();
+          }
+        }
         const remoteText = reply.text.trim().slice(0, 16000);
         if (channel.type !== 'api' && remoteText) {
           await this.saveThread(tx, channel, incoming);
@@ -138,6 +237,7 @@ export class ChannelQueue {
               tenantId: scope.tenantId,
               channelId: channel.id,
               notice: remoteText,
+              createdAt: sql`clock_timestamp()`,
               chatId: incoming.address,
               runId: reply.runId,
               status: 'pending',
@@ -188,7 +288,10 @@ export class ChannelQueue {
   ) {
     await tx
       .update(channelInbox)
-      .set({ status })
+      .set({
+        status,
+        message: sql`${channelInbox.message} - 'media' - 'attachment' - 'originalAudio'`,
+      })
       .where(
         and(
           eq(channelInbox.id, entry.id),
@@ -222,21 +325,33 @@ export class ChannelQueue {
           eq(contacts.aiEnabled, true),
         ),
       )
-      .where(eq(channelInbox.status, 'pending'))
+      .where(
+        and(
+          eq(channelInbox.status, 'pending'),
+          sql`not exists (
+        select 1 from channel_inbox earlier where earlier.tenant_id = ${channelInbox.tenantId}
+          and earlier.channel_id = ${channelInbox.channelId} and earlier.status = 'pending'
+          and earlier.message->>'contactId' = ${channelInbox.message}->>'contactId'
+          and (earlier.received_at, earlier.id) < (${channelInbox.receivedAt},${channelInbox.id})
+        )`,
+        ),
+      )
       .orderBy(asc(channelInbox.receivedAt))
       .limit(24);
     const now = Date.now();
     for (const [id, after] of this.retries) if (after <= now) this.retries.delete(id);
     for (const { inbox, channel } of batch) {
-      if (signal.aborted) break;
-      if (this.retries.has(inbox.id)) continue;
-      try {
-        await this.acceptTurn(channel, inbox, signal);
-      } catch {
-        this.retries.set(inbox.id, now + retryPauseMs);
-        if (!signal.aborted)
-          this.logger.warn('Channel message will be retried', { channelId: channel.id });
-      }
+      if (signal.aborted || this.active.size >= 8) break;
+      if (this.active.has(inbox.id) || this.retries.has(inbox.id)) continue;
+      // Waiting for one contact's approval must not stall the entire inbox.
+      const task = this.acceptTurn(channel, inbox, signal)
+        .catch(() => {
+          this.retries.set(inbox.id, Date.now() + retryPauseMs);
+          if (!signal.aborted)
+            this.logger.warn('Channel message will be retried', { channelId: channel.id });
+        })
+        .finally(() => this.active.delete(inbox.id));
+      this.active.set(inbox.id, task);
     }
   }
 
@@ -324,7 +439,7 @@ export class ChannelQueue {
         ),
       )
       .where(eq(deliveries.status, 'pending'))
-      .orderBy(asc(deliveries.createdAt))
+      .orderBy(asc(deliveries.createdAt), asc(deliveries.mediaId))
       .limit(64);
     for (const { delivery, channel } of rows) {
       if (signal.aborted) break;
@@ -412,4 +527,67 @@ export class ChannelQueue {
       }
     }
   }
+}
+
+// The stored results survive a worker restart. Unreferenced assets from failed attempts
+// and IDs returned by unrelated tools must never be forwarded to the contact.
+async function replyMedia(
+  tx: ChannelTransaction,
+  scope: AgentScope,
+  reply: { conversationId: string; runId: string },
+) {
+  const requested = new Map<string, string>();
+  const rows = await tx
+    .select({ content: messages.content })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.tenantId, scope.tenantId),
+        eq(messages.profileId, scope.agentId),
+        eq(messages.runId, reply.runId),
+        eq(messages.sessionId, reply.conversationId),
+        eq(messages.role, 'user'),
+        sql`${messages.content}::json->'message'->>'role' = 'tool'`,
+      ),
+    )
+    .orderBy(asc(messages.seq));
+  for (const row of rows) {
+    const { message } = JSON.parse(row.content);
+    for (const part of message.content) {
+      if (part.type !== 'tool-result' || part.isError) continue;
+      const output = part.output;
+      const id =
+        part.toolName === 'generate_image'
+          ? output?.imageId
+          : part.toolName === 'generate_speech'
+            ? output?.audioId
+            : part.toolName === 'send_conversation_file'
+              ? (output?.audioId ?? output?.imageId ?? output?.fileId)
+              : undefined;
+      if (z.uuid().safeParse(id).success && !requested.has(id)) requested.set(id, part.toolName);
+    }
+  }
+  const ids = new Map<string, string>();
+  if (!requested.size) return ids;
+  const assets = await tx
+    .select({ id: mediaAssets.id, key: mediaAssets.sourceKey, run: mediaAssets.runId })
+    .from(mediaAssets)
+    .where(
+      and(
+        visibleFiles({ ...scope, conversationId: reply.conversationId }),
+        inArray(mediaAssets.id, [...requested.keys()]),
+      ),
+    );
+  const available = new Map(assets.map((asset) => [asset.id, asset]));
+  for (const [id, tool] of requested) {
+    const asset = available.get(id);
+    if (!asset?.run) continue;
+    if (
+      tool === 'send_conversation_file' ||
+      (asset.run === reply.runId &&
+        asset.key === `generated-${tool === 'generate_image' ? 'image' : 'audio'}:${id}`)
+    )
+      ids.set(id, asset.run);
+  }
+  return ids;
 }

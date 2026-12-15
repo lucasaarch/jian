@@ -184,10 +184,73 @@ export const ActivityHandoff: StoryObj<typeof meta> = {
     const transcript = within(log);
     await expect(transcript.getByRole('status')).toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Finish tool' }));
-    await transcript.findByRole('button', { name: /Spring gardening/ });
+    await userEvent.click(await transcript.findByRole('button', { name: /Spring gardening/ }));
     await userEvent.click(canvas.getByRole('button', { name: 'Save reply' }));
-    await transcript.findByRole('button', { name: /Worked for/ });
+    await transcript.findByRole('link', { name: 'Spring guide' });
     await expect(transcript.queryByRole('status')).toBeNull();
+    await userEvent.click(transcript.getByRole('button', { name: /Spring gardening/ }));
+    await expect(transcript.getByRole('button', { name: /Spring gardening/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+  },
+};
+
+export const ActivityUpdates: StoryObj<typeof meta> = {
+  args: { messages: [] },
+  render: function ActivityUpdates(args) {
+    const [step, setStep] = useState(0);
+    const messages = turnRows({
+      id: 'live',
+      text: '',
+      live: true,
+      calls: [
+        {
+          id: 'read',
+          name: 'read_instructions',
+          offset: 0,
+          result: { output: 'Prior rules', failed: false },
+        },
+        ...[1, 2, 3]
+          .filter((n) => step >= n * 2 - 1)
+          .map((n) => ({
+            id: `write-${n}`,
+            name: 'update_instructions',
+            offset: 0,
+            result: step >= n * 2 ? { output: `Change ${n}`, failed: false } : undefined,
+          })),
+      ],
+    });
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <button type="button" onClick={() => setStep(step + 1)}>
+          Next event
+        </button>
+        <ConversationBody {...args} messages={messages} />
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    const transcript = within(canvas.getByRole('log'));
+    const next = () => userEvent.click(canvas.getByRole('button', { name: 'Next event' }));
+    await userEvent.click(transcript.getByRole('button'));
+    await next();
+    await expect(transcript.getByRole('status')).toBeInTheDocument();
+    await expect(transcript.getByText('Prior rules')).toBeInTheDocument();
+    await next();
+    await userEvent.click(transcript.getByRole('button', { name: 'Updated agent instructions' }));
+    await next();
+    await expect(transcript.getByText('Change 1')).toBeInTheDocument();
+    await next();
+    await expect(transcript.getByText('Prior rules')).toBeInTheDocument();
+    await expect(transcript.getByText('Change 1')).toBeInTheDocument();
+    await userEvent.click(transcript.getByRole('button', { name: 'Tool activity' }));
+    await next();
+    await next();
+    await expect(transcript.getByRole('button', { name: 'Tool activity' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   },
 };
 
@@ -360,21 +423,94 @@ function fixtureWave() {
   return bytes;
 }
 
-export const VoiceReply: StoryObj<typeof meta> = {
-  beforeEach: () => {
-    const fetch = window.fetch;
-    window.fetch = async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
-      if (url.endsWith(`/v1/media/audio/${generatedId}`)) {
-        return new Response(fixtureWave(), { headers: { 'content-type': 'audio/wav' } });
-      }
-      if (url.startsWith('blob:')) throw new TypeError('Blob fetch blocked by connect-src');
-      return fetch(input, init);
-    };
-    return () => {
-      window.fetch = fetch;
-    };
+const withVoiceReply = () => {
+  const fetch = window.fetch;
+  window.fetch = async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.endsWith(`/v1/media/audio/${generatedId}`)) {
+      return new Response(fixtureWave(), { headers: { 'content-type': 'audio/wav' } });
+    }
+    if (url.endsWith(`/v1/agents/mira/conversations/garden/files/${generatedId}`)) {
+      return new Response(fixtureWave(), {
+        headers: { 'content-type': 'application/octet-stream' },
+      });
+    }
+    if (url.startsWith('blob:')) throw new TypeError('Blob fetch blocked by connect-src');
+    return fetch(input, init);
+  };
+  return () => {
+    window.fetch = fetch;
+  };
+};
+
+export const ReceivedVoice: StoryObj<typeof meta> = {
+  beforeEach: withVoiceReply,
+  args: {
+    agent: { id: 'mira', name: 'Mira', avatar: null },
+    conversationId: 'garden',
+    messages: historyRows([
+      {
+        id: 'recording',
+        role: 'user',
+        receivedAudio: { id: generatedId, mediaType: 'audio/wav' },
+        content: [
+          {
+            type: 'file',
+            filename: 'WhatsApp audio.wav',
+            mediaType: 'text/plain',
+            data: btoa('Audio transcript\n\nWater the garden.'),
+          },
+        ],
+        createdAt: savedAt,
+      },
+      {
+        id: 'answer',
+        role: 'assistant',
+        content: 'I heard you. The garden needs water.',
+        createdAt: savedAt,
+      },
+    ]),
   },
+  play: async ({ canvas }) => {
+    const log = within(canvas.getByRole('log'));
+    const play = await log.findByRole('button', { name: 'Play voice message' });
+    const position = log.getByRole('slider');
+    await waitFor(() => expect(position).toBeEnabled());
+    await userEvent.click(play);
+    await userEvent.click(await log.findByRole('button', { name: 'Pause voice message' }));
+    fireEvent.input(position, { target: { value: '2' } });
+    await expect(canvas.getByRole('log').querySelector('audio')?.currentTime).toBeCloseTo(2);
+    await expect(log.queryByRole('list', { name: 'Attachments' })).toBeNull();
+  },
+};
+
+export const TranscribedVoice: StoryObj<typeof meta> = {
+  args: {
+    messages: historyRows([
+      {
+        id: 'earlier-recording',
+        role: 'user',
+        content: [
+          {
+            type: 'file',
+            mediaType: 'text/plain',
+            filename: 'WhatsApp audio.ogg',
+            data: btoa('Audio transcript\n\nWater the garden.'),
+          },
+        ],
+        createdAt: savedAt,
+      },
+    ]),
+  },
+  play: async ({ canvas }) => {
+    const toggle = canvas.getByRole('button', { expanded: false });
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  },
+};
+
+export const VoiceReply: StoryObj<typeof meta> = {
+  beforeEach: withVoiceReply,
   args: {
     messages: historyRows([
       {
@@ -450,6 +586,135 @@ export const VoiceReply: StoryObj<typeof meta> = {
   },
 };
 
+export const ChannelMediaProgress: StoryObj<typeof meta> = {
+  beforeEach: withVoiceReply,
+  args: {
+    activityStatus: 'Working…',
+    messages: historyRows([
+      {
+        id: 'request',
+        role: 'user',
+        content: 'Send a voice reply and an image.',
+        createdAt: savedAt,
+      },
+      {
+        id: 'calls',
+        role: 'assistant',
+        inProgress: true,
+        createdAt: savedAt,
+        content: [
+          {
+            type: 'tool-call',
+            toolName: 'generate_speech',
+            toolCallId: 'voice',
+            input: { text: 'Hello from the garden.' },
+          },
+          {
+            type: 'tool-call',
+            toolName: 'generate_image',
+            toolCallId: 'art',
+            input: { prompt: 'A garden.' },
+          },
+        ],
+      },
+      {
+        id: 'audio',
+        role: 'tool',
+        inProgress: true,
+        createdAt: savedAt,
+        content: [
+          {
+            type: 'tool-result',
+            toolName: 'generate_speech',
+            toolCallId: 'voice',
+            output: { audioId: generatedId },
+          },
+        ],
+      },
+    ]),
+  },
+  play: async ({ canvas }) => {
+    const transcript = within(canvas.getByRole('log'));
+    const player = await transcript.findByRole('button', { name: 'Play voice reply' });
+    const progress = canvas.getByRole('status');
+    const toggle = transcript.getByRole('button', { name: 'Worked' });
+    await expect(
+      toggle.compareDocumentPosition(player) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(
+      player.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    const details = transcript.getByRole('region', { name: 'Turn activity' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(details).toBeVisible());
+    await expect(player).toBeInTheDocument();
+    await userEvent.click(toggle);
+    await waitFor(() => expect(details).not.toBeInTheDocument());
+    await expect(player).toBeInTheDocument();
+  },
+};
+
+export const SavedMediaBlocks: StoryObj<typeof meta> = {
+  beforeEach: withVoiceReply,
+  args: {
+    messages: turnRows({
+      id: 'saved-reply',
+      text: 'Here you go.',
+      elapsed: 21000,
+      saved: true,
+      calls: [
+        {
+          id: 'lookup',
+          name: 'list_conversation_files',
+          offset: 0,
+          result: { failed: false, output: {} },
+        },
+        {
+          id: 'reply',
+          name: 'send_conversation_file',
+          offset: 0,
+          audioId: generatedId,
+          result: { failed: false, output: {} },
+        },
+        {
+          id: 'art',
+          name: 'generate_image',
+          offset: 0,
+          imageId: 'cae484da-8511-4c35-b8b0-a857c456dc7e',
+          result: { failed: false, output: {} },
+        },
+      ],
+    }),
+  },
+  play: async ({ canvas }) => {
+    const transcript = within(canvas.getByRole('log'));
+    const player = await transcript.findByRole('button', { name: 'Play voice reply' });
+    const image = transcript.getByRole('img');
+    const summaries = transcript.getAllByRole('button', { name: 'Worked' });
+    await expect(summaries).toHaveLength(2);
+    const [first, second] = summaries;
+    if (!first || !second) throw new Error('Missing activity blocks.');
+    await expect(
+      first.compareDocumentPosition(player) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(
+      player.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(
+      second.compareDocumentPosition(image) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.click(second);
+    await expect(first).toHaveAttribute('aria-expanded', 'false');
+    await expect(second).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(second);
+    await waitFor(() =>
+      expect(transcript.queryByRole('region', { name: 'Turn activity' })).not.toBeInTheDocument(),
+    );
+  },
+};
+
 export const ImageGenerationProgress: StoryObj<typeof meta> = {
   args: {
     messages: turnRows({
@@ -472,6 +737,36 @@ export const ImageGenerationProgress: StoryObj<typeof meta> = {
     const transcript = within(log);
     await expect(transcript.getByRole('status')).toBeInTheDocument();
     await expect(transcript.queryByRole('alert')).not.toBeInTheDocument();
-    await expect(transcript.queryByRole('button')).not.toBeInTheDocument();
+    await userEvent.click(transcript.getByRole('button'));
+    const details = transcript.getByRole('region', { name: 'Turn activity' });
+    await userEvent.click(within(details).getByRole('button'));
+    await expect(transcript.getByText('Provider refused the request')).toBeInTheDocument();
+  },
+};
+
+export const ReceivedImage: StoryObj<typeof meta> = {
+  args: {
+    messages: historyRows([
+      {
+        id: 'received-sticker',
+        role: 'user',
+        createdAt: savedAt,
+        content: [
+          {
+            type: 'image',
+            filename: 'WhatsApp sticker.webp',
+            mediaType: 'image/webp',
+            data: 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==',
+          },
+          { type: 'text', text: 'A sticker for you.' },
+        ],
+      },
+    ]),
+  },
+  play: async ({ canvas }) => {
+    const image = await canvas.findByRole<HTMLImageElement>('img', {
+      name: 'WhatsApp sticker.webp',
+    });
+    await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
   },
 };

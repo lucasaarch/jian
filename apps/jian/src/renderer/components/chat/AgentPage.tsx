@@ -20,6 +20,7 @@ import { ConversationActivityPopover } from './ConversationActivityPopover';
 import { ConversationBody } from './ConversationBody';
 import { ConversationControls } from './ConversationControls';
 import { ConversationFooter } from './ConversationFooter';
+import { PendingConversationRequests } from './ConversationInterventions';
 import { DropZone } from './DropZone';
 import { LiveVoiceControl } from './LiveVoiceControl';
 import { VoiceNoteControl } from './VoiceNoteControl';
@@ -161,6 +162,7 @@ export function AgentPage({
         </div>
       </ToolbarItem>
       <ConversationBody
+        conversationId={conversationId}
         agent={agent}
         gatewayId={gatewayId}
         inConversation={inConversation}
@@ -182,6 +184,12 @@ export function AgentPage({
             contentPane,
           )
         : null}
+      <PendingConversationRequests
+        control={control.data}
+        pending={control.pending}
+        error={control.error}
+        onUpdate={control.update}
+      />
       {historyError && !history.data ? null : (
         <ConversationFooter
           draftSources={

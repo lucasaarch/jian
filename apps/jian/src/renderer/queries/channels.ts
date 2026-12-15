@@ -13,8 +13,11 @@ export function channelConnectionQuery(gatewayId: string, agentId: string, chann
   return queryOptions({
     queryKey: [...channelsQuery(gatewayId, agentId).queryKey, channelId, 'connection'],
     queryFn: ({ signal }) => channelsApi.connection(gatewayId, agentId, channelId, signal),
-    refetchInterval: ({ state }) =>
-      state.data?.status === 'connecting' || state.data?.status === 'qr' ? 1500 : false,
+    refetchInterval: ({ state }) => {
+      const status = state.data?.status;
+      if (status === 'connecting' || status === 'qr') return 1500;
+      return status === 'error' || status === 'connected' ? 5000 : false;
+    },
   });
 }
 
@@ -22,5 +25,16 @@ export function contactsQuery(gatewayId: string, agentId: string) {
   return queryOptions({
     queryKey: [...agentsKey(gatewayId), agentId, 'contacts'],
     queryFn: ({ signal }) => channelsApi.contacts(gatewayId, agentId, signal),
+  });
+}
+
+export function contactAvatarQuery(gatewayId: string, agentId: string, contactId: string) {
+  return queryOptions({
+    queryKey: [...agentsKey(gatewayId), agentId, 'contact-avatar', contactId],
+    queryFn: ({ signal }) => channelsApi.contactAvatar(gatewayId, agentId, contactId, signal),
+    staleTime: 30 * 60_000,
+    retry: false,
+    refetchInterval: ({ state }) =>
+      state.data?.pending && state.dataUpdateCount < 6 ? 5000 : false,
   });
 }

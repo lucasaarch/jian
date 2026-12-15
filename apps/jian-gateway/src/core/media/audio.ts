@@ -109,7 +109,7 @@ export class ConversationAudio {
           signal?.throwIfAborted();
           const audio = await this.deps.audioGateway.speak(scope.tenantId, selection, text, signal);
           signal?.throwIfAborted();
-          const audioId = await this.deps.generatedAudioStore.save(scope, audio);
+          const audioId = await this.deps.generatedAudioStore.save(scope, audio, text);
           return { audioId, message: 'The generated voice reply is attached to the conversation.' };
         } catch {
           signal?.throwIfAborted();

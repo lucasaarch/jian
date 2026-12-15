@@ -12,3 +12,13 @@
   padding-top: calc(var(--toolbar, 0px) + var(--under-toolbar, 0px));
   scroll-padding-top: var(--toolbar, 0px);
 }
+
+/* Channel threads have a title and a full set of controls, with no centered title. */
+.shell-drag-region:has(.channel-model-controls) {
+  container: channel / inline-size;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content);
+}
+
+.channel-model-controls {
+  max-width: min(32rem, 78cqi);
+}

@@ -356,7 +356,7 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     };
     const threadTitle = async () =>
       (await listThreads()).find((thread) => thread.id === conversationId)?.title;
-    expect(await threadTitle()).toBe('New thread');
+    expect(await threadTitle()).toBe('Count a🙂.');
     expect((await listThreads()).find((thread) => thread.id === conversationId)).toMatchObject({
       sources,
     });
