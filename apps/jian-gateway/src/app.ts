@@ -1,7 +1,6 @@
 /**
- * Composes the running Gateway. The HTTP server grants access to the health check and Agents.
- * Each agent request resolves its tenant before any profile handler runs. Route metadata
- * lives in routes.ts, with profile storage and handlers in agents.ts.
+ * Composes the running Gateway. Tenant authentication precedes access to agents,
+ * providers and model catalogs. Route metadata lives in routes.ts.
  *
  * Construction registers routes without connecting to other services. Startup prepares
  * PostgreSQL before listening, then advertises the listener if sharding is configured.
@@ -16,10 +15,18 @@ import {
 import { DrizzleQueryError } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import type { JianGatewayConfig } from './config.js';
+import { createCredentials } from './credentials.js';
 import { createDatabase, type Database } from './database.js';
 import { createAgentEndpoints, createAgents } from './features/agents.js';
+import { createCatalogEndpoint } from './features/catalog.js';
+import { createModelEndpoints, createModels } from './features/models.js';
+import {
+  createDeviceLoginEndpoints,
+  createDeviceLogins,
+} from './features/provider-device-login.js';
+import { createProviderEndpoints, createProviders } from './features/providers.js';
 import { prepareLocalTenant, registerTenantAccess } from './features/tenants.js';
-import { httpLogger, info } from './logger.js';
+import { httpLogger, info, warn } from './logger.js';
 import { registerReplicas } from './replicas.js';
 import { httpError, registerAppRoutes } from './routes.js';
 
@@ -59,6 +66,10 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
 
   registerTenantAccess(http, config);
   const replicas = registerReplicas(http, config);
+  const credentials = createCredentials(config);
+  const providers = createProviders(database.db, credentials, config.TENANCY_MODE);
+  const deviceLogins = createDeviceLogins(database.db, credentials, config.TENANCY_MODE);
+  const models = createModels(providers, config.TENANCY_MODE);
 
   http.register(swagger, {
     openapi: {
@@ -72,6 +83,10 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
     registerAppRoutes(http, {
       health: async () => ({ status: 'ok' as const }),
       agents: createAgentEndpoints(createAgents(database.db)),
+      catalog: createCatalogEndpoint(database.db),
+      providers: createProviderEndpoints(providers),
+      deviceLogins: createDeviceLoginEndpoints(deviceLogins),
+      models: createModelEndpoints(models),
     });
   });
 
@@ -90,6 +105,7 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
       await http.close();
       throw error;
     }
+    deviceLogins.start(() => warn('Provider device login polling failed'));
     info('Jian Gateway started', { address });
     return address;
   }
@@ -100,6 +116,7 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
 
     try {
       await replicas?.drain();
+      await deviceLogins.stop();
       await http.close();
     } finally {
       if (!suppliedDatabase) await database.close();

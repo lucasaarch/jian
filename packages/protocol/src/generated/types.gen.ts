@@ -3388,6 +3388,12 @@ export type StartCodexLoginErrors = {
     /**
      * Default Response
      */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
@@ -3450,9 +3456,9 @@ export type GetCodexLoginResponses = {
             id: string;
             provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
             mode: 'api' | 'subscription';
-            credentialKind: 'api-key' | 'subscription-token';
             label: string;
             active: boolean;
+            credentialKind: 'api-key' | 'subscription-token';
             createdAt: string;
             baseUrl: string | null;
         };
@@ -3494,9 +3500,9 @@ export type ListProvidersResponses = {
         id: string;
         provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
         label: string;
         active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
         createdAt: string;
         baseUrl: string | null;
     }>;
@@ -3548,9 +3554,9 @@ export type ConnectProviderResponses = {
         id: string;
         provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
         label: string;
         active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
         createdAt: string;
         baseUrl: string | null;
     };
@@ -3606,9 +3612,9 @@ export type ReconnectProviderResponses = {
         id: string;
         provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
         label: string;
         active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
         createdAt: string;
         baseUrl: string | null;
     };
@@ -3705,9 +3711,9 @@ export type UpdateProviderResponses = {
         id: string;
         provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
         label: string;
         active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
         createdAt: string;
         baseUrl: string | null;
     };
@@ -3755,9 +3761,9 @@ export type ActivateProviderResponses = {
         id: string;
         provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
         mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
         label: string;
         active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
         createdAt: string;
         baseUrl: string | null;
     };

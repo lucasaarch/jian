@@ -26,6 +26,10 @@ import type {
 } from 'fastify';
 import { z } from 'zod';
 import type { createAgentEndpoints } from './features/agents.js';
+import type { createCatalogEndpoint } from './features/catalog.js';
+import type { createModelEndpoints } from './features/models.js';
+import type { createDeviceLoginEndpoints } from './features/provider-device-login.js';
+import type { createProviderEndpoints } from './features/providers.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -58,11 +62,17 @@ const healthSchema = {
   response: { 200: z.object({ status: z.literal('ok') }) },
 };
 
+const tenantRoute = { security: [{ bearerAuth: [] }], 'x-jian-desktop': 'gateway' };
+
 /** Mount the application health check and the feature routes. */
 export function registerAppRoutes(
   app: FastifyInstance,
   endpoints: Parameters<typeof registerRoutes>[1] & {
     health: RouteHandler<typeof healthSchema>;
+    catalog: ReturnType<typeof createCatalogEndpoint>;
+    providers: ReturnType<typeof createProviderEndpoints>;
+    deviceLogins: ReturnType<typeof createDeviceLoginEndpoints>;
+    models: ReturnType<typeof createModelEndpoints>;
   },
 ) {
   const systemRoute = defineRoute(app, {});
@@ -73,6 +83,41 @@ export function registerAppRoutes(
     handler: endpoints.health,
   });
   registerRoutes(app, endpoints);
+
+  const catalog = defineRoute(app, { ...tenantRoute, tags: ['Catalog'] });
+  catalog({ method: 'GET', url: '/v1/catalog', ...endpoints.catalog });
+
+  const providers = defineRoute(app, { ...tenantRoute, tags: ['Providers'] });
+  providers({ method: 'GET', url: '/v1/providers', ...endpoints.providers.listProviders });
+  providers({ method: 'POST', url: '/v1/providers', ...endpoints.providers.connectProvider });
+  providers({
+    method: 'POST',
+    url: '/v1/providers/:id/reconnect',
+    ...endpoints.providers.reconnectProvider,
+  });
+  providers({ method: 'PATCH', url: '/v1/providers/:id', ...endpoints.providers.updateProvider });
+  providers({
+    method: 'POST',
+    url: '/v1/providers/:id/activate',
+    ...endpoints.providers.activateProvider,
+  });
+  providers({ method: 'DELETE', url: '/v1/providers/:id', ...endpoints.providers.revokeProvider });
+  providers({
+    method: 'POST',
+    url: '/v1/providers/openai/device-login',
+    ...endpoints.deviceLogins.startCodexLogin,
+  });
+  providers({
+    method: 'GET',
+    url: '/v1/providers/openai/device-login/:id',
+    ...endpoints.deviceLogins.getCodexLogin,
+  });
+
+  const llm = defineRoute(app, { ...tenantRoute, tags: ['LLM'] });
+  llm({ method: 'GET', url: '/v1/llm/models', ...endpoints.models.listLlmModels });
+
+  const images = defineRoute(app, { ...tenantRoute, tags: ['Images'] });
+  images({ method: 'GET', url: '/v1/llm/image-models', ...endpoints.models.listImageModels });
 }
 
 /** Mount the supplied feature endpoints on the configured Fastify instance. */
@@ -81,9 +126,8 @@ export function registerRoutes(
   { agents }: { agents: ReturnType<typeof createAgentEndpoints> },
 ) {
   const route = defineRoute(app, {
-    security: [{ bearerAuth: [] }],
+    ...tenantRoute,
     tags: ['Agents'],
-    'x-jian-desktop': 'gateway',
   });
 
   route({

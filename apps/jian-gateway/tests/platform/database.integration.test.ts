@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Client } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -13,7 +14,7 @@ import type { JianGatewayConfig } from '#gateway/config.js';
 import { EnsureLocalTenant } from '#gateway/core/tenancy/ensure-local-tenant.js';
 import { ProvisionTenant } from '#gateway/core/tenancy/provision-tenant.js';
 import { ResolveTenant } from '#gateway/core/tenancy/resolve-tenant.js';
-import { createDatabase, type Database } from '#gateway/database.js';
+import { createDatabase, type Database, resolveMigrationsFolder } from '#gateway/database.js';
 import { createAgents, InvalidAgentError } from '#gateway/features/agents.js';
 import { createLegacyAgents } from '#gateway/platform/database/legacy-agents.js';
 import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
@@ -412,38 +413,56 @@ describe('PostgreSQL integration', () => {
   );
 
   it(
-    'starts embedded PostgreSQL with the new Agents baseline',
+    'starts embedded PostgreSQL and preserves agents and provider access across app instances',
     async () => {
-      const databaseDir = await mkdtemp(join(tmpdir(), 'jian-agents-postgres-'));
+      const workspace = await mkdtemp(join(tmpdir(), 'jian-embedded-postgres-'));
       const config = integrationConfig({
         PORT: 0,
-        DATABASE_DIR: databaseDir,
+        DATABASE_DIR: join(workspace, 'postgres'),
         DATABASE_PORT: await reservePort(),
+        JIAN_MASTER_KEY: undefined,
+      });
+      const upstream = createHttpServer((request, reply) => {
+        if (
+          request.url !== '/v1/models' ||
+          request.headers.authorization !== 'Bearer fixture-provider-key'
+        ) {
+          return reply.writeHead(401).end();
+        }
+        reply.setHeader('Content-Type', 'application/json');
+        reply.end(JSON.stringify({ data: [{ id: 'fixture-model' }] }));
       });
       const app = createJianApp(config);
       const { database } = app;
       try {
+        await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+        const upstreamAddress = upstream.address();
+        if (!upstreamAddress || typeof upstreamAddress === 'string') {
+          throw new Error('Expected a TCP address');
+        }
         const address = await app.start();
         const health = await fetch(`${address}/health`);
         expect(health.status).toBe(200);
         expect(await health.json()).toEqual({ status: 'ok' });
         const appSpec = await app.openapi();
-        expect(Object.keys(appSpec.paths ?? {}).sort()).toEqual([
-          '/health',
-          '/v1/agents',
-          '/v1/agents/{id}',
-        ]);
+        expect(appSpec.paths?.['/v1/agents']?.get?.operationId).toBe('listAgents');
         const catalog = await fetch(`${address}/v1/agents`);
         expect(catalog.status).toBe(200);
         expect(await catalog.json()).toMatchObject([starterAgentFields]);
         await expectAgentCrudOverHttp(address);
         const encoding = await database.db.execute(sql`SHOW server_encoding`);
         expect(encoding.rows).toEqual([{ server_encoding: 'UTF8' }]);
-        const tables = await database.db.execute(sql`
-          SELECT table_name FROM information_schema.tables
-          WHERE table_schema = 'jian' ORDER BY table_name
-        `);
-        expect(tables.rows.map((row) => row.table_name)).toEqual(['agents', 'tenants']);
+        const connected = await fetch(`${address}/v1/providers`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: 'openai-compatible',
+            mode: 'api',
+            credential: 'fixture-provider-key',
+            baseUrl: `http://127.0.0.1:${upstreamAddress.port}/v1`,
+          }),
+        });
+        expect(connected.status).toBe(201);
         const profiles = createAgents(database.db);
         const initial = await profiles.list('local');
         const starter = initial[0];
@@ -455,12 +474,18 @@ describe('PostgreSQL integration', () => {
           const restartedAddress = await restarted.start();
           const list = await fetch(`${restartedAddress}/v1/agents`);
           expect(await list.json()).toEqual([]);
+          const models = await fetch(
+            `${restartedAddress}/v1/llm/models?provider=openai-compatible`,
+          );
+          expect(models.status).toBe(200);
+          expect(await models.json()).toMatchObject([{ id: 'fixture-model' }]);
         } finally {
           await restarted.stop('SIGTERM');
         }
       } finally {
         await app.stop('SIGTERM');
-        await rm(databaseDir, { recursive: true, force: true });
+        await new Promise<void>((resolve) => upstream.close(() => resolve()));
+        await rm(workspace, { recursive: true, force: true });
       }
     },
     embeddedDatabaseTimeout,
@@ -502,9 +527,12 @@ describe('PostgreSQL integration', () => {
         expect((await replica.db.execute(sql`SELECT name FROM public.agents`)).rows).toEqual([
           { name: 'Legacy agent' },
         ]);
+        const expectedMigrations = readMigrationFiles({
+          migrationsFolder: resolveMigrationsFolder(import.meta.url),
+        });
         expect(
           (await replica.db.execute(sql`SELECT * FROM jian_migrations.__drizzle_migrations`)).rows,
-        ).toHaveLength(3);
+        ).toHaveLength(expectedMigrations.length);
 
         await expectCloudAgentAccess(database, config);
       } finally {

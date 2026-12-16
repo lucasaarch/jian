@@ -22,6 +22,13 @@
       "when": 1797383014461,
       "tag": "0002_drop_agent_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797386258660,
+      "tag": "0003_typical_serpent_society",
+      "breakpoints": true
     }
   ]
 }

@@ -42,8 +42,8 @@ const configSchema = z
     JIAN_LOCAL_ACCESS_TOKEN: z.string().min(32).optional(),
 
     // Base64-encoded 32-byte secret, required with external PostgreSQL or cloud tenancy.
-    // Replicas share this key to derive their Redis namespace and sign peer addresses.
-    // Each independent installation uses its own key.
+    // Seals provider credentials and signs replica addresses. Replicas share an
+    // installation key. Embedded installs can use a generated key beside their data.
     JIAN_MASTER_KEY: z
       .string()
       .trim()
