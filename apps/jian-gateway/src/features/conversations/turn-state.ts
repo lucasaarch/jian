@@ -271,7 +271,11 @@ export async function admitTurn(
   reference?: TurnReference,
 ) {
   const { tenantId, agentId, conversationId: existingId, requestId = randomUUID() } = input;
-  const forceContextCompaction = isCompactRequest(entries);
+  const compactInstruction = compactRequestInstruction(input.composerCommand, entries);
+  if (input.composerCommand && compactInstruction === null) {
+    throw new TurnError(400, 'The selected composer command does not match its message.');
+  }
+  const forceContextCompaction = compactInstruction !== null;
   if (forceContextCompaction && !existingId) {
     throw new TurnError(400, 'Open a conversation before asking to compact its context.');
   }
@@ -396,7 +400,8 @@ export async function admitTurn(
       workerReportsThrough: 0,
       contextActivitySummary: null,
       contextActivityThroughStep: 0,
-      referenceContext: reference?.context?.replaceAll('\0', ' ').slice(0, 16_000) ?? null,
+      referenceContext:
+        compactInstruction ?? reference?.context?.replaceAll('\0', ' ').slice(0, 16_000) ?? null,
       queuedVoiceMessageId: reference?.queuedVoiceMessageId ?? null,
       cloudCredential: cloudAccess
         ? await credentials.seal(turnCloudScope(runId), cloudAccess)
@@ -424,13 +429,12 @@ export async function admitTurn(
   });
 }
 
-function isCompactRequest(entries: Message[]) {
+function compactRequestInstruction(command: TurnAdmission['composerCommand'], entries: Message[]) {
+  if (command !== 'compact') return null;
   const userEntries = entries.filter(({ role }) => role === 'user');
-  return (
-    userEntries.length === 1 &&
-    typeof userEntries[0]?.content === 'string' &&
-    userEntries[0].content.trim() === '/compact'
-  );
+  if (userEntries.length !== 1 || typeof userEntries[0]?.content !== 'string') return null;
+  const match = /^\/compact(?:\s+([\s\S]*))?$/i.exec(userEntries[0].content.trim());
+  return match ? match[1]?.trim() || '' : null;
 }
 
 function turnCloudScope(runId: string) {

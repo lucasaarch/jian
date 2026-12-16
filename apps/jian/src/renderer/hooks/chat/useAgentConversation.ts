@@ -235,6 +235,7 @@ export function useAgentConversation(
       submittedDraft,
       reasoningEffort,
       fast,
+      command,
     }: {
       text: string;
       model: ConversationModel;
@@ -242,6 +243,7 @@ export function useAgentConversation(
       submittedDraft: string;
       reasoningEffort?: Effort;
       fast: boolean;
+      command?: 'compact';
     }) => {
       let openedId: string | undefined;
       let writer: ReturnType<typeof createReplyWriter> | undefined;
@@ -294,6 +296,7 @@ export function useAgentConversation(
             ...(conversationId === null ? { protection: control.protection } : {}),
             reasoningEffort,
             fast: model.fast ? fast : undefined,
+            ...(command ? { composerCommand: command } : {}),
             messages: [{ role: 'user', content }],
           },
           (event) => {
@@ -473,7 +476,7 @@ export function useAgentConversation(
         }
       }
     },
-    submit(text: string) {
+    submit(text: string, command?: 'compact') {
       if (working) {
         if (!text || !canSubmitControl) return;
         void control.steer(text).then((accepted) => {
@@ -492,7 +495,7 @@ export function useAgentConversation(
         return;
       saveOptions({ reasoningEffort, fast });
       setDraft('');
-      turn.mutate({ text, model, files, submittedDraft: draft, reasoningEffort, fast });
+      turn.mutate({ text, model, files, submittedDraft: draft, reasoningEffort, fast, command });
     },
   };
 }

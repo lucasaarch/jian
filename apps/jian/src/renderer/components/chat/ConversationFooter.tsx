@@ -12,6 +12,7 @@ type ComposerState = Pick<
   | 'error'
   | 'working'
   | 'draft'
+  | 'sources'
   | 'canSend'
   | 'canStop'
   | 'setDraft'
@@ -28,6 +29,7 @@ type ComposerState = Pick<
 >;
 
 export function ConversationFooter({
+  gatewayId,
   agent,
   microphone,
   draftSources,
@@ -35,18 +37,21 @@ export function ConversationFooter({
   audioBusy,
   liveInput,
   conversation,
+  conversationId,
   composerFocus,
   onSend,
 }: {
-  agent: Pick<GetAgentResponse, 'name'>;
+  gatewayId: string;
+  agent: Pick<GetAgentResponse, 'id' | 'name'>;
   microphone: ReactNode;
   draftSources?: ReactNode;
   audioError: string;
   audioBusy: boolean;
   liveInput?: { canSend: boolean; notice?: string };
   conversation: ComposerState;
+  conversationId: string | null;
   composerFocus: number;
-  onSend: (text: string) => void;
+  onSend: (text: string, command?: 'compact') => void;
 }) {
   const { arriving } = useShell();
   const { error, retryModels, status } = conversation;
@@ -77,6 +82,13 @@ export function ConversationFooter({
           <ConversationStatus status={status} className="h-7 mx-3" />
         ) : null}
         <Composer
+          gatewayId={gatewayId}
+          agentId={agent.id}
+          commandControls={conversation.controls}
+          canCompact={Boolean(conversationId) && !liveInput}
+          workspaceFolders={
+            conversation.sources?.kind === 'folders' ? conversation.sources.folders : undefined
+          }
           agentName={agent.name}
           focusRequest={composerFocus}
           value={conversation.draft}

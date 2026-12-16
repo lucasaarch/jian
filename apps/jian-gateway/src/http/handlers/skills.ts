@@ -9,6 +9,7 @@ import {
   skillResponse,
   workspaceSkillAction,
 } from '#gateway/features/skills/skills.js';
+import { workspaceGuidance } from '#gateway/features/workspace/files.js';
 import {
   errorResponseSchema,
   httpError,
@@ -73,7 +74,23 @@ const set: RouteHandler<typeof setSchema> = async (request, reply) => {
 };
 const manage: RouteHandler<typeof manageSchema> = async (request, reply) => {
   if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
-  return manageSkill({ tenantId: request.tenantId }, request.body);
+  const result = await manageSkill({ tenantId: request.tenantId }, request.body);
+  if (request.body.action !== 'list' || !('skills' in result) || !request.body.workspaceAgentId)
+    return result;
+  const guidance = await workspaceGuidance({
+    tenantId: request.tenantId,
+    agentId: request.body.workspaceAgentId,
+    conversationId: '',
+    signal: new AbortController().signal,
+    sources: request.body.workspaceFolders
+      ? { kind: 'folders', folders: request.body.workspaceFolders }
+      : undefined,
+  }).catch(() => ({ skills: [], skillsTruncated: false }));
+  return {
+    ...result,
+    repositorySkills: guidance.skills.map(({ name, description }) => ({ name, description })),
+    repositorySkillsTruncated: guidance.skillsTruncated,
+  };
 };
 export const skillEndpoints = {
   list: { schema: listSchema, handler: list },

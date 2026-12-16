@@ -9,6 +9,7 @@ import {
   readWorkspaceText,
   WorkspaceError,
   walkWorkspace,
+  workspaceInstructionsForPath,
   workspacePath,
   workspaceRoots,
   writeWorkspaceText,
@@ -153,7 +154,7 @@ const fileTools = [
   ),
   defineTool(
     'read_file',
-    'Read UTF-8 files, returning a digest for use in an edit.',
+    'Read UTF-8 files, returning a digest for use in an edit and scoped ancestor AGENTS.md guidance for the file path.',
     z.strictObject({
       paths: z.array(path).min(1).max(20),
       rootIndex,
@@ -168,12 +169,18 @@ const fileTools = [
       for (const path of input.paths) {
         try {
           const text = await readWorkspaceText(await workspacePath(context, path, input.rootIndex));
+          const workspaceInstructions = await workspaceInstructionsForPath(
+            context,
+            path,
+            input.rootIndex,
+          );
           const offset = input.offset ?? 1;
           const lines = text.split(/\r?\n/).slice(offset - 1, offset - 1 + (input.limit ?? 100));
           if (input.column && lines[0]) lines[0] = lines[0].slice(input.column - 1);
           files.push({
             path,
             digest: digest(text),
+            ...(workspaceInstructions.length ? { workspaceInstructions } : {}),
             ...(input.digestOnly
               ? {}
               : {

@@ -79,6 +79,18 @@ export function supportsFastModel(provider: ChatProvider, modelId: string) {
   );
 }
 
+/** OpenAI reasoning models reject temperature; rely on the provider's model capabilities. */
+export function supportsTemperature(
+  provider: ChatProvider,
+  model: Model | undefined,
+  reasoningEffort?: string,
+) {
+  if (provider !== 'openai') return true;
+  if (reasoningEffort && reasoningEffort !== 'none') return false;
+
+  return Boolean(model && !model.reasoningEfforts?.some((effort) => effort !== 'ultra'));
+}
+
 function cachedTokenCost(
   tokens: number | null | undefined,
   rate: number | undefined,

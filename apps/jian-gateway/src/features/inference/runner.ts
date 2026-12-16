@@ -7,7 +7,8 @@ import { type JSONSchema7, jsonSchema, streamText, tool } from 'ai';
 import { config } from '#gateway/config.js';
 import { credentials } from '#gateway/credentials.js';
 import { db } from '#gateway/database/default.js';
-import { estimateModelCost } from '#gateway/features/models/capabilities.js';
+import { estimateModelCost, supportsTemperature } from '#gateway/features/models/capabilities.js';
+import { listChatCatalog } from '#gateway/features/models/catalog.js';
 import type { ChatProvider } from '../models/contracts.js';
 import {
   openProviderCredential,
@@ -77,6 +78,8 @@ export async function* streamInference(input: InferenceInput): AsyncIterable<Inf
     signal.throwIfAborted();
     const credential = await credentialFor(account, signal);
     signal.throwIfAborted();
+    const includeTemperature =
+      input.temperature !== undefined && (await canUseTemperature(input, account.id));
     const selection: InferenceModelSelection = {
       id: account.id,
       provider: input.provider,
@@ -108,7 +111,7 @@ export async function* streamInference(input: InferenceInput): AsyncIterable<Inf
       ...(tools && { tools }),
       maxRetries: input.maxRetries ?? 2,
       maxOutputTokens: input.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS,
-      ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+      ...(includeTemperature ? { temperature: input.temperature } : {}),
       abortSignal: signal,
       // Provider exceptions can include private prompt or credential details.
       onError: () => {},
@@ -204,6 +207,8 @@ export async function generateTitle(input: InferenceTitleInput): Promise<string>
       credential,
       config.TENANCY_MODE,
     );
+    const includeTemperature =
+      input.provider !== 'openai' || (await canUseTemperature(input, account.id));
     const source = titleSource(input.messages);
     const result = streamText({
       model,
@@ -211,7 +216,7 @@ export async function generateTitle(input: InferenceTitleInput): Promise<string>
         'Write a short conversation title in the user’s language. Use at most eight words. Return only the title, without quotes, markdown, or a prefix.',
       messages: [{ role: 'user', content: source }],
       maxOutputTokens: 48,
-      temperature: 0,
+      ...(includeTemperature ? { temperature: 0 } : {}),
       maxRetries: 0,
       abortSignal: signal,
       onError: () => {},
@@ -254,6 +259,28 @@ export async function generateTitle(input: InferenceTitleInput): Promise<string>
     }
   } finally {
     stop.abort();
+  }
+}
+
+async function canUseTemperature(
+  input: Pick<InferenceInput, 'tenantId' | 'provider' | 'modelId'> & {
+    reasoningEffort?: InferenceInput['reasoningEffort'];
+  },
+  accountId: string,
+) {
+  if (input.provider !== 'openai') return true;
+  if (input.reasoningEffort && input.reasoningEffort !== 'none') return false;
+
+  try {
+    const models = await listChatCatalog(input.tenantId, input.provider, accountId);
+    return supportsTemperature(
+      input.provider,
+      models.find(({ id }) => id === input.modelId),
+      input.reasoningEffort,
+    );
+  } catch {
+    // Skip the optional sampling control if capability metadata is unavailable.
+    return false;
   }
 }
 

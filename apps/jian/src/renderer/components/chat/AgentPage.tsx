@@ -192,6 +192,7 @@ export function AgentPage({
       />
       {historyError && !history.data ? null : (
         <ConversationFooter
+          gatewayId={gatewayId}
           draftSources={
             !inConversation ? (
               <ChatContextBar
@@ -221,10 +222,13 @@ export function AgentPage({
           }
           agent={agent}
           conversation={conversation}
+          conversationId={conversationId}
           composerFocus={composerFocus}
-          onSend={(text) => {
+          onSend={(text, command) => {
             scrollToEnd();
-            if (activeCall) {
+            if (command) {
+              conversation.submit(text, command);
+            } else if (activeCall) {
               const { draft, files } = conversation;
               void live.sendMessage(scope, text, files).then((sent) => {
                 if (sent) conversation.clearSentDraft(draft, files);

@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { defineTool } from '#gateway/features/runtime/tools.js';
+import { readWorkspaceSkill, workspaceGuidance } from '#gateway/features/workspace/files.js';
 import {
   loadActiveSkill,
   manageSkill,
@@ -22,7 +23,14 @@ export function skillTools(names: ReadonlySet<string>) {
       false,
       async (scope, { query }) => {
         const words = query.toLowerCase().split(/\s+/);
-        const skills = await searchableSkills(scope, names);
+        const [stored, workspace] = await Promise.all([
+          searchableSkills(scope, names),
+          workspaceGuidance(scope).catch(() => ({ skills: [] })),
+        ]);
+        const skills = [
+          ...stored,
+          ...workspace.skills.map(({ name, description }) => ({ name, description })),
+        ];
         return {
           skills: skills
             .map(({ name, description }) => ({
@@ -44,9 +52,14 @@ export function skillTools(names: ReadonlySet<string>) {
       z.strictObject({ name: skillName }),
       false,
       async (scope, { name }) => {
-        const skill = await loadActiveSkill(scope, name, names);
+        const skill =
+          (await loadActiveSkill(scope, name, names)) ?? (await readWorkspaceSkill(scope, name));
         return skill
-          ? { name, description: skill.description, instructions: skill.instructions }
+          ? {
+              name,
+              description: skill.description,
+              instructions: 'instructions' in skill ? skill.instructions : skill.markdown,
+            }
           : { error: 'That skill is unavailable.' };
       },
     ),

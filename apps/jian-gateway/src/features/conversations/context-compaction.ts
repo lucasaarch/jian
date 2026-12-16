@@ -31,6 +31,7 @@ export async function compactTurnContext(input: {
   historyCount: number;
   command: PromptInput;
   force?: boolean;
+  summaryInstruction?: string | null;
 }): Promise<{
   history: SequencedMessage[];
   command: PromptInput;
@@ -88,6 +89,7 @@ export async function compactTurnContext(input: {
             ? previousSummary.content
             : undefined,
         contextWindow,
+        summaryInstruction: input.summaryInstruction || undefined,
       });
     } catch (error) {
       warn('Automatic conversation compaction failed; keeping the original history', {

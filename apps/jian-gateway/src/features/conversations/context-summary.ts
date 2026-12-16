@@ -25,6 +25,7 @@ export async function summarizeConversationHistory(input: {
   turn: OwnedTurn;
   previousSummary?: string;
   contextWindow?: number;
+  summaryInstruction?: string;
 }) {
   const transcript = input.messages
     .filter(
@@ -49,6 +50,7 @@ export async function summarizeConversationHistory(input: {
         input.turn,
         `history part ${index + 1}/${chunks.length}`,
         budget.outputTokens,
+        input.summaryInstruction,
       ),
     );
   }
@@ -60,6 +62,7 @@ export async function summarizeConversationHistory(input: {
     input.turn,
     'final conversation summary',
     budget,
+    input.summaryInstruction,
   );
 }
 
@@ -98,6 +101,7 @@ async function foldSummaries(
   turn: OwnedTurn,
   label: string,
   budget: ReturnType<typeof summaryBudget>,
+  summaryInstruction?: string,
 ) {
   let combined = summaries.join('\n\n');
   let fold = 1;
@@ -112,13 +116,14 @@ async function foldSummaries(
           turn,
           `${label} fold ${fold}, part ${index + 1}/${parts.length}`,
           budget.outputTokens,
+          summaryInstruction,
         ),
       );
     }
     combined = next.join('\n\n');
     fold++;
   }
-  return requestSummary(model, combined, turn, label, budget.outputTokens);
+  return requestSummary(model, combined, turn, label, budget.outputTokens, summaryInstruction);
 }
 
 async function requestSummary(
@@ -127,6 +132,7 @@ async function requestSummary(
   turn: OwnedTurn,
   part: string,
   maxOutputTokens: number,
+  summaryInstruction?: string,
 ) {
   const messages: InferenceMessage[] = [
     {
@@ -136,7 +142,13 @@ async function requestSummary(
     },
     {
       role: 'user',
-      content: `Summarize this ${part} for future continuation:\n\n${source}`,
+      content: [
+        `Summarize this ${part} for future continuation:`,
+        summaryInstruction ? `User's focus for this compact operation:\n${summaryInstruction}` : '',
+        source,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
     },
   ];
   let summary = '';

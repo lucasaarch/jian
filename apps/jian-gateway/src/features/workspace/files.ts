@@ -18,7 +18,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { config } from '#gateway/config.js';
 import type { ToolContext } from '#gateway/features/runtime/tools.js';
 
@@ -79,6 +79,100 @@ export async function workspaceRoots(context: ToolContext) {
   const root = resolve(dirname(config.DATABASE_DIR), 'workspace');
   await mkdir(root, { recursive: true, mode: 0o700 });
   return [await realpath(root)];
+}
+
+/** Read project guidance and discover repository-local skills within the selected roots. */
+export async function workspaceGuidance(context: ToolContext) {
+  const roots = await workspaceRoots(context);
+  const instructions: string[] = [];
+  const skills: { name: string; description: string; rootIndex: number; path: string }[] = [];
+  let skillsTruncated = false;
+
+  for (const [index, root] of roots.entries()) {
+    const rootIndex = index + 1;
+    const rootName = basename(root);
+    const rootInstructions = await readScopedFile(context, rootIndex, 'AGENTS.md');
+    if (rootInstructions)
+      instructions.push(`Workspace instructions from ${rootName}/AGENTS.md:\n${rootInstructions}`);
+
+    // Scan the selected folder broadly, but keep home-directory searches bounded.
+    // The caller reports truncation so skills are never silently hidden.
+    const budget = { count: 10_000 };
+    let depthLimitReached = false;
+    for await (const file of walkWorkspace(root, context.signal, budget, 0, () => {
+      depthLimitReached = true;
+    })) {
+      const path = relative(root, file);
+      const skill = /(?:^|\/)\.agents\/skills\/([a-z][a-z0-9_-]{0,63})\/SKILL\.md$/i.exec(path);
+      if (!skill) continue;
+      const name = skill[1];
+      if (!name) continue;
+      const summary = await readWorkspaceHeader(file);
+      if (!summary) continue;
+      const description = /^description:\s*(.+)$/im.exec(summary)?.[1]?.trim() ?? '';
+      skills.push({ name, description: description.slice(0, 300), rootIndex, path });
+    }
+    if (budget.count < 0 || depthLimitReached) skillsTruncated = true;
+  }
+
+  return { instructions: instructions.join('\n\n'), skills, skillsTruncated };
+}
+
+/** Return ancestor instructions with their scope attached to a file read. */
+export async function workspaceInstructionsForPath(
+  context: ToolContext,
+  path: string,
+  rootIndex = 1,
+) {
+  const entries = parts(path);
+  const directories = [''];
+  for (const entry of entries.slice(0, -1)) {
+    const parent = directories.at(-1) ?? '';
+    directories.push(parent ? `${parent}/${entry}` : entry);
+  }
+
+  const instructions: { path: string; text: string }[] = [];
+  for (const directory of directories.slice(1)) {
+    const instructionPath = directory ? `${directory}/AGENTS.md` : 'AGENTS.md';
+    const text = await readScopedFile(context, rootIndex, instructionPath);
+    if (text) instructions.push({ path: instructionPath, text });
+  }
+  return instructions;
+}
+
+/** Read one discovered skill only when an agent selects it for the current task. */
+export async function readWorkspaceSkill(context: ToolContext, name: string) {
+  const { skills } = await workspaceGuidance(context);
+  // Root order follows the user's selected folders, so duplicate names resolve predictably.
+  const skill = skills.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+  if (!skill) return undefined;
+  const markdown = await readScopedFile(context, skill.rootIndex, skill.path);
+  return markdown ? { ...skill, markdown } : undefined;
+}
+
+async function readScopedFile(context: ToolContext, rootIndex: number, path: string) {
+  try {
+    return await readWorkspaceText(await workspacePath(context, path, rootIndex));
+  } catch {
+    return undefined;
+  }
+}
+
+async function readWorkspaceHeader(path: string) {
+  try {
+    const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat = await file.stat();
+      if (!stat.isFile() || stat.nlink !== 1) return undefined;
+      const bytes = Buffer.alloc(Math.min(stat.size, 8_192));
+      const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+      return textDecoder.decode(bytes.subarray(0, bytesRead));
+    } finally {
+      await file.close();
+    }
+  } catch {
+    return undefined;
+  }
 }
 
 export async function workspacePath(
@@ -220,8 +314,12 @@ export async function* walkWorkspace(
   signal: AbortSignal,
   budget = { count: 2000 },
   depth = 0,
+  onDepthLimit?: () => void,
 ): AsyncGenerator<string> {
-  if (depth > 20) return;
+  if (depth > 20) {
+    onDepthLimit?.();
+    return;
+  }
   for (const entry of await listWorkspaceDirectory(path)) {
     signal.throwIfAborted();
     if (--budget.count < 0) return;
@@ -231,7 +329,7 @@ export async function* walkWorkspace(
       entry.isDirectory() &&
       !['node_modules', 'dist', 'build', '.venv'].includes(entry.name)
     ) {
-      yield* walkWorkspace(child, signal, budget, depth + 1);
+      yield* walkWorkspace(child, signal, budget, depth + 1, onDepthLimit);
     }
   }
 }

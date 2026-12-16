@@ -104,6 +104,7 @@ const modelOptions = {
  */
 export const turnStartBodySchema = z.strictObject({
   ...modelOptions,
+  composerCommand: z.enum(['compact']).optional(),
   provider: chatProvider.optional(),
   modelId: modelId.optional(),
   protection: z.enum(['auto', 'full']).optional(),

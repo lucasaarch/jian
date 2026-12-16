@@ -2,8 +2,47 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fn } from 'storybook/test';
 import previewImageUrl from '../../assets/plugin-logos/examples-background.jpg?url';
+import type { MessageModelControls } from '../../hooks/chat/useAgentConversation';
 import { addAttachments, type DraftAttachment } from '../../lib/chat/attachments';
+import type { ConversationModel } from '../../queries/chat-models';
 import { Composer } from './Composer';
+
+const model: ConversationModel = {
+  key: 'personal:gpt-6-luna',
+  accountId: 'personal',
+  accountLabel: 'Personal account',
+  provider: 'openai',
+  modelId: 'gpt-6-luna',
+  label: 'GPT-6-Luna',
+  reasoningEfforts: ['low', 'medium'],
+  fast: true,
+};
+const secondModel: ConversationModel = {
+  ...model,
+  key: 'personal:gpt-6-sol',
+  modelId: 'gpt-6-sol',
+  label: 'GPT-6-Sol',
+};
+const commandControls = {
+  models: [model, secondModel],
+  model,
+  efforts: ['low', 'medium'],
+  reasoningEffort: 'low',
+  selectModel: fn(),
+  selectEffort: fn(),
+  fast: false,
+  setFast: fn(),
+} satisfies Pick<
+  MessageModelControls,
+  | 'models'
+  | 'model'
+  | 'efforts'
+  | 'reasoningEffort'
+  | 'selectModel'
+  | 'selectEffort'
+  | 'fast'
+  | 'setFast'
+>;
 
 const meta = {
   title: 'Components/Composer',
@@ -55,6 +94,66 @@ export const Writing: Story = {
     await userEvent.keyboard('{Enter}');
     await expect(args.onSend).toHaveBeenCalledOnce();
     await expect(args.onSend).toHaveBeenCalledWith('First line\nSecond line');
+  },
+};
+
+export const CompactCommand: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const field = canvas.getByRole('textbox', { name: 'Message Nora' });
+    await userEvent.type(field, '/comp');
+    await expect(
+      canvas.getByRole('listbox', { name: 'Composer commands and skills' }),
+    ).toBeVisible();
+    await userEvent.tab();
+    await expect(field).toHaveValue('/compact ');
+    await userEvent.type(field, 'foca no contexto');
+    await userEvent.keyboard('{Enter}');
+    await expect(args.onSend).toHaveBeenCalledWith('/compact foca no contexto', 'compact');
+  },
+};
+
+export const UnconfirmedCommandIsPlainText: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const field = canvas.getByRole('textbox', { name: 'Message Nora' });
+    await userEvent.type(field, '/compact');
+    await userEvent.keyboard('{Enter}');
+    await expect(args.onSend).toHaveBeenCalledWith('/compact');
+  },
+};
+
+export const InteractiveCommands: Story = {
+  args: { commandControls },
+  play: async ({ args, canvas, userEvent }) => {
+    const field = canvas.getByRole('textbox', { name: 'Message Nora' });
+    await userEvent.type(field, '/model');
+    await userEvent.tab();
+    await expect(canvas.getByRole('listbox')).toBeVisible();
+    await userEvent.type(field, 'sol');
+    await expect(canvas.getByRole('option', { name: /GPT-6-Sol/ })).toBeVisible();
+    await expect(canvas.queryByRole('option', { name: /GPT-6-Luna/ })).not.toBeInTheDocument();
+    await userEvent.tab();
+    await expect(commandControls.selectModel).toHaveBeenCalledWith(secondModel.key);
+    await expect(field).toHaveValue('');
+
+    await userEvent.type(field, '/model');
+    await userEvent.tab();
+    await userEvent.type(field, 'no-match');
+    await userEvent.keyboard('{Enter}');
+    await expect(args.onSend).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    await expect(field).toHaveValue('');
+
+    await userEvent.type(field, '/effort');
+    await userEvent.tab();
+    await userEvent.type(field, 'med');
+    await expect(canvas.getByRole('option', { name: /Medium/ })).toBeVisible();
+    await userEvent.tab();
+    await expect(commandControls.selectEffort).toHaveBeenCalledWith('medium');
+
+    await userEvent.type(field, '/fast');
+    await userEvent.tab();
+    await expect(commandControls.setFast).toHaveBeenCalledWith(true);
+    await expect(args.onSend).not.toHaveBeenCalled();
   },
 };
 

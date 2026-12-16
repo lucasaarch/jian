@@ -3015,6 +3015,8 @@ export type ManageWorkspaceSkillData = {
         version?: number;
         available?: boolean;
         workspaceCopy?: boolean;
+        workspaceAgentId?: string;
+        workspaceFolders?: Array<string>;
         offset?: number;
         limit?: number;
     };
@@ -3068,6 +3070,11 @@ export type ManageWorkspaceSkillResponses = {
             description: string;
             source: 'built-in';
         }>;
+        repositorySkills?: Array<{
+            name: string;
+            description: string;
+        }>;
+        repositorySkillsTruncated?: boolean;
         nextOffset: number | null;
     } | {
         name: string;
@@ -6137,6 +6144,7 @@ export type StreamConversationData = {
         temperature?: number;
         reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
         fast?: boolean;
+        composerCommand?: 'compact';
         protection?: 'auto' | 'full';
         conversationId?: string;
         sources?: {

@@ -467,6 +467,7 @@ async function runSegment(
       historyCount: history.length,
       command,
       force: work.forceContextCompaction,
+      summaryInstruction: work.forceContextCompaction ? work.referenceContext : undefined,
     });
     history = compacted.history;
     command = compacted.command;

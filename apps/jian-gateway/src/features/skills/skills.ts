@@ -49,6 +49,8 @@ export const workspaceSkillAction = z.strictObject({
   version: version.optional(),
   available: z.boolean().optional(),
   workspaceCopy: z.boolean().optional(),
+  workspaceAgentId: z.uuid().optional(),
+  workspaceFolders: z.array(z.string().max(4096)).min(1).max(8).optional(),
   offset: z.number().int().min(0).max(1_000_000).optional(),
   limit: z.number().int().min(1).max(30).optional(),
 });
@@ -67,6 +69,8 @@ export const skillResponse = z.union([
     builtins: z.array(
       availability.extend({ description: z.string(), source: z.literal('built-in') }),
     ),
+    repositorySkills: z.array(z.object({ name: z.string(), description: z.string() })).optional(),
+    repositorySkillsTruncated: z.boolean().optional(),
     nextOffset: z.number().int().nullable(),
   }),
   summary.extend({ markdown: z.string() }),
