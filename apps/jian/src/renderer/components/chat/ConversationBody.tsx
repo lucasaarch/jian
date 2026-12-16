@@ -86,7 +86,7 @@ export function ConversationBody({
           <div className="m-auto py-6">{historyProblem}</div>
         ) : null}
         <div role="log" aria-label="Conversation" className="grid grid-cols-1 gap-5">
-          {messages.map((row) => {
+          {messages.map((row, index) => {
             if (row.role === 'image')
               return <GeneratedImage key={row.id} row={row} gatewayId={gatewayId} />;
             if (row.role === 'audio')
@@ -125,7 +125,7 @@ export function ConversationBody({
             return (
               <div
                 key={id}
-                className={`min-w-0 text-[15px] leading-relaxed wrap-anywhere ${role === 'user' ? 'max-w-[85%] justify-self-end whitespace-pre-wrap' : ''} ${role === 'user' && !imageOnly ? 'rounded-3xl bg-glass-press px-4 py-2' : ''}`}
+                className={`min-w-0 text-[15px] leading-relaxed wrap-anywhere ${role === 'user' ? 'max-w-[85%] justify-self-end whitespace-pre-wrap' : ''} ${role === 'user' && messages[index - 1]?.role === 'user' ? '-mt-3' : ''} ${role === 'user' && !imageOnly ? 'rounded-3xl bg-glass-press px-4 py-2' : ''}`}
               >
                 {row.audio?.map((audio, index) => (
                   <ReceivedAudio

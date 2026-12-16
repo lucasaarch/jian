@@ -11,7 +11,7 @@ type ControlRequest = ConversationControl['requests'][number];
 type UpdateControl = (action: ConversationControlAction) => Promise<boolean>;
 
 export function PendingConversationRequests(
-  props: Omit<Parameters<typeof ConversationInterventions>[0], 'requestsOnly'>,
+  props: Parameters<typeof ConversationInterventions>[0],
 ) {
   if (!props.control?.requests.length) return null;
   return (
@@ -19,7 +19,7 @@ export function PendingConversationRequests(
       <p className="sr-only" role="status">
         The agent is waiting for your response.
       </p>
-      <ConversationInterventions {...props} requestsOnly />
+      <ConversationInterventions {...props} />
     </div>
   );
 }
@@ -29,17 +29,14 @@ export function ConversationInterventions({
   pending,
   error,
   onUpdate,
-  requestsOnly = false,
 }: {
   control: ConversationControl | undefined;
   pending: boolean;
   error: Error | null;
   onUpdate: UpdateControl;
-  requestsOnly?: boolean;
 }) {
   const requests = control?.requests ?? [];
-  const steering = requestsOnly ? [] : (control?.steering ?? []);
-  if (!requests.length && !steering.length && !error) return null;
+  if (!requests.length && !error) return null;
   return (
     <section aria-label="Conversation interventions" className="grid gap-2">
       {error ? (
@@ -55,12 +52,6 @@ export function ConversationInterventions({
           pending={pending}
           onUpdate={onUpdate}
         />
-      ))}
-      {steering.map(({ id, text }) => (
-        <Card key={id} padding="sm">
-          <span className="text-muted">Message queued</span>
-          <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
-        </Card>
       ))}
     </section>
   );

@@ -1,4 +1,4 @@
-import { CircleAlert, MessageCircleQuestion, MessagesSquare, ShieldQuestion } from 'lucide-react';
+import { CircleAlert, MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { ConversationInterventions } from './ConversationInterventions';
 import { ConversationToolbarPopover } from './ConversationToolbarPopover';
@@ -25,15 +25,6 @@ function indicator({ control, error }: Props) {
       count,
     };
   }
-  const queued = control?.steering.length;
-  if (queued)
-    return {
-      title: 'Queued messages',
-      label: queued === 1 ? '1 queued message' : `${queued} queued messages`,
-      caption: `${queued} queued`,
-      icon: MessagesSquare,
-      count: queued,
-    };
   if (error)
     return {
       title: 'Control error',

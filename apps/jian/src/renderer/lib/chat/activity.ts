@@ -147,7 +147,7 @@ function shortTarget(input: unknown) {
 export function toolProgress({ name, target }: { name: string; target?: string }) {
   const subject = shortTarget(target);
   const label = toolCaption(name).active;
-  if (!subject) return label;
+  if (!subject) return descriptiveToolProgress(name, label);
   if (isWebSearch(name)) return `${label} for “${subject}”`;
   const file = subject.split(/[\\/]/).at(-1);
   switch (name) {
@@ -160,6 +160,45 @@ export function toolProgress({ name, target }: { name: string; target?: string }
     default:
       return label;
   }
+}
+
+function descriptiveToolProgress(name: string, fallback: string) {
+  if (!fallback.startsWith('Using ')) return fallback;
+
+  const normalized = name
+    .replace(/__+/g, '_')
+    .replace(/[-\s]+/g, '_')
+    .toLowerCase();
+  if (normalized === 'git_status' || normalized.endsWith('_git_status'))
+    return 'Checking Git status';
+  if (normalized === 'coding_workspace' || normalized.endsWith('_coding_workspace'))
+    return 'Working in the coding workspace';
+
+  const match = normalized.match(
+    /^(read|list|search|check|inspect|review|write|edit|create|update|delete|run|open|find)_([a-z0-9_]+)$/,
+  );
+  const action = match?.[1];
+  const subject = match?.[2];
+  if (!action || !subject) return fallback;
+
+  const verbs: Record<string, string> = {
+    read: 'Reading',
+    list: 'Listing',
+    search: 'Searching',
+    check: 'Checking',
+    inspect: 'Inspecting',
+    review: 'Reviewing',
+    write: 'Writing',
+    edit: 'Editing',
+    create: 'Creating',
+    update: 'Updating',
+    delete: 'Deleting',
+    run: 'Running',
+    open: 'Opening',
+    find: 'Finding',
+  };
+
+  return `${verbs[action]} ${subject.replace(/_/g, ' ')}`;
 }
 
 export function isWebSearch(name: string): boolean {

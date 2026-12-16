@@ -188,7 +188,7 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
       if (previous && !wasSelected) await waitFor(() => expect(previous).not.toBeInTheDocument());
     };
     const submit = async (expectedThread = 'first') => {
-      await screen.findByRole('combobox', { name: 'Model: Example' }, { timeout: 5_000 });
+      await screen.findByRole('button', { name: /^Model settings: Example/ }, { timeout: 5_000 });
       // A previous turn can still expose steering while its completion settles.
       await screen.findByRole('button', { name: 'Send message' }, { timeout: 5_000 });
       await waitFor(() => expect(composer()).toBeEnabled());

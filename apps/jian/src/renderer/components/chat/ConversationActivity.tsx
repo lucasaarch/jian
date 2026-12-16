@@ -1,6 +1,5 @@
 import {
   AudioLines,
-  ChevronDown,
   ChevronRight,
   Globe,
   ImageIcon,
@@ -69,6 +68,8 @@ export function ConversationTurnActivity({
     (pending && toolProgress({ name: pending.name, target: pending.query ?? pending.target })) ||
     (fallbackStatus !== thinkingStatus ? fallbackStatus : undefined) ||
     (live ? (groups.length ? reviewingResultsStatus : thinkingStatus) : fallbackStatus);
+  const summaryProgress =
+    progress === reviewingResultsStatus ? reviewingResultsLabel(groups) : progress;
   const showSummary = row.role === 'duration' || groups.length > 1 || Boolean(progress);
   function disclosure(key: string, initiallyOpen = false, parent?: string): DisclosureState {
     const open = expanded.get(key) ?? initiallyOpen;
@@ -106,13 +107,17 @@ export function ConversationTurnActivity({
     </div>
   ) : null;
 
-  const indicator = progress ? (
+  const indicator = summaryProgress ? (
     <>
-      {pending && !status ? (
+      {pending && !status && progress !== reviewingResultsStatus ? (
         <LoaderCircle size={14} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" />
       ) : null}
-      <span aria-hidden="true" className="truncate" title={progress}>
-        <ShinyText text={progress} direction="right" className="max-w-full truncate align-bottom" />
+      <span aria-hidden="true" className="truncate" title={summaryProgress}>
+        <ShinyText
+          text={summaryProgress}
+          direction="right"
+          className="max-w-full truncate align-bottom"
+        />
       </span>
     </>
   ) : null;
@@ -120,7 +125,7 @@ export function ConversationTurnActivity({
     return indicator ? (
       <p className={`${activityLine} text-[13px] text-muted`}>
         <span role="status" className="sr-only">
-          {progress}
+          {summaryProgress}
         </span>
         {indicator}
       </p>
@@ -128,7 +133,7 @@ export function ConversationTurnActivity({
   if (!showSummary) return activity;
   return (
     <WorkSummary
-      progress={progress}
+      progress={summaryProgress}
       label={
         indicator ??
         (row.role === 'duration' && row.seconds !== undefined
@@ -143,6 +148,16 @@ export function ConversationTurnActivity({
       {activity}
     </WorkSummary>
   );
+}
+
+function reviewingResultsLabel(groups: [ToolActivity, ...ToolActivity[]][]) {
+  const latestResult = groups.at(-1)?.at(-1);
+  if (!latestResult) return reviewingResultsStatus;
+
+  return toolProgress({
+    name: latestResult.name,
+    target: latestResult.query ?? latestResult.target,
+  });
 }
 
 function WorkSummary({
@@ -222,10 +237,10 @@ function ActivityGroup({
           {!finished.length ? 'Tool call interrupted' : captions.complete}
           {finished.length > 1 ? ` · ${finished.length}` : ''}
         </span>
-        <ChevronDown
+        <ChevronRight
           size={13}
           aria-hidden="true"
-          className={`${chevron} ${open ? 'rotate-180' : ''}`}
+          className={`${chevron} ${open ? 'rotate-90' : ''}`}
         />
       </button>
       <Disclosure id={id} open={open}>
@@ -282,9 +297,9 @@ function ActivityCall({
           className={activityButton}
         >
           {heading}
-          <ChevronDown
+          <ChevronRight
             size={12}
-            className={`${chevron} ${open ? 'rotate-180' : ''}`}
+            className={`${chevron} ${open ? 'rotate-90' : ''}`}
             aria-hidden="true"
           />
         </button>

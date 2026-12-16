@@ -2,7 +2,7 @@ import type { GetConversationResponse } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
-import { thinkingStatus } from '../../lib/chat/activity';
+import { thinkingStatus, writingReplyStatus } from '../../lib/chat/activity';
 import { historyRows } from '../../lib/chat/messages';
 import { turnRows } from '../../lib/chat/turnRows';
 import { ConversationBody } from './ConversationBody';
@@ -44,6 +44,27 @@ export const Thinking: StoryObj<typeof meta> = {
       { id: 'prompt', role: 'user', text: 'Find spring gardening guides.' },
       ...turnRows({ id: 'live', text: '', calls: [], live: true, status: thinkingStatus }),
     ],
+  },
+};
+
+export const WritingBeforeFirstToken: StoryObj<typeof meta> = {
+  args: {
+    messages: [
+      { id: 'prompt', role: 'user', text: 'Please update the selector.' },
+      ...turnRows({
+        id: 'waiting-reply',
+        text: 'The reply is arriving.',
+        visible: '',
+        calls: [],
+        live: true,
+        status: writingReplyStatus,
+      }),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(within(canvas.getByRole('log')).getByRole('status')).toHaveTextContent(
+      writingReplyStatus,
+    );
   },
 };
 
@@ -195,11 +216,28 @@ export const ActivityHandoff: StoryObj<typeof meta> = {
             live: true,
             calls: [
               {
+                id: 'read-app',
+                name: 'read_file',
+                target: 'src/renderer/App.tsx',
+                offset: searchPreamble.length,
+                result: { output: 'Application entry point', failed: false },
+              },
+              {
                 id: 'search',
                 name: 'web_search',
                 query: 'Spring gardening',
                 offset: searchPreamble.length,
-                result: phase === 'finished' ? { output: {}, failed: false } : undefined,
+                result:
+                  phase === 'finished'
+                    ? {
+                        output: {
+                          data: {
+                            results: [{ title: 'Spring guide', url: 'https://example.com/spring' }],
+                          },
+                        },
+                        failed: false,
+                      }
+                    : undefined,
               },
             ],
           });
@@ -220,16 +258,29 @@ export const ActivityHandoff: StoryObj<typeof meta> = {
     const transcript = within(log);
     await expect(transcript.getByRole('status')).toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Finish tool' }));
-    await userEvent.click(transcript.getByRole('button', { name: 'Reviewing tool results' }));
-    await userEvent.click(await transcript.findByRole('button', { name: /Spring gardening/ }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Save reply' }));
-    await transcript.findByRole('link', { name: 'Spring guide' });
-    await expect(transcript.queryByRole('status')).toBeNull();
-    await userEvent.click(transcript.getByRole('button', { name: /Spring gardening/ }));
-    await expect(transcript.getByRole('button', { name: /Spring gardening/ })).toHaveAttribute(
-      'aria-expanded',
-      'false',
+    await expect(transcript.getByRole('status')).toHaveTextContent(
+      'Searching the web for “Spring gardening”',
     );
+    await expect(transcript.queryByText(/Reviewing results:/)).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole('button', { name: 'Save reply' }));
+    await expect(transcript.queryByRole('status')).toBeNull();
+
+    const report = transcript.getByRole('button', { name: 'Worked for 14s' });
+    await userEvent.click(report);
+    const region = transcript.getByRole('region', { name: 'Turn activity' });
+    const details = within(region);
+    const group = details.getByRole('button', { name: 'Searched the web' });
+    await userEvent.click(group);
+    const search = details.getByRole('button', { name: 'Searched the web for Spring gardening' });
+    await userEvent.click(search);
+    const source = transcript.getByRole('link', { name: 'Spring guide' });
+    await waitFor(() => expect(source).toBeVisible());
+    await userEvent.click(search);
+    await waitFor(() => expect(source).not.toBeInTheDocument());
+    await userEvent.click(group);
+    await waitFor(() => expect(search).not.toBeInTheDocument());
+    await userEvent.click(report);
+    await waitFor(() => expect(region).not.toBeInTheDocument());
   },
 };
 
@@ -270,7 +321,7 @@ export const ActivityUpdates: StoryObj<typeof meta> = {
   play: async ({ canvas }) => {
     const transcript = within(canvas.getByRole('log'));
     const next = () => userEvent.click(canvas.getByRole('button', { name: 'Next event' }));
-    await userEvent.click(transcript.getByRole('button', { name: 'Reviewing tool results' }));
+    await userEvent.click(transcript.getByRole('button', { name: 'Reading agent instructions' }));
     await userEvent.click(transcript.getByRole('button', { name: 'Read agent instructions' }));
     await next();
     await expect(transcript.getByRole('status')).toBeInTheDocument();
@@ -282,11 +333,11 @@ export const ActivityUpdates: StoryObj<typeof meta> = {
     await next();
     await expect(transcript.getByText('Prior rules')).toBeInTheDocument();
     await expect(transcript.getByText('Change 1')).toBeInTheDocument();
-    await userEvent.click(transcript.getByRole('button', { name: 'Reviewing tool results' }));
+    await userEvent.click(transcript.getByRole('button', { name: 'Updating agent instructions' }));
     await next();
     await next();
     await expect(
-      transcript.getByRole('button', { name: 'Reviewing tool results' }),
+      transcript.getByRole('button', { name: 'Updating agent instructions' }),
     ).toHaveAttribute('aria-expanded', 'false');
   },
 };

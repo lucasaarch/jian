@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, fn, screen, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, fn, screen, waitFor, within } from 'storybook/test';
 import { Shell } from '../shell/Shell';
 import { ContactHistory } from './ContactHistory';
 import { ContactsPage } from './ContactsPage';
@@ -224,19 +224,23 @@ export const ApproveAndRead: Story = {
     await userEvent.click(aiReplies);
     await waitFor(() => expect(aiReplies).toBeChecked());
     await userEvent.click(contact.getByRole('button', { name: 'View conversation' }));
-    await userEvent.click(await canvas.findByRole('combobox', { name: 'Model: Garden' }));
+    await userEvent.click(await canvas.findByRole('button', { name: /^Model settings: Garden/ }));
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Model: Garden' }));
     const models = await screen.findByRole('listbox', { name: 'Model' });
     await userEvent.click(within(models).getByRole('option', { name: /Forest/ }));
     await waitFor(() => expect(models).not.toBeInTheDocument());
-    await userEvent.click(await canvas.findByRole('button', { name: 'Effort: Low' }));
-    const menu = await screen.findByRole('menu');
-    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'High' }));
-    await waitFor(() => expect(menu).not.toBeInTheDocument());
-    const fast = await canvas.findByRole('button', { name: 'Fast' });
+    const effort = await screen.findByRole('slider', { name: 'Reasoning effort' });
+    await waitFor(() => expect(effort).toBeEnabled());
+    fireEvent.input(effort, { target: { value: effort.getAttribute('max') } });
+    const fast = await screen.findByRole('button', { name: 'Fast mode' });
     await waitFor(() => expect(fast).toBeEnabled());
     await userEvent.click(fast);
     await waitFor(() => expect(fast).toHaveAttribute('aria-pressed', 'true'));
-    await expect(canvas.getByRole('button', { name: 'Effort: High' })).toBeEnabled();
+    await expect(effort).toHaveAttribute('aria-valuetext', 'High');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Model, effort and speed' })).toBeNull(),
+    );
     const log = within(await canvas.findByRole('log', { name: 'Conversation' }));
     await expect(await log.findByText('Please review my draft.')).toBeInTheDocument();
     await userEvent.click(await log.findByRole('button', { name: /Worked for/ }));

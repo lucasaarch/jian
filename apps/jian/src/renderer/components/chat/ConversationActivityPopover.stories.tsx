@@ -39,7 +39,7 @@ export const Idle: Story = {
   },
 };
 
-export const QueuedMessage: Story = {
+export const FollowUpAppearsInConversation: Story = {
   args: {
     control: {
       ...meta.args.control,
@@ -47,12 +47,8 @@ export const QueuedMessage: Story = {
       steering: [{ id: 'message-1', text: 'Use the revised draft.' }],
     },
   },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: /queued message/i }));
-    const dialog = await screen.findByRole('dialog', { name: 'Queued messages' });
-    await waitFor(() => expect(within(dialog).getByText('Use the revised draft.')).toBeVisible());
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('button')).not.toBeInTheDocument();
   },
 };
 
@@ -152,7 +148,7 @@ export const ApproveWithoutOpeningToolbar: Story = {
     control: {
       ...meta.args.control,
       requests: meta.args.control.requests.filter(({ kind }) => kind === 'approval'),
-      steering: [{ id: 'queued', text: 'Queued follow-up.' }],
+      steering: [{ id: 'follow-up', text: 'Follow-up visible in conversation.' }],
     },
   },
   render: (args) => <PendingConversationRequests {...args} />,

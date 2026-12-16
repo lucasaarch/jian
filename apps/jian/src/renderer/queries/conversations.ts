@@ -116,13 +116,27 @@ export function refreshConversation(
   conversationId: string,
 ) {
   return Promise.all([
-    client.invalidateQueries({ queryKey: conversationKeys.list(gatewayId, agentId) }),
+    refreshConversationQueries(client, gatewayId, agentId, conversationId),
+    invalidateUsage(client, gatewayId),
+  ]);
+}
+
+export function refreshConversationQueries(
+  client: QueryClient,
+  gatewayId: string,
+  agentId: string,
+  conversationId: string,
+) {
+  const list = { queryKey: conversationKeys.list(gatewayId, agentId), exact: true };
+
+  return Promise.all([
+    // An initial list fetch may still be holding a snapshot from before the title was saved.
+    client.cancelQueries(list).then(() => client.invalidateQueries(list)),
     client.invalidateQueries({
       queryKey: conversationKeys.messages(gatewayId, agentId, conversationId),
     }),
     client.invalidateQueries({
       queryKey: conversationControlKey(gatewayId, agentId, conversationId),
     }),
-    invalidateUsage(client, gatewayId),
   ]);
 }

@@ -172,6 +172,7 @@ async function appendMessages(
   turn: OwnedTurn,
   entries: Message[],
   assistantDraft: boolean,
+  messageIds?: string[],
 ) {
   const scope = and(
     eq(messages.tenantId, turn.tenantId),
@@ -182,8 +183,8 @@ async function appendMessages(
     .from(messages)
     .where(scope);
   let sequence = last?.sequence ?? 0;
-  const entriesToSave = entries.map(({ role, content }) => ({
-    id: randomUUID(),
+  const entriesToSave = entries.map(({ role, content }, index) => ({
+    id: messageIds?.[index] ?? randomUUID(),
     tenantId: turn.tenantId,
     conversationId: turn.conversationId,
     runId: turn.runId,
@@ -544,7 +545,13 @@ async function consumeFollowUps(
 ) {
   if (!queued.length) return null;
   const entries: Message[] = queued.map(({ text }) => ({ role: 'user', content: text }));
-  const { messageIds, draftId } = await appendMessages(tx, turn, entries, beginNextSegment);
+  const { messageIds, draftId } = await appendMessages(
+    tx,
+    turn,
+    entries,
+    beginNextSegment,
+    queued.map(({ id }) => id),
+  );
   await tx
     .update(followUps)
     .set({ consumedAt: new Date() })

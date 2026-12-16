@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   type ConversationControlAction,
   type ConversationProtection,
@@ -27,6 +27,10 @@ export function useConversationControl(
   const [draft, setDraft] = useState<DraftControl>();
   const draftControl: DraftControl = draft?.focus === focus ? draft : { focus, protection: 'auto' };
   const steering = useRef<SteeringAction | undefined>(undefined);
+  const [sentDuringTurn, setSentDuringTurn] = useState<SteeringAction[]>([]);
+  const acknowledgeSteering = useCallback((id: string) => {
+    setSentDuringTurn((current) => current.filter((message) => message.id !== id));
+  }, []);
   const submitting = useRef(false);
   const mutation = useMutation({
     mutationFn: (input: { conversationId: string; action: ConversationControlAction }) =>
@@ -66,13 +70,17 @@ export function useConversationControl(
         ? previous
         : { action: 'steer' as const, runId, id: crypto.randomUUID(), text };
     steering.current = action;
+    setSentDuringTurn((current) => [...current, action]);
     const accepted = await update(action);
     if (accepted) steering.current = undefined;
+    else setSentDuringTurn((current) => current.filter(({ id }) => id !== action.id));
     return accepted;
   }
 
   return {
     data: query.data,
+    sentDuringTurn,
+    acknowledgeSteering,
     protection: conversationId ? (query.data?.protection ?? 'auto') : draftControl.protection,
     canUpdate: !conversationId || Boolean(query.data),
     pending: mutation.isPending,

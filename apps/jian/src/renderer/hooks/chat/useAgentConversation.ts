@@ -1,7 +1,7 @@
 import type { StreamConversationData } from '@jian/protocol';
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useReducedMotion } from 'motion/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { transcribeAttachment } from '../../api/audio';
 import { LocalGatewayUnavailableError } from '../../api/errors';
 import { llmApi } from '../../api/llm';
@@ -102,7 +102,18 @@ export function useAgentConversation(
   const [handoffId, setHandoffId] = useState<string>();
   // A run started in this Desktop can outlive its original view when the user navigates away.
   const remoteRunId = !live && control.data?.requestId ? control.data.runId : null;
-  useRemoteTurn(gatewayId, agentId, conversationId, remoteRunId, composerFocus);
+  const acknowledgeSteering = useCallback(
+    (id: string) => control.acknowledgeSteering(id),
+    [control.acknowledgeSteering],
+  );
+  useRemoteTurn(
+    gatewayId,
+    agentId,
+    conversationId,
+    remoteRunId,
+    composerFocus,
+    acknowledgeSteering,
+  );
   useEffect(() => {
     if (handoffId !== conversationId || (history.data === undefined && !history.isError)) return;
     setLive(null);
@@ -266,6 +277,7 @@ export function useAgentConversation(
               client.setQueryData(contextKey(openedId, model.key), event.usage.contextInputTokens);
             }
             current = updateLiveTurn(current, event);
+            if (event.type === 'steering') control.acknowledgeSteering(event.id);
             reply.update(current.answer);
             if (event.type === 'tool-call') reply.reveal();
             publish();
@@ -316,11 +328,13 @@ export function useAgentConversation(
     Boolean(live?.turn.answer && (live.turn.responding || !live.streaming));
   const activityStatus =
     turn.isPending || active || status === 'running' || remoteRunId
-      ? (talking || usingTool || live?.streaming === false) && !reconnecting
-        ? ''
-        : live
-          ? liveTurnStatus(live.turn)
-          : thinkingStatus
+      ? live?.turn.responding && live.turn.answer.trim() && !live.visible.trim()
+        ? liveTurnStatus(live.turn)
+        : (talking || usingTool || live?.streaming === false) && !reconnecting
+          ? ''
+          : live
+            ? liveTurnStatus(live.turn)
+            : thinkingStatus
       : '';
   const working = turn.isPending || active || status === 'running' || Boolean(control.data?.runId);
   const canSubmitControl = !archived && !control.pending && Boolean(control.data?.runId);
@@ -335,20 +349,25 @@ export function useAgentConversation(
       setDraftSources({ focus: composerFocus, sources: value });
     },
     history,
-    messages: live
-      ? [
-          ...live.turn.messages,
-          ...turnRows({
-            id: live.turn.segmentId,
-            text: live.turn.answer,
-            calls: live.turn.tools,
-            visible: live.visible,
-            live: live.streaming,
-            writing: !reducedMotion,
-            status: activityStatus || undefined,
-          }),
-        ]
-      : savedMessages,
+    messages: [
+      ...(live
+        ? [
+            ...live.turn.messages,
+            ...turnRows({
+              id: live.turn.segmentId,
+              text: live.turn.answer,
+              calls: live.turn.tools,
+              visible: live.visible,
+              live: live.streaming,
+              writing: !reducedMotion,
+              status: activityStatus || undefined,
+            }),
+          ]
+        : savedMessages),
+      ...control.sentDuringTurn
+        .filter(({ id }) => !live?.turn.messages.some((message) => message.id === id))
+        .map(({ id, text }) => ({ id, role: 'user' as const, text })),
+    ],
     activityStatus: live ? '' : activityStatus,
     archived,
     loading: conversationId !== null && history.isPending && !live,

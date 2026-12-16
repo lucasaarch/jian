@@ -81,7 +81,7 @@ export const builtinSkills = [
     tool: 'read_file',
     description: 'Work within the source directories selected for the conversation.',
     instructions: [
-      'Use coding_workspace to find the selected roots and their indexes. Paths are relative to a selected root. Use list_directory, find_files, and search_files to narrow your search before reading.',
+      "Use coding_workspace to find the available roots and their indexes. With authenticated workspace access, the user's home directory is the default when no folders are selected; otherwise Jian uses its private scratch workspace. Paths are relative to a root. Use list_directory, find_files, and search_files to narrow your search before reading.",
       'Use read_file to obtain the current digest. Use edit_file for an exact replacement or line edit, and write_file to create a new file. A digest conflict means the file changed. Reread it before trying again.',
       'When provided, git_status and git_diff inspect pending changes. shell and run_script are for authorized commands in the authenticated local workspace. Inspect the resulting changes and run the relevant checks. Never bypass path restrictions.',
     ].join('\n'),

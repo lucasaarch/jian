@@ -17,6 +17,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { config } from '#gateway/config.js';
 import type { ToolContext } from '#gateway/features/runtime/tools.js';
@@ -68,6 +69,13 @@ export async function workspaceRoots(context: ToolContext) {
       }),
     );
   }
+
+  if (config.JIAN_LOCAL_ACCESS_TOKEN) {
+    // With no selected project, the authenticated local gateway uses Jian's account home.
+    return [await realpath(homedir())];
+  }
+
+  // Keep the private scratch workspace when local workspace access is not enabled.
   const root = resolve(dirname(config.DATABASE_DIR), 'workspace');
   await mkdir(root, { recursive: true, mode: 0o700 });
   return [await realpath(root)];

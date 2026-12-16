@@ -17,6 +17,9 @@ type Selection =
   | { multiple?: false; value: string | null; onChange: (value: string) => void }
   | { multiple: true; value: readonly string[]; onChange: (value: string[]) => void };
 
+const compactPopupTrigger =
+  'flex h-6 min-w-0 max-w-64 items-center gap-1.5 rounded-control px-2 text-[13px] text-ink outline-none transition-colors enabled:hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent data-popup-open:bg-glass-press';
+
 export function Select({
   id,
   label,
@@ -79,7 +82,9 @@ export function Select({
         className={
           look === 'field'
             ? `flex ${compact ? 'h-8' : 'h-9'} min-w-0 items-center gap-2 text-left data-popup-open:bg-glass-hover ${fieldClassName}`
-            : `${popupTrigger} max-w-64`
+            : compact
+              ? compactPopupTrigger
+              : `${popupTrigger} max-w-64`
         }
       >
         {loading ? (

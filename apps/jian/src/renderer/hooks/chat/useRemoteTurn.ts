@@ -11,6 +11,7 @@ export function useRemoteTurn(
   conversationId: string | null,
   runId: string | null,
   composerFocus: number,
+  onSteering: (id: string) => void,
 ) {
   const client = useQueryClient();
   const forBrowserTurn = useTurnBrowser(composerFocus);
@@ -29,6 +30,7 @@ export function useRemoteTurn(
           if (event.type === 'browser-request') {
             await answerBrowser?.(event, thread, true);
           }
+          if (event.type === 'steering') onSteering(event.id);
           if (
             event.type === 'text-delta' ||
             event.type === 'steering' ||
@@ -57,5 +59,5 @@ export function useRemoteTurn(
       clearTimeout(refreshTimer);
       clearTimeout(reconnectTimer);
     };
-  }, [agentId, client, conversationId, forBrowserTurn, gatewayId, runId]);
+  }, [agentId, client, conversationId, forBrowserTurn, gatewayId, onSteering, runId]);
 }

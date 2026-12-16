@@ -6,7 +6,11 @@ import {
 } from '../../../shared/desktop';
 import { gatewayDeletionGroups } from '../../../shared/gateway-cache';
 import { hasCachedCatalog } from '../../api/catalog';
-import { removeAgentConversations, removeConversation } from '../../queries/conversations';
+import {
+  refreshConversationQueries,
+  removeAgentConversations,
+  removeConversation,
+} from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
 import { memoriesKey } from '../../queries/memories';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
@@ -136,7 +140,14 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
             }
           }
 
-          if (!feed.signal.aborted) refresh.schedule(id, [event.resource]);
+          if (feed.signal.aborted) return;
+          if (live && event.resource === 'conversations' && event.agentId && event.id) {
+            // Titles can arrive after completion, while a transcript refresh is still pending.
+            void refreshConversationQueries(client, id, event.agentId, event.id);
+          } else {
+            // Keep replays coalesced instead of restarting a request for each retained event.
+            refresh.schedule(id, [event.resource]);
+          }
         },
       });
     }

@@ -426,7 +426,7 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await waitFor(() => expect(endAgain).not.toBeInTheDocument());
 
     composer = within(screen.getByRole('region', { name: 'Conversation composer' }));
-    await composer.findByRole('combobox', { name: 'Model: Chat model' });
+    await composer.findByRole('button', { name: /^Model settings: Chat model/ });
 
     const record = () => composer.getByRole('button', { name: 'Record a voice note' });
     await waitFor(() => expect(record()).toBeEnabled());

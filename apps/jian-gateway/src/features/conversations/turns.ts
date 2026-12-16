@@ -62,7 +62,7 @@ import {
   turnTopic,
 } from '#gateway/features/conversations/turn-state.js';
 import { recordGatewayChange } from '#gateway/features/events/changes.js';
-import { inferenceRetryDelay } from '#gateway/features/inference/retry.js';
+import { inferenceFailureDetails, inferenceRetryDelay } from '#gateway/features/inference/retry.js';
 import {
   generateTitle,
   selectInferenceAccount,
@@ -103,6 +103,7 @@ const workerTickMs = 2_000;
 const replayPollMs = 1_000;
 const statelessDeadlineMs = 5 * 60_000;
 const maxRecoveryBackoffMs = 60_000;
+const maxConsecutiveProviderRetries = 8;
 const callMessageByteLimit = 19_900_000;
 const responseByteLimit = 4_000_000;
 const maxStatelessCalls = 8;
@@ -300,14 +301,25 @@ async function execute(
 
       let result: SegmentResult;
       if ('retryAfterMs' in attempt) {
-        const backoffMs = Math.min(1000 * 2 ** Math.min(retryCount, 6), maxRecoveryBackoffMs);
-        const delayMs = Math.max(backoffMs, attempt.retryAfterMs);
-        if (await deferTurn(turn, delayMs)) {
-          info('Conversation turn retry scheduled', { runId: turn.runId, delayMs });
-          return;
+        if (retryCount >= maxConsecutiveProviderRetries) {
+          warn('Conversation turn stopped after repeated provider failures', {
+            runId: turn.runId,
+            retryCount,
+          });
+          result = {
+            status: 'failed',
+            error: 'The connected provider could not complete the request after several retries.',
+          };
+        } else {
+          const backoffMs = Math.min(1000 * 2 ** Math.min(retryCount, 6), maxRecoveryBackoffMs);
+          const delayMs = Math.max(backoffMs, attempt.retryAfterMs);
+          if (await deferTurn(turn, delayMs)) {
+            info('Conversation turn retry scheduled', { runId: turn.runId, delayMs });
+            return;
+          }
+          // Stop or a lost lease may win while the provider failure is being recorded.
+          result = interrupted();
         }
-        // Stop or a lost lease may win while the provider failure is being recorded.
-        result = interrupted();
       } else {
         result = attempt;
       }
@@ -522,13 +534,16 @@ async function* readProviderEvents(runId: string, command: InferenceInput) {
   try {
     yield* streamInference(command);
   } catch (error) {
+    const retryAfterMs = inferenceRetryDelay(error);
     if (!command.abortSignal?.aborted) {
       warn('The provider could not complete a conversation turn', {
         runId,
-        status: errorCode(error),
+        scheduledRetry: retryAfterMs !== undefined,
+        ...(retryAfterMs !== undefined && { providerRetryAfterMs: retryAfterMs }),
+        ...inferenceFailureDetails(error),
       });
     }
-    yield { type: 'provider-error', retryAfterMs: inferenceRetryDelay(error) } as const;
+    yield { type: 'provider-error', retryAfterMs } as const;
   }
 }
 

@@ -5,6 +5,47 @@ import { ProviderResponseError } from '#gateway/features/providers/transport.js'
 /** A request accepted by the provider lost its stream before a terminal event. */
 export class InferenceStreamInterrupted extends Error {}
 
+/** Safe diagnostic fields for provider failures; never include prompts, headers, or bodies. */
+export function inferenceFailureDetails(error: unknown) {
+  const failure = RetryError.isInstance(error) ? error.lastError : error;
+  const value = typeof failure === 'object' && failure !== null ? failure : undefined;
+  const cause = failure instanceof Error ? failure.cause : undefined;
+  const message = failure instanceof Error ? failure.message : String(failure);
+  const status =
+    value && 'status' in value && typeof value.status === 'number'
+      ? value.status
+      : value && 'statusCode' in value && typeof value.statusCode === 'number'
+        ? value.statusCode
+        : undefined;
+
+  return {
+    errorName: failure instanceof Error ? failure.name : typeof failure,
+    errorMessage: sanitizeProviderMessage(message),
+    ...(cause instanceof Error && {
+      causeName: cause.name,
+      causeMessage: sanitizeProviderMessage(cause.message),
+    }),
+    ...(status !== undefined && { providerStatus: status }),
+    ...(value && 'code' in value && typeof value.code === 'string' && { providerCode: value.code }),
+    ...(value && 'type' in value && typeof value.type === 'string' && { providerType: value.type }),
+    ...(APICallError.isInstance(failure) && { retryable: failure.isRetryable }),
+  };
+}
+
+function sanitizeProviderMessage(message: string) {
+  return message
+    .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
+    .replace(
+      /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,})\b/gi,
+      '[redacted credential]',
+    )
+    .replace(
+      /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]\s*)["']?[^\s,;"'&}]+/gi,
+      '$1[redacted]',
+    )
+    .slice(0, 600);
+}
+
 const transportErrors = new Set([
   'EAI_AGAIN',
   'ECONNREFUSED',

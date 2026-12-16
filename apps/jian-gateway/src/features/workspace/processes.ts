@@ -6,19 +6,33 @@
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { homedir } from 'node:os';
 import { delimiter } from 'node:path';
 import type { ToolContext } from '#gateway/features/runtime/tools.js';
 
 const outputLimit = 20_000;
 
 function commandEnvironment() {
-  const selected = ['PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'SystemRoot', 'ComSpec', 'PATHEXT'];
+  // Keep unrelated secrets out while preserving the user's home and tool configuration.
+  const selected = [
+    'PATH',
+    'LANG',
+    'LC_ALL',
+    'TMPDIR',
+    'HOME',
+    'USERPROFILE',
+    'XDG_CONFIG_HOME',
+    'SystemRoot',
+    'ComSpec',
+    'PATHEXT',
+  ];
   const env = Object.fromEntries(
     selected.flatMap((key) => {
       const value = process.env[key];
       return value === undefined ? [] : [[key, value]];
     }),
   );
+  env.HOME ??= homedir();
   if (process.platform !== 'win32') {
     env.PATH = [env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']
       .filter(Boolean)

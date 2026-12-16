@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/desktop';
 import { GATEWAY_CACHE_HEADER } from '../../../shared/gateway-cache';
 import { agentsQuery } from '../../queries/agents';
+import { conversationMessagesQuery, conversationsQuery } from '../../queries/conversations';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { startGatewaySync } from './index';
@@ -60,6 +61,22 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
   const reads: string[] = [];
   const notices: ConversationNotice[] = [];
   const noticeTarget = { agentId: 'same-agent', id: 'test-thread' };
+  const threadPath = `/v1/llm/agents/${noticeTarget.agentId}/conversations`;
+  const initialTitle = 'Write an update';
+  const automaticTitle = 'Weekly status update';
+  let title = initialTitle;
+  let holdHistory = false;
+  let refreshingHistory = false;
+  let holdList = false;
+  let staleListSignal: AbortSignal | undefined;
+  let releaseHistory: () => void = () => {};
+  const blockedHistory = new Promise<void>((resolve) => {
+    releaseHistory = resolve;
+  });
+  let releaseList: () => void = () => {};
+  const blockedList = new Promise<void>((resolve) => {
+    releaseList = resolve;
+  });
   const encoder = new TextEncoder();
   let changeConnections: (current: GatewayConnection[]) => void = () => {};
   let changeLocalState: (state: GatewayState) => void = () => {};
@@ -193,6 +210,21 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
       }
       case '/v1/agents':
         return Promise.resolve(Response.json([agent(names.get(id) ?? '')]));
+      case threadPath: {
+        const snapshot = [{ id: noticeTarget.id, title, status: 'done', archived: false }];
+        if (holdList) {
+          holdList = false;
+          staleListSignal = request.signal;
+          return blockedList.then(() => Response.json(snapshot));
+        }
+        return Promise.resolve(Response.json(snapshot));
+      }
+      case `${threadPath}/${noticeTarget.id}`:
+        if (holdHistory) {
+          refreshingHistory = true;
+          return blockedHistory.then(() => Response.json([]));
+        }
+        return Promise.resolve(Response.json([]));
       default:
         throw new Error(`Unexpected eager request for ${path}`);
     }
@@ -200,6 +232,8 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
 
   const stop = startGatewaySync(bridge, client);
   t.after(() => {
+    releaseHistory();
+    releaseList();
     stop();
     client.clear();
     useGatewaysStore.getState().setConnections([]);
@@ -294,6 +328,46 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
       },
     ]),
   );
+
+  const threads = conversationsQuery('local', noticeTarget.agentId);
+  const transcript = conversationMessagesQuery('local', noticeTarget.agentId, noticeTarget.id);
+  t.after(new QueryObserver(client, threads).subscribe(() => {}));
+  t.after(new QueryObserver(client, transcript).subscribe(() => {}));
+  await until(() => {
+    assert.equal(client.getQueryData(threads.queryKey)?.[0]?.title, initialTitle);
+    assert.deepEqual(client.getQueryData(transcript.queryKey), []);
+  });
+
+  holdHistory = true;
+  emit('local', {
+    type: 'change',
+    cursor: '2',
+    resource: 'conversations',
+    action: 'updated',
+    ...noticeTarget,
+  });
+  await until(() => assert.equal(refreshingHistory, true));
+
+  // An initial list read can start before the title update and finish after it.
+  holdList = true;
+  const staleList = client.resetQueries({ queryKey: threads.queryKey });
+  await until(() => assert.ok(staleListSignal));
+  assert.equal(client.getQueryData(threads.queryKey), undefined);
+  title = automaticTitle;
+  emit('local', {
+    type: 'change',
+    cursor: '3',
+    resource: 'conversations',
+    action: 'updated',
+    ...noticeTarget,
+  });
+  await until(() => {
+    assert.equal(staleListSignal?.aborted, true);
+    assert.equal(client.getQueryData(threads.queryKey)?.[0]?.title, automaticTitle);
+  });
+  releaseList();
+  await staleList;
+  releaseHistory();
 
   useWorkspaceStore.getState().selectAgent({ gatewayId: 'office', agentId: 'same-agent' });
   await bridge.disconnectGateway('office');

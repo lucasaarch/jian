@@ -306,10 +306,11 @@ export const AgentArrivalFocus: Story = {
     await expect(within(introduction).getByRole('img', { name: 'Nova' })).toBeInTheDocument();
     const composer = screen.getByLabelText('Message Nova');
     await expect(composer).toHaveFocus();
-    const loading = await screen.findByRole('status', { name: 'Loading models' });
+    const loading = await screen.findByText('Loading models');
+    await expect(loading).toHaveAttribute('role', 'status');
     finishArrivalModels?.();
-    const model = await screen.findByRole('combobox', { name: 'Model: Choose a model' });
-    await waitFor(() => expect(loading).not.toBeInTheDocument());
+    const model = await screen.findByRole('button', { name: 'Model settings: Choose a model' });
+    await expect(loading).toBeEmptyDOMElement();
     await expect(model).toBeVisible();
   },
 };
