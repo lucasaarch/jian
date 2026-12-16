@@ -1,7 +1,7 @@
 /** Adapts OpenAI Responses SDK requests to ChatGPT's subscription inference endpoint. */
 import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
-import { codexAccountHeaders } from '../providers/codex-auth.js';
+import { codexAccountHeaders, codexOriginator } from '../providers/codex-auth.js';
 import { codexApiBase } from '../providers/endpoints.js';
 import { providerFetch } from '../providers/transport.js';
 
@@ -56,7 +56,7 @@ export function createCodexModel(token: string, modelId: string): LanguageModel 
     requestHeaders.set('authorization', `Bearer ${token}`);
     requestHeaders.set('content-type', 'application/json');
     requestHeaders.set('accept', 'text/event-stream');
-    requestHeaders.set('originator', 'jian');
+    requestHeaders.set('originator', codexOriginator);
     requestHeaders.set('user-agent', 'Jian/0.1.0');
     for (const [name, value] of Object.entries(headers)) requestHeaders.set(name, value);
 

@@ -76,7 +76,8 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
         },
         async onEvent(event, live) {
           if (event.type !== 'change') {
-            if (event.type === 'reset')
+            // The Desktop cache survives Gateway restarts and can hold stale model limits.
+            if (event.type === 'reset' || event.type === 'ready')
               await bridge.clearGatewayCache(id, ['models']).catch(() => {});
             if (feed.signal.aborted) return;
             refresh.schedule(id, gatewayResources);

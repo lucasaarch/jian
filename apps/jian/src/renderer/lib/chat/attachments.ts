@@ -15,6 +15,13 @@ const MAX_FILES = 10;
 // JSON carries base64, so keep the raw total below the gateway's 20 MB message limit.
 const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
 const imageTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const imageExtensions = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+} as const;
 type AudioInput = TranscribeAudioData['body'];
 const audioExtensions = {
   mp3: 'audio/mpeg',
@@ -47,12 +54,19 @@ function mediaTypeOf(file: File) {
   if (extension && Object.hasOwn(audioExtensions, extension)) {
     return audioExtensions[extension as keyof typeof audioExtensions];
   }
+  if (extension && Object.hasOwn(imageExtensions, extension)) {
+    return imageExtensions[extension as keyof typeof imageExtensions];
+  }
   return file.type.split(';')[0] || (/\.pdf$/i.test(file.name) ? 'application/pdf' : '');
 }
 
 export function isLiveAttachment({ file }: DraftAttachment) {
   const type = mediaTypeOf(file);
   return imageTypes.includes(type) || type === 'application/pdf' || type === 'text/plain';
+}
+
+export function isImageAttachment({ file }: DraftAttachment) {
+  return imageTypes.includes(mediaTypeOf(file));
 }
 
 export function needsTranscription({ file }: DraftAttachment, acceptsAudio: boolean) {

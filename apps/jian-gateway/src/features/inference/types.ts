@@ -55,12 +55,22 @@ export interface InferenceInput {
   maxOutputTokens?: number;
   temperature?: number;
   tools?: InferenceTool[];
+  /** System-prompt text contributed by available skill workflows. */
+  contextSkillInstructions?: string;
 }
 
 export type InferenceTitleInput = Pick<
   InferenceInput,
   'tenantId' | 'provider' | 'accountId' | 'modelId' | 'messages'
 > & { abortSignal?: AbortSignal };
+
+export interface ContextTokenBreakdown {
+  conversation: number;
+  tools: number;
+  skills: number;
+  instructions: number;
+  other: number;
+}
 
 export interface InferenceUsage {
   inputTokens: number | null;
@@ -70,6 +80,7 @@ export interface InferenceUsage {
   cachedInputTokens: number | null;
   cacheWriteInputTokens: number | null;
   costUsd: number | null;
+  contextBreakdown?: ContextTokenBreakdown;
 }
 
 export type InferenceEvent =

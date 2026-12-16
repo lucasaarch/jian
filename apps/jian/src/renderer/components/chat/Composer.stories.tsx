@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fn } from 'storybook/test';
+import previewImageUrl from '../../assets/plugin-logos/examples-background.jpg?url';
 import { addAttachments, type DraftAttachment } from '../../lib/chat/attachments';
 import { Composer } from './Composer';
 
@@ -123,4 +124,24 @@ export const Attachments: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
     await expect(args.onSend).toHaveBeenCalledWith('');
   },
+};
+
+export const ImageAttachmentPreview: Story = {
+  loaders: [
+    async () => {
+      const response = await fetch(previewImageUrl);
+      return {
+        previewImage: new File([await response.blob()], 'image.jpg', { type: 'image/jpeg' }),
+      };
+    },
+  ],
+  render: (args, { loaded }) => (
+    <div className="w-lg max-w-[calc(100vw-3rem)] bg-canvas">
+      <Composer
+        {...args}
+        files={[{ id: 'image-preview', file: loaded.previewImage }]}
+        onRemoveFile={args.onRemoveFile ?? fn()}
+      />
+    </div>
+  ),
 };

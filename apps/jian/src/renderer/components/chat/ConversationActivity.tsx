@@ -1,12 +1,4 @@
-import {
-  AudioLines,
-  ChevronRight,
-  Globe,
-  ImageIcon,
-  LoaderCircle,
-  Search,
-  Wrench,
-} from 'lucide-react';
+import { AudioLines, ChevronRight, Globe, ImageIcon, Search, Wrench } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import {
   activitySources,
@@ -108,18 +100,13 @@ export function ConversationTurnActivity({
   ) : null;
 
   const indicator = summaryProgress ? (
-    <>
-      {pending && !status && progress !== reviewingResultsStatus ? (
-        <LoaderCircle size={14} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" />
-      ) : null}
-      <span aria-hidden="true" className="truncate" title={summaryProgress}>
-        <ShinyText
-          text={summaryProgress}
-          direction="right"
-          className="max-w-full truncate align-bottom"
-        />
-      </span>
-    </>
+    <span aria-hidden="true" className="truncate" title={summaryProgress}>
+      <ShinyText
+        text={summaryProgress}
+        direction="right"
+        className="max-w-full truncate align-bottom"
+      />
+    </span>
   ) : null;
   if (!activity)
     return indicator ? (

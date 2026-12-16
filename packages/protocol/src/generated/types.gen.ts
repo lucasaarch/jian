@@ -80,6 +80,13 @@ export type LlmStreamEvent = {
         totalTokens: number | null;
         cachedInputTokens: number | null;
         costUsd: number | null;
+        contextBreakdown?: {
+            conversation: number;
+            tools: number;
+            skills: number;
+            instructions: number;
+            other: number;
+        };
     };
 } | {
     type: 'finish';
@@ -5858,6 +5865,19 @@ export type ListConversationsResponses = {
             name: string;
             target?: string;
         };
+        contextUsage?: {
+            provider: string;
+            accountId: string;
+            modelId: string;
+            used: number;
+            breakdown?: {
+                conversation: number;
+                tools: number;
+                skills: number;
+                instructions: number;
+                other: number;
+            };
+        };
     }>;
 };
 
@@ -6655,6 +6675,13 @@ export type CompleteAgentChatResponses = {
             totalTokens: number | null;
             cachedInputTokens: number | null;
             costUsd: number | null;
+            contextBreakdown?: {
+                conversation: number;
+                tools: number;
+                skills: number;
+                instructions: number;
+                other: number;
+            };
         };
     };
 };
@@ -6805,6 +6832,13 @@ export type CompleteChatResponses = {
             totalTokens: number | null;
             cachedInputTokens: number | null;
             costUsd: number | null;
+            contextBreakdown?: {
+                conversation: number;
+                tools: number;
+                skills: number;
+                instructions: number;
+                other: number;
+            };
         };
     };
 };

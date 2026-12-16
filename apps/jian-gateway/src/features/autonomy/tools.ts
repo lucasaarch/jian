@@ -83,12 +83,11 @@ export const autonomyTools = [
   ),
   defineTool(
     'delegate_analysis',
-    'Analyze up to three independent briefs in parallel and collect findings. Each worker receives only its own brief.',
+    'Analyze independent briefs in parallel and collect findings. Each worker receives only its own brief.',
     z.strictObject({
       tasks: z
         .array(brief)
         .min(1)
-        .max(3)
         .refine((items) => new Set(items).size === items.length),
     }),
     true,

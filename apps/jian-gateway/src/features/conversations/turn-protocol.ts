@@ -151,6 +151,15 @@ const usageSchema = z.object({
   totalTokens: z.number().nullable(),
   cachedInputTokens: z.number().nullable(),
   costUsd: z.number().nullable(),
+  contextBreakdown: z
+    .object({
+      conversation: z.number().int().nonnegative(),
+      tools: z.number().int().nonnegative(),
+      skills: z.number().int().nonnegative(),
+      instructions: z.number().int().nonnegative(),
+      other: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 /** Event payloads keep the legacy LLM stream union so the Desktop keeps one renderer. */
 export const turnEventSchema = z.discriminatedUnion('type', [
@@ -204,7 +213,7 @@ const objectiveSchema = z.object({
   text: z.string().min(1).max(4_000),
   status: z.enum(['active', 'blocked', 'completed', 'cancelled']),
   note: z.string().max(4_000).optional(),
-  continuations: z.number().int().min(0).max(25),
+  continuations: z.number().int().min(0),
 });
 const controlRequestSchema = z.object({
   id: z.uuid(),

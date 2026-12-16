@@ -73,9 +73,18 @@ export async function listChatCatalog(
       ? upstream.models
       : await enrichModels(provider, upstream.models);
 
+  const accountModels =
+    provider === 'openai' && account.mode === 'subscription'
+      ? models.map((model) => {
+          const codexModel = upstream.models.find((candidate) => candidate.id === model.id);
+          // Subscription context comes from Codex for Jian's originator, never public API metadata.
+          return { ...model, contextWindow: codexModel?.contextWindow };
+        })
+      : models;
+
   // ChatGPT sign-in can rotate credentials during the fetch. Cache under the version used.
-  rememberCatalog(`${account.id}:${upstream.version}`, models);
-  return models;
+  rememberCatalog(`${account.id}:${upstream.version}`, accountModels);
+  return accountModels;
 }
 
 export async function listImageCatalog(

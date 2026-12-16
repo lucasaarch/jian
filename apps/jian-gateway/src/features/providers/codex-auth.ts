@@ -4,6 +4,7 @@ import { providerJson } from './transport.js';
 
 export const codexAuthOrigin = 'https://auth.openai.com';
 export const codexClientId = 'app_EMoamEEZ73f0CkXaXp7hrann';
+export const codexOriginator = 'jian';
 
 export const codexTokens = z.object({
   access_token: z.string().min(1),

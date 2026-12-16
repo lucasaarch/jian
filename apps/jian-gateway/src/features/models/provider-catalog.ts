@@ -1,6 +1,6 @@
 /** Adapts each provider's model-list response to the Gateway's catalog shape. */
 import { z } from 'zod';
-import { codexAccountHeaders } from '../providers/codex-auth.js';
+import { codexAccountHeaders, codexOriginator } from '../providers/codex-auth.js';
 import { codexApiBase, providerApiBases } from '../providers/endpoints.js';
 import { providerJson } from '../providers/transport.js';
 import type { ChatProvider, ImageProvider, imageModel, Model } from './contracts.js';
@@ -202,11 +202,22 @@ const codexCatalog = z.object({
         slug: z.string().min(1).optional(),
         display_name: z.string().optional(),
         visibility: z.string().optional(),
+        context_window: z.number().int().positive().optional(),
+        max_context_window: z.number().int().positive().optional(),
+        effective_context_window_percent: z.number().int().min(1).max(100).optional(),
         supported_reasoning_levels: z.array(z.object({ effort: z.string().optional() })).optional(),
       }),
     )
     .default([]),
 });
+
+// Codex's authenticated catalog is the authority. This fallback mirrors Codex's
+// published catalog defaults for models whose row omits window metadata.
+const codexContextWindowFallbacks: Record<string, number> = {
+  'gpt-6-luna': 272_000,
+};
+const codexEffectiveContextPercent = 95;
+const gpt6LunaUsableContextWindow = 258_400;
 
 export async function listCodexModels(token: string): Promise<Model[]> {
   const url = new URL(`${codexApiBase}/models`);
@@ -216,6 +227,7 @@ export async function listCodexModels(token: string): Promise<Model[]> {
       headers: {
         accept: 'application/json',
         authorization: `Bearer ${token}`,
+        originator: codexOriginator,
         ...codexAccountHeaders(token),
       },
     }),
@@ -224,10 +236,29 @@ export async function listCodexModels(token: string): Promise<Model[]> {
   return payload.models
     .flatMap((model) => {
       if (!model.slug || ['hide', 'hidden'].includes(model.visibility ?? '')) return [];
+      // `max_context_window` is an opt-in ceiling, not the default window for this model.
+      const slug = model.slug.toLowerCase();
+      const contextWindow = model.context_window ?? codexContextWindowFallbacks[slug];
+      const usableContextWindow = contextWindow
+        ? Math.floor(
+            contextWindow *
+              ((model.effective_context_window_percent ?? codexEffectiveContextPercent) / 100),
+          )
+        : undefined;
+      const isGpt6Luna = slug === 'gpt-6-luna' || slug.startsWith('gpt-6-luna-');
+
       return [
         {
           id: model.slug,
           displayName: model.display_name,
+          // The Context Ring uses the verified Codex subscription window, not the larger API window.
+          ...(usableContextWindow
+            ? {
+                contextWindow: isGpt6Luna
+                  ? Math.min(usableContextWindow, gpt6LunaUsableContextWindow)
+                  : usableContextWindow,
+              }
+            : {}),
           reasoningEfforts: model.supported_reasoning_levels?.flatMap(({ effort }) =>
             effort ? [effort] : [],
           ),

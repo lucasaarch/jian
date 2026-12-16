@@ -53,6 +53,7 @@ import {
   renewTurnLeases,
   requestCancellation,
   type SegmentResult,
+  saveContextUsage,
   saveTurnText,
   settleSegment,
   type TurnAdmission,
@@ -65,6 +66,7 @@ import { recordGatewayChange } from '#gateway/features/events/changes.js';
 import { inferenceFailureDetails, inferenceRetryDelay } from '#gateway/features/inference/retry.js';
 import {
   generateTitle,
+  PROVIDER_IDLE_TIMEOUT_MS,
   selectInferenceAccount,
   streamInference,
 } from '#gateway/features/inference/runner.js';
@@ -103,11 +105,9 @@ const workerTickMs = 2_000;
 const replayPollMs = 1_000;
 const statelessDeadlineMs = 5 * 60_000;
 const maxRecoveryBackoffMs = 60_000;
-const maxConsecutiveProviderRetries = 8;
 const callMessageByteLimit = 19_900_000;
 const responseByteLimit = 4_000_000;
 const maxStatelessCalls = 8;
-const maxToolSteps = 24;
 const noUsage: Usage = {
   inputTokens: null,
   outputTokens: null,
@@ -301,25 +301,18 @@ async function execute(
 
       let result: SegmentResult;
       if ('retryAfterMs' in attempt) {
-        if (retryCount >= maxConsecutiveProviderRetries) {
-          warn('Conversation turn stopped after repeated provider failures', {
+        const backoffMs = Math.min(1000 * 2 ** Math.min(retryCount, 6), maxRecoveryBackoffMs);
+        const delayMs = Math.max(backoffMs, attempt.retryAfterMs);
+        if (await deferTurn(turn, delayMs)) {
+          info('Conversation turn retry scheduled', {
             runId: turn.runId,
-            retryCount,
+            retryCount: retryCount + 1,
+            delayMs,
           });
-          result = {
-            status: 'failed',
-            error: 'The connected provider could not complete the request after several retries.',
-          };
-        } else {
-          const backoffMs = Math.min(1000 * 2 ** Math.min(retryCount, 6), maxRecoveryBackoffMs);
-          const delayMs = Math.max(backoffMs, attempt.retryAfterMs);
-          if (await deferTurn(turn, delayMs)) {
-            info('Conversation turn retry scheduled', { runId: turn.runId, delayMs });
-            return;
-          }
-          // Stop or a lost lease may win while the provider failure is being recorded.
-          result = interrupted();
+          return;
         }
+        // Stop or a lost lease may win while the provider failure is being recorded.
+        result = interrupted();
       } else {
         result = attempt;
       }
@@ -374,7 +367,12 @@ async function runSegment(
     readTurnHistory(turn, work.queuedVoiceMessageId),
     resumeWorkers(context),
   ]);
-  const instructions = await runtimeInstructions(context, work.instructions, tools, history);
+  const { instructions, skillInstructions } = await runtimeInstructions(
+    context,
+    work.instructions,
+    tools,
+    history,
+  );
   const workerFindings = work.workerReportsThrough
     ? await collectWorkerFindings(context)
     : undefined;
@@ -416,7 +414,6 @@ async function runSegment(
     const modelHistory = [...history, ...replay.messages];
     const attachments = await inspectRecentFiles(context, steps);
     if (attachments.length) modelHistory.push({ role: 'user', content: attachments });
-    const toolBudgetExhausted = (steps.at(-1)?.step ?? 0) >= maxToolSteps;
     const objective = await readObjective(db, turn);
     const objectiveInstructions =
       objective?.status === 'active'
@@ -452,7 +449,8 @@ async function runSegment(
       reasoningEffort: effort,
       fast: work.fast ?? undefined,
       messages,
-      tools: toolBudgetExhausted ? undefined : tools.map(({ spec }) => spec),
+      tools: tools.map(({ spec }) => spec),
+      contextSkillInstructions: skillInstructions,
       abortSignal: signal,
       maxRetries: 0,
     };
@@ -465,10 +463,16 @@ async function runSegment(
       signal,
     );
     if (!('calls' in result)) {
-      return 'reason' in result ? { ...result, exhaustedTools: toolBudgetExhausted } : result;
+      if ('reason' in result && result.reason === 'length') {
+        if (result.outputCharacters) continue;
+        return {
+          status: 'failed',
+          error: 'The provider reached its output limit without continuing the answer.',
+          usage: result.usage,
+        };
+      }
+      return result;
     }
-    if (toolBudgetExhausted)
-      return { status: 'failed', error: 'The turn exceeded its tool step limit.' };
     if (!(await saveToolBatch(turn, draft.id, result.offset, result.calls, result.usage)))
       return interrupted();
   }
@@ -484,8 +488,8 @@ async function runInferenceStep(
   signal: AbortSignal,
 ): Promise<InferenceStep> {
   const continuation = skipRepeatedDraft(draftSuffix);
-  let size = Buffer.byteLength(draft);
   let offset = draft.length;
+  const initialOffset = offset;
   let usage: Usage | undefined;
   const calls: InferenceToolCall[] = [];
 
@@ -500,27 +504,36 @@ async function runInferenceStep(
       };
     }
     if (event.type === 'tool-call') {
-      if (calls.length >= 8 || Buffer.byteLength(JSON.stringify(event.input ?? {})) > 64_000) {
-        return { status: 'failed', error: 'The provider exceeded the tool request limit.', usage };
+      if (Buffer.byteLength(JSON.stringify(event.input ?? {})) > 64_000) {
+        return {
+          status: 'failed',
+          error: 'The provider returned a tool input larger than 64 KiB.',
+          usage,
+        };
       }
       if (!calls.some(({ toolCallId }) => toolCallId === event.toolCallId)) calls.push(event);
       continue;
     }
-    if (event.type === 'usage') usage = event.usage;
+    if (event.type === 'usage') {
+      usage = event.usage;
+      if (event.usage.contextInputTokens != null) {
+        await saveContextUsage(turn, event.usage);
+      }
+    }
     let text = '';
     if (event.type === 'text-delta' && event.text) text = continuation.push(event.text);
     if (event.type === 'finish') text = continuation.finish();
 
     if (text) {
-      size += Buffer.byteLength(text);
       offset += text.length;
-      if (size > responseByteLimit) return { reason: 'length', usage };
       if (!(await saveTurnText(turn, draftId, text))) {
         return interrupted(usage);
       }
     }
     if (event.type === 'finish')
-      return calls.length ? { calls, offset, usage } : { reason: event.reason, usage };
+      return calls.length
+        ? { calls, offset, usage }
+        : { reason: event.reason, usage, outputCharacters: offset - initialOffset };
   }
   return {
     status: 'failed',
@@ -538,6 +551,9 @@ async function* readProviderEvents(runId: string, command: InferenceInput) {
     if (!command.abortSignal?.aborted) {
       warn('The provider could not complete a conversation turn', {
         runId,
+        provider: command.provider,
+        modelId: command.modelId,
+        providerIdleTimeoutMs: PROVIDER_IDLE_TIMEOUT_MS,
         scheduledRetry: retryAfterMs !== undefined,
         ...(retryAfterMs !== undefined && { providerRetryAfterMs: retryAfterMs }),
         ...inferenceFailureDetails(error),

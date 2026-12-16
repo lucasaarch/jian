@@ -16,7 +16,6 @@ import { db, type JianDatabase, type JianTransaction } from '#gateway/database/d
 import { notifyGatewayReaders } from '#gateway/database/notifications.js';
 import {
   advanceObjective,
-  blockObjectiveWhenExhausted,
   cancelWorkers,
   readObjective,
   readWorkers,
@@ -25,6 +24,7 @@ import {
   conversationTitlePrompt,
   initialConversationTitle,
 } from '#gateway/features/conversations/titles.js';
+import { withHistoricalToolCalls } from '#gateway/features/conversations/tool-history.js';
 import type {
   ConversationControlAction,
   TurnStartBody,
@@ -57,6 +57,7 @@ type Query = JianDatabase | JianTransaction;
 type Run = typeof runs.$inferSelect;
 type Conversation = typeof conversations.$inferSelect;
 type Message = InferenceInput['messages'][number];
+type HistoryMessage = Message & { runId?: string };
 type Usage = Extract<TurnStreamEvent, { type: 'usage' }>['usage'];
 export type AgentScope = { tenantId: string; agentId: string };
 export type ConversationScope = AgentScope & { conversationId: string };
@@ -432,21 +433,19 @@ export async function readTurnCloudAccess(runId: string) {
 }
 
 /** Only complete messages enter inference. Keep the newest contiguous history within the request budget. */
-export async function readTurnHistory(
-  turn: ConversationScope,
-  queuedVoiceMessageId: string | null,
-) {
+export async function readTurnHistory(turn: OwnedTurn, queuedVoiceMessageId: string | null) {
   // A delegated voice turn can predate text already saved while its response was streaming.
   const deliveredHistory = queuedVoiceMessageId
     ? sql`AND id <> ${queuedVoiceMessageId}`
     : sql.empty();
   const history = await db.execute<{
+    runId: string | null;
     role: Message['role'];
     text: string | null;
     parts: Exclude<Message['content'], string> | null;
   }>(sql`
     WITH recent AS (
-      SELECT role, text, parts, sequence FROM ${messages}
+      SELECT run_id, role, text, parts, sequence FROM ${messages}
       WHERE tenant_id = ${turn.tenantId} AND conversation_id = ${turn.conversationId} AND NOT in_progress
         AND NOT reference_only
         ${deliveredHistory}
@@ -457,17 +456,19 @@ export async function readTurnHistory(
         OVER (ORDER BY sequence DESC) AS bytes
       FROM recent
     )
-    SELECT role, text, parts FROM sized WHERE bytes <= ${historySizeLimit} ORDER BY sequence
+    SELECT run_id AS "runId", role, text, parts FROM sized WHERE bytes <= ${historySizeLimit} ORDER BY sequence
   `);
 
-  const selected: Message[] = [];
+  const selected: HistoryMessage[] = [];
   for (const row of history.rows) {
     const content = row.text ?? row.parts;
-    if (content !== null) selected.push({ role: row.role, content });
+    if (content !== null)
+      selected.push({ role: row.role, content, ...(row.runId ? { runId: row.runId } : {}) });
   }
   // A truncated history can begin with an assistant answer whose prompt was pruned.
   const firstUser = selected.findIndex(({ role }) => role === 'user');
-  return firstUser > 0 ? selected.slice(firstUser) : selected;
+  const completeHistory = firstUser > 0 ? selected.slice(firstUser) : selected;
+  return withHistoricalToolCalls(completeHistory, turn, turn.runId);
 }
 
 // Recording output and finishing inference segments
@@ -479,6 +480,17 @@ export async function readTurnDraft(turn: OwnedTurn) {
     .innerJoin(runs, eq(runs.id, messages.runId))
     .where(and(liveOwnedRun(turn), isNull(runs.cancelRequestedAt), eq(messages.inProgress, true)));
   return draft;
+}
+
+/** Persist detailed context usage without replacing the terminal run totals. */
+export async function saveContextUsage(turn: OwnedTurn, usage: Usage) {
+  if (usage.contextInputTokens == null) return false;
+  return db.transaction(async (tx) => {
+    const run = await lockWritableTurn(tx, turn);
+    if (!run) return false;
+    await appendFrames(tx, turn.runId, [{ type: 'usage', usage }]);
+    return true;
+  });
 }
 
 /** Commit a text frame with the draft shown by GET conversation. */
@@ -515,8 +527,33 @@ export async function lockWritableTurn(tx: JianTransaction, turn: OwnedTurn) {
   return run;
 }
 
-async function closeDraft(tx: JianTransaction, runId: string) {
+async function closeDraft(tx: JianTransaction, runId: string, trimToolNarration = false) {
   const draft = and(eq(messages.runId, runId), eq(messages.inProgress, true));
+  const [current] = await tx
+    .select({ id: messages.id, text: messages.text })
+    .from(messages)
+    .where(draft);
+
+  if (trimToolNarration && current?.text) {
+    const [latestTool] = await tx
+      .select({ textOffset: max(conversationToolCalls.textOffset) })
+      .from(conversationToolCalls)
+      .where(eq(conversationToolCalls.draftId, current.id));
+
+    if (latestTool?.textOffset != null) {
+      // Pre-tool narration is useful while the run is live, but it should not
+      // become the final answer. Keep the final segment after the last tool.
+      await tx
+        .update(messages)
+        .set({ text: current.text.slice(Math.min(latestTool.textOffset, current.text.length)) })
+        .where(eq(messages.id, current.id));
+      await tx
+        .update(conversationToolCalls)
+        .set({ textOffset: 0 })
+        .where(eq(conversationToolCalls.draftId, current.id));
+    }
+  }
+
   await tx.delete(messages).where(
     and(
       draft,
@@ -567,7 +604,7 @@ async function consumeFollowUps(
 }
 
 export type SegmentResult =
-  | { reason: string; usage?: Usage; exhaustedTools?: boolean }
+  | { reason: string; usage?: Usage; outputCharacters?: number }
   | { error: string; status: 'failed' | 'interrupted'; usage?: Usage };
 
 type RecordedUsage = Pick<
@@ -635,7 +672,7 @@ export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
           .where(eq(runs.id, turn.runId));
         return { draftId: draft.id, completed: false, workerReportsThrough: workerReport };
       }
-      if (draft && !result.exhaustedTools && (await advanceObjective(tx, turn))) {
+      if (draft && (await advanceObjective(tx, turn))) {
         // Continue in the same assistant message so tools and media keep their
         // order and the Desktop does not show a fictitious user prompt.
         await tx
@@ -648,10 +685,9 @@ export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
           .where(eq(runs.id, turn.runId));
         return { draftId: draft.id, completed: false, objectiveContinuation: true };
       }
-      await blockObjectiveWhenExhausted(tx, turn, Boolean(result.exhaustedTools));
     }
 
-    await closeDraft(tx, turn.runId);
+    await closeDraft(tx, turn.runId, !stopped);
     const next = await consumeFollowUps(tx, turn, queued, !stopped && 'reason' in result);
     if (next?.draftId) {
       await tx

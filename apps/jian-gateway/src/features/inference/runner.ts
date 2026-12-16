@@ -26,6 +26,7 @@ import {
 import { createProviderModel } from './provider-models.js';
 import { InferenceStreamInterrupted } from './retry.js';
 import type {
+  ContextTokenBreakdown,
   InferenceAccountSelection,
   InferenceEvent,
   InferenceInput,
@@ -35,7 +36,9 @@ import type {
 } from './types.js';
 
 const DEFAULT_OUTPUT_TOKENS = 8_192;
-const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
+// Match the v1 stalled-stream behavior: allow a long quiet period, but do not
+// cut off a healthy response just because the whole request took a while.
+export const PROVIDER_IDLE_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_TITLE_TIMEOUT_MS = 5_000;
 const MAX_STREAM_EVENTS = 32_000;
 const MAX_STREAM_BYTES = 1_000_000;
@@ -62,8 +65,7 @@ export async function* streamInference(input: InferenceInput): AsyncIterable<Inf
   validateInput(input);
   const providerOptions = toProviderOptions(input);
   const stop = new AbortController();
-  const deadline = AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
-  const signal = combineSignals(stop.signal, deadline, input.abortSignal);
+  const signal = combineSignals(stop.signal, input.abortSignal);
   let reader: ReadableStreamDefaultReader<ProviderStreamPart> | undefined;
   const cancelRead = () => {
     void reader?.cancel().catch(() => {});
@@ -119,7 +121,8 @@ export async function* streamInference(input: InferenceInput): AsyncIterable<Inf
     let emittedBytes = 0;
     while (true) {
       signal.throwIfAborted();
-      const { value: part, done } = await readWithAbort(reader, signal);
+      const readSignal = AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_IDLE_TIMEOUT_MS)]);
+      const { value: part, done } = await readWithAbort(reader, readSignal);
       signal.throwIfAborted();
       if (done) break;
 
@@ -158,6 +161,9 @@ export async function* streamInference(input: InferenceInput): AsyncIterable<Inf
           modelId: input.modelId,
           mode: account.mode,
           fast: input.fast,
+          messages: input.messages,
+          tools: input.tools,
+          skillInstructions: input.contextSkillInstructions,
         });
         yield { type: 'usage', usage };
         yield { type: 'finish', reason: part.finishReason };
@@ -314,6 +320,9 @@ function normalizeUsage(
     modelId: string;
     mode: 'api' | 'subscription';
     fast: boolean | undefined;
+    messages: InferenceInput['messages'];
+    tools?: InferenceInput['tools'];
+    skillInstructions?: string;
   },
 ): InferenceUsage {
   const inputTokens = tokenCount(usage.inputTokens);
@@ -342,7 +351,87 @@ function normalizeUsage(
     cachedInputTokens,
     cacheWriteInputTokens,
     costUsd,
+    ...(inputTokens !== null
+      ? {
+          contextBreakdown: estimateContextBreakdown(
+            context.messages,
+            context.tools,
+            context.skillInstructions,
+            inputTokens,
+          ),
+        }
+      : {}),
   };
+}
+
+function estimateContextBreakdown(
+  messages: InferenceInput['messages'],
+  tools: InferenceInput['tools'],
+  skillInstructions: string | undefined,
+  totalTokens: number,
+): ContextTokenBreakdown {
+  const estimates = { conversation: 0, tools: 0, skills: 0, instructions: 0, other: 0 };
+  const skillText = skillInstructions?.trim() ?? '';
+  const skillToolNames = new Set(['search_skills', 'load_skill', 'workspace_skills']);
+  const tokenEstimate = (value: string) => Math.ceil(Buffer.byteLength(value, 'utf8') / 4);
+
+  for (const message of messages) {
+    if (message.role === 'system') {
+      const systemText =
+        typeof message.content === 'string'
+          ? message.content
+          : message.content
+              .filter((part) => part.type === 'text')
+              .map((part) => part.text)
+              .join('\n');
+      const includedSkills = skillText && systemText.includes(skillText) ? skillText : '';
+      estimates.skills += tokenEstimate(includedSkills);
+      estimates.instructions += tokenEstimate(
+        includedSkills ? systemText.replace(includedSkills, '') : systemText,
+      );
+      continue;
+    }
+
+    estimates.other += 4;
+    if (typeof message.content === 'string') {
+      estimates.conversation += tokenEstimate(message.content);
+      continue;
+    }
+    for (const part of message.content) {
+      if (part.type === 'text') estimates.conversation += tokenEstimate(part.text);
+      else if (part.type === 'tool-call' || part.type === 'tool-result') {
+        const category = skillToolNames.has(part.toolName) ? 'skills' : 'tools';
+        estimates[category] += tokenEstimate(JSON.stringify(part));
+      } else estimates.other += 256;
+    }
+  }
+
+  for (const definition of tools ?? []) {
+    const category = skillToolNames.has(definition.name) ? 'skills' : 'tools';
+    estimates[category] += tokenEstimate(JSON.stringify(definition));
+  }
+
+  const estimateTotal = Object.values(estimates).reduce((sum, value) => sum + value, 0);
+  if (!estimateTotal)
+    return { conversation: 0, tools: 0, skills: 0, instructions: 0, other: totalTokens };
+
+  const portions = Object.entries(estimates).map(([category, value]) => {
+    const exact = (value / estimateTotal) * totalTokens;
+    return {
+      category: category as keyof ContextTokenBreakdown,
+      tokens: Math.floor(exact),
+      remainder: exact % 1,
+    };
+  });
+  const unassigned = totalTokens - portions.reduce((sum, part) => sum + part.tokens, 0);
+  portions.sort((a, b) => b.remainder - a.remainder);
+  for (let index = 0; index < unassigned; index += 1) {
+    const part = portions[index % portions.length];
+    if (part) part.tokens += 1;
+  }
+  const breakdown = { conversation: 0, tools: 0, skills: 0, instructions: 0, other: 0 };
+  for (const { category, tokens } of portions) breakdown[category] = tokens;
+  return breakdown;
 }
 
 function tokenCount(value: number | undefined) {

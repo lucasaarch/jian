@@ -1,5 +1,6 @@
 import { FileIcon, X } from 'lucide-react';
-import { type DraftAttachment, sizeText } from '../../lib/chat/attachments';
+import { type DraftAttachment, isImageAttachment, sizeText } from '../../lib/chat/attachments';
+import { AttachmentImagePreview } from './AttachmentImagePreview';
 
 export function PendingFiles({
   files,
@@ -19,9 +20,13 @@ export function PendingFiles({
           key={id}
           className="flex max-w-60 min-w-0 items-center gap-2 rounded-panel border border-glass-edge bg-glass-hover p-1.5"
         >
-          <span className="grid size-9 shrink-0 place-items-center rounded-control bg-glass-press text-muted">
-            <FileIcon size={16} aria-hidden="true" />
-          </span>
+          {isImageAttachment({ id, file }) ? (
+            <AttachmentImagePreview file={file} />
+          ) : (
+            <span className="grid size-9 shrink-0 place-items-center rounded-control bg-glass-press text-muted">
+              <FileIcon size={16} aria-hidden="true" />
+            </span>
+          )}
           <span className="grid min-w-0 flex-1">
             <span className="truncate text-[13px]">{file.name}</span>
             <span className="text-xs text-muted">{sizeText(file.size)}</span>

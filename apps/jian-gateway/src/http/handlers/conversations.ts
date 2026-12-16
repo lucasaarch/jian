@@ -43,6 +43,23 @@ const summaryResponse = z.object({
   lastCompletedAt: z.iso.datetime().optional(),
   status: z.enum(['idle', 'running', 'done', 'pending']),
   activeTool: z.object({ name: z.string(), target: z.string().optional() }).optional(),
+  contextUsage: z
+    .object({
+      provider: z.string(),
+      accountId: z.uuid(),
+      modelId: z.string(),
+      used: z.number().int().nonnegative(),
+      breakdown: z
+        .object({
+          conversation: z.number().int().nonnegative(),
+          tools: z.number().int().nonnegative(),
+          skills: z.number().int().nonnegative(),
+          instructions: z.number().int().nonnegative(),
+          other: z.number().int().nonnegative(),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 const messageResponse = z.object({
   id: z.uuid(),

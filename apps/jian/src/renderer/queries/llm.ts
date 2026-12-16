@@ -17,13 +17,15 @@ export const usageKey = (gatewayId: string) => [...gatewayKey(gatewayId), 'usage
 export function modelsQuery(gatewayId: string, filter: ListLlmModelsData['query'] | null) {
   return queryOptions({
     queryKey: [...modelsKey(gatewayId), filter] as const,
+    // Model limits can change when the Gateway refreshes a provider catalog. Keep
+    // the picker from treating a previous context window as permanently current.
+    staleTime: 60_000,
     ...(filter
       ? {
           queryFn: ({ signal }: { signal: AbortSignal }) =>
             llmApi.listModels(gatewayId, filter, signal),
         }
       : { queryFn: skipToken }),
-    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

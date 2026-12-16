@@ -22,7 +22,7 @@ export const builtinSkills = [
     description: 'Track an objective and delegate independent analysis during sustained work.',
     instructions: [
       'Use set_session_objective for sustained work with a verifiable result. Skip routine replies. Read the active objective before starting a replacement. Complete it with evidence of what was checked, or block it with the prerequisite you need.',
-      'Use spawn_subagent to start a self-contained brief and wait_subagent to collect the result, or delegate_analysis for independent briefs in parallel. Workers receive only their own briefs and can inspect selected workspace files when available.',
+      'Use spawn_subagent to start a self-contained brief and wait_subagent to collect the result, or delegate_analysis for independent briefs in parallel. There is no per-turn worker count cap. Workers receive only their own briefs and can inspect selected workspace files when available.',
       'Keep and reuse worker IDs. Check their findings against the task. Stop a worker whose answer is no longer needed and check list_subagents after an interruption before starting another one.',
     ].join('\n'),
   },

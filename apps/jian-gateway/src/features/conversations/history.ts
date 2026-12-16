@@ -11,6 +11,7 @@
  * from slipping between the check and the write.
  */
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { db, type JianDatabase, type JianTransaction } from '#gateway/database/default.js';
 import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
 import { conversationSources } from '#gateway/features/conversations/protocol.js';
@@ -33,6 +34,7 @@ import {
   agents,
   type ConversationSources,
   conversationMessages,
+  conversationRunEvents,
   conversationRuns,
   conversations,
   conversationToolCalls,
@@ -42,6 +44,17 @@ import {
 const maxConversationCount = 100;
 const maxConversationMessages = 100;
 const maxHistoryBytes = 25_000_000;
+const contextBreakdownSchema = z.object({
+  conversation: z.number().int().nonnegative(),
+  tools: z.number().int().nonnegative(),
+  skills: z.number().int().nonnegative(),
+  instructions: z.number().int().nonnegative(),
+  other: z.number().int().nonnegative(),
+});
+const persistedContextUsageSchema = z.object({
+  contextInputTokens: z.number().int().nonnegative(),
+  contextBreakdown: contextBreakdownSchema.optional(),
+});
 
 /**
  * Choose the page before reading large JSON payloads into the Gateway. Postgres
@@ -123,6 +136,19 @@ export interface ConversationSummary {
   lastCompletedAt?: string;
   status: 'idle' | 'running' | 'done' | 'pending';
   activeTool?: { name: string; target?: string };
+  contextUsage?: {
+    provider: string;
+    accountId: string;
+    modelId: string;
+    used: number;
+    breakdown?: {
+      conversation: number;
+      tools: number;
+      skills: number;
+      instructions: number;
+      other: number;
+    };
+  };
 }
 
 export interface ConversationMessage {
@@ -194,6 +220,78 @@ export async function listConversations(
           desc(conversationRuns.id),
         )
     : [];
+  const contextRows = conversationIds.length
+    ? await db
+        .selectDistinctOn([conversationRuns.conversationId], {
+          runId: conversationRuns.id,
+          conversationId: conversationRuns.conversationId,
+          provider: conversationRuns.provider,
+          accountId: conversationRuns.accountId,
+          modelId: conversationRuns.modelId,
+          event: conversationRunEvents.event,
+        })
+        .from(conversationRunEvents)
+        .innerJoin(conversationRuns, eq(conversationRuns.id, conversationRunEvents.runId))
+        .where(
+          and(
+            eq(conversationRuns.tenantId, tenantId),
+            eq(conversationRuns.agentId, agentId),
+            inArray(conversationRuns.conversationId, conversationIds),
+            sql`${conversationRunEvents.event}->>'type' = 'usage'`,
+            sql`${conversationRunEvents.event}#>>'{usage,contextInputTokens}' IS NOT NULL`,
+          ),
+        )
+        .orderBy(
+          conversationRuns.conversationId,
+          desc(conversationRuns.createdAt),
+          desc(conversationRuns.id),
+          desc(conversationRunEvents.sequence),
+        )
+    : [];
+  const contextRunIds = contextRows.map(({ runId }) => runId);
+  const contextBreakdownRows = contextRunIds.length
+    ? await db
+        .selectDistinctOn([conversationRunEvents.runId], {
+          runId: conversationRunEvents.runId,
+          event: conversationRunEvents.event,
+        })
+        .from(conversationRunEvents)
+        .where(
+          and(
+            inArray(conversationRunEvents.runId, contextRunIds),
+            sql`${conversationRunEvents.event}->>'type' = 'usage'`,
+            sql`${conversationRunEvents.event}#>'{usage,contextBreakdown}' IS NOT NULL`,
+          ),
+        )
+        .orderBy(conversationRunEvents.runId, desc(conversationRunEvents.sequence))
+    : [];
+  const contextBreakdownByRun = new Map(
+    contextBreakdownRows.flatMap(({ runId, event }) => {
+      const parsed = persistedContextUsageSchema.safeParse(event.usage);
+      return parsed.success && parsed.data.contextBreakdown
+        ? [[runId, parsed.data.contextBreakdown] as const]
+        : [];
+    }),
+  );
+  const contextUsageByConversation = new Map(
+    contextRows.flatMap(({ runId, conversationId, provider, accountId, modelId, event }) => {
+      const parsed = persistedContextUsageSchema.safeParse(event.usage);
+      if (!parsed.success) return [];
+      const breakdown = parsed.data.contextBreakdown ?? contextBreakdownByRun.get(runId);
+      return [
+        [
+          conversationId,
+          {
+            provider,
+            accountId,
+            modelId,
+            used: parsed.data.contextInputTokens,
+            ...(breakdown ? { breakdown } : {}),
+          },
+        ] as const,
+      ];
+    }),
+  );
   const runByConversation = new Map(latestRuns.map((run) => [run.conversationId, run]));
   const runningIds = latestRuns.filter(({ status }) => status === 'running').map(({ id }) => id);
   const activeTools = await runningTools(db, runningIds);
@@ -212,6 +310,9 @@ export async function listConversations(
       ...(row.lastCompletedAt ? { lastCompletedAt: row.lastCompletedAt.toISOString() } : {}),
       status: run ? listStatus(run.status) : 'idle',
       ...(activeTool ? { activeTool } : {}),
+      ...(contextUsageByConversation.has(row.id)
+        ? { contextUsage: contextUsageByConversation.get(row.id) }
+        : {}),
     };
   });
 }

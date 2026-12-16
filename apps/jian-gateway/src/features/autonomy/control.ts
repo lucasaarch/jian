@@ -3,7 +3,7 @@
  * conversation worker uses the same rows to advance an objective and close
  * its workers under the run lease. Conversation owners can stop a worker.
  */
-import { and, asc, eq, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
 import type { ConversationScope } from '#gateway/features/conversations/turn-state.js';
 import {
@@ -12,8 +12,6 @@ import {
 } from '#gateway/schema.js';
 
 type Query = JianDatabase | JianTransaction;
-const maxContinuations = 25;
-
 export function objectiveScope(scope: ConversationScope) {
   return and(
     eq(objectives.tenantId, scope.tenantId),
@@ -47,38 +45,13 @@ export function readWorkers(query: Query, runId: string) {
 export async function advanceObjective(tx: JianTransaction, scope: ConversationScope) {
   const [updated] = await tx
     .update(objectives)
-    .set({ continuations: sql`${objectives.continuations} + 1` })
-    .where(
-      and(
-        objectiveScope(scope),
-        eq(objectives.status, 'active'),
-        lt(objectives.continuations, maxContinuations),
-      ),
-    )
+    // Keep this informational counter valid even after extremely long objectives.
+    .set({
+      continuations: sql`LEAST(${objectives.continuations}::bigint + 1, 2147483647)::integer`,
+    })
+    .where(and(objectiveScope(scope), eq(objectives.status, 'active')))
     .returning({ count: objectives.continuations });
   return Boolean(updated);
-}
-
-export function blockObjectiveWhenExhausted(
-  tx: JianTransaction,
-  scope: ConversationScope,
-  exhaustedTools: boolean,
-) {
-  return tx
-    .update(objectives)
-    .set({
-      status: 'blocked',
-      note: exhaustedTools
-        ? 'The turn reached its tool limit. Send a new instruction to resume the objective.'
-        : 'The objective reached its automatic continuation limit. Send a new instruction to resume.',
-    })
-    .where(
-      and(
-        objectiveScope(scope),
-        eq(objectives.status, 'active'),
-        exhaustedTools ? undefined : sql`${objectives.continuations} >= ${maxContinuations}`,
-      ),
-    );
 }
 
 export async function cancelWorkers(tx: JianTransaction, runId: string, id?: string) {

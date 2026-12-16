@@ -27,12 +27,14 @@ export function ComposerControls({
   fast,
   setFast,
   contextTokens,
+  contextLimit = model?.contextWindow,
   protection,
   protectionDisabled,
   onProtection,
   side = 'top',
   modelDisabled = false,
-}: MessageModelControls & {
+}: Omit<MessageModelControls, 'contextLimit'> & {
+  contextLimit?: number;
   side?: 'top' | 'bottom';
   modelDisabled?: boolean;
   protection: ConversationProtection;
@@ -53,7 +55,11 @@ export function ComposerControls({
 
   return (
     <>
-      <ContextRing used={contextTokens} limit={model?.contextWindow} />
+      <ContextRing
+        used={contextTokens?.used}
+        limit={contextLimit}
+        breakdown={contextTokens?.breakdown}
+      />
       <ComposerChoice
         label="Protection"
         side={side}

@@ -28,7 +28,6 @@ import { readWorkers } from './control.js';
 
 type Parent = ToolContext & { runId: string; ownerId: string };
 type Worker = typeof workers.$inferSelect;
-const maxWorkers = 3;
 const workerLifetimeMs = 60_000;
 const active = new Map<string, { signal: AbortSignal; controller: AbortController }>();
 
@@ -39,7 +38,6 @@ export async function createWorkers(context: ToolExecutionContext, briefs: strin
     const current = await readWorkers(tx, context.runId);
     const existing = current.filter(({ toolId }) => toolId === context.toolId);
     if (existing.length) return existing;
-    if (current.length + briefs.length > maxWorkers) return [];
 
     return tx
       .insert(workers)
@@ -55,7 +53,6 @@ export async function createWorkers(context: ToolExecutionContext, briefs: strin
       .returning();
   });
   if (!created) return { error: 'This turn has ended.' };
-  if (!created.length) return { error: 'This turn has reached its worker limit.' };
 
   launchWorkers(context, created);
   return { workers: created.map(summarizeWorker) };

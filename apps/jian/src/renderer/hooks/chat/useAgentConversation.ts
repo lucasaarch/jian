@@ -13,6 +13,7 @@ import {
   needsTranscription,
   unsupportedAttachments,
 } from '../../lib/chat/attachments';
+import { clearComposerDraft } from '../../lib/chat/composerDrafts';
 import { availableEfforts, type Effort } from '../../lib/chat/effort';
 import { type ConversationMessage, historyRows, messageBody } from '../../lib/chat/messages';
 import { sourceChoices } from '../../lib/chat/recent-sources';
@@ -35,6 +36,7 @@ import { rememberSources, useRecentSources } from '../../stores/recentSourcesSto
 import { cancelActiveTurn, useIsTurnActive } from '../../stores/turnActivityStore';
 import { type LiveTurn, liveTurnStatus, updateLiveTurn } from './liveTurn';
 import { createReplyWriter } from './replyWriter';
+import { useComposerDraft } from './useComposerDraft';
 import { useConversationControl } from './useConversationControl';
 import { useConversationTurn } from './useConversationTurn';
 import { useRemoteTurn } from './useRemoteTurn';
@@ -95,8 +97,15 @@ export function useAgentConversation(
           ? sentSources.sources
           : undefined;
   const { send, cancel, isMounted } = useConversationTurn(composerFocus);
-  const [draft, setDraft] = useState(initialDraft);
-  const [files, setFiles] = useState<DraftAttachment[]>([]);
+  const composerDraft = useComposerDraft(gatewayId, agentId, conversationId, initialDraft);
+  const {
+    key: draftKey,
+    text: draft,
+    setText: setDraft,
+    files,
+    setFiles,
+    ready: draftReady,
+  } = composerDraft;
   const [notice, setNotice] = useState<string>();
   const [live, setLive] = useState<TurnView | null>(null);
   const [handoffId, setHandoffId] = useState<string>();
@@ -165,10 +174,33 @@ export function useAgentConversation(
     !defaults.data?.audioAccountId;
   const contextKey = (thread: string | null, modelKey?: string) =>
     [...gatewayKey(gatewayId), 'composer-context', agentId, thread, modelKey] as const;
-  const context = useQuery<number>({
+  type ContextUsage = {
+    used: number;
+    breakdown?: {
+      conversation: number;
+      tools: number;
+      skills: number;
+      instructions: number;
+      other: number;
+    };
+  };
+  const context = useQuery<ContextUsage>({
     queryKey: contextKey(conversationId, model?.key),
     queryFn: skipToken,
   });
+  const persistedContextModel = thread?.contextUsage
+    ? models.find(
+        (candidate) =>
+          candidate.provider === thread.contextUsage?.provider &&
+          candidate.accountId === thread.contextUsage?.accountId &&
+          candidate.modelId === thread.contextUsage?.modelId,
+      )
+    : undefined;
+  const contextTokens =
+    context.data ??
+    (thread?.contextUsage && persistedContextModel
+      ? { used: thread.contextUsage.used, breakdown: thread.contextUsage.breakdown }
+      : undefined);
 
   function chooseModel(next: ChatModelChoice) {
     saveChatModelChoice(key, next, conversationId === null ? defaultModelKey : undefined);
@@ -191,7 +223,8 @@ export function useAgentConversation(
     },
     fast,
     setFast: (value: boolean) => saveOptions({ reasoningEffort, fast: value }),
-    contextTokens: context.data,
+    contextTokens,
+    contextLimit: persistedContextModel?.contextWindow ?? model?.contextWindow,
   };
 
   const turn = useMutation({
@@ -266,6 +299,7 @@ export function useAgentConversation(
           (event) => {
             if (event.type === 'conversation' && !openedId) {
               openedId = event.conversationId;
+              void clearComposerDraft(draftKey);
               if (conversationId === null) {
                 if (isMounted()) setNewControl({ focus: composerFocus, id: openedId });
                 void client.invalidateQueries({
@@ -274,7 +308,12 @@ export function useAgentConversation(
               }
             }
             if (event.type === 'usage' && openedId && event.usage.contextInputTokens != null) {
-              client.setQueryData(contextKey(openedId, model.key), event.usage.contextInputTokens);
+              const key = contextKey(openedId, model.key);
+              const previous = client.getQueryData<ContextUsage>(key);
+              client.setQueryData<ContextUsage>(key, {
+                used: event.usage.contextInputTokens,
+                breakdown: event.usage.contextBreakdown ?? previous?.breakdown,
+              });
             }
             current = updateLiveTurn(current, event);
             if (event.type === 'steering') control.acknowledgeSteering(event.id);
@@ -372,6 +411,7 @@ export function useAgentConversation(
     archived,
     loading: conversationId !== null && history.isPending && !live,
     canSend:
+      draftReady &&
       Boolean(model) &&
       !archived &&
       !unsupportedFiles &&
@@ -413,7 +453,7 @@ export function useAgentConversation(
         : notice,
     attach(incoming: File[]) {
       const next = addAttachments(files, incoming);
-      setFiles(next.attachments);
+      setFiles((current) => addAttachments(current, incoming).attachments);
       setNotice(next.notice);
     },
     removeFile(id: string) {
