@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { proxyGatewayRequest } from './gateway-proxy';
 
-test('forwards workspace skills to the selected gateway and keeps MCP management local', async (t) => {
+test('forwards tenant MCP calls and workspace skills to the selected gateway', async (t) => {
   const requests: { path: string; authorization?: string | null; method?: string }[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     requests.push({
@@ -21,6 +21,13 @@ test('forwards workspace skills to the selected gateway and keeps MCP management
   assert.equal((await request('remote', '/v1/workspace/skills', 'POST'))?.status, 200);
   assert.equal((await request('remote', '/v1/local/mcp/servers', 'GET'))?.status, 404);
   assert.equal((await request('local', '/v1/local/mcp/servers', 'GET'))?.status, 200);
+  assert.equal((await request('remote', '/v1/mcp/capabilities', 'GET'))?.status, 200);
+  assert.equal((await request('remote', '/v1/mcp/servers', 'POST'))?.status, 200);
+  assert.equal((await request('remote', '/v1/mcp/oauth', 'POST'))?.status, 200);
+  const loginId = '920559ff-590b-472b-969d-5c811d81a5c2';
+  assert.equal((await request('remote', `/v1/mcp/oauth/${loginId}/complete`, 'POST'))?.status, 200);
+  assert.equal((await request('remote', '/v1/marketplace/catalog', 'POST'))?.status, 404);
+  assert.equal((await request('remote', '/v1/groups', 'GET'))?.status, 404);
   assert.equal(
     (await request('local', '/v1/local/mcp/servers/garden-tools', 'DELETE'))?.status,
     200,
@@ -28,6 +35,14 @@ test('forwards workspace skills to the selected gateway and keeps MCP management
   assert.deepEqual(requests, [
     { path: '/v1/workspace/skills', authorization: 'Bearer synthetic-remote', method: 'POST' },
     { path: '/v1/local/mcp/servers', authorization: 'Bearer synthetic-local', method: 'GET' },
+    { path: '/v1/mcp/capabilities', authorization: 'Bearer synthetic-remote', method: 'GET' },
+    { path: '/v1/mcp/servers', authorization: 'Bearer synthetic-remote', method: 'POST' },
+    { path: '/v1/mcp/oauth', authorization: 'Bearer synthetic-remote', method: 'POST' },
+    {
+      path: `/v1/mcp/oauth/${loginId}/complete`,
+      authorization: 'Bearer synthetic-remote',
+      method: 'POST',
+    },
     {
       path: '/v1/local/mcp/servers/garden-tools',
       authorization: 'Bearer synthetic-local',

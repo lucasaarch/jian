@@ -23,7 +23,7 @@ export function ReceivedAudio({
   audio: UserAudio;
   fileUrl: (id: string) => string | undefined;
 }) {
-  if ('transcript' in audio) return <Transcript text={audio.transcript} />;
+  if (!('mediaType' in audio)) return <Transcript text={audio.transcript} />;
   const source = 'id' in audio ? fileUrl(audio.id) : undefined;
   return (
     <AudioMessage
@@ -31,6 +31,7 @@ export function ReceivedAudio({
       source={source}
       mediaType={audio.mediaType}
       data={'data' in audio ? audio.data : undefined}
+      text={'transcript' in audio ? audio.transcript : undefined}
     />
   );
 }

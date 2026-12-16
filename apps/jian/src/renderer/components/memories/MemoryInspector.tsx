@@ -51,7 +51,7 @@ export function MemoryInspector({
           </div>
         </>
       ) : (
-        <SavedMemory {...{ gatewayId, agentId, memoryKey, onClose, onOpen }} />
+        <SavedMemory key={memoryKey} {...{ gatewayId, agentId, memoryKey, onClose, onOpen }} />
       )}
     </Inspector>
   );
@@ -68,8 +68,7 @@ function SavedMemory({
   const detail = useQuery(memoryQuery(gatewayId, agentId, memoryKey));
   const remove = useMutation(memoryMutations(client, gatewayId, agentId).delete);
   const [editing, setEditing] = useState(false);
-  const [editorVersion, setEditorVersion] = useState(0);
-  const [deleteVersion, setDeleteVersion] = useState<number>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const absent = detail.error instanceof GatewayHttpError && detail.error.status === 404;
   const memory = absent && !editing ? undefined : detail.data;
   return (
@@ -87,7 +86,7 @@ function SavedMemory({
                       className={`${popupOption} text-bad-ink`}
                       onClick={() => {
                         remove.reset();
-                        setDeleteVersion(memory.version);
+                        setConfirmDelete(true);
                       }}
                     >
                       <Trash2 size={15} aria-hidden="true" /> Delete memory
@@ -118,16 +117,11 @@ function SavedMemory({
         ) : null}
         {memory && editing ? (
           <MemoryEditor
-            key={editorVersion}
             gatewayId={gatewayId}
             agentId={agentId}
             memory={memory}
             onCancel={() => setEditing(false)}
             onSaved={() => setEditing(false)}
-            onReload={async () => {
-              const result = await detail.refetch();
-              if (result.isSuccess) setEditorVersion((version) => version + 1);
-            }}
           />
         ) : null}
         {memory && !editing ? (
@@ -147,7 +141,7 @@ function SavedMemory({
           </div>
         ) : null}
       </div>
-      {deleteVersion !== undefined ? (
+      {confirmDelete ? (
         <DeleteConfirmationDialog
           open
           name={memoryKey}
@@ -155,17 +149,12 @@ function SavedMemory({
           action="Delete memory"
           busy={remove.isPending}
           error={remove.error?.message}
-          onOpenChange={(open) => {
-            if (!open) setDeleteVersion(undefined);
-          }}
+          onOpenChange={setConfirmDelete}
           onConfirm={() =>
-            remove.mutate(
-              { key: memoryKey, version: deleteVersion },
-              {
-                onSuccess: onClose,
-                onError: () => void detail.refetch(),
-              },
-            )
+            remove.mutate(memoryKey, {
+              onSuccess: onClose,
+              onError: () => void detail.refetch(),
+            })
           }
         >
           The memory and its links will be permanently deleted.

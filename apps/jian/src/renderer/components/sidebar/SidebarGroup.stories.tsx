@@ -20,11 +20,11 @@ const meta = {
       <div className="px-2">
         <SidebarGroup {...args} />
         <SidebarGroup
-          title="Groups"
+          title="Providers"
           action={{
             icon: Plus,
-            label: 'New group',
-            tooltip: 'Groups are unavailable',
+            label: 'New provider',
+            tooltip: 'Providers are unavailable',
             disabled: true,
           }}
         >
@@ -42,14 +42,14 @@ type Story = StoryObj<typeof meta>;
 export const Actions: Story = {
   play: async ({ canvas, userEvent }) => {
     const addAgent = canvas.getByRole('button', { name: 'New agent' });
-    const addGroup = canvas.getByRole('button', { name: 'New group' });
+    const addProvider = canvas.getByRole('button', { name: 'New provider' });
 
     await userEvent.hover(addAgent);
     await screen.findByRole('tooltip', {}, { timeout: 3000 });
 
-    await expect(addGroup).toBeDisabled();
-    if (!addGroup.parentElement) throw new Error('The disabled action has no tooltip anchor.');
-    await userEvent.hover(addGroup.parentElement);
+    await expect(addProvider).toBeDisabled();
+    if (!addProvider.parentElement) throw new Error('The disabled action has no tooltip anchor.');
+    await userEvent.hover(addProvider.parentElement);
     await screen.findByRole('tooltip', {}, { timeout: 3000 });
   },
 };

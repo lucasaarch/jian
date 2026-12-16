@@ -19,7 +19,6 @@ const gateways: WorkspaceGateway[] = [
         gatewayId: 'local',
         gatewayName: 'Local',
         name: 'Jian',
-        role: null,
         avatar: null,
       },
     ],
@@ -35,7 +34,6 @@ const gateways: WorkspaceGateway[] = [
         gatewayId: 'cloud',
         gatewayName: 'Jian Cloud',
         name: 'Atlas',
-        role: null,
         avatar: null,
       },
     ],
@@ -52,7 +50,6 @@ const gateways: WorkspaceGateway[] = [
         gatewayId: 'studio',
         gatewayName: 'Studio',
         name: 'Sage',
-        role: null,
         avatar: null,
       },
     ],
@@ -114,6 +111,7 @@ export const ConcurrentAgentActivity: Story = {
             id: 'server-thread',
             title: 'Planning',
             status: 'running',
+            activeTool: { name: 'web_search', target: 'Pancakes' },
             createdAt: new Date().toISOString(),
           },
         ]),
@@ -127,10 +125,11 @@ export const ConcurrentAgentActivity: Story = {
   play: async ({ canvas }) => {
     const cloud = within(canvas.getByRole('region', { name: 'Jian Cloud' }));
     const local = within(canvas.getByRole('region', { name: 'This device' }));
-    const atlas = await cloud.findByRole('button', { name: /^Atlas .+/ });
-    const single = atlas.textContent;
-    const { begin, attachConversation, end } = useTurnActivityStore.getState();
-    begin('cloud', 'shared-id', 'server-thread', () => {});
+    const atlas = await cloud.findByRole('button', { name: /Atlas.*Pancakes/ });
+    const { begin, attachConversation, end, reportStatus } = useTurnActivityStore.getState();
+    const server = begin('cloud', 'shared-id', 'server-thread', () => {});
+    if (!server) throw new Error('Could not follow the running conversation');
+    reportStatus(server, 'Searching the web for “Pancakes”');
     const other = begin('cloud', 'shared-id', null, () => {});
     if (!other) throw new Error('Could not start a second conversation');
     begin('local', 'shared-id', 'server-thread', () => {});
@@ -141,7 +140,8 @@ export const ConcurrentAgentActivity: Story = {
     attachConversation(other, 'new-thread');
     await expect(within(atlas).getByText(/^2\b/)).toBeInTheDocument();
     end(other);
-    await waitFor(() => expect(atlas.textContent).toBe(single));
+    reportStatus(server, 'Reviewing tool results');
+    await cloud.findByRole('button', { name: /Atlas.*Reviewing tool results/ });
   },
 };
 
@@ -191,10 +191,10 @@ export const AgentDialogExit: Story = {
   },
 };
 
-export const EditRole: Story = {
+export const EditInstructions: Story = {
   beforeEach: () => {
     const fetch = window.fetch;
-    const original = { ...gateways[1]?.agents[0], role: 'developer', instructions: '' };
+    const original = { ...gateways[1]?.agents[0], instructions: '' };
     window.fetch = async (input, options) => {
       const request = input instanceof Request ? input : new Request(input, options);
       if (new URL(request.url).pathname !== '/gateways/cloud/v1/agents/shared-id') {
@@ -202,8 +202,7 @@ export const EditRole: Story = {
       }
       if (request.method !== 'PATCH') return Response.json(original);
       const changes = await request.json();
-      expect(changes.role).toBe('research-partner');
-      expect(changes).not.toHaveProperty('instructions');
+      expect(changes.instructions).toBe('Include source links.');
       return Response.json({ ...original, ...changes });
     };
     return () => {
@@ -214,12 +213,8 @@ export const EditRole: Story = {
     fireEvent.click(canvas.getByLabelText('Actions for Atlas'));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit...' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit agent' });
-    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Role: Developer' }));
-    await userEvent.type(await screen.findByRole('combobox', { name: 'Search roles' }), 'research');
-    await userEvent.click(await screen.findByRole('option', { name: 'Research partner' }));
-    await expect(
-      within(dialog).getByRole('combobox', { name: 'Role: Research partner' }),
-    ).toBeVisible();
+    const instructions = await within(dialog).findByRole('textbox', { name: 'Instructions' });
+    await userEvent.type(instructions, 'Include source links.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
   },

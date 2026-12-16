@@ -72,7 +72,7 @@ test('reuses the same request after a dropped stream and waits for the current t
   const received: LlmStreamEvent[] = [];
   const answers: string[] = [];
   const prompt = { id: 'live-prompt', role: 'user', text: 'Write a short poem.' } as const;
-  let live: LiveTurn = { messages: [prompt], answer: '', tools: [] };
+  let live: LiveTurn = { messages: [prompt], segmentId: 'live-answer', answer: '', tools: [] };
   let reconnectStatus: string | undefined;
   for await (const event of llmApi.streamConversation('local', agentId, turn, undefined, () => {
     reconnectStatus = live.tools.find((tool) => tool.id === delegate.toolCallId)?.name;
@@ -205,11 +205,67 @@ test('shows a consumed steering message once across a reconnected stream', async
     return response;
   });
 
-  let live: LiveTurn = { messages: [], answer: '', tools: [] };
+  let live: LiveTurn = { messages: [], segmentId: 'live-answer', answer: '', tools: [] };
   for await (const event of llmApi.streamConversation('local', agentId, turn, undefined, () => {
     live = { ...live, reconnecting: true };
   })) {
     live = updateLiveTurn(live, event);
   }
   assert.deepEqual(live.messages, [{ id: steering.id, role: 'user', text: steering.text }]);
+});
+
+test('follows a saved run by cursor and keeps each answer with its prompt', async ({ mock }) => {
+  const runId = 'fe1903d5-3063-4eaf-83fc-f5d7a659f5af';
+  const steering = {
+    type: 'steering',
+    id: '6dc72294-79f6-4a91-b383-578a390b6d3b',
+    text: 'Check the second draft.',
+    newSegment: true,
+  } as const;
+  function journal(firstId: number, ...events: LlmStreamEvent[]) {
+    return new Response(
+      events
+        .map(
+          (event, index) =>
+            `id: ${firstId + index}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
+        )
+        .join(''),
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+  }
+
+  const responses = [
+    journal(1, conversation, { type: 'text-delta', text: 'First answer' }),
+    journal(3, steering, { type: 'text-delta', text: 'Second answer' }, finish),
+  ];
+  const cursors: Array<string | null> = [];
+  mock.method(globalThis, 'fetch', async (request: Request) => {
+    assert.equal(request.method, 'GET');
+    assert.ok(request.url.endsWith(`/turns/${runId}/events`));
+    cursors.push(request.headers.get('last-event-id'));
+    const response = responses.shift();
+    assert.ok(response);
+    return response;
+  });
+
+  let live: LiveTurn = { messages: [], segmentId: 'live-answer', answer: '', tools: [] };
+  for await (const event of llmApi.followTurn(
+    'local',
+    agentId,
+    runId,
+    new AbortController().signal,
+  )) {
+    live = updateLiveTurn(live, event);
+  }
+
+  assert.deepEqual(cursors, [null, '2']);
+  assert.deepEqual(
+    live.messages.map((row) => row.role),
+    ['assistant', 'user'],
+  );
+  assert.deepEqual(
+    live.messages.map((row) => 'text' in row && row.text),
+    ['First answer', steering.text],
+  );
+  assert.equal(live.answer, 'Second answer');
 });

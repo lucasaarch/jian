@@ -49,6 +49,11 @@ export function conversationMessagesQuery(
       ...conversationKeys.messages(gatewayId, agentId, conversationId),
       before ?? null,
     ] as const,
+    // A reconnect can miss the recap update. Refresh while a saved call awaits its summary.
+    refetchInterval: ({ state }) =>
+      state.data?.some(({ liveCall }) => liveCall && liveCall.summary === undefined)
+        ? 5_000
+        : false,
     ...(agentId && conversationId
       ? diskBackedQuery((signal, mode) =>
           llmApi.readConversation(gatewayId, agentId, conversationId, before, signal, mode),

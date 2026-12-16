@@ -63,7 +63,7 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     const newHistory = new Promise<void>((resolve) => {
       releaseHistory = resolve;
     });
-    const agent = { id: agentId, name: 'Mira', archived: false, role: null, avatar: null };
+    const agent = { id: agentId, name: 'Mira', archived: false, avatar: null };
     window.fetch = async (input, options) => {
       const request = input instanceof Request ? input : new Request(input, options);
       const { pathname } = new URL(request.url);
@@ -189,6 +189,8 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     };
     const submit = async (expectedThread = 'first') => {
       await screen.findByRole('combobox', { name: 'Model: Example' }, { timeout: 5_000 });
+      // A previous turn can still expose steering while its completion settles.
+      await screen.findByRole('button', { name: 'Send message' }, { timeout: 5_000 });
       await waitFor(() => expect(composer()).toBeEnabled());
       // This story tests completion, not keystroke delivery during composer remounts.
       fireEvent.change(composer(), { target: { value: 'Write an update.' } });
@@ -251,7 +253,8 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Agent introduction' })).not.toBeInTheDocument(),
     );
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Send message' })).toBeVisible());
+    // The completed stream hands the draft to the saved thread before the composer returns to idle.
+    await screen.findByRole('button', { name: 'Send message' }, { timeout: 5_000 });
     await waitFor(
       () =>
         expect(device.getByRole('button', { name: /^Done New thread/ })).toHaveAttribute(

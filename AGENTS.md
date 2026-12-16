@@ -1,82 +1,47 @@
 # Jian V2
 
-Only two projects are active in this repository.
+## Repository scope
 
-| Project | Package | Owns |
+| Project | Workspace package | Owns |
 | --- | --- | --- |
-| `apps/jian` | `@jian/app` | Electron, React, the Inspector, local gateway lifecycle and desktop storage |
-| `apps/jian-gateway` | `@jian/gateway` | Agents, tools, conversations, HTTP and streaming APIs, durable data and worker processes |
+| [Jian Desktop](apps/jian) | `@jian/app` | Electron main and preload, the React renderer, the Inspector, and the local gateway lifecycle |
+| [Jian Gateway](apps/jian-gateway) | `@jian/gateway` | Agents, conversations, tools, channels, HTTP and streaming APIs, jobs, and persistence |
 
-Read the applicable app's AGENTS.md before making changes. Work from the current checkout.
-Do not import, re-export, link, bundle or load anything from V1, including `packages/ui`.
-This applies to styles, build configuration, tests, fixtures and stories as well as runtime code.
-Keep reusable UI in the new renderer. Do not add compatibility wrappers around retired modules.
-If the owner requests historical research, use the old code only to understand behavior.
+These are the two active projects. Keep reusable UI in the Desktop renderer. Do not import, re-export, bundle, or depend on `packages/ui` or Jian V1 code, styles, assets, or tooling. Use a legacy checkout only as a behavioral reference when the task calls for it.
 
-The apps communicate through the gateway API. Neither app may import the other's internals.
-`@jian/protocol` is a generated boundary for the desktop. Its source is the gateway's route
-schemas. Regenerate it from the root with `pnpm protocol:generate`. Never edit generated files.
-Keep any shared tooling changes limited to supporting these two projects.
+Desktop and Gateway communicate through the Gateway API. Keep their internals private to each app. [`@jian/protocol`](packages/protocol) holds the generated client and Desktop route metadata. Update the Gateway route schemas and run `pnpm protocol:generate` when the exported contract changes. Verify the generated output with `pnpm protocol:check`.
+
+## Development skills
+
+Read the skills that match the task before editing. Use both review skills when a requested review spans Desktop and Gateway.
+
+| Task | Skill |
+| --- | --- |
+| Build or change renderer pages, layouts, or components | [jian-frontend](.agents/skills/jian-frontend/SKILL.md) |
+| Review and fix an existing Desktop page, component, or flow | [jian-frontend-review](.agents/skills/jian-frontend-review/SKILL.md) |
+| Review and fix an existing Gateway module, endpoint, job, or flow | [jian-gateway-review](.agents/skills/jian-gateway-review/SKILL.md) |
+| Change implementation logic or refactor for maintainability | [jian-code-readability](.agents/skills/jian-code-readability/SKILL.md) |
+| Add or update Stories or behavior tests | [jian-testing](.agents/skills/jian-testing/SKILL.md) |
 
 ## Working agreements
 
-- Write product copy, code, docs and fixtures in English. Use fictional data and synthetic secrets.
-- Preserve the owner's uncommitted work. Do not stop the owner's app, use their live database for
-  tests, send real messages or publish artifacts as part of verification.
-- Treat gateway identity, tenant, agent and conversation as separate scopes. Check ownership at
-  the point of use. Local, self-hosted and cloud connections can coexist in the same desktop.
-- Give an agent only the tools and instructions available in that run. Update its built-in skills
-  together with the behavior they describe.
-- Keep migrations immutable and logs free of credentials, private content and raw payloads.
-- Use Biome. Keep modules focused and explain invariants, units and failure cases in comments.
+- Find the closest existing implementation before editing. Match established UI patterns, reuse components for equivalent interactions, and keep feature-specific data and actions in the feature. Validate visual consistency in the rendered UI.
+- Write for human maintainers. Keep the main flow readable, extract distinct responsibilities, and reuse helpers for rules that should change together. Explain important invariants and decisions in short comments. Use English for code, product copy, repository docs, and fixtures.
+- Have a separate subagent review each completed Jian implementation before reporting it done. Use [jian-code-readability](.agents/skills/jian-code-readability/SKILL.md) and the relevant development skills, then address the findings and rerun the affected checks.
+- Declare and export a feature's model tools from its `tools.ts`. Use the runtime's `defineTool` for Gateway handlers and Desktop Inspector commands. Keep application operations and transport details in the modules that own them.
+- Preserve existing data and the contracts callers rely on. Check scope and ownership where the Gateway reads, writes, or emits data. For stateful operations, account for retries, concurrent work, and partial failure where applicable. Add new migrations for schema changes and verify upgrades against representative existing data.
+- Prefer typed PostgreSQL columns for structured data, especially fields used in filters, joins, ordering, indexes, or constraints. Reserve `jsonb` for payloads with a genuinely variable shape, such as external documents read and written as a unit.
+- Generate database migrations from the schema definitions. In the Gateway, edit `apps/jian-gateway/src/schema.ts` first and run `pnpm --filter @jian/gateway db:generate`. Review the generated SQL, snapshot, and journal together. Never create a standalone migration by hand.
+- Keep agent protection modes to Auto and Full Access. In Auto, evaluate actions in the context of the user's request and return a rejected tool result when the GuardRail blocks a call. Keep bundled agent instructions aligned with the tools and behavior they describe.
+- Use synthetic fixtures and disposable services for verification. Keep credentials and private content out of logs, tests, and examples. Preserve the user's working changes and keep edits scoped to the task.
 
-## Repository skills
+## Local verification
 
-Read the relevant guides in `.agents/skills/<name>/SKILL.md` before changing that area.
+Run commands from the repository root with Node 24 or newer and the pnpm version pinned in [`package.json`](package.json). Install with `pnpm install --frozen-lockfile`. Use `pnpm dev` for Desktop or `pnpm dev:gateway` for a standalone Gateway.
 
-| Area | Guides |
-| --- | --- |
-| Electron, IPC, desktop integrations | `desktop-electron` |
-| Renderer components, pages and interaction | `desktop-ui`, `ui-components`, `page-anatomy` |
-| HTTP, protocol or database changes | `contracts-and-migrations` |
-| Agent knowledge and tool availability | `built-in-skills` |
-| Product writing and releases | `product-writing`, `release-notes` |
+- Run the checks that cover the change before pushing. Use `pnpm check` for the full local suite and [the CI workflow](.github/workflows/ci.yml) for platform-specific commands and settings.
+- For renderer changes, add colocated Stories for new components and update affected Stories. Run the affected tests locally with `pnpm --filter @jian/app test-storybook --maxWorkers=2 <story-filter>`. Use `pnpm test:storybook` for the full Storybook suite.
+- For Gateway behavior, exercise the affected entry point with disposable services when needed. Run `pnpm --filter @jian/gateway typecheck` and `pnpm --filter @jian/gateway build` to validate the package.
+- Assert stable behavior at the component or caller boundary. Check layout, colors, spacing, and incidental copy through rendered review. Exercise real PostgreSQL, Redis, or OS adapters on disposable targets when the behavior depends on them.
 
-## Local work and verification
-
-Use Node 24+ and the pnpm version pinned in the root manifest. Run from the repository root.
-Use the root shortcuts or target one of the two apps. Run `pnpm check` for full local verification.
-
-```sh
-pnpm install --frozen-lockfile --filter jian --filter '@jian/app...' --filter '@jian/gateway...'
-pnpm --filter @jian/app dev
-# For a separate server
-pnpm --filter @jian/gateway dev
-```
-
-Run the checks that cover the change before a push. For desktop work run Storybook locally
-in Chromium without retries first, then with the CI arguments. Wait for interactions to finish
-before accessibility checks. Fix the cause of flaky results. Keep accessibility checks enabled.
-
-```sh
-pnpm --filter @jian/gateway typecheck
-pnpm --filter @jian/gateway test --maxWorkers=2
-pnpm --filter @jian/gateway build
-pnpm protocol:check
-pnpm --filter @jian/app typecheck
-pnpm --filter @jian/app test:sync
-pnpm --filter @jian/app build
-pnpm --filter @jian/app test-storybook --maxWorkers=2
-pnpm --filter @jian/app test-storybook --maxWorkers=2 --retry=1
-pnpm --filter @jian/app build-storybook
-pnpm exec biome check apps/jian apps/jian-gateway packages/protocol .github/scripts --error-on-warnings
-```
-
-Test durable behavior, access boundaries, concurrency, retries, cancellation, side effects and
-OS-specific integrations. Avoid assertions about styling, wording, animation timing, private
-implementation or internal call counts. Exercise real components and public APIs. Use disposable
-PostgreSQL and Redis instances for integration tests. Report what was actually verified and what
-could not run.
-
-Commit, push, tag and release only on request. Use no AI attribution. After an authorized push,
-confirm the remote commit and follow its CI checks through completion.
+Report what you verified and any relevant checks you could not run.

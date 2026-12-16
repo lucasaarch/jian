@@ -1,11 +1,14 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ShinyText } from '../ui/ShinyText';
 
 export function ConversationStatus({
   status,
   className = '',
+  working = false,
 }: {
   status: string;
   className?: string;
+  working?: boolean;
 }) {
   const still = useReducedMotion();
   return (
@@ -24,7 +27,15 @@ export function ConversationStatus({
             exit={{ opacity: 0 }}
             transition={{ duration: still ? 0 : 0.14 }}
           >
-            {status}
+            {working ? (
+              <ShinyText
+                text={status}
+                direction="right"
+                className="max-w-full truncate align-bottom"
+              />
+            ) : (
+              status
+            )}
           </motion.p>
         ) : null}
       </AnimatePresence>

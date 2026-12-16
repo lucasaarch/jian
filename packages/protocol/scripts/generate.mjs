@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const output = fileURLToPath(new URL('../src/generated/', import.meta.url));
 const schema = execFileSync(
   'pnpm',
-  ['--filter', '@jian/gateway', 'exec', 'tsx', 'src/export-openapi.ts'],
+  ['--filter', '@jian/gateway', 'exec', 'tsx', 'bin/openapi.ts'],
   { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' },
 );
 const check = process.argv.includes('--check');

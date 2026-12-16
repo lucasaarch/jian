@@ -68,7 +68,7 @@ export async function proxyGatewayRequest(
 
   const target = gateways.target(id);
   if (!target) return Response.json({ error: 'The gateway is not connected.' }, { status: 404 });
-  if (!target.token) {
+  if (!target.token && !target.getToken) {
     return Response.json({ error: 'The saved gateway token is unavailable.' }, { status: 503 });
   }
 
@@ -93,7 +93,18 @@ export async function proxyGatewayRequest(
   }
 
   try {
-    const headers = new Headers({ authorization: `Bearer ${target.token}` });
+    const token = target.getToken ? await target.getToken() : target.token;
+    if (!token) return Response.json({ error: 'Sign in to Jian Cloud.' }, { status: 401 });
+    const headers = new Headers({ authorization: `Bearer ${token}` });
+    if (
+      (request.method === 'POST' &&
+        (/^\/v1\/llm\/agents\/[^/]+\/conversations\/stream$/.test(path) ||
+          path === '/v1/media/live')) ||
+      path === '/v1/projects/github/repositories'
+    ) {
+      const cloudAccess = await target.getCloudToken?.();
+      if (cloudAccess) headers.set('x-jian-cloud-access', cloudAccess);
+    }
     for (const name of forwardedHeaders) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);

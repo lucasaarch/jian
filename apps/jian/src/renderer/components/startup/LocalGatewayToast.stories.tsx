@@ -53,7 +53,7 @@ function LocalChat() {
       <Shell>
         <AgentPage
           gatewayId="local"
-          agent={{ id: 'toast-fixture', name: 'Mira', avatar: null, role: null }}
+          agent={{ id: 'toast-fixture', name: 'Mira', avatar: null }}
           conversationId="saved-thread"
           composerFocus={0}
           onOpenConversation={() => {}}

@@ -4,10 +4,12 @@ import { useInView } from 'motion/react';
 import { memo, useId, useRef } from 'react';
 import type { RequestAgentAction } from '../../hooks/agents/useAgentActions';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
+import { toolProgress } from '../../lib/chat/activity';
 import { conversationsQuery } from '../../queries/conversations';
 import { useTurnActivityStore } from '../../stores/turnActivityStore';
 import { AgentFace } from '../avatar/AgentFace';
 import { Disclosure } from '../ui/Disclosure';
+import { ShinyText } from '../ui/ShinyText';
 import { ToolbarButton } from '../ui/ToolbarButton';
 import { type AgentMenuOrder, AgentRowMenu } from './AgentRowMenu';
 import { ConversationLinks } from './ConversationLinks';
@@ -42,19 +44,17 @@ export const AgentEntry = memo(function AgentEntry({
     enabled: selected || expanded,
     refetchInterval: 5000,
   });
-  const running = useTurnActivityStore(({ active }) => {
-    const ids = new Set(
-      threads
-        ?.filter(({ status, archived }) => status === 'running' && !archived)
-        .map(({ id }) => id),
-    );
-    let newThreads = 0;
-    for (const turn of active.values()) {
-      if (turn.gatewayId !== agent.gatewayId || turn.agentId !== agent.id) continue;
-      if (turn.conversationId) ids.add(turn.conversationId);
-      else newThreads++;
+  const runningStatus = useTurnActivityStore(({ active }) => {
+    const running = new Map<string, string>();
+    for (const thread of threads ?? []) {
+      if (thread.status === 'running' && !thread.archived)
+        running.set(thread.id, thread.activeTool ? toolProgress(thread.activeTool) : 'Working');
     }
-    return ids.size + newThreads;
+    for (const [key, turn] of active) {
+      if (turn.gatewayId !== agent.gatewayId || turn.agentId !== agent.id) continue;
+      running.set(turn.conversationId ?? key, turn.status);
+    }
+    return running.size > 1 ? `${running.size} threads running` : running.values().next().value;
   });
 
   return (
@@ -82,7 +82,7 @@ export const AgentEntry = memo(function AgentEntry({
               onDoubleClick={() => onToggle(agent.id)}
               className="min-h-10 px-2 group-hover/agent:text-ink group-data-selected/agent:text-ink"
             >
-              <SidebarAgentFace agent={agent} working={running > 0} />
+              <SidebarAgentFace agent={agent} working={Boolean(runningStatus)} />
               <span className="grid min-w-0 flex-1 grid-cols-1 pr-8 group-hover/agent:pr-24">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate leading-4">{agent.name}</span>
@@ -90,9 +90,13 @@ export const AgentEntry = memo(function AgentEntry({
                     <Pin size={12} className="shrink-0 text-muted" aria-hidden="true" />
                   ) : null}
                 </span>
-                {running > 0 ? (
-                  <span className="truncate text-[10px] leading-3 text-muted">
-                    {running === 1 ? 'Working…' : `${running} threads running`}
+                {runningStatus ? (
+                  <span className="truncate text-[10px] leading-3 text-muted" title={runningStatus}>
+                    <ShinyText
+                      text={runningStatus}
+                      direction="right"
+                      className="max-w-full truncate align-bottom"
+                    />
                   </span>
                 ) : null}
               </span>

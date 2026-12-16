@@ -5,7 +5,6 @@ import { SchedulesPage } from './SchedulesPage';
 const agent = {
   id: 'mira',
   name: 'Mira',
-  role: 'developer' as const,
   avatar: null,
   gatewayId: 'fixture',
   gatewayName: 'Test gateway',

@@ -5,6 +5,11 @@ export const APP_URL = 'jian://app';
 export const LOCAL_GATEWAY_ID = 'local';
 export const LOCAL_GATEWAY_UNAVAILABLE_HEADER = 'x-jian-local-gateway-unavailable';
 
+export type CloudAccountState =
+  | { status: 'connected'; login: string }
+  | { status: 'authorizing' }
+  | { status: 'disconnected'; error?: string };
+
 export type GatewayState = 'starting' | 'ready' | 'offline';
 export type TrackpadScrollPhase = 'begin' | 'end' | 'cancel';
 
@@ -41,8 +46,19 @@ export interface ConversationNotice extends NotificationTarget {
   viewing: boolean;
 }
 
+export interface McpOAuthResult {
+  code: string;
+  state: string;
+  issuer?: string;
+}
+
 export interface DesktopBridge {
   browser?: InspectorBrowserBridge;
+  mcpOAuth?: {
+    prepare(): Promise<{ id: string; redirectUri: string }>;
+    authorize(id: string, authorizationUrl: string): Promise<McpOAuthResult>;
+    cancel(id: string): Promise<void>;
+  };
   appVersion(): Promise<string>;
   preferences(): Promise<DesktopPreferences>;
   setPreference(key: DesktopPreference, checked: boolean): Promise<DesktopPreferences>;

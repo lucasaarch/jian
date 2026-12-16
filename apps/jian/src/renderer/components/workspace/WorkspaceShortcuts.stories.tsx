@@ -61,13 +61,12 @@ const meta = {
       switch (path.slice(prefix.length)) {
         case '/agents':
           return Response.json([
-            { id: 'ari', name: 'Ari', archived: false, avatar: null, role: null },
+            { id: 'ari', name: 'Ari', archived: false, avatar: null },
             {
               id: agentId,
               name: 'Mira',
               archived: false,
               avatar: null,
-              role: null,
             },
           ]);
         case '/providers':

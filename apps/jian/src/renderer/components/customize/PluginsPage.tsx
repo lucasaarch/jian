@@ -1,42 +1,45 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, Plug, Plus } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
-import { localMcpApi } from '../../api/local-mcp';
+import { Plug, Plus } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { mcpApi } from '../../api/mcp';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { DeleteConfirmationDialog } from '../ui/DeleteConfirmationDialog';
 import { EmptyState, NoMatches } from '../ui/EmptyState';
-import { InputField } from '../ui/InputField';
 import { Page } from '../ui/Page';
 import { SearchField } from '../ui/SearchField';
-
 import { CatalogGrid } from './CatalogGrid';
-
+import { ConnectMcpDialog } from './ConnectMcpDialog';
 import { type PluginToolbar, pluginIntro } from './PluginCatalogToolbar';
 
 export function PluginsPage({
-  local,
-  onImport,
+  gatewayId,
+  gatewaySelector,
   toolbar,
   adding,
   onAddingChange,
   query,
   onQueryChange,
 }: {
-  local: boolean;
-  onImport: () => void;
+  gatewayId?: string;
+  gatewaySelector?: ReactNode;
   toolbar?: PluginToolbar;
   adding?: boolean;
   onAddingChange?: (open: boolean) => void;
   query?: string;
   onQueryChange?: (query: string) => void;
 }) {
-  const qc = useQueryClient();
-  const key = ['local-mcp-servers'] as const;
-  const list = useQuery({
+  const client = useQueryClient();
+  const key = ['custom-mcp-servers', gatewayId] as const;
+  const capabilities = useQuery({
+    queryKey: ['mcp-capabilities', gatewayId],
+    queryFn: gatewayId ? ({ signal }) => mcpApi.capabilities(gatewayId, signal) : undefined,
+    enabled: !!gatewayId,
+  });
+  const servers = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => localMcpApi.list(signal),
-    enabled: local,
+    queryFn: gatewayId ? ({ signal }) => mcpApi.list(gatewayId, signal) : undefined,
+    enabled: !!gatewayId,
   });
   const [standaloneSearch, setStandaloneSearch] = useState('');
   const search = query ?? standaloneSearch;
@@ -44,146 +47,78 @@ export function PluginsPage({
   const [standaloneAdding, setStandaloneAdding] = useState(false);
   const open = adding ?? standaloneAdding;
   const setAdding = onAddingChange ?? setStandaloneAdding;
+  const [dialogMounted, setDialogMounted] = useState(open);
+  if (open && !dialogMounted) setDialogMounted(true);
   const [disconnect, setDisconnect] = useState<string>();
-  const connect = useMutation({
-    mutationFn: localMcpApi.connect,
-    onSuccess: async () => {
-      setAdding(false);
-      await qc.invalidateQueries({ queryKey: key });
-    },
-  });
   const remove = useMutation({
-    mutationFn: localMcpApi.disconnect,
+    mutationFn: (name: string) => {
+      if (!gatewayId) throw new Error('Choose a gateway.');
+      return mcpApi.disconnect(gatewayId, name);
+    },
     onSuccess: async () => {
       setDisconnect(undefined);
-      await qc.invalidateQueries({ queryKey: key });
+      await client.invalidateQueries({ queryKey: key });
     },
   });
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    connect.mutate({
-      name: String(form.get('name')).trim(),
-      url: String(form.get('url')).trim(),
-      bearerToken: String(form.get('token')).trim() || undefined,
-    });
-  }
-
   const visible =
-    list.data?.filter(
+    servers.data?.filter(
       ({ name, officialPlugin }) => !officialPlugin && name.includes(search.trim().toLowerCase()),
     ) ?? [];
+
   return (
     <>
       <Page
         title="Plugins"
-        intro={
-          toolbar ? pluginIntro : 'Connect tools that agents can use through the local gateway.'
-        }
+        intro={pluginIntro}
         actions={
-          local && !toolbar ? (
-            <>
-              <Button type="button" size="field" onClick={onImport}>
-                <Download size={14} aria-hidden="true" /> Import
-              </Button>
-              <Button
-                type="button"
-                size="field"
-                variant="primary"
-                onClick={() => {
-                  connect.reset();
-                  setAdding(true);
-                }}
-              >
+          <>
+            {gatewaySelector}
+            {!toolbar && gatewayId ? (
+              <Button type="button" size="field" variant="primary" onClick={() => setAdding(true)}>
                 <Plus size={14} aria-hidden="true" /> Connect MCP
               </Button>
-            </>
-          ) : undefined
+            ) : null}
+          </>
         }
         toolbar={
           toolbar ? (
             toolbar({ query: search, onQueryChange: setSearch })
-          ) : local ? (
+          ) : gatewayId ? (
             <SearchField label="Search plugins" value={search} onChange={setSearch} />
           ) : undefined
         }
       >
-        {!local ? (
+        {!gatewayId ? (
           <EmptyState
             placement="page"
             icon={Plug}
-            title="Local gateway unavailable"
-            description="Connect the local Jian gateway to manage MCP servers."
+            title="Gateway unavailable"
+            description="Connect a Jian gateway to manage MCP servers."
           />
-        ) : null}
-        {open && local ? (
-          <Card>
-            <form className="grid gap-3" onSubmit={submit}>
-              <h2 className="font-medium">Connect an MCP server</h2>
-              <p className="text-sm text-muted">
-                Only connect servers you trust. Their tools are available to agents using this
-                gateway.
-              </p>
-              <fieldset disabled={connect.isPending} className="grid gap-3">
-                <InputField
-                  label="Name"
-                  name="name"
-                  required
-                  maxLength={32}
-                  pattern="[a-z][a-z0-9_\\-]{0,31}"
-                  placeholder="my-tools"
-                />
-                <InputField
-                  label="Streamable HTTP URL"
-                  name="url"
-                  type="url"
-                  required
-                  maxLength={2048}
-                  placeholder="https://tools.example.com/mcp"
-                />
-                <InputField
-                  label="Bearer token (optional)"
-                  name="token"
-                  type="password"
-                  autoComplete="off"
-                  maxLength={4096}
-                />
-              </fieldset>
-              {connect.error ? (
-                <p role="alert" className="text-sm text-bad-ink">
-                  {connect.error.message}
-                </p>
-              ) : null}
-              <div className="flex gap-2">
-                <Button type="submit" variant="primary" disabled={connect.isPending}>
-                  Connect
-                </Button>
-                <Button type="button" disabled={connect.isPending} onClick={() => setAdding(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          </Card>
-        ) : null}
-        {local ? (
+        ) : (
           <section className="grid gap-2">
             <h2 className="text-sm font-medium">MCP servers</h2>
-            {list.isPending ? (
+            {(servers.isPending || (open && capabilities.isPending)) && (
               <p role="status" className="text-sm text-muted">
                 Loading MCP servers…
               </p>
-            ) : null}
-            {list.error ? (
+            )}
+            {(servers.error || (open && capabilities.error)) && (
               <Card role="alert">
-                <p>{list.error.message}</p>
-                <Button type="button" onClick={() => void list.refetch()}>
+                <p>{(servers.error ?? capabilities.error)?.message}</p>
+                <Button
+                  type="button"
+                  onClick={() => void Promise.all([servers.refetch(), capabilities.refetch()])}
+                >
                   Retry
                 </Button>
               </Card>
-            ) : null}
-            {list.isSuccess && !open && !visible.length ? (
-              search.trim() ? (
+            )}
+            {servers.isSuccess &&
+              !open &&
+              !visible.length &&
+              (search.trim() ? (
                 <NoMatches searchOnly title="No matching servers" onClear={() => setSearch('')} />
               ) : (
                 <EmptyState
@@ -192,8 +127,7 @@ export function PluginsPage({
                   title="No MCP servers yet"
                   description="Connect an MCP server to make its tools available to your agents."
                 />
-              )
-            ) : null}
+              ))}
             <CatalogGrid>
               {visible.map(({ name, transport }) => (
                 <Card key={name} className="flex items-center gap-3">
@@ -201,7 +135,7 @@ export function PluginsPage({
                   <div className="min-w-0 grow">
                     <p className="truncate font-medium">{name}</p>
                     <p className="text-sm text-muted">
-                      {transport === 'http' ? 'Streamable HTTP' : 'Local process (STDIO)'}
+                      {transport === 'http' ? 'Streamable HTTP' : 'STDIO'}
                     </p>
                   </div>
                   <Button
@@ -219,12 +153,26 @@ export function PluginsPage({
               ))}
             </CatalogGrid>
           </section>
-        ) : null}
+        )}
       </Page>
+      {gatewayId && capabilities.data && dialogMounted && (
+        <ConnectMcpDialog
+          key={gatewayId}
+          gatewayId={gatewayId}
+          capabilities={capabilities.data}
+          open={open}
+          onClose={() => setAdding(false)}
+          onExitComplete={() => setDialogMounted(false)}
+          onConnected={async () => {
+            setAdding(false);
+            await client.invalidateQueries({ queryKey: key });
+          }}
+        />
+      )}
       <DeleteConfirmationDialog
         open={!!disconnect}
-        onOpenChange={(open) => {
-          if (!open) setDisconnect(undefined);
+        onOpenChange={(next) => {
+          if (!next) setDisconnect(undefined);
         }}
         name={disconnect ?? ''}
         title="Disconnect MCP server"
@@ -235,8 +183,7 @@ export function PluginsPage({
           if (disconnect) remove.mutate(disconnect);
         }}
       >
-        This removes the local connection and its saved credential. Tools in a running turn may
-        remain available until that turn ends.
+        This removes the connection and its saved credentials from this gateway.
       </DeleteConfirmationDialog>
     </>
   );

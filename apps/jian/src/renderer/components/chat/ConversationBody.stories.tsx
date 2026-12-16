@@ -2,6 +2,7 @@ import type { GetConversationResponse } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
+import { thinkingStatus } from '../../lib/chat/activity';
 import { historyRows } from '../../lib/chat/messages';
 import { turnRows } from '../../lib/chat/turnRows';
 import { ConversationBody } from './ConversationBody';
@@ -35,6 +36,41 @@ export default meta;
 const savedAt = '2026-09-02T10:00:14.000Z';
 const searchPreamble = 'I will look for gardening guides.';
 const searchAnswer = 'Here are the guides I found.';
+
+export const Thinking: StoryObj<typeof meta> = {
+  tags: ['!test'],
+  args: {
+    messages: [
+      { id: 'prompt', role: 'user', text: 'Find spring gardening guides.' },
+      ...turnRows({ id: 'live', text: '', calls: [], live: true, status: thinkingStatus }),
+    ],
+  },
+};
+
+const researchUpdate = 'I will compare a few pancake recipes.';
+export const ToolProgress: StoryObj<typeof meta> = {
+  tags: ['!test'],
+  args: {
+    messages: [
+      { id: 'prompt', role: 'user', text: 'Find a pancake recipe.' },
+      ...turnRows({
+        id: 'research',
+        text: researchUpdate,
+        live: true,
+        calls: [
+          {
+            id: 'search',
+            name: 'web_search',
+            phase: 'running',
+            offset: researchUpdate.length,
+            query: 'Fluffy pancakes',
+          },
+        ],
+      }),
+    ],
+  },
+};
+
 const saved: GetConversationResponse = [
   {
     id: 'prompt',
@@ -155,7 +191,7 @@ export const ActivityHandoff: StoryObj<typeof meta> = {
         ? historyRows(saved)
         : turnRows({
             id: 'live-search',
-            text: searchPreamble + searchAnswer,
+            text: searchPreamble,
             live: true,
             calls: [
               {
@@ -184,6 +220,7 @@ export const ActivityHandoff: StoryObj<typeof meta> = {
     const transcript = within(log);
     await expect(transcript.getByRole('status')).toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Finish tool' }));
+    await userEvent.click(transcript.getByRole('button', { name: 'Reviewing tool results' }));
     await userEvent.click(await transcript.findByRole('button', { name: /Spring gardening/ }));
     await userEvent.click(canvas.getByRole('button', { name: 'Save reply' }));
     await transcript.findByRole('link', { name: 'Spring guide' });
@@ -233,7 +270,8 @@ export const ActivityUpdates: StoryObj<typeof meta> = {
   play: async ({ canvas }) => {
     const transcript = within(canvas.getByRole('log'));
     const next = () => userEvent.click(canvas.getByRole('button', { name: 'Next event' }));
-    await userEvent.click(transcript.getByRole('button'));
+    await userEvent.click(transcript.getByRole('button', { name: 'Reviewing tool results' }));
+    await userEvent.click(transcript.getByRole('button', { name: 'Read agent instructions' }));
     await next();
     await expect(transcript.getByRole('status')).toBeInTheDocument();
     await expect(transcript.getByText('Prior rules')).toBeInTheDocument();
@@ -244,13 +282,12 @@ export const ActivityUpdates: StoryObj<typeof meta> = {
     await next();
     await expect(transcript.getByText('Prior rules')).toBeInTheDocument();
     await expect(transcript.getByText('Change 1')).toBeInTheDocument();
-    await userEvent.click(transcript.getByRole('button', { name: 'Tool activity' }));
+    await userEvent.click(transcript.getByRole('button', { name: 'Reviewing tool results' }));
     await next();
     await next();
-    await expect(transcript.getByRole('button', { name: 'Tool activity' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    await expect(
+      transcript.getByRole('button', { name: 'Reviewing tool results' }),
+    ).toHaveAttribute('aria-expanded', 'false');
   },
 };
 
@@ -506,6 +543,41 @@ export const TranscribedVoice: StoryObj<typeof meta> = {
     const toggle = canvas.getByRole('button', { expanded: false });
     await userEvent.click(toggle);
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  },
+};
+
+export const RecordingWithTranscript: StoryObj<typeof meta> = {
+  args: {
+    messages: historyRows([
+      {
+        id: 'transcribed-recording',
+        role: 'user',
+        content: [
+          {
+            type: 'file',
+            mediaType: 'audio/wav',
+            filename: 'Garden recording.wav',
+            data: btoa(
+              Array.from(new Uint8Array(fixtureWave()), (byte) => String.fromCharCode(byte)).join(
+                '',
+              ),
+            ),
+            transcript: 'Water the garden.',
+          },
+        ],
+        createdAt: savedAt,
+      },
+    ]),
+  },
+  play: async ({ canvas }) => {
+    const log = within(canvas.getByRole('log'));
+    const play = await log.findByRole('button', { name: 'Play voice message' });
+    await userEvent.click(play);
+    await userEvent.click(await log.findByRole('button', { name: 'Pause voice message' }));
+    const transcript = log.getByRole('button', { name: 'Transcript', expanded: false });
+    await userEvent.click(transcript);
+    await expect(transcript).toHaveAttribute('aria-expanded', 'true');
+    await expect(await log.findByText('Water the garden.')).toBeInTheDocument();
   },
 };
 

@@ -6,11 +6,10 @@ import { popupOption, popupSurface } from '../ui/popup';
 import { SearchField } from '../ui/SearchField';
 import { Select } from '../ui/Select';
 
-export type PluginSection = 'official' | 'marketplace' | 'mcp';
+export type PluginSection = 'official' | 'mcp';
 
 const tabs = [
   { id: 'official', label: 'Jian' },
-  { id: 'marketplace', label: 'Personal' },
   { id: 'mcp', label: 'MCP' },
 ] as const;
 
@@ -33,14 +32,12 @@ export function PluginCatalogToolbar({
   categories = [],
   category = '',
   onCategoryChange,
-  onAddMarketplace,
   onAddMcp,
   onImport,
 }: Parameters<PluginToolbar>[0] & {
   section: PluginSection;
   onSectionChange: (section: PluginSection, keyboard?: boolean) => void;
   onActiveTabMount: (button: HTMLButtonElement) => void;
-  onAddMarketplace: () => void;
   onAddMcp?: () => void;
   onImport?: () => void;
 }) {
@@ -84,32 +81,31 @@ export function PluginCatalogToolbar({
             disabled={!categories.length}
           />
         </div>
-        <Menu.Root>
-          <Menu.Trigger render={<Button type="button" size="field" variant="primary" />}>
-            <Plus size={14} aria-hidden="true" />
-            New Plugin
-            <ChevronDown size={13} aria-hidden="true" />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner className="z-50" align="end" sideOffset={6}>
-              <Menu.Popup className={`${popupSurface} min-w-44 p-1`}>
-                <Menu.Item className={popupOption} onClick={onAddMarketplace}>
-                  <Plus size={14} aria-hidden="true" /> Add marketplace
-                </Menu.Item>
-                {onAddMcp ? (
-                  <Menu.Item className={popupOption} onClick={onAddMcp}>
-                    <Server size={14} aria-hidden="true" /> Add MCP server
-                  </Menu.Item>
-                ) : null}
-                {onImport ? (
-                  <Menu.Item className={popupOption} onClick={onImport}>
-                    <Download size={14} aria-hidden="true" /> Import
-                  </Menu.Item>
-                ) : null}
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+        {onAddMcp || onImport ? (
+          <Menu.Root>
+            <Menu.Trigger render={<Button type="button" size="field" variant="primary" />}>
+              <Plus size={14} aria-hidden="true" />
+              New Plugin
+              <ChevronDown size={13} aria-hidden="true" />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner className="z-50" align="end" sideOffset={6}>
+                <Menu.Popup className={`${popupSurface} min-w-44 p-1`}>
+                  {onAddMcp ? (
+                    <Menu.Item className={popupOption} onClick={onAddMcp}>
+                      <Server size={14} aria-hidden="true" /> Add MCP server
+                    </Menu.Item>
+                  ) : null}
+                  {onImport ? (
+                    <Menu.Item className={popupOption} onClick={onImport}>
+                      <Download size={14} aria-hidden="true" /> Import
+                    </Menu.Item>
+                  ) : null}
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        ) : null}
       </div>
       <div
         role="tablist"

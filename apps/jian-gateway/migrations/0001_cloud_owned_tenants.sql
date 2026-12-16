@@ -1,0 +1,1 @@
+DROP TABLE "jian"."tenant_tokens" CASCADE;

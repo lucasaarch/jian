@@ -4,6 +4,8 @@ import { useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { transcribeAttachment } from '../../api/audio';
 import { LocalGatewayUnavailableError } from '../../api/errors';
+import { llmApi } from '../../api/llm';
+import { currentTool, thinkingStatus } from '../../lib/chat/activity';
 import {
   addAttachments,
   attachmentContent,
@@ -25,15 +27,17 @@ import { gatewayKey } from '../../queries/gateway';
 import { agentDefaultsQuery } from '../../queries/gateway-defaults';
 import {
   type ChatModelChoice,
+  draftModelChoice,
   saveChatModelChoice,
   useChatModelStore,
 } from '../../stores/chatModelStore';
 import { rememberSources, useRecentSources } from '../../stores/recentSourcesStore';
 import { cancelActiveTurn, useIsTurnActive } from '../../stores/turnActivityStore';
-import { type LiveTurn, updateLiveTurn } from './liveTurn';
+import { type LiveTurn, liveTurnStatus, updateLiveTurn } from './liveTurn';
 import { createReplyWriter } from './replyWriter';
 import { useConversationControl } from './useConversationControl';
 import { useConversationTurn } from './useConversationTurn';
+import { useRemoteTurn } from './useRemoteTurn';
 
 interface TurnView {
   turn: LiveTurn;
@@ -96,6 +100,9 @@ export function useAgentConversation(
   const [notice, setNotice] = useState<string>();
   const [live, setLive] = useState<TurnView | null>(null);
   const [handoffId, setHandoffId] = useState<string>();
+  // A run started in this Desktop can outlive its original view when the user navigates away.
+  const remoteRunId = !live && control.data?.requestId ? control.data.runId : null;
+  useRemoteTurn(gatewayId, agentId, conversationId, remoteRunId, composerFocus);
   useEffect(() => {
     if (handoffId !== conversationId || (history.data === undefined && !history.isError)) return;
     setLive(null);
@@ -116,18 +123,19 @@ export function useAgentConversation(
   const models = modelQuery.data;
   const key = JSON.stringify([gatewayId, agentId]);
   const savedChoice = useChatModelStore((state) => state.choices[key]);
-  const [draftChoice, setDraftChoice] = useState<{ focus: number; choice: ChatModelChoice }>();
+  const savedDraft = useChatModelStore((state) => state.draftChoices[key]);
   const defaults = useQuery({
     ...agentDefaultsQuery(gatewayId, agentId),
     select: (data) => data.effective,
   });
   const defaultModel = conversationId === null ? defaults.data?.conversationModel : undefined;
+  const defaultModelKey = defaultModel
+    ? conversationModelKey(defaultModel.accountId, defaultModel.modelId)
+    : null;
   const choice =
-    conversationId === null && draftChoice?.focus === composerFocus
-      ? draftChoice.choice
-      : defaultModel
-        ? { modelKey: conversationModelKey(defaultModel.accountId, defaultModel.modelId) }
-        : savedChoice;
+    conversationId === null
+      ? draftModelChoice(savedDraft, defaultModelKey, savedChoice)
+      : savedChoice;
   const findingModels = modelQuery.isPending || (conversationId === null && defaults.isPending);
   const model = findingModels
     ? undefined
@@ -152,8 +160,7 @@ export function useAgentConversation(
   });
 
   function chooseModel(next: ChatModelChoice) {
-    if (conversationId === null) setDraftChoice({ focus: composerFocus, choice: next });
-    saveChatModelChoice(key, next);
+    saveChatModelChoice(key, next, conversationId === null ? defaultModelKey : undefined);
   }
 
   function saveOptions(options: Omit<ChatModelChoice, 'modelKey'>) {
@@ -213,6 +220,7 @@ export function useAgentConversation(
         };
         let current: LiveTurn = {
           messages: [...savedMessages, userMessage],
+          segmentId: 'live-answer',
           answer: '',
           tools: [],
         };
@@ -261,11 +269,13 @@ export function useAgentConversation(
             reply.update(current.answer);
             if (event.type === 'tool-call') reply.reveal();
             publish();
+            return liveTurnStatus(current);
           },
           () => {
             current = { ...current, reconnecting: true };
             publish();
           },
+          () => setNotice('Could not stop the current turn. Try again.'),
         );
       } catch (error) {
         // The conversation event confirms the gateway has accepted the prompt.
@@ -298,19 +308,19 @@ export function useAgentConversation(
     onError: () => setLive(null),
   });
 
-  const usingTool = live?.streaming && live.turn.tools.some((tool) => !tool.result);
+  const usingTool = live?.streaming && currentTool(live.turn.tools);
   const reconnecting = live?.turn.reconnecting === true;
   const talking =
     !reconnecting &&
     !usingTool &&
     Boolean(live?.turn.answer && (live.turn.responding || !live.streaming));
   const activityStatus =
-    turn.isPending || active
-      ? reconnecting
-        ? 'Reconnecting…'
-        : talking || usingTool || live?.streaming === false
-          ? ''
-          : 'Thinking…'
+    turn.isPending || active || status === 'running' || remoteRunId
+      ? (talking || usingTool || live?.streaming === false) && !reconnecting
+        ? ''
+        : live
+          ? liveTurnStatus(live.turn)
+          : thinkingStatus
       : '';
   const working = turn.isPending || active || status === 'running' || Boolean(control.data?.runId);
   const canSubmitControl = !archived && !control.pending && Boolean(control.data?.runId);
@@ -329,13 +339,13 @@ export function useAgentConversation(
       ? [
           ...live.turn.messages,
           ...turnRows({
-            id: 'live-answer',
+            id: live.turn.segmentId,
             text: live.turn.answer,
             calls: live.turn.tools,
             visible: live.visible,
             live: live.streaming,
             writing: !reducedMotion,
-            status: reconnecting || !live.turn.tools.length ? activityStatus : undefined,
+            status: activityStatus || undefined,
           }),
         ]
       : savedMessages,
@@ -350,7 +360,7 @@ export function useAgentConversation(
       (conversationId === null || history.data !== undefined) &&
       (!active || live !== null),
     working,
-    canStop: transcribing || (live ? live.streaming : active),
+    canStop: transcribing || (live ? live.streaming : active || Boolean(remoteRunId)),
     status: archived
       ? 'Restore this conversation to send messages.'
       : transcribing
@@ -394,7 +404,15 @@ export function useAgentConversation(
     cancel: () => {
       if (preparation.current) preparation.current.abort();
       else if (live) cancel();
-      else cancelActiveTurn(gatewayId, agentId, conversationId);
+      else {
+        const cancelledLocal = cancelActiveTurn(gatewayId, agentId, conversationId);
+        const requestId = control.data?.requestId;
+        if (!cancelledLocal && requestId) {
+          void llmApi.cancelTurn(gatewayId, agentId, requestId).catch(() => {
+            setNotice('Could not stop the current turn. Try again.');
+          });
+        }
+      }
     },
     submit(text: string) {
       if (working) {

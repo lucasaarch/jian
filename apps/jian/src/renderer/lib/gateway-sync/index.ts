@@ -108,6 +108,10 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
               void client.invalidateQueries({ queryKey: memoriesKey(id, event.agentId) });
             return;
           }
+          if (event.resource === 'defaults') {
+            if (!feed.signal.aborted) refresh.schedule(id, ['defaults']);
+            return;
+          }
 
           if (event.resource === 'providers' && event.action !== 'deleted') {
             await bridge.clearGatewayCache(id, gatewayDeletionGroups.providers).catch(() => {});

@@ -120,12 +120,7 @@ export function OfficialPluginExampleDialog({
                   onClick={() => onChoose(agent)}
                 >
                   <AgentFace agent={agent} className="size-9" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{agent.name}</span>
-                    {agent.role ? (
-                      <span className="block truncate text-xs text-muted">{agent.role}</span>
-                    ) : null}
-                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{agent.name}</span>
                   <ChevronRight size={16} aria-hidden="true" className="text-muted" />
                 </button>
               </li>

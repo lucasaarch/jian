@@ -16,6 +16,7 @@ import { ConversationNotices, isConversationNotice } from './conversation-notice
 import { DesktopSettings } from './desktop-preferences';
 import type { GatewayDiskCache } from './gateway-cache';
 import type { GatewayRegistry } from './gateway-registry';
+import { prepareMcpOAuthCallback } from './mcp-oauth-callback';
 
 interface DesktopIpcOptions {
   getWindow: () => BrowserWindow | undefined;
@@ -36,6 +37,8 @@ export function registerDesktopIpc({
 }: DesktopIpcOptions): () => void {
   const settings = new DesktopSettings();
   const notices = new ConversationNotices();
+  let mcpCallback: Awaited<ReturnType<typeof prepareMcpOAuthCallback>> | undefined;
+  let preparingMcpCallback = false;
   function isMainFrame(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
     const window = getWindow();
     if (!window || window.isDestroyed() || event.sender !== window.webContents) return false;
@@ -44,6 +47,40 @@ export function registerDesktopIpc({
 
   registerBrowserIpc(browser, isMainFrame);
 
+  ipcMain.handle('mcp-oauth:prepare', async (event) => {
+    if (!isMainFrame(event) || preparingMcpCallback)
+      throw new Error('MCP authorization is unavailable.');
+    preparingMcpCallback = true;
+    mcpCallback?.close();
+    try {
+      mcpCallback = await prepareMcpOAuthCallback();
+      return { id: mcpCallback.id, redirectUri: mcpCallback.redirectUri };
+    } finally {
+      preparingMcpCallback = false;
+    }
+  });
+  ipcMain.handle('mcp-oauth:authorize', async (event, id: unknown, url: unknown) => {
+    const callback = mcpCallback;
+    if (
+      !isMainFrame(event) ||
+      !callback ||
+      callback.id !== id ||
+      typeof url !== 'string' ||
+      url.length > 8192
+    )
+      throw new Error('MCP authorization is unavailable.');
+    try {
+      return await callback.authorize(url, (target) => shell.openExternal(target));
+    } finally {
+      callback.close();
+      if (mcpCallback === callback) mcpCallback = undefined;
+    }
+  });
+  ipcMain.handle('mcp-oauth:cancel', (event, id: unknown) => {
+    if (!isMainFrame(event) || !mcpCallback || mcpCallback.id !== id) return;
+    mcpCallback.close();
+    mcpCallback = undefined;
+  });
   ipcMain.handle('desktop:app-version', (event) => {
     if (!isMainFrame(event)) throw new Error('App information is only available in Jian.');
     return app.getVersion();
@@ -123,7 +160,10 @@ export function registerDesktopIpc({
       await shell.openExternal(url.href);
     }
   });
-  return () => notices.close();
+  return () => {
+    mcpCallback?.close();
+    notices.close();
+  };
 }
 
 export function sendGatewayState(window: BrowserWindow | undefined, state: GatewayState): void {

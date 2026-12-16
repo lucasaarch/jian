@@ -24,7 +24,6 @@ function agent(name: string): ListAgentsResponse[number] {
   return {
     id: 'same-agent',
     name,
-    role: 'developer',
     instructions: 'Large instructions stay out of the catalog snapshot.',
     avatar: null,
     archived: false,
@@ -175,14 +174,13 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
         assert.equal(mode, 'warm');
         const name = names.get(id) ?? '';
         const items: GetGatewayCatalogResponse['agents']['items'] = [
-          { id: 'same-agent', name, role: 'developer', archived: false },
+          { id: 'same-agent', name, archived: false },
         ];
         if (id === 'local') {
           for (let index = 1; index < 200; index++) {
             items.push({
               id: `extra-${index}`,
               name: `Agent ${index}`,
-              role: 'developer',
               archived: false,
             });
           }

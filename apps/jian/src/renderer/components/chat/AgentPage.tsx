@@ -35,7 +35,7 @@ export function AgentPage({
   onOpenConversation,
 }: {
   gatewayId: string;
-  agent: Pick<GetAgentResponse, 'id' | 'name' | 'avatar' | 'role'>;
+  agent: Pick<GetAgentResponse, 'id' | 'name' | 'avatar'>;
   conversationId: string | null;
   composerFocus: number;
   initialDraft?: string;

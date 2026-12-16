@@ -6,7 +6,7 @@ import { type ConversationRow, turnRows } from './turnRows';
 type ReceivedAudio = NonNullable<GetConversationResponse[number]['receivedAudio']>;
 export type UserAudio =
   | ReceivedAudio
-  | { data: string; mediaType: string }
+  | { data: string; mediaType: string; transcript?: string }
   | { transcript: string };
 
 export interface ConversationMessage {
@@ -21,7 +21,7 @@ export interface ConversationMessage {
   streaming?: boolean;
 }
 
-// Older turns and providers without native audio may only retain the transcript.
+// Older turns can contain a transcript without the original recording.
 function audioTranscript(data: string) {
   const header = 'Audio transcript\n\n';
   if (!data.startsWith(btoa(header))) return;
@@ -49,7 +49,11 @@ export function messageBody(content: unknown, recording?: ReceivedAudio) {
       if (recording) continue;
       if (typeof part.data === 'string') {
         if (isAudioType(part.mediaType)) {
-          audio.push({ data: part.data, mediaType: part.mediaType });
+          audio.push({
+            data: part.data,
+            mediaType: part.mediaType,
+            ...(typeof part.transcript === 'string' ? { transcript: part.transcript } : {}),
+          });
           continue;
         }
         const transcript = part.mediaType === 'text/plain' && audioTranscript(part.data);

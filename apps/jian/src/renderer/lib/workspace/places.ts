@@ -24,7 +24,6 @@ export type WorkspacePlace =
       conversationId?: string;
     }
   | { kind: 'agent-page'; gatewayId: string; agentId: string; section: AgentSection }
-  | { kind: 'groups'; gatewayId?: string; groupId?: string; creating?: true }
   | { kind: 'artifacts' }
   | { kind: 'customize'; section: CustomizeSection; importing?: true; gatewayId?: string }
   | { kind: 'settings'; section: SettingsSection };
@@ -35,8 +34,6 @@ export function workspacePlaceKey(place: WorkspacePlace) {
       return [place.kind, place.gatewayId, place.agentId, place.conversationId ?? ''].join(':');
     case 'agent-page':
       return JSON.stringify([place.kind, place.gatewayId, place.agentId, place.section]);
-    case 'groups':
-      return JSON.stringify([place.kind, place.gatewayId, place.groupId, place.creating]);
     case 'customize':
       return `${place.kind}:${place.section}${place.gatewayId ? `:${place.gatewayId}` : ''}${place.importing ? ':import' : ''}`;
     case 'settings':

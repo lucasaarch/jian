@@ -1,9 +1,11 @@
 import { create } from 'zustand';
+import { thinkingStatus } from '../lib/chat/activity';
 
 interface ActiveTurn {
   gatewayId: string;
   agentId: string;
   conversationId: string | null;
+  status: string;
   cancel: () => void;
 }
 
@@ -16,6 +18,7 @@ interface TurnActivityState {
     cancel: () => void,
   ) => string | null;
   attachConversation: (key: string, conversationId: string) => void;
+  reportStatus: (key: string, status: string) => void;
   end: (key: string) => void;
 }
 
@@ -28,8 +31,22 @@ export const useTurnActivityStore = create<TurnActivityState>()((set, get) => ({
     if (active.has(key) || findActiveTurn(active, gatewayId, agentId, conversationId)) {
       return null;
     }
-    set({ active: new Map(active).set(key, { gatewayId, agentId, conversationId, cancel }) });
+    set({
+      active: new Map(active).set(key, {
+        gatewayId,
+        agentId,
+        conversationId,
+        cancel,
+        status: thinkingStatus,
+      }),
+    });
     return key;
+  },
+  reportStatus(key, status) {
+    const { active } = get();
+    const turn = active.get(key);
+    if (turn && turn.status !== status)
+      set({ active: new Map(active).set(key, { ...turn, status }) });
   },
   attachConversation(key, conversationId) {
     const { active } = get();
@@ -83,10 +100,13 @@ export function cancelActiveTurn(
   agentId: string,
   conversationId: string | null,
 ) {
-  findActiveTurn(
+  const turn = findActiveTurn(
     useTurnActivityStore.getState().active,
     gatewayId,
     agentId,
     conversationId,
-  )?.cancel();
+  );
+  if (!turn) return false;
+  turn.cancel();
+  return true;
 }

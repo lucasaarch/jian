@@ -134,14 +134,12 @@ export async function attachmentContent(
       const data = await readBase64(file);
       if (audio && isAudioType(mediaType) && needsTranscription(attachment, audio.acceptsNative)) {
         const transcript = await audio.transcribe({ data, mediaType });
-        const transcriptFile = new File([`Audio transcript\n\n${transcript}`], file.name, {
-          type: 'text/plain',
-        });
         return {
           type: 'file',
-          data: await readBase64(transcriptFile),
-          mediaType: 'text/plain',
+          data,
+          mediaType,
           filename: file.name,
+          transcript,
         };
       }
       return {

@@ -1,1 +1,0 @@
-ALTER TABLE "tenants" ADD COLUMN "agent_setup_complete" boolean DEFAULT false NOT NULL;

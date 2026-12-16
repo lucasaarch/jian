@@ -1,1 +1,0 @@
-ALTER TABLE "profiles" ADD COLUMN "allow_shell" boolean DEFAULT false NOT NULL;

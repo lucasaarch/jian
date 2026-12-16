@@ -13,7 +13,7 @@ export type GatewayEvent = {
 } | {
     type: 'change';
     cursor: string;
-    resource: 'agents' | 'providers' | 'conversations' | 'usage' | 'memories';
+    resource: 'agents' | 'providers' | 'conversations' | 'usage' | 'memories' | 'defaults';
     action: 'created' | 'updated' | 'deleted';
     id?: string;
     agentId?: string;
@@ -21,9 +21,8 @@ export type GatewayEvent = {
 };
 
 export type LlmStreamEvent = {
-    type: 'steering';
-    id: string;
-    text: string;
+    type: 'conversation';
+    conversationId: string;
 } | {
     type: 'browser-request';
     requestId: string;
@@ -31,26 +30,14 @@ export type LlmStreamEvent = {
     command: {
         tool: 'browser_open';
         input: {
-            /**
-             * HTTP(S) URL or search query.
-             */
             address?: string;
             newTab?: boolean;
-            /**
-             * Switch to an existing tab before navigating.
-             */
             tabId?: string;
         };
     } | {
         tool: 'browser_snapshot';
         input: {
-            /**
-             * Show only controls.
-             */
             interactive?: boolean;
-            /**
-             * Case-insensitive substring.
-             */
             filter?: string;
             offset?: number;
         };
@@ -58,21 +45,12 @@ export type LlmStreamEvent = {
         tool: 'browser_act';
         input: {
             action: 'click' | 'hover' | 'fill' | 'select' | 'press' | 'scroll' | 'back' | 'forward' | 'reload';
-            /**
-             * Exact ref from the latest snapshot.
-             */
             ref?: string;
-            /**
-             * Replacement text or option label.
-             */
             text?: string;
             key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
             direction?: 'up' | 'down';
         };
     };
-} | {
-    type: 'conversation';
-    conversationId: string;
 } | {
     type: 'text-delta';
     text: string;
@@ -81,12 +59,18 @@ export type LlmStreamEvent = {
     toolCallId: string;
     toolName: string;
     input: unknown;
+    phase?: 'queued' | 'running';
 } | {
     type: 'tool-result';
     toolCallId: string;
     toolName: string;
     output: unknown;
     isError?: boolean;
+} | {
+    type: 'steering';
+    id: string;
+    text: string;
+    newSegment?: true;
 } | {
     type: 'usage';
     usage: {
@@ -134,238 +118,18 @@ export type CheckGatewayHealthResponses = {
 
 export type CheckGatewayHealthResponse = CheckGatewayHealthResponses[keyof CheckGatewayHealthResponses];
 
-export type ReadConversationControlData = {
-    body?: never;
-    path: {
-        agentId: string;
-        conversationId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/conversations/{conversationId}/control';
-};
-
-export type ReadConversationControlErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ReadConversationControlError = ReadConversationControlErrors[keyof ReadConversationControlErrors];
-
-export type ReadConversationControlResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        protection: 'auto' | 'full';
-        channelModel?: {
-            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-            accountId: string;
-            modelId: string;
-            reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
-            fast?: boolean;
-        };
-        objective: {
-            text: string;
-            status: 'active' | 'blocked' | 'completed' | 'cancelled';
-            note?: string;
-            continuations: number;
-        } | null;
-        runId: string | null;
-        requests: Array<{
-            id: string;
-            kind: 'question' | 'approval';
-            prompt: string;
-            options: Array<string>;
-            workerId?: string;
-        }>;
-        workers: Array<{
-            id: string;
-            brief: string;
-            status: 'running' | 'completed' | 'cancelled' | 'failed';
-            result?: string;
-        }>;
-        steering: Array<{
-            id: string;
-            text: string;
-        }>;
-    };
-};
-
-export type ReadConversationControlResponse = ReadConversationControlResponses[keyof ReadConversationControlResponses];
-
-export type UpdateConversationControlData = {
-    body: {
-        action: 'channel-model';
-        model: {
-            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-            accountId: string;
-            modelId: string;
-            reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
-            fast?: boolean;
-        } | null;
-    } | {
-        action: 'protection';
-        mode: 'auto' | 'full';
-    } | {
-        action: 'answer';
-        id: string;
-        answer: string;
-    } | {
-        action: 'approve';
-        id: string;
-        approved: boolean;
-    } | {
-        action: 'steer';
-        runId: string;
-        id: string;
-        text: string;
-    } | {
-        action: 'cancel-worker';
-        id: string;
-    };
-    path: {
-        agentId: string;
-        conversationId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/conversations/{conversationId}/control';
-};
-
-export type UpdateConversationControlErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type UpdateConversationControlError = UpdateConversationControlErrors[keyof UpdateConversationControlErrors];
-
-export type UpdateConversationControlResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        protection: 'auto' | 'full';
-        channelModel?: {
-            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-            accountId: string;
-            modelId: string;
-            reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
-            fast?: boolean;
-        };
-        objective: {
-            text: string;
-            status: 'active' | 'blocked' | 'completed' | 'cancelled';
-            note?: string;
-            continuations: number;
-        } | null;
-        runId: string | null;
-        requests: Array<{
-            id: string;
-            kind: 'question' | 'approval';
-            prompt: string;
-            options: Array<string>;
-            workerId?: string;
-        }>;
-        workers: Array<{
-            id: string;
-            brief: string;
-            status: 'running' | 'completed' | 'cancelled' | 'failed';
-            result?: string;
-        }>;
-        steering: Array<{
-            id: string;
-            text: string;
-        }>;
-    };
-};
-
-export type UpdateConversationControlResponse = UpdateConversationControlResponses[keyof UpdateConversationControlResponses];
-
-export type ListGroupsData = {
+export type ListAgentsData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/v1/groups';
+    url: '/v1/agents';
 };
 
-export type ListGroupsErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
+export type ListAgentsErrors = {
     /**
      * Default Response
      */
     401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
         error: string;
     };
     /**
@@ -376,35 +140,37 @@ export type ListGroupsErrors = {
     };
 };
 
-export type ListGroupsError = ListGroupsErrors[keyof ListGroupsErrors];
+export type ListAgentsError = ListAgentsErrors[keyof ListAgentsErrors];
 
-export type ListGroupsResponses = {
+export type ListAgentsResponses = {
     /**
      * Default Response
      */
-    200: {
-        groups: Array<{
-            name: string;
-            agentIds: Array<string>;
-            id: string;
-            updatedAt: string;
-        }>;
-    };
+    200: Array<{
+        id: string;
+        name: string;
+        instructions: string;
+        avatar: string | null;
+        archived: boolean;
+        createdAt: string;
+        updatedAt: string;
+    }>;
 };
 
-export type ListGroupsResponse = ListGroupsResponses[keyof ListGroupsResponses];
+export type ListAgentsResponse = ListAgentsResponses[keyof ListAgentsResponses];
 
-export type CreateGroupData = {
+export type CreateAgentData = {
     body: {
         name: string;
-        agentIds: Array<string>;
+        instructions?: string | null;
+        avatar?: string | null;
     };
     path?: never;
     query?: never;
-    url: '/v1/groups';
+    url: '/v1/agents';
 };
 
-export type CreateGroupErrors = {
+export type CreateAgentErrors = {
     /**
      * Default Response
      */
@@ -420,55 +186,40 @@ export type CreateGroupErrors = {
     /**
      * Default Response
      */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
     503: {
         error: string;
     };
 };
 
-export type CreateGroupError = CreateGroupErrors[keyof CreateGroupErrors];
+export type CreateAgentError = CreateAgentErrors[keyof CreateAgentErrors];
 
-export type CreateGroupResponses = {
+export type CreateAgentResponses = {
     /**
      * Default Response
      */
-    200: {
-        name: string;
-        agentIds: Array<string>;
+    201: {
         id: string;
+        name: string;
+        instructions: string;
+        avatar: string | null;
+        archived: boolean;
+        createdAt: string;
         updatedAt: string;
     };
 };
 
-export type CreateGroupResponse = CreateGroupResponses[keyof CreateGroupResponses];
+export type CreateAgentResponse = CreateAgentResponses[keyof CreateAgentResponses];
 
-export type DeleteGroupData = {
+export type DeleteAgentData = {
     body?: never;
     path: {
-        groupId: string;
+        id: string;
     };
     query?: never;
-    url: '/v1/groups/{groupId}';
+    url: '/v1/agents/{id}';
 };
 
-export type DeleteGroupErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
+export type DeleteAgentErrors = {
     /**
      * Default Response
      */
@@ -484,170 +235,85 @@ export type DeleteGroupErrors = {
     /**
      * Default Response
      */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
     503: {
         error: string;
     };
 };
 
-export type DeleteGroupError = DeleteGroupErrors[keyof DeleteGroupErrors];
+export type DeleteAgentError = DeleteAgentErrors[keyof DeleteAgentErrors];
 
-export type DeleteGroupResponses = {
+export type DeleteAgentResponses = {
     /**
      * Default Response
      */
     204: void;
 };
 
-export type DeleteGroupResponse = DeleteGroupResponses[keyof DeleteGroupResponses];
+export type DeleteAgentResponse = DeleteAgentResponses[keyof DeleteAgentResponses];
 
-export type GetGroupData = {
+export type GetAgentData = {
     body?: never;
     path: {
-        groupId: string;
-    };
-    query?: never;
-    url: '/v1/groups/{groupId}';
-};
-
-export type GetGroupErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetGroupError = GetGroupErrors[keyof GetGroupErrors];
-
-export type GetGroupResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        group: {
-            name: string;
-            agentIds: Array<string>;
-            id: string;
-            updatedAt: string;
-        };
-        messages: Array<{
-            id: string;
-            agentId: string | null;
-            text: string;
-            createdAt: string;
-            status: 'pending' | 'complete' | 'failed';
-        }>;
-    };
-};
-
-export type GetGroupResponse = GetGroupResponses[keyof GetGroupResponses];
-
-export type UpdateGroupData = {
-    body: {
-        name: string;
-        agentIds: Array<string>;
-    };
-    path: {
-        groupId: string;
-    };
-    query?: never;
-    url: '/v1/groups/{groupId}';
-};
-
-export type UpdateGroupErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type UpdateGroupError = UpdateGroupErrors[keyof UpdateGroupErrors];
-
-export type UpdateGroupResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        name: string;
-        agentIds: Array<string>;
         id: string;
+    };
+    query?: never;
+    url: '/v1/agents/{id}';
+};
+
+export type GetAgentErrors = {
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetAgentError = GetAgentErrors[keyof GetAgentErrors];
+
+export type GetAgentResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        name: string;
+        instructions: string;
+        avatar: string | null;
+        archived: boolean;
+        createdAt: string;
         updatedAt: string;
     };
 };
 
-export type UpdateGroupResponse = UpdateGroupResponses[keyof UpdateGroupResponses];
+export type GetAgentResponse = GetAgentResponses[keyof GetAgentResponses];
 
-export type SendGroupMessageData = {
+export type UpdateAgentData = {
     body: {
-        text: string;
-        requestId: string;
-        agentIds?: Array<string>;
+        name?: string;
+        instructions?: string | null;
+        avatar?: string | null;
     };
     path: {
-        groupId: string;
+        id: string;
     };
     query?: never;
-    url: '/v1/groups/{groupId}/messages';
+    url: '/v1/agents/{id}';
 };
 
-export type SendGroupMessageErrors = {
+export type UpdateAgentErrors = {
     /**
      * Default Response
      */
@@ -669,413 +335,29 @@ export type SendGroupMessageErrors = {
     /**
      * Default Response
      */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
     503: {
         error: string;
     };
 };
 
-export type SendGroupMessageError = SendGroupMessageErrors[keyof SendGroupMessageErrors];
+export type UpdateAgentError = UpdateAgentErrors[keyof UpdateAgentErrors];
 
-export type SendGroupMessageResponses = {
+export type UpdateAgentResponses = {
     /**
      * Default Response
      */
     200: {
-        group: {
-            name: string;
-            agentIds: Array<string>;
-            id: string;
-            updatedAt: string;
-        };
-        messages: Array<{
-            id: string;
-            agentId: string | null;
-            text: string;
-            createdAt: string;
-            status: 'pending' | 'complete' | 'failed';
-        }>;
+        id: string;
+        name: string;
+        instructions: string;
+        avatar: string | null;
+        archived: boolean;
+        createdAt: string;
+        updatedAt: string;
     };
 };
 
-export type SendGroupMessageResponse = SendGroupMessageResponses[keyof SendGroupMessageResponses];
-
-export type DisconnectPersonalWhatsAppData = {
-    body?: never;
-    path: {
-        agentId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/plugins/personal-whatsapp';
-};
-
-export type DisconnectPersonalWhatsAppErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type DisconnectPersonalWhatsAppError = DisconnectPersonalWhatsAppErrors[keyof DisconnectPersonalWhatsAppErrors];
-
-export type DisconnectPersonalWhatsAppResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
-        accountId: string | null;
-        qr: string | null;
-        retrying?: boolean;
-        error: string | null;
-    };
-};
-
-export type DisconnectPersonalWhatsAppResponse = DisconnectPersonalWhatsAppResponses[keyof DisconnectPersonalWhatsAppResponses];
-
-export type GetPersonalWhatsAppData = {
-    body?: never;
-    path: {
-        agentId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/plugins/personal-whatsapp';
-};
-
-export type GetPersonalWhatsAppErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetPersonalWhatsAppError = GetPersonalWhatsAppErrors[keyof GetPersonalWhatsAppErrors];
-
-export type GetPersonalWhatsAppResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
-        accountId: string | null;
-        qr: string | null;
-        retrying?: boolean;
-        error: string | null;
-    };
-};
-
-export type GetPersonalWhatsAppResponse = GetPersonalWhatsAppResponses[keyof GetPersonalWhatsAppResponses];
-
-export type ConnectPersonalWhatsAppData = {
-    body?: never;
-    path: {
-        agentId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/plugins/personal-whatsapp';
-};
-
-export type ConnectPersonalWhatsAppErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ConnectPersonalWhatsAppError = ConnectPersonalWhatsAppErrors[keyof ConnectPersonalWhatsAppErrors];
-
-export type ConnectPersonalWhatsAppResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
-        accountId: string | null;
-        qr: string | null;
-        retrying?: boolean;
-        error: string | null;
-    };
-};
-
-export type ConnectPersonalWhatsAppResponse = ConnectPersonalWhatsAppResponses[keyof ConnectPersonalWhatsAppResponses];
-
-export type ClaimChannelBrowserData = {
-    body?: never;
-    path: {
-        agentId: string;
-        conversationId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/conversations/{conversationId}/channel-browser';
-};
-
-export type ClaimChannelBrowserErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ClaimChannelBrowserError = ClaimChannelBrowserErrors[keyof ClaimChannelBrowserErrors];
-
-export type ClaimChannelBrowserResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        request: {
-            type: 'browser-request';
-            requestId: string;
-            conversationId: string;
-            command: {
-                tool: 'browser_open';
-                input: {
-                    /**
-                     * HTTP(S) URL or search query.
-                     */
-                    address?: string;
-                    newTab?: boolean;
-                    /**
-                     * Switch to an existing tab before navigating.
-                     */
-                    tabId?: string;
-                };
-            } | {
-                tool: 'browser_snapshot';
-                input: {
-                    /**
-                     * Show only controls.
-                     */
-                    interactive?: boolean;
-                    /**
-                     * Case-insensitive substring.
-                     */
-                    filter?: string;
-                    offset?: number;
-                };
-            } | {
-                tool: 'browser_act';
-                input: {
-                    action: 'click' | 'hover' | 'fill' | 'select' | 'press' | 'scroll' | 'back' | 'forward' | 'reload';
-                    /**
-                     * Exact ref from the latest snapshot.
-                     */
-                    ref?: string;
-                    /**
-                     * Replacement text or option label.
-                     */
-                    text?: string;
-                    key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
-                    direction?: 'up' | 'down';
-                };
-            };
-        } | null;
-    };
-};
-
-export type ClaimChannelBrowserResponse = ClaimChannelBrowserResponses[keyof ClaimChannelBrowserResponses];
-
-export type AnswerChannelBrowserData = {
-    body: {
-        requestId: string;
-        reply: {
-            result: string;
-        } | {
-            error: string;
-        };
-    };
-    path: {
-        agentId: string;
-        conversationId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/conversations/{conversationId}/channel-browser/results';
-};
-
-export type AnswerChannelBrowserErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type AnswerChannelBrowserError = AnswerChannelBrowserErrors[keyof AnswerChannelBrowserErrors];
-
-export type AnswerChannelBrowserResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        accepted: boolean;
-    };
-};
-
-export type AnswerChannelBrowserResponse = AnswerChannelBrowserResponses[keyof AnswerChannelBrowserResponses];
+export type UpdateAgentResponse = UpdateAgentResponses[keyof UpdateAgentResponses];
 
 export type ListChannelsData = {
     body?: never;
@@ -1102,6 +384,12 @@ export type ListChannelsErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -1109,6 +397,12 @@ export type ListChannelsErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -1133,7 +427,7 @@ export type ListChannelsResponses = {
      */
     200: Array<{
         id: string;
-        type: 'api' | 'telegram' | 'whatsapp' | 'email';
+        type: 'telegram' | 'whatsapp';
         address: string | null;
         handle: string | null;
         enabled: boolean;
@@ -1147,19 +441,11 @@ export type ListChannelsResponse = ListChannelsResponses[keyof ListChannelsRespo
 
 export type ConnectChannelData = {
     body: {
-        type: 'api';
-    } | {
         type: 'telegram';
         botToken: string;
         webhookBaseUrl: string;
     } | {
         type: 'whatsapp';
-    } | {
-        type: 'email';
-        address: string;
-        apiKey: string;
-        webhookSecret: string;
-        inboundProvider?: 'resend' | 'cloudflare';
     };
     path: {
         agentId: string;
@@ -1184,6 +470,12 @@ export type ConnectChannelErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -1191,6 +483,12 @@ export type ConnectChannelErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -1216,7 +514,7 @@ export type ConnectChannelResponses = {
     201: {
         channel: {
             id: string;
-            type: 'api' | 'telegram' | 'whatsapp' | 'email';
+            type: 'telegram' | 'whatsapp';
             address: string | null;
             handle: string | null;
             enabled: boolean;
@@ -1256,6 +554,12 @@ export type DisconnectChannelErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -1263,6 +567,12 @@ export type DisconnectChannelErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -1319,6 +629,12 @@ export type UpdateChannelErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -1326,6 +642,12 @@ export type UpdateChannelErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -1350,7 +672,7 @@ export type UpdateChannelResponses = {
      */
     200: {
         id: string;
-        type: 'api' | 'telegram' | 'whatsapp' | 'email';
+        type: 'telegram' | 'whatsapp';
         address: string | null;
         handle: string | null;
         enabled: boolean;
@@ -1388,6 +710,12 @@ export type StopChannelConnectionErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -1395,6 +723,12 @@ export type StopChannelConnectionErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -1454,6 +788,12 @@ export type GetChannelConnectionErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -1461,6 +801,12 @@ export type GetChannelConnectionErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -1520,6 +866,12 @@ export type RestartChannelConnectionErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -1527,6 +879,12 @@ export type RestartChannelConnectionErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -1585,6 +943,12 @@ export type ListContactsErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -1592,6 +956,12 @@ export type ListContactsErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -1631,69 +1001,6 @@ export type ListContactsResponses = {
 
 export type ListContactsResponse = ListContactsResponses[keyof ListContactsResponses];
 
-export type GetContactAvatarData = {
-    body?: never;
-    path: {
-        agentId: string;
-        contactId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/contacts/{contactId}/avatar';
-};
-
-export type GetContactAvatarErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetContactAvatarError = GetContactAvatarErrors[keyof GetContactAvatarErrors];
-
-export type GetContactAvatarResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        avatar: string | null;
-        pending: boolean;
-    };
-};
-
-export type GetContactAvatarResponse = GetContactAvatarResponses[keyof GetContactAvatarResponses];
-
 export type UpdateContactData = {
     body: {
         linkTo?: string | null;
@@ -1725,6 +1032,12 @@ export type UpdateContactErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -1732,6 +1045,12 @@ export type UpdateContactErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -1771,18 +1090,17 @@ export type UpdateContactResponses = {
 
 export type UpdateContactResponse = UpdateContactResponses[keyof UpdateContactResponses];
 
-export type GetHooksApiByChannelIdData = {
+export type GetContactAvatarData = {
     body?: never;
     path: {
-        channelId: string;
+        agentId: string;
+        contactId: string;
     };
-    query: {
-        messageId: string;
-    };
-    url: '/hooks/api/{channelId}';
+    query?: never;
+    url: '/v1/agents/{agentId}/contacts/{contactId}/avatar';
 };
 
-export type GetHooksApiByChannelIdErrors = {
+export type GetContactAvatarErrors = {
     /**
      * Default Response
      */
@@ -1793,6 +1111,12 @@ export type GetHooksApiByChannelIdErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
         error: string;
     };
     /**
@@ -1810,35 +1134,127 @@ export type GetHooksApiByChannelIdErrors = {
     /**
      * Default Response
      */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
 
-export type GetHooksApiByChannelIdError = GetHooksApiByChannelIdErrors[keyof GetHooksApiByChannelIdErrors];
+export type GetContactAvatarError = GetContactAvatarErrors[keyof GetContactAvatarErrors];
 
-export type GetHooksApiByChannelIdResponses = {
+export type GetContactAvatarResponses = {
     /**
      * Default Response
      */
     200: {
-        status: 'pending' | 'submitted' | 'discarded';
-        text?: string;
+        avatar: string | null;
+        pending: boolean;
     };
 };
 
-export type GetHooksApiByChannelIdResponse = GetHooksApiByChannelIdResponses[keyof GetHooksApiByChannelIdResponses];
+export type GetContactAvatarResponse = GetContactAvatarResponses[keyof GetContactAvatarResponses];
 
-export type PostHooksApiByChannelIdData = {
+export type ClaimChannelBrowserData = {
     body?: never;
     path: {
-        channelId: string;
+        agentId: string;
+        conversationId: string;
     };
     query?: never;
-    url: '/hooks/api/{channelId}';
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/channel-browser';
 };
 
-export type PostHooksApiByChannelIdErrors = {
+export type ClaimChannelBrowserErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ClaimChannelBrowserError = ClaimChannelBrowserErrors[keyof ClaimChannelBrowserErrors];
+
+export type ClaimChannelBrowserResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        request: {
+            type: 'browser-request';
+            requestId: string;
+            conversationId: string;
+            command: {
+                tool: 'browser_open';
+                input: {
+                    address?: string;
+                    newTab?: boolean;
+                    tabId?: string;
+                };
+            } | {
+                tool: 'browser_snapshot';
+                input: {
+                    interactive?: boolean;
+                    filter?: string;
+                    offset?: number;
+                };
+            } | {
+                tool: 'browser_act';
+                input: {
+                    action: 'click' | 'hover' | 'fill' | 'select' | 'press' | 'scroll' | 'back' | 'forward' | 'reload';
+                    ref?: string;
+                    text?: string;
+                    key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                    direction?: 'up' | 'down';
+                };
+            };
+        } | null;
+    };
+};
+
+export type ClaimChannelBrowserResponse = ClaimChannelBrowserResponses[keyof ClaimChannelBrowserResponses];
+
+export type AnswerChannelBrowserData = {
+    body: {
+        requestId: string;
+        reply: {
+            result: string;
+        } | {
+            error: string;
+        };
+    };
+    path: {
+        agentId: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/channel-browser/results';
+};
+
+export type AnswerChannelBrowserErrors = {
     /**
      * Default Response
      */
@@ -1860,31 +1276,25 @@ export type PostHooksApiByChannelIdErrors = {
     /**
      * Default Response
      */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
+    503: {
         error: string;
     };
 };
 
-export type PostHooksApiByChannelIdError = PostHooksApiByChannelIdErrors[keyof PostHooksApiByChannelIdErrors];
+export type AnswerChannelBrowserError = AnswerChannelBrowserErrors[keyof AnswerChannelBrowserErrors];
 
-export type PostHooksApiByChannelIdResponses = {
+export type AnswerChannelBrowserResponses = {
     /**
      * Default Response
      */
-    202: {
-        accepted: true;
+    200: {
+        accepted: boolean;
     };
 };
 
-export type PostHooksApiByChannelIdResponse = PostHooksApiByChannelIdResponses[keyof PostHooksApiByChannelIdResponses];
+export type AnswerChannelBrowserResponse = AnswerChannelBrowserResponses[keyof AnswerChannelBrowserResponses];
 
-export type PostHooksTelegramByChannelIdData = {
+export type ReceiveTelegramWebhookData = {
     body?: never;
     path: {
         channelId: string;
@@ -1893,7 +1303,7 @@ export type PostHooksTelegramByChannelIdData = {
     url: '/hooks/telegram/{channelId}';
 };
 
-export type PostHooksTelegramByChannelIdErrors = {
+export type ReceiveTelegramWebhookErrors = {
     /**
      * Default Response
      */
@@ -1904,6 +1314,12 @@ export type PostHooksTelegramByChannelIdErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
         error: string;
     };
     /**
@@ -1921,14 +1337,26 @@ export type PostHooksTelegramByChannelIdErrors = {
     /**
      * Default Response
      */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
 
-export type PostHooksTelegramByChannelIdError = PostHooksTelegramByChannelIdErrors[keyof PostHooksTelegramByChannelIdErrors];
+export type ReceiveTelegramWebhookError = ReceiveTelegramWebhookErrors[keyof ReceiveTelegramWebhookErrors];
 
-export type PostHooksTelegramByChannelIdResponses = {
+export type ReceiveTelegramWebhookResponses = {
     /**
      * Default Response
      */
@@ -1937,7 +1365,7 @@ export type PostHooksTelegramByChannelIdResponses = {
     };
 };
 
-export type PostHooksTelegramByChannelIdResponse = PostHooksTelegramByChannelIdResponses[keyof PostHooksTelegramByChannelIdResponses];
+export type ReceiveTelegramWebhookResponse = ReceiveTelegramWebhookResponses[keyof ReceiveTelegramWebhookResponses];
 
 export type ListSchedulesData = {
     body?: never;
@@ -2457,18 +1885,44 @@ export type RunScheduleNowResponses = {
 
 export type RunScheduleNowResponse = RunScheduleNowResponses[keyof RunScheduleNowResponses];
 
-export type ListAgentsData = {
+export type GetGeneratedImageData = {
     body?: never;
-    path?: never;
+    path: {
+        id: string;
+    };
     query?: never;
-    url: '/v1/agents';
+    url: '/v1/media/images/{id}';
 };
 
-export type ListAgentsErrors = {
+export type GetGeneratedImageErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
     /**
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
         error: string;
     };
     /**
@@ -2479,39 +1933,148 @@ export type ListAgentsErrors = {
     };
 };
 
-export type ListAgentsError = ListAgentsErrors[keyof ListAgentsErrors];
+export type GetGeneratedImageError = GetGeneratedImageErrors[keyof GetGeneratedImageErrors];
 
-export type ListAgentsResponses = {
+export type GetGeneratedImageResponses = {
+    /**
+     * Default Response
+     */
+    200: Blob | File;
+};
+
+export type GetGeneratedImageResponse = GetGeneratedImageResponses[keyof GetGeneratedImageResponses];
+
+export type GetGeneratedAudioData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/media/audio/{id}';
+};
+
+export type GetGeneratedAudioErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetGeneratedAudioError = GetGeneratedAudioErrors[keyof GetGeneratedAudioErrors];
+
+export type GetGeneratedAudioResponses = {
+    /**
+     * Default Response
+     */
+    200: Blob | File;
+};
+
+export type GetGeneratedAudioResponse = GetGeneratedAudioResponses[keyof GetGeneratedAudioResponses];
+
+export type ListSpeechVoicesData = {
+    body?: never;
+    path?: never;
+    query: {
+        provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+        accountId: string;
+    };
+    url: '/v1/media/voices';
+};
+
+export type ListSpeechVoicesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListSpeechVoicesError = ListSpeechVoicesErrors[keyof ListSpeechVoicesErrors];
+
+export type ListSpeechVoicesResponses = {
     /**
      * Default Response
      */
     200: Array<{
         id: string;
-        name: string;
-        role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
-        instructions: string;
-        avatar: string | null;
-        archived: boolean;
-        createdAt: string;
-        updatedAt: string;
+        label: string;
+        language?: string;
     }>;
 };
 
-export type ListAgentsResponse = ListAgentsResponses[keyof ListAgentsResponses];
+export type ListSpeechVoicesResponse = ListSpeechVoicesResponses[keyof ListSpeechVoicesResponses];
 
-export type CreateAgentData = {
-    body: {
-        name: string;
-        role?: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
-        instructions?: string | null;
-        avatar?: string | null;
-    };
+export type ListLiveVoiceOptionsData = {
+    body?: never;
     path?: never;
     query?: never;
-    url: '/v1/agents';
+    url: '/v1/media/live/options';
 };
 
-export type CreateAgentErrors = {
+export type ListLiveVoiceOptionsErrors = {
     /**
      * Default Response
      */
@@ -2532,36 +2095,52 @@ export type CreateAgentErrors = {
     };
 };
 
-export type CreateAgentError = CreateAgentErrors[keyof CreateAgentErrors];
+export type ListLiveVoiceOptionsError = ListLiveVoiceOptionsErrors[keyof ListLiveVoiceOptionsErrors];
 
-export type CreateAgentResponses = {
+export type ListLiveVoiceOptionsResponses = {
     /**
      * Default Response
      */
-    201: {
-        id: string;
-        name: string;
-        role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
-        instructions: string;
-        avatar: string | null;
-        archived: boolean;
-        createdAt: string;
-        updatedAt: string;
+    200: {
+        voices: {
+            openai: Array<string>;
+            google: Array<string>;
+        };
+        languages: Array<{
+            id: string;
+            label: string;
+        }>;
     };
 };
 
-export type CreateAgentResponse = CreateAgentResponses[keyof CreateAgentResponses];
+export type ListLiveVoiceOptionsResponse = ListLiveVoiceOptionsResponses[keyof ListLiveVoiceOptionsResponses];
 
-export type DeleteAgentData = {
-    body?: never;
-    path: {
-        id: string;
+export type StartLiveVoiceData = {
+    body: {
+        provider: 'openai' | 'xai' | 'google';
+        accountId: string;
+        voiceId?: string;
+        language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+        agentId: string;
+        conversationId?: string;
+        backend?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+        };
     };
+    path?: never;
     query?: never;
-    url: '/v1/agents/{id}';
+    url: '/v1/media/live';
 };
 
-export type DeleteAgentErrors = {
+export type StartLiveVoiceErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
     /**
      * Default Response
      */
@@ -2577,87 +2156,121 @@ export type DeleteAgentErrors = {
     /**
      * Default Response
      */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
 };
 
-export type DeleteAgentError = DeleteAgentErrors[keyof DeleteAgentErrors];
+export type StartLiveVoiceError = StartLiveVoiceErrors[keyof StartLiveVoiceErrors];
 
-export type DeleteAgentResponses = {
+export type StartLiveVoiceResponses = {
+    /**
+     * Default Response
+     */
+    200: string;
+};
+
+export type StartLiveVoiceResponse = StartLiveVoiceResponses[keyof StartLiveVoiceResponses];
+
+export type SendLiveVoiceAudioData = {
+    body: {
+        frames: Array<string>;
+    };
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/v1/media/live/{sessionId}/audio';
+};
+
+export type SendLiveVoiceAudioErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type SendLiveVoiceAudioError = SendLiveVoiceAudioErrors[keyof SendLiveVoiceAudioErrors];
+
+export type SendLiveVoiceAudioResponses = {
     /**
      * Default Response
      */
     204: void;
 };
 
-export type DeleteAgentResponse = DeleteAgentResponses[keyof DeleteAgentResponses];
+export type SendLiveVoiceAudioResponse = SendLiveVoiceAudioResponses[keyof SendLiveVoiceAudioResponses];
 
-export type GetAgentData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/agents/{id}';
-};
-
-export type GetAgentErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetAgentError = GetAgentErrors[keyof GetAgentErrors];
-
-export type GetAgentResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        id: string;
-        name: string;
-        role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
-        instructions: string;
-        avatar: string | null;
-        archived: boolean;
-        createdAt: string;
-        updatedAt: string;
-    };
-};
-
-export type GetAgentResponse = GetAgentResponses[keyof GetAgentResponses];
-
-export type UpdateAgentData = {
+export type SendLiveVoiceMessageData = {
     body: {
-        name?: string;
-        role?: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
-        instructions?: string | null;
-        avatar?: string | null;
+        id: string;
+        content: string | Array<{
+            type: 'text';
+            text: string;
+        } | {
+            type: 'image';
+            mediaType: string;
+            data: string;
+            filename?: string;
+        } | {
+            type: 'file';
+            mediaType: string;
+            data: string;
+            filename?: string;
+        }>;
     };
     path: {
-        id: string;
+        sessionId: string;
     };
     query?: never;
-    url: '/v1/agents/{id}';
+    url: '/v1/media/live/{sessionId}/message';
 };
 
-export type UpdateAgentErrors = {
+export type SendLiveVoiceMessageErrors = {
     /**
      * Default Response
      */
@@ -2679,30 +2292,599 @@ export type UpdateAgentErrors = {
     /**
      * Default Response
      */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
 };
 
-export type UpdateAgentError = UpdateAgentErrors[keyof UpdateAgentErrors];
+export type SendLiveVoiceMessageError = SendLiveVoiceMessageErrors[keyof SendLiveVoiceMessageErrors];
 
-export type UpdateAgentResponses = {
+export type SendLiveVoiceMessageResponses = {
+    /**
+     * Default Response
+     */
+    202: {
+        conversationId: string;
+        delegated: boolean;
+    };
+};
+
+export type SendLiveVoiceMessageResponse = SendLiveVoiceMessageResponses[keyof SendLiveVoiceMessageResponses];
+
+export type EndLiveVoiceData = {
+    body?: never;
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/v1/media/live/{sessionId}';
+};
+
+export type EndLiveVoiceErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type EndLiveVoiceError = EndLiveVoiceErrors[keyof EndLiveVoiceErrors];
+
+export type EndLiveVoiceResponses = {
     /**
      * Default Response
      */
     200: {
-        id: string;
-        name: string;
-        role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
-        instructions: string;
-        avatar: string | null;
-        archived: boolean;
-        createdAt: string;
-        updatedAt: string;
+        conversationId: string;
+    };
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type EndLiveVoiceResponse = EndLiveVoiceResponses[keyof EndLiveVoiceResponses];
+
+export type TranscribeAudioData = {
+    body: {
+        data: string;
+        mediaType: 'audio/mpeg' | 'audio/wav' | 'audio/mp4' | 'audio/ogg' | 'audio/webm' | 'audio/flac' | 'audio/aac' | 'audio/opus';
+    };
+    path?: never;
+    query?: {
+        agentId?: string;
+    };
+    url: '/v1/media/transcriptions';
+};
+
+export type TranscribeAudioErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
     };
 };
 
-export type UpdateAgentResponse = UpdateAgentResponses[keyof UpdateAgentResponses];
+export type TranscribeAudioError = TranscribeAudioErrors[keyof TranscribeAudioErrors];
+
+export type TranscribeAudioResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        text: string;
+    };
+};
+
+export type TranscribeAudioResponse = TranscribeAudioResponses[keyof TranscribeAudioResponses];
+
+export type DownloadConversationFileData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+        fileId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/files/{fileId}';
+};
+
+export type DownloadConversationFileErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DownloadConversationFileError = DownloadConversationFileErrors[keyof DownloadConversationFileErrors];
+
+export type DownloadConversationFileResponses = {
+    /**
+     * Default Response
+     */
+    200: Blob | File;
+};
+
+export type DownloadConversationFileResponse = DownloadConversationFileResponses[keyof DownloadConversationFileResponses];
+
+export type ListAgentMemoriesData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: {
+        query?: string;
+        kind?: 'permanent' | 'flash';
+        limit?: number;
+        offset?: number;
+    };
+    url: '/v1/agents/{agentId}/memories';
+};
+
+export type ListAgentMemoriesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListAgentMemoriesError = ListAgentMemoriesErrors[keyof ListAgentMemoriesErrors];
+
+export type ListAgentMemoriesResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        items: Array<{
+            key: string;
+            content: string;
+            sourceConversationId: string | null;
+            updatedAt: string;
+            expiresAt: string | null;
+            links: Array<string>;
+        }>;
+        nextOffset: number | null;
+    };
+};
+
+export type ListAgentMemoriesResponse = ListAgentMemoriesResponses[keyof ListAgentMemoriesResponses];
+
+export type DeleteAgentMemoryData = {
+    body?: never;
+    path: {
+        agentId: string;
+        key: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/memories/{key}';
+};
+
+export type DeleteAgentMemoryErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DeleteAgentMemoryError = DeleteAgentMemoryErrors[keyof DeleteAgentMemoryErrors];
+
+export type DeleteAgentMemoryResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type DeleteAgentMemoryResponse = DeleteAgentMemoryResponses[keyof DeleteAgentMemoryResponses];
+
+export type GetAgentMemoryData = {
+    body?: never;
+    path: {
+        agentId: string;
+        key: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/memories/{key}';
+};
+
+export type GetAgentMemoryErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetAgentMemoryError = GetAgentMemoryErrors[keyof GetAgentMemoryErrors];
+
+export type GetAgentMemoryResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        key: string;
+        content: string;
+        sourceConversationId: string | null;
+        updatedAt: string;
+        expiresAt: string | null;
+        links: Array<string>;
+    };
+};
+
+export type GetAgentMemoryResponse = GetAgentMemoryResponses[keyof GetAgentMemoryResponses];
+
+export type SaveAgentMemoryData = {
+    body: {
+        content: string;
+        flash?: boolean;
+        expiresInHours?: number;
+        mode?: 'create' | 'update';
+    };
+    path: {
+        agentId: string;
+        key: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/memories/{key}';
+};
+
+export type SaveAgentMemoryErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type SaveAgentMemoryError = SaveAgentMemoryErrors[keyof SaveAgentMemoryErrors];
+
+export type SaveAgentMemoryResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        key: string;
+        content: string;
+        sourceConversationId: string | null;
+        updatedAt: string;
+        expiresAt: string | null;
+        links: Array<string>;
+    };
+};
+
+export type SaveAgentMemoryResponse = SaveAgentMemoryResponses[keyof SaveAgentMemoryResponses];
+
+export type UnlinkAgentMemoriesData = {
+    body?: never;
+    path: {
+        agentId: string;
+        key: string;
+        linkedKey: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/memories/{key}/links/{linkedKey}';
+};
+
+export type UnlinkAgentMemoriesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UnlinkAgentMemoriesError = UnlinkAgentMemoriesErrors[keyof UnlinkAgentMemoriesErrors];
+
+export type UnlinkAgentMemoriesResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        key: string;
+        content: string;
+        sourceConversationId: string | null;
+        updatedAt: string;
+        expiresAt: string | null;
+        links: Array<string>;
+    };
+};
+
+export type UnlinkAgentMemoriesResponse = UnlinkAgentMemoriesResponses[keyof UnlinkAgentMemoriesResponses];
+
+export type LinkAgentMemoriesData = {
+    body?: never;
+    path: {
+        agentId: string;
+        key: string;
+        linkedKey: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/memories/{key}/links/{linkedKey}';
+};
+
+export type LinkAgentMemoriesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type LinkAgentMemoriesError = LinkAgentMemoriesErrors[keyof LinkAgentMemoriesErrors];
+
+export type LinkAgentMemoriesResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        key: string;
+        content: string;
+        sourceConversationId: string | null;
+        updatedAt: string;
+        expiresAt: string | null;
+        links: Array<string>;
+    };
+};
+
+export type LinkAgentMemoriesResponse = LinkAgentMemoriesResponses[keyof LinkAgentMemoriesResponses];
 
 export type ListAgentSkillsData = {
     body?: never;
@@ -2817,454 +2999,24 @@ export type SetAgentSkillResponses = {
 
 export type SetAgentSkillResponse = SetAgentSkillResponses[keyof SetAgentSkillResponses];
 
-export type GetGatewayCatalogData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/v1/catalog';
-};
-
-export type GetGatewayCatalogErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetGatewayCatalogError = GetGatewayCatalogErrors[keyof GetGatewayCatalogErrors];
-
-export type GetGatewayCatalogResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        agents: {
-            items: Array<{
-                id: string;
-                name: string;
-                role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
-                archived: boolean;
-            }>;
-            total: number;
-        };
-        providers: {
-            items: Array<{
-                id: string;
-                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
-                mode: 'api' | 'subscription';
-                label: string;
-                active: boolean;
-            }>;
-            total: number;
-        };
-    };
-};
-
-export type GetGatewayCatalogResponse = GetGatewayCatalogResponses[keyof GetGatewayCatalogResponses];
-
-export type GetAgentDefaultsData = {
-    body?: never;
-    path: {
-        agentId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/defaults';
-};
-
-export type GetAgentDefaultsErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetAgentDefaultsError = GetAgentDefaultsErrors[keyof GetAgentDefaultsErrors];
-
-export type GetAgentDefaultsResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        inherited: {
-            conversationModel: {
-                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-                accountId: string;
-                modelId: string;
-            } | null;
-            webSearchProvider: 'tavily' | 'brave' | null;
-            audioAccountId: string | null;
-            liveVoice: {
-                provider: 'openai' | 'xai' | 'google';
-                accountId: string;
-                voiceId?: string;
-                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-            } | {
-                disabled: true;
-            } | null;
-            speech: {
-                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-                accountId: string;
-                language?: string;
-                voiceId: string;
-            } | null;
-            imageGenerationModel: {
-                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-                accountId: string;
-                modelId: string;
-            } | null;
-        };
-        overrides: {
-            conversationModel?: {
-                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-                accountId: string;
-                modelId: string;
-            } | null;
-            webSearchProvider?: 'tavily' | 'brave' | null;
-            audioAccountId?: string | null;
-            liveVoice?: {
-                provider: 'openai' | 'xai' | 'google';
-                accountId: string;
-                voiceId?: string;
-                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-            } | {
-                disabled: true;
-            } | null;
-            speech?: {
-                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-                accountId: string;
-                language?: string;
-                voiceId: string;
-            } | null;
-            imageGenerationModel?: {
-                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-                accountId: string;
-                modelId: string;
-            } | null;
-        };
-        effective: {
-            conversationModel: {
-                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-                accountId: string;
-                modelId: string;
-            } | null;
-            webSearchProvider: 'tavily' | 'brave' | null;
-            audioAccountId: string | null;
-            liveVoice: {
-                provider: 'openai' | 'xai' | 'google';
-                accountId: string;
-                voiceId?: string;
-                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-            } | {
-                disabled: true;
-            } | null;
-            speech: {
-                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-                accountId: string;
-                language?: string;
-                voiceId: string;
-            } | null;
-            imageGenerationModel: {
-                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-                accountId: string;
-                modelId: string;
-            } | null;
-        };
-    };
-};
-
-export type GetAgentDefaultsResponse = GetAgentDefaultsResponses[keyof GetAgentDefaultsResponses];
-
-export type SaveAgentDefaultsData = {
+export type ManageWorkspaceSkillData = {
     body: {
-        values: {
-            conversationModel?: {
-                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-                accountId: string;
-                modelId: string;
-            } | null;
-            webSearchProvider?: 'tavily' | 'brave' | null;
-            audioAccountId?: string | null;
-            liveVoice?: {
-                provider: 'openai' | 'xai' | 'google';
-                accountId: string;
-                voiceId?: string;
-                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-            } | {
-                disabled: true;
-            } | null;
-            speech?: {
-                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-                accountId: string;
-                language?: string;
-                voiceId: string;
-            } | null;
-            imageGenerationModel?: {
-                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-                accountId: string;
-                modelId: string;
-            } | null;
-        };
-        inherit: Array<'conversationModel' | 'webSearchProvider' | 'audioAccountId' | 'liveVoice' | 'speech' | 'imageGenerationModel'>;
-    };
-    path: {
-        agentId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/defaults';
-};
-
-export type SaveAgentDefaultsErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type SaveAgentDefaultsError = SaveAgentDefaultsErrors[keyof SaveAgentDefaultsErrors];
-
-export type SaveAgentDefaultsResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        inherited: {
-            conversationModel: {
-                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-                accountId: string;
-                modelId: string;
-            } | null;
-            webSearchProvider: 'tavily' | 'brave' | null;
-            audioAccountId: string | null;
-            liveVoice: {
-                provider: 'openai' | 'xai' | 'google';
-                accountId: string;
-                voiceId?: string;
-                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-            } | {
-                disabled: true;
-            } | null;
-            speech: {
-                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-                accountId: string;
-                language?: string;
-                voiceId: string;
-            } | null;
-            imageGenerationModel: {
-                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-                accountId: string;
-                modelId: string;
-            } | null;
-        };
-        overrides: {
-            conversationModel?: {
-                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-                accountId: string;
-                modelId: string;
-            } | null;
-            webSearchProvider?: 'tavily' | 'brave' | null;
-            audioAccountId?: string | null;
-            liveVoice?: {
-                provider: 'openai' | 'xai' | 'google';
-                accountId: string;
-                voiceId?: string;
-                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-            } | {
-                disabled: true;
-            } | null;
-            speech?: {
-                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-                accountId: string;
-                language?: string;
-                voiceId: string;
-            } | null;
-            imageGenerationModel?: {
-                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-                accountId: string;
-                modelId: string;
-            } | null;
-        };
-        effective: {
-            conversationModel: {
-                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-                accountId: string;
-                modelId: string;
-            } | null;
-            webSearchProvider: 'tavily' | 'brave' | null;
-            audioAccountId: string | null;
-            liveVoice: {
-                provider: 'openai' | 'xai' | 'google';
-                accountId: string;
-                voiceId?: string;
-                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-            } | {
-                disabled: true;
-            } | null;
-            speech: {
-                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-                accountId: string;
-                language?: string;
-                voiceId: string;
-            } | null;
-            imageGenerationModel: {
-                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-                accountId: string;
-                modelId: string;
-            } | null;
-        };
-    };
-};
-
-export type SaveAgentDefaultsResponse = SaveAgentDefaultsResponses[keyof SaveAgentDefaultsResponses];
-
-export type GetGatewayDefaultsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/v1/settings/defaults';
-};
-
-export type GetGatewayDefaultsErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetGatewayDefaultsError = GetGatewayDefaultsErrors[keyof GetGatewayDefaultsErrors];
-
-export type GetGatewayDefaultsResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        conversationModel: {
-            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-            accountId: string;
-            modelId: string;
-        } | null;
-        webSearchProvider: 'tavily' | 'brave' | null;
-        audioAccountId: string | null;
-        liveVoice: {
-            provider: 'openai' | 'xai' | 'google';
-            accountId: string;
-            voiceId?: string;
-            language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-        } | {
-            disabled: true;
-        } | null;
-        speech: {
-            provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-            accountId: string;
-            language?: string;
-            voiceId: string;
-        } | null;
-        imageGenerationModel: {
-            provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-            accountId: string;
-            modelId: string;
-        } | null;
-    };
-};
-
-export type GetGatewayDefaultsResponse = GetGatewayDefaultsResponses[keyof GetGatewayDefaultsResponses];
-
-export type UpdateGatewayDefaultsData = {
-    body: {
-        conversationModel?: {
-            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-            accountId: string;
-            modelId: string;
-        } | null;
-        webSearchProvider?: 'tavily' | 'brave' | null;
-        audioAccountId?: string | null;
-        liveVoice?: {
-            provider: 'openai' | 'xai' | 'google';
-            accountId: string;
-            voiceId?: string;
-            language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-        } | {
-            disabled: true;
-        } | null;
-        speech?: {
-            provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-            accountId: string;
-            language?: string;
-            voiceId: string;
-        } | null;
-        imageGenerationModel?: {
-            provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-            accountId: string;
-            modelId: string;
-        } | null;
+        action: 'list' | 'read' | 'create' | 'edit' | 'delete' | 'set_available' | 'history' | 'restore' | 'validate';
+        name?: string;
+        markdown?: string;
+        expectedVersion?: number;
+        version?: number;
+        available?: boolean;
+        workspaceCopy?: boolean;
+        offset?: number;
+        limit?: number;
     };
     path?: never;
     query?: never;
-    url: '/v1/settings/defaults';
+    url: '/v1/workspace/skills';
 };
 
-export type UpdateGatewayDefaultsErrors = {
+export type ManageWorkspaceSkillErrors = {
     /**
      * Default Response
      */
@@ -3285,1160 +3037,79 @@ export type UpdateGatewayDefaultsErrors = {
     };
 };
 
-export type UpdateGatewayDefaultsError = UpdateGatewayDefaultsErrors[keyof UpdateGatewayDefaultsErrors];
+export type ManageWorkspaceSkillError = ManageWorkspaceSkillErrors[keyof ManageWorkspaceSkillErrors];
 
-export type UpdateGatewayDefaultsResponses = {
+export type ManageWorkspaceSkillResponses = {
     /**
      * Default Response
      */
     200: {
-        conversationModel: {
-            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-            accountId: string;
-            modelId: string;
-        } | null;
-        webSearchProvider: 'tavily' | 'brave' | null;
-        audioAccountId: string | null;
-        liveVoice: {
-            provider: 'openai' | 'xai' | 'google';
-            accountId: string;
-            voiceId?: string;
-            language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-        } | {
-            disabled: true;
-        } | null;
-        speech: {
-            provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-            accountId: string;
-            language?: string;
-            voiceId: string;
-        } | null;
-        imageGenerationModel: {
-            provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
-            accountId: string;
-            modelId: string;
-        } | null;
-    };
-};
-
-export type UpdateGatewayDefaultsResponse = UpdateGatewayDefaultsResponses[keyof UpdateGatewayDefaultsResponses];
-
-export type FollowGatewayEventsData = {
-    body?: never;
-    headers?: {
-        /**
-         * The decimal cursor from the last processed event.
-         */
-        'last-event-id'?: string;
-    };
-    path?: never;
-    query?: {
-        includeMemories?: 'true';
-    };
-    url: '/v1/events';
-};
-
-export type FollowGatewayEventsErrors = {
-    /**
-     * Default Response
-     */
-    401: {
         error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type FollowGatewayEventsError = FollowGatewayEventsErrors[keyof FollowGatewayEventsErrors];
-
-export type FollowGatewayEventsResponses = {
-    /**
-     * Server-sent events. Each data frame carries a GatewayEvent and its cursor as the SSE id.
-     */
-    200: string;
-};
-
-export type FollowGatewayEventsResponse = FollowGatewayEventsResponses[keyof FollowGatewayEventsResponses];
-
-export type StartCodexLoginData = {
-    body: {
-        accountId?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/v1/providers/openai/device-login';
-};
-
-export type StartCodexLoginErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    429: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type StartCodexLoginError = StartCodexLoginErrors[keyof StartCodexLoginErrors];
-
-export type StartCodexLoginResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        loginId: string;
-        verificationUrl: string;
-        userCode: string;
-    };
-};
-
-export type StartCodexLoginResponse = StartCodexLoginResponses[keyof StartCodexLoginResponses];
-
-export type GetCodexLoginData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/providers/openai/device-login/{id}';
-};
-
-export type GetCodexLoginErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetCodexLoginError = GetCodexLoginErrors[keyof GetCodexLoginErrors];
-
-export type GetCodexLoginResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        status: 'pending' | 'connected' | 'failed';
-        account?: {
-            id: string;
-            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
-            mode: 'api' | 'subscription';
-            credentialKind: 'api-key' | 'subscription-token';
-            label: string;
-            active: boolean;
-            createdAt: string;
-            baseUrl: string | null;
-        };
-        error?: string;
-    };
-};
-
-export type GetCodexLoginResponse = GetCodexLoginResponses[keyof GetCodexLoginResponses];
-
-export type ListProvidersData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/v1/providers';
-};
-
-export type ListProvidersErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ListProvidersError = ListProvidersErrors[keyof ListProvidersErrors];
-
-export type ListProvidersResponses = {
-    /**
-     * Default Response
-     */
-    200: Array<{
-        id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
-        mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
-        label: string;
-        active: boolean;
-        createdAt: string;
-        baseUrl: string | null;
-    }>;
-};
-
-export type ListProvidersResponse = ListProvidersResponses[keyof ListProvidersResponses];
-
-export type ConnectProviderData = {
-    body: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
-        mode: 'api' | 'subscription';
-        credential: string;
-        label?: string;
-        baseUrl?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/v1/providers';
-};
-
-export type ConnectProviderErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ConnectProviderError = ConnectProviderErrors[keyof ConnectProviderErrors];
-
-export type ConnectProviderResponses = {
-    /**
-     * Default Response
-     */
-    201: {
-        id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
-        mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
-        label: string;
-        active: boolean;
-        createdAt: string;
-        baseUrl: string | null;
-    };
-};
-
-export type ConnectProviderResponse = ConnectProviderResponses[keyof ConnectProviderResponses];
-
-export type ReconnectProviderData = {
-    body: {
-        credential: string;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/providers/{id}/reconnect';
-};
-
-export type ReconnectProviderErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ReconnectProviderError = ReconnectProviderErrors[keyof ReconnectProviderErrors];
-
-export type ReconnectProviderResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
-        mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
-        label: string;
-        active: boolean;
-        createdAt: string;
-        baseUrl: string | null;
-    };
-};
-
-export type ReconnectProviderResponse = ReconnectProviderResponses[keyof ReconnectProviderResponses];
-
-export type RevokeProviderData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/providers/{id}';
-};
-
-export type RevokeProviderErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type RevokeProviderError = RevokeProviderErrors[keyof RevokeProviderErrors];
-
-export type RevokeProviderResponses = {
-    /**
-     * Default Response
-     */
-    204: void;
-};
-
-export type RevokeProviderResponse = RevokeProviderResponses[keyof RevokeProviderResponses];
-
-export type UpdateProviderData = {
-    body: {
-        label: string;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/providers/{id}';
-};
-
-export type UpdateProviderErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type UpdateProviderError = UpdateProviderErrors[keyof UpdateProviderErrors];
-
-export type UpdateProviderResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
-        mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
-        label: string;
-        active: boolean;
-        createdAt: string;
-        baseUrl: string | null;
-    };
-};
-
-export type UpdateProviderResponse = UpdateProviderResponses[keyof UpdateProviderResponses];
-
-export type ActivateProviderData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/providers/{id}/activate';
-};
-
-export type ActivateProviderErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ActivateProviderError = ActivateProviderErrors[keyof ActivateProviderErrors];
-
-export type ActivateProviderResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        id: string;
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
-        mode: 'api' | 'subscription';
-        credentialKind: 'api-key' | 'subscription-token';
-        label: string;
-        active: boolean;
-        createdAt: string;
-        baseUrl: string | null;
-    };
-};
-
-export type ActivateProviderResponse = ActivateProviderResponses[keyof ActivateProviderResponses];
-
-export type GetLlmUsageData = {
-    body?: never;
-    path?: never;
-    query?: {
-        days?: number;
-        agentId?: string;
-    };
-    url: '/v1/llm/usage';
-};
-
-export type GetLlmUsageErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetLlmUsageError = GetLlmUsageErrors[keyof GetLlmUsageErrors];
-
-export type GetLlmUsageResponses = {
-    /**
-     * Default Response
-     */
-    200: Array<{
-        provider: string;
-        modelId: string;
-        calls: number;
-        inputTokens: number;
-        outputTokens: number;
-        cachedInputTokens: number;
-        estimatedCostUsd: number | null;
-        unpricedCalls: number;
-    }>;
-};
-
-export type GetLlmUsageResponse = GetLlmUsageResponses[keyof GetLlmUsageResponses];
-
-export type ListLlmModelsData = {
-    body?: never;
-    path?: never;
-    query: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-        accountId?: string;
-    };
-    url: '/v1/llm/models';
-};
-
-export type ListLlmModelsErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ListLlmModelsError = ListLlmModelsErrors[keyof ListLlmModelsErrors];
-
-export type ListLlmModelsResponses = {
-    /**
-     * Default Response
-     */
-    200: Array<{
-        id: string;
-        displayName?: string;
-        contextWindow?: number;
-        maxOutputTokens?: number;
-        inputModalities?: Array<string>;
-        outputModalities?: Array<string>;
-        reasoningEfforts?: Array<string>;
-        fast?: boolean;
-        family?: string;
-        lifecycle?: string;
-        tools?: boolean;
-        price?: {
-            inputPerMillion: number;
-            outputPerMillion: number;
-        };
-    }>;
-};
-
-export type ListLlmModelsResponse = ListLlmModelsResponses[keyof ListLlmModelsResponses];
-
-export type ListConversationsData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: {
-        includeArchived?: 'true' | 'false';
-    };
-    url: '/v1/llm/agents/{id}/conversations';
-};
-
-export type ListConversationsErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ListConversationsError = ListConversationsErrors[keyof ListConversationsErrors];
-
-export type ListConversationsResponses = {
-    /**
-     * Default Response
-     */
-    200: Array<{
-        id: string;
-        title: string | null;
-        createdAt: string;
-        archived: boolean;
-        sources?: {
-            kind: 'folders';
-            folders: Array<string>;
-        } | {
-            kind: 'repositories';
-            repositories: Array<string>;
-        };
-        lastCompletedAt?: string;
-        channel?: 'whatsapp' | 'telegram';
-        status: 'idle' | 'running' | 'done' | 'pending';
-    }>;
-};
-
-export type ListConversationsResponse = ListConversationsResponses[keyof ListConversationsResponses];
-
-export type DeleteConversationData = {
-    body?: never;
-    path: {
-        id: string;
-        conversationId: string;
-    };
-    query?: never;
-    url: '/v1/llm/agents/{id}/conversations/{conversationId}';
-};
-
-export type DeleteConversationErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type DeleteConversationError = DeleteConversationErrors[keyof DeleteConversationErrors];
-
-export type DeleteConversationResponses = {
-    /**
-     * Default Response
-     */
-    204: void;
-};
-
-export type DeleteConversationResponse = DeleteConversationResponses[keyof DeleteConversationResponses];
-
-export type GetConversationData = {
-    body?: never;
-    path: {
-        id: string;
-        conversationId: string;
-    };
-    query?: {
-        before?: string;
-    };
-    url: '/v1/llm/agents/{id}/conversations/{conversationId}';
-};
-
-export type GetConversationErrors = {
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetConversationError = GetConversationErrors[keyof GetConversationErrors];
-
-export type GetConversationResponses = {
-    /**
-     * Default Response
-     */
-    200: Array<{
-        id: string;
-        role: 'system' | 'user' | 'assistant' | 'tool';
-        content: unknown;
-        createdAt: string;
-        receivedAudio?: {
-            id: string;
-            mediaType: string;
-        };
-        liveDelegated?: boolean;
-        inProgress?: boolean;
-        liveCall?: {
-            durationMs: number;
-            summary?: string | null;
-        };
-    }>;
-};
-
-export type GetConversationResponse = GetConversationResponses[keyof GetConversationResponses];
-
-export type UpdateConversationData = {
-    body: {
-        title?: string;
-        archived?: boolean;
-    };
-    path: {
-        id: string;
-        conversationId: string;
-    };
-    query?: never;
-    url: '/v1/llm/agents/{id}/conversations/{conversationId}';
-};
-
-export type UpdateConversationErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type UpdateConversationError = UpdateConversationErrors[keyof UpdateConversationErrors];
-
-export type UpdateConversationResponses = {
-    /**
-     * Default Response
-     */
-    204: void;
-};
-
-export type UpdateConversationResponse = UpdateConversationResponses[keyof UpdateConversationResponses];
-
-export type SuggestConversationTitleData = {
-    body?: never;
-    path: {
-        id: string;
-        conversationId: string;
-    };
-    query?: never;
-    url: '/v1/llm/agents/{id}/conversations/{conversationId}/title';
-};
-
-export type SuggestConversationTitleErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type SuggestConversationTitleError = SuggestConversationTitleErrors[keyof SuggestConversationTitleErrors];
-
-export type SuggestConversationTitleResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        title: string;
-    };
-};
-
-export type SuggestConversationTitleResponse = SuggestConversationTitleResponses[keyof SuggestConversationTitleResponses];
-
-export type AnswerBrowserRequestData = {
-    body: {
-        requestId: string;
-        reply: {
-            result: string;
-        } | {
-            error: string;
-        };
-    };
-    path: {
-        id: string;
-        conversationId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{id}/conversations/{conversationId}/browser-results';
-};
-
-export type AnswerBrowserRequestErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type AnswerBrowserRequestError = AnswerBrowserRequestErrors[keyof AnswerBrowserRequestErrors];
-
-export type AnswerBrowserRequestResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        accepted: boolean;
-    };
-};
-
-export type AnswerBrowserRequestResponse = AnswerBrowserRequestResponses[keyof AnswerBrowserRequestResponses];
-
-export type StreamConversationData = {
-    body: {
-        /**
-         * Omit with modelId to use the default for a new conversation.
-         */
-        provider?: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-        accountId?: string;
-        modelId?: string;
-        tools?: Array<{
+    } | {
+        skills: Array<{
             name: string;
+            available: boolean;
             description: string;
-            inputSchema: {
-                [key: string]: unknown;
-            };
+            version: number;
+            updatedAt: string;
+            source: 'imported' | 'agent' | 'owner';
+            authorAgentId: string | null;
         }>;
-        maxOutputTokens?: number;
-        temperature?: number;
-        protection?: 'auto' | 'full';
-        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
-        fast?: boolean;
-        conversationId?: string;
-        sources?: {
-            kind: 'folders';
-            folders: Array<string>;
-        } | {
-            kind: 'repositories';
-            repositories: Array<string>;
-        };
-        inspectorBrowser?: boolean;
-        /**
-         * Reuse this id with the same turn payload to resume an interrupted request.
-         */
-        requestId?: string;
-        messages: Array<{
-            role: 'user';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'image';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            }>;
-        } | {
-            role: 'assistant';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'tool-call';
-                toolCallId: string;
-                toolName: string;
-                input: unknown;
-            } | {
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
-        } | {
-            role: 'tool';
-            content: Array<{
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
-        }>;
-        runtimeTools?: Array<'text_length'>;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/llm/agents/{id}/conversations/stream';
-};
-
-export type StreamConversationErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type StreamConversationError = StreamConversationErrors[keyof StreamConversationErrors];
-
-export type StreamConversationResponses = {
-    /**
-     * Server-sent events. Each data frame carries a LlmStreamEvent.
-     */
-    200: string;
-};
-
-export type StreamConversationResponse = StreamConversationResponses[keyof StreamConversationResponses];
-
-export type StreamAgentChatData = {
-    body: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-        accountId?: string;
-        modelId: string;
-        tools?: Array<{
+        builtins: Array<{
             name: string;
+            available: boolean;
             description: string;
-            inputSchema: {
-                [key: string]: unknown;
-            };
+            source: 'built-in';
         }>;
-        maxOutputTokens?: number;
-        temperature?: number;
-        messages: Array<{
-            role: 'user';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'image';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            }>;
-        } | {
-            role: 'assistant';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'tool-call';
-                toolCallId: string;
-                toolName: string;
-                input: unknown;
-            } | {
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
-        } | {
-            role: 'tool';
-            content: Array<{
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
+        nextOffset: number | null;
+    } | {
+        name: string;
+        available: boolean;
+        description: string;
+        version: number;
+        updatedAt: string;
+        source: 'imported' | 'agent' | 'owner';
+        authorAgentId: string | null;
+        markdown: string;
+    } | {
+        name: string;
+        available: boolean;
+        markdown: string;
+        version?: number;
+        source?: 'built-in';
+    } | {
+        currentVersion: number;
+        revisions: Array<{
+            version: number;
+            available: boolean;
+            updatedAt: string;
         }>;
+    } | {
+        deleted: string;
+    } | {
+        valid: true;
+        name: string;
+    } | {
+        name: string;
+        available: boolean;
+        description: string;
+        version: number;
+        updatedAt: string;
+        source: 'imported' | 'agent' | 'owner';
+        authorAgentId: string | null;
     };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/llm/agents/{id}/chat/stream';
 };
 
-export type StreamAgentChatErrors = {
+export type ManageWorkspaceSkillResponse = ManageWorkspaceSkillResponses[keyof ManageWorkspaceSkillResponses];
+
+export type GetWebSearchData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/web-search';
+};
+
+export type GetWebSearchErrors = {
     /**
      * Default Response
      */
@@ -4454,244 +3125,35 @@ export type StreamAgentChatErrors = {
     /**
      * Default Response
      */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
     503: {
         error: string;
     };
 };
 
-export type StreamAgentChatError = StreamAgentChatErrors[keyof StreamAgentChatErrors];
+export type GetWebSearchError = GetWebSearchErrors[keyof GetWebSearchErrors];
 
-export type StreamAgentChatResponses = {
-    /**
-     * Server-sent events. Each data frame carries a LlmStreamEvent.
-     */
-    200: string;
-};
-
-export type StreamAgentChatResponse = StreamAgentChatResponses[keyof StreamAgentChatResponses];
-
-export type CompleteAgentChatData = {
-    body: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-        accountId?: string;
-        modelId: string;
-        tools?: Array<{
-            name: string;
-            description: string;
-            inputSchema: {
-                [key: string]: unknown;
-            };
-        }>;
-        maxOutputTokens?: number;
-        temperature?: number;
-        messages: Array<{
-            role: 'user';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'image';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            }>;
-        } | {
-            role: 'assistant';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'tool-call';
-                toolCallId: string;
-                toolName: string;
-                input: unknown;
-            } | {
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
-        } | {
-            role: 'tool';
-            content: Array<{
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
-        }>;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/llm/agents/{id}/chat';
-};
-
-export type CompleteAgentChatErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type CompleteAgentChatError = CompleteAgentChatErrors[keyof CompleteAgentChatErrors];
-
-export type CompleteAgentChatResponses = {
+export type GetWebSearchResponses = {
     /**
      * Default Response
      */
     200: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-        modelId: string;
-        text: string;
-        finishReason: string;
-        toolCalls: Array<{
-            toolCallId: string;
-            toolName: string;
-            input: unknown;
-        }>;
-        usage: {
-            inputTokens: number | null;
-            contextInputTokens?: number | null;
-            outputTokens: number | null;
-            totalTokens: number | null;
-            cachedInputTokens: number | null;
-            costUsd: number | null;
-        };
+        providers: Array<'tavily' | 'brave'>;
     };
 };
 
-export type CompleteAgentChatResponse = CompleteAgentChatResponses[keyof CompleteAgentChatResponses];
+export type GetWebSearchResponse = GetWebSearchResponses[keyof GetWebSearchResponses];
 
-export type CompleteChatData = {
+export type ConnectWebSearchData = {
     body: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-        accountId?: string;
-        modelId: string;
-        tools?: Array<{
-            name: string;
-            description: string;
-            inputSchema: {
-                [key: string]: unknown;
-            };
-        }>;
-        maxOutputTokens?: number;
-        temperature?: number;
-        messages: Array<{
-            role: 'system';
-            content: string;
-        } | {
-            role: 'user';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'image';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            }>;
-        } | {
-            role: 'assistant';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'tool-call';
-                toolCallId: string;
-                toolName: string;
-                input: unknown;
-            } | {
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
-        } | {
-            role: 'tool';
-            content: Array<{
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
-        }>;
+        provider: 'tavily' | 'brave';
+        apiKey: string;
     };
     path?: never;
     query?: never;
-    url: '/v1/llm/chat';
+    url: '/v1/web-search';
 };
 
-export type CompleteChatErrors = {
+export type ConnectWebSearchErrors = {
     /**
      * Default Response
      */
@@ -4707,13 +3169,44 @@ export type CompleteChatErrors = {
     /**
      * Default Response
      */
-    409: {
+    503: {
+        error: string;
+    };
+};
+
+export type ConnectWebSearchError = ConnectWebSearchErrors[keyof ConnectWebSearchErrors];
+
+export type ConnectWebSearchResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        providers: Array<'tavily' | 'brave'>;
+    };
+};
+
+export type ConnectWebSearchResponse = ConnectWebSearchResponses[keyof ConnectWebSearchResponses];
+
+export type DisconnectWebSearchData = {
+    body?: never;
+    path: {
+        provider: 'tavily' | 'brave';
+    };
+    query?: never;
+    url: '/v1/web-search/{provider}';
+};
+
+export type DisconnectWebSearchErrors = {
+    /**
+     * Default Response
+     */
+    400: {
         error: string;
     };
     /**
      * Default Response
      */
-    502: {
+    401: {
         error: string;
     };
     /**
@@ -4724,34 +3217,18 @@ export type CompleteChatErrors = {
     };
 };
 
-export type CompleteChatError = CompleteChatErrors[keyof CompleteChatErrors];
+export type DisconnectWebSearchError = DisconnectWebSearchErrors[keyof DisconnectWebSearchErrors];
 
-export type CompleteChatResponses = {
+export type DisconnectWebSearchResponses = {
     /**
      * Default Response
      */
     200: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-        modelId: string;
-        text: string;
-        finishReason: string;
-        toolCalls: Array<{
-            toolCallId: string;
-            toolName: string;
-            input: unknown;
-        }>;
-        usage: {
-            inputTokens: number | null;
-            contextInputTokens?: number | null;
-            outputTokens: number | null;
-            totalTokens: number | null;
-            cachedInputTokens: number | null;
-            costUsd: number | null;
-        };
+        providers: Array<'tavily' | 'brave'>;
     };
 };
 
-export type CompleteChatResponse = CompleteChatResponses[keyof CompleteChatResponses];
+export type DisconnectWebSearchResponse = DisconnectWebSearchResponses[keyof DisconnectWebSearchResponses];
 
 export type UnlinkJianCloudAccountData = {
     body?: never;
@@ -5503,6 +3980,24 @@ export type ListProjectRepositoriesErrors = {
     /**
      * Default Response
      */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
@@ -5527,16 +4022,14 @@ export type ListProjectRepositoriesResponses = {
 
 export type ListProjectRepositoriesResponse = ListProjectRepositoriesResponses[keyof ListProjectRepositoriesResponses];
 
-export type PreviewLocalImportData = {
+export type ListLocalMcpServersData = {
     body?: never;
-    path: {
-        source: 'codex' | 'claude';
-    };
+    path?: never;
     query?: never;
-    url: '/v1/local/imports/{source}';
+    url: '/v1/local/mcp/servers';
 };
 
-export type PreviewLocalImportErrors = {
+export type ListLocalMcpServersErrors = {
     /**
      * Default Response
      */
@@ -5555,36 +4048,67 @@ export type PreviewLocalImportErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
-export type PreviewLocalImportError = PreviewLocalImportErrors[keyof PreviewLocalImportErrors];
+export type ListLocalMcpServersError = ListLocalMcpServersErrors[keyof ListLocalMcpServersErrors];
 
-export type PreviewLocalImportResponses = {
+export type ListLocalMcpServersResponses = {
     /**
      * Default Response
      */
     200: Array<{
-        id: string;
-        kind: 'mcp' | 'skill';
         name: string;
-        issue?: string;
+        transport: 'http' | 'stdio';
+        officialPlugin?: 'github' | 'linear' | 'atlassian';
     }>;
 };
 
-export type PreviewLocalImportResponse = PreviewLocalImportResponses[keyof PreviewLocalImportResponses];
+export type ListLocalMcpServersResponse = ListLocalMcpServersResponses[keyof ListLocalMcpServersResponses];
 
-export type ApplyLocalImportData = {
+export type ConnectLocalMcpServerData = {
     body: {
-        ids: Array<string>;
+        name: string;
+        tools?: Array<string>;
+        url: string;
+        bearerToken?: string;
+        headers?: {
+            [key: string]: string;
+        };
+    } | {
+        name: string;
+        tools?: Array<string>;
+        command: string;
+        args?: Array<string>;
+        cwd?: string;
+        env?: {
+            [key: string]: string;
+        };
+        envVars?: Array<string>;
     };
-    path: {
-        source: 'codex' | 'claude';
-    };
+    path?: never;
     query?: never;
-    url: '/v1/local/imports/{source}';
+    url: '/v1/local/mcp/servers';
 };
 
-export type ApplyLocalImportErrors = {
+export type ConnectLocalMcpServerErrors = {
     /**
      * Default Response
      */
@@ -5603,21 +4127,664 @@ export type ApplyLocalImportErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
-export type ApplyLocalImportError = ApplyLocalImportErrors[keyof ApplyLocalImportErrors];
+export type ConnectLocalMcpServerError = ConnectLocalMcpServerErrors[keyof ConnectLocalMcpServerErrors];
 
-export type ApplyLocalImportResponses = {
+export type ConnectLocalMcpServerResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        name: string;
+    };
+};
+
+export type ConnectLocalMcpServerResponse = ConnectLocalMcpServerResponses[keyof ConnectLocalMcpServerResponses];
+
+export type DisconnectLocalMcpServerData = {
+    body?: never;
+    path: {
+        name: string;
+    };
+    query?: never;
+    url: '/v1/local/mcp/servers/{name}';
+};
+
+export type DisconnectLocalMcpServerErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DisconnectLocalMcpServerError = DisconnectLocalMcpServerErrors[keyof DisconnectLocalMcpServerErrors];
+
+export type DisconnectLocalMcpServerResponses = {
     /**
      * Default Response
      */
     200: {
-        imported: Array<string>;
-        skipped: Array<string>;
+        removed: true;
     };
 };
 
-export type ApplyLocalImportResponse = ApplyLocalImportResponses[keyof ApplyLocalImportResponses];
+export type DisconnectLocalMcpServerResponse = DisconnectLocalMcpServerResponses[keyof DisconnectLocalMcpServerResponses];
+
+export type ListTenantMcpServersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/mcp/servers';
+};
+
+export type ListTenantMcpServersErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListTenantMcpServersError = ListTenantMcpServersErrors[keyof ListTenantMcpServersErrors];
+
+export type ListTenantMcpServersResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        name: string;
+        transport: 'http' | 'stdio';
+        officialPlugin?: 'github' | 'linear' | 'atlassian';
+    }>;
+};
+
+export type ListTenantMcpServersResponse = ListTenantMcpServersResponses[keyof ListTenantMcpServersResponses];
+
+export type ConnectTenantMcpServerData = {
+    body: {
+        name: string;
+        tools?: Array<string>;
+        url: string;
+        bearerToken?: string;
+        headers?: {
+            [key: string]: string;
+        };
+    } | {
+        name: string;
+        tools?: Array<string>;
+        command: string;
+        args?: Array<string>;
+        cwd?: string;
+        env?: {
+            [key: string]: string;
+        };
+        envVars?: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/mcp/servers';
+};
+
+export type ConnectTenantMcpServerErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ConnectTenantMcpServerError = ConnectTenantMcpServerErrors[keyof ConnectTenantMcpServerErrors];
+
+export type ConnectTenantMcpServerResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        name: string;
+    };
+};
+
+export type ConnectTenantMcpServerResponse = ConnectTenantMcpServerResponses[keyof ConnectTenantMcpServerResponses];
+
+export type DisconnectTenantMcpServerData = {
+    body?: never;
+    path: {
+        name: string;
+    };
+    query?: never;
+    url: '/v1/mcp/servers/{name}';
+};
+
+export type DisconnectTenantMcpServerErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DisconnectTenantMcpServerError = DisconnectTenantMcpServerErrors[keyof DisconnectTenantMcpServerErrors];
+
+export type DisconnectTenantMcpServerResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        removed: true;
+    };
+};
+
+export type DisconnectTenantMcpServerResponse = DisconnectTenantMcpServerResponses[keyof DisconnectTenantMcpServerResponses];
+
+export type ReadMcpCapabilitiesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/mcp/capabilities';
+};
+
+export type ReadMcpCapabilitiesErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ReadMcpCapabilitiesError = ReadMcpCapabilitiesErrors[keyof ReadMcpCapabilitiesErrors];
+
+export type ReadMcpCapabilitiesResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        stdio: boolean;
+        httpAuthenticationRequired: boolean;
+    };
+};
+
+export type ReadMcpCapabilitiesResponse = ReadMcpCapabilitiesResponses[keyof ReadMcpCapabilitiesResponses];
+
+export type StartMcpOAuthData = {
+    body: {
+        name: string;
+        url: string;
+        redirectUri: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/mcp/oauth';
+};
+
+export type StartMcpOAuthErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type StartMcpOAuthError = StartMcpOAuthErrors[keyof StartMcpOAuthErrors];
+
+export type StartMcpOAuthResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        authorizationUrl: string;
+    };
+};
+
+export type StartMcpOAuthResponse = StartMcpOAuthResponses[keyof StartMcpOAuthResponses];
+
+export type CompleteMcpOAuthData = {
+    body: {
+        code: string;
+        state: string;
+        issuer?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/mcp/oauth/{id}/complete';
+};
+
+export type CompleteMcpOAuthErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type CompleteMcpOAuthError = CompleteMcpOAuthErrors[keyof CompleteMcpOAuthErrors];
+
+export type CompleteMcpOAuthResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        name: string;
+    };
+};
+
+export type CompleteMcpOAuthResponse = CompleteMcpOAuthResponses[keyof CompleteMcpOAuthResponses];
+
+export type DisconnectPersonalWhatsAppData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/plugins/personal-whatsapp';
+};
+
+export type DisconnectPersonalWhatsAppErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DisconnectPersonalWhatsAppError = DisconnectPersonalWhatsAppErrors[keyof DisconnectPersonalWhatsAppErrors];
+
+export type DisconnectPersonalWhatsAppResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+        accountId: string | null;
+        qr: string | null;
+        retrying?: boolean;
+        error: string | null;
+    };
+};
+
+export type DisconnectPersonalWhatsAppResponse = DisconnectPersonalWhatsAppResponses[keyof DisconnectPersonalWhatsAppResponses];
+
+export type GetPersonalWhatsAppData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/plugins/personal-whatsapp';
+};
+
+export type GetPersonalWhatsAppErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetPersonalWhatsAppError = GetPersonalWhatsAppErrors[keyof GetPersonalWhatsAppErrors];
+
+export type GetPersonalWhatsAppResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+        accountId: string | null;
+        qr: string | null;
+        retrying?: boolean;
+        error: string | null;
+    };
+};
+
+export type GetPersonalWhatsAppResponse = GetPersonalWhatsAppResponses[keyof GetPersonalWhatsAppResponses];
+
+export type ConnectPersonalWhatsAppData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/plugins/personal-whatsapp';
+};
+
+export type ConnectPersonalWhatsAppErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ConnectPersonalWhatsAppError = ConnectPersonalWhatsAppErrors[keyof ConnectPersonalWhatsAppErrors];
+
+export type ConnectPersonalWhatsAppResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'disconnected' | 'connecting' | 'qr' | 'connected' | 'error';
+        accountId: string | null;
+        qr: string | null;
+        retrying?: boolean;
+        error: string | null;
+    };
+};
+
+export type ConnectPersonalWhatsAppResponse = ConnectPersonalWhatsAppResponses[keyof ConnectPersonalWhatsAppResponses];
 
 export type ListLocalOfficialPluginsData = {
     body?: never;
@@ -5643,6 +4810,24 @@ export type ListLocalOfficialPluginsErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -5702,6 +4887,18 @@ export type ConnectLocalOfficialPluginErrors = {
     409: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ConnectLocalOfficialPluginError = ConnectLocalOfficialPluginErrors[keyof ConnectLocalOfficialPluginErrors];
@@ -5716,101 +4913,6 @@ export type ConnectLocalOfficialPluginResponses = {
 };
 
 export type ConnectLocalOfficialPluginResponse = ConnectLocalOfficialPluginResponses[keyof ConnectLocalOfficialPluginResponses];
-
-export type ListLocalMcpServersData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/v1/local/mcp/servers';
-};
-
-export type ListLocalMcpServersErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-};
-
-export type ListLocalMcpServersError = ListLocalMcpServersErrors[keyof ListLocalMcpServersErrors];
-
-export type ListLocalMcpServersResponses = {
-    /**
-     * Default Response
-     */
-    200: Array<{
-        name: string;
-        transport: 'http' | 'stdio';
-        officialPlugin?: 'github' | 'linear' | 'atlassian';
-    }>;
-};
-
-export type ListLocalMcpServersResponse = ListLocalMcpServersResponses[keyof ListLocalMcpServersResponses];
-
-export type ConnectLocalMcpServerData = {
-    body: {
-        name: string;
-        tools?: Array<string>;
-        url: string;
-        bearerToken?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/v1/local/mcp/servers';
-};
-
-export type ConnectLocalMcpServerErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-};
-
-export type ConnectLocalMcpServerError = ConnectLocalMcpServerErrors[keyof ConnectLocalMcpServerErrors];
-
-export type ConnectLocalMcpServerResponses = {
-    /**
-     * Default Response
-     */
-    201: {
-        name: string;
-    };
-};
-
-export type ConnectLocalMcpServerResponse = ConnectLocalMcpServerResponses[keyof ConnectLocalMcpServerResponses];
 
 export type ListLocalOfficialPluginToolsData = {
     body?: never;
@@ -5841,6 +4943,24 @@ export type ListLocalOfficialPluginToolsErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ListLocalOfficialPluginToolsError = ListLocalOfficialPluginToolsErrors[keyof ListLocalOfficialPluginToolsErrors];
@@ -5857,16 +4977,16 @@ export type ListLocalOfficialPluginToolsResponses = {
 
 export type ListLocalOfficialPluginToolsResponse = ListLocalOfficialPluginToolsResponses[keyof ListLocalOfficialPluginToolsResponses];
 
-export type DisconnectLocalMcpServerData = {
+export type PreviewLocalImportData = {
     body?: never;
     path: {
-        name: string;
+        source: 'codex' | 'claude';
     };
     query?: never;
-    url: '/v1/local/mcp/servers/{name}';
+    url: '/v1/local/imports/{source}';
 };
 
-export type DisconnectLocalMcpServerErrors = {
+export type PreviewLocalImportErrors = {
     /**
      * Default Response
      */
@@ -5885,63 +5005,54 @@ export type DisconnectLocalMcpServerErrors = {
     404: {
         error: string;
     };
-};
-
-export type DisconnectLocalMcpServerError = DisconnectLocalMcpServerErrors[keyof DisconnectLocalMcpServerErrors];
-
-export type DisconnectLocalMcpServerResponses = {
     /**
      * Default Response
      */
-    200: {
-        removed: true;
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
     };
 };
 
-export type DisconnectLocalMcpServerResponse = DisconnectLocalMcpServerResponses[keyof DisconnectLocalMcpServerResponses];
+export type PreviewLocalImportError = PreviewLocalImportErrors[keyof PreviewLocalImportErrors];
 
-export type ManageWorkspaceSkillData = {
+export type PreviewLocalImportResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        kind: 'mcp' | 'skill';
+        name: string;
+        issue?: string;
+    }>;
+};
+
+export type PreviewLocalImportResponse = PreviewLocalImportResponses[keyof PreviewLocalImportResponses];
+
+export type ApplyLocalImportData = {
     body: {
-        action: 'list' | 'read' | 'create' | 'edit' | 'delete' | 'set_available' | 'history' | 'restore' | 'validate';
-        /**
-         * Exact skill name for operations on an existing skill.
-         */
-        name?: string;
-        /**
-         * Complete SKILL.md for validate, create or edit.
-         */
-        markdown?: string;
-        /**
-         * Current version from read, required to edit, delete, restore or change availability.
-         */
-        expectedVersion?: number;
-        /**
-         * Version to read or restore.
-         */
-        version?: number;
-        /**
-         * New availability for set_available.
-         */
-        available?: boolean;
-        /**
-         * Select a stored skill if its name overlaps a built-in skill.
-         */
-        workspaceCopy?: boolean;
-        /**
-         * Entries to skip when listing.
-         */
-        offset?: number;
-        /**
-         * Maximum entries when listing, defaults to 20.
-         */
-        limit?: number;
+        ids: Array<string>;
     };
-    path?: never;
+    path: {
+        source: 'codex' | 'claude';
+    };
     query?: never;
-    url: '/v1/workspace/skills';
+    url: '/v1/local/imports/{source}';
 };
 
-export type ManageWorkspaceSkillErrors = {
+export type ApplyLocalImportErrors = {
     /**
      * Default Response
      */
@@ -5957,90 +5068,51 @@ export type ManageWorkspaceSkillErrors = {
     /**
      * Default Response
      */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
 };
 
-export type ManageWorkspaceSkillError = ManageWorkspaceSkillErrors[keyof ManageWorkspaceSkillErrors];
+export type ApplyLocalImportError = ApplyLocalImportErrors[keyof ApplyLocalImportErrors];
 
-export type ManageWorkspaceSkillResponses = {
+export type ApplyLocalImportResponses = {
     /**
      * Default Response
      */
     200: {
-        error: string;
-    } | {
-        skills: Array<{
-            name: string;
-            available: boolean;
-            description: string;
-            version: number;
-            updatedAt: string;
-            source: 'imported' | 'agent' | 'owner';
-            authorAgentId: string | null;
-        }>;
-        builtins: Array<{
-            name: string;
-            available: boolean;
-            description: string;
-            source: 'built-in';
-        }>;
-        nextOffset: number | null;
-    } | {
-        name: string;
-        available: boolean;
-        description: string;
-        version: number;
-        updatedAt: string;
-        source: 'imported' | 'agent' | 'owner';
-        authorAgentId: string | null;
-        markdown: string;
-    } | {
-        name: string;
-        available: boolean;
-        markdown: string;
-        version?: number;
-        source?: 'built-in';
-    } | {
-        currentVersion: number;
-        revisions: Array<{
-            version: number;
-            available: boolean;
-            updatedAt: string;
-        }>;
-    } | {
-        deleted: string;
-    } | {
-        valid: true;
-        name: string;
-    } | {
-        name: string;
-        available: boolean;
-        description: string;
-        version: number;
-        updatedAt: string;
-        source: 'imported' | 'agent' | 'owner';
-        authorAgentId: string | null;
+        imported: Array<string>;
+        skipped: Array<string>;
     };
 };
 
-export type ManageWorkspaceSkillResponse = ManageWorkspaceSkillResponses[keyof ManageWorkspaceSkillResponses];
+export type ApplyLocalImportResponse = ApplyLocalImportResponses[keyof ApplyLocalImportResponses];
 
-export type GetWebSearchData = {
+export type GetGatewayCatalogData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/v1/web-search';
+    url: '/v1/catalog';
 };
 
-export type GetWebSearchErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
+export type GetGatewayCatalogErrors = {
     /**
      * Default Response
      */
@@ -6055,30 +5127,92 @@ export type GetWebSearchErrors = {
     };
 };
 
-export type GetWebSearchError = GetWebSearchErrors[keyof GetWebSearchErrors];
+export type GetGatewayCatalogError = GetGatewayCatalogErrors[keyof GetGatewayCatalogErrors];
 
-export type GetWebSearchResponses = {
+export type GetGatewayCatalogResponses = {
     /**
      * Default Response
      */
     200: {
-        providers: Array<'tavily' | 'brave'>;
+        agents: {
+            items: Array<{
+                id: string;
+                name: string;
+                archived: boolean;
+            }>;
+            total: number;
+        };
+        providers: {
+            items: Array<{
+                id: string;
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
+                mode: 'api' | 'subscription';
+                label: string;
+                active: boolean;
+            }>;
+            total: number;
+        };
     };
 };
 
-export type GetWebSearchResponse = GetWebSearchResponses[keyof GetWebSearchResponses];
+export type GetGatewayCatalogResponse = GetGatewayCatalogResponses[keyof GetGatewayCatalogResponses];
 
-export type ConnectWebSearchData = {
+export type ListProvidersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/providers';
+};
+
+export type ListProvidersErrors = {
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListProvidersError = ListProvidersErrors[keyof ListProvidersErrors];
+
+export type ListProvidersResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
+        mode: 'api' | 'subscription';
+        label: string;
+        active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
+        createdAt: string;
+        baseUrl: string | null;
+    }>;
+};
+
+export type ListProvidersResponse = ListProvidersResponses[keyof ListProvidersResponses];
+
+export type ConnectProviderData = {
     body: {
-        provider: 'tavily' | 'brave';
-        apiKey: string;
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
+        mode: 'api' | 'subscription';
+        credential: string;
+        label?: string;
+        baseUrl?: string;
     };
     path?: never;
     query?: never;
-    url: '/v1/web-search';
+    url: '/v1/providers';
 };
 
-export type ConnectWebSearchErrors = {
+export type ConnectProviderErrors = {
     /**
      * Default Response
      */
@@ -6099,29 +5233,357 @@ export type ConnectWebSearchErrors = {
     };
 };
 
-export type ConnectWebSearchError = ConnectWebSearchErrors[keyof ConnectWebSearchErrors];
+export type ConnectProviderError = ConnectProviderErrors[keyof ConnectProviderErrors];
 
-export type ConnectWebSearchResponses = {
+export type ConnectProviderResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        id: string;
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
+        mode: 'api' | 'subscription';
+        label: string;
+        active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
+        createdAt: string;
+        baseUrl: string | null;
+    };
+};
+
+export type ConnectProviderResponse = ConnectProviderResponses[keyof ConnectProviderResponses];
+
+export type ReconnectProviderData = {
+    body: {
+        credential: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/providers/{id}/reconnect';
+};
+
+export type ReconnectProviderErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ReconnectProviderError = ReconnectProviderErrors[keyof ReconnectProviderErrors];
+
+export type ReconnectProviderResponses = {
     /**
      * Default Response
      */
     200: {
-        providers: Array<'tavily' | 'brave'>;
+        id: string;
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
+        mode: 'api' | 'subscription';
+        label: string;
+        active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
+        createdAt: string;
+        baseUrl: string | null;
     };
 };
 
-export type ConnectWebSearchResponse = ConnectWebSearchResponses[keyof ConnectWebSearchResponses];
+export type ReconnectProviderResponse = ReconnectProviderResponses[keyof ReconnectProviderResponses];
 
-export type DisconnectWebSearchData = {
+export type RevokeProviderData = {
     body?: never;
     path: {
-        provider: 'tavily' | 'brave';
+        id: string;
     };
     query?: never;
-    url: '/v1/web-search/{provider}';
+    url: '/v1/providers/{id}';
 };
 
-export type DisconnectWebSearchErrors = {
+export type RevokeProviderErrors = {
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type RevokeProviderError = RevokeProviderErrors[keyof RevokeProviderErrors];
+
+export type RevokeProviderResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type RevokeProviderResponse = RevokeProviderResponses[keyof RevokeProviderResponses];
+
+export type UpdateProviderData = {
+    body: {
+        label: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/providers/{id}';
+};
+
+export type UpdateProviderErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UpdateProviderError = UpdateProviderErrors[keyof UpdateProviderErrors];
+
+export type UpdateProviderResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
+        mode: 'api' | 'subscription';
+        label: string;
+        active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
+        createdAt: string;
+        baseUrl: string | null;
+    };
+};
+
+export type UpdateProviderResponse = UpdateProviderResponses[keyof UpdateProviderResponses];
+
+export type ActivateProviderData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/providers/{id}/activate';
+};
+
+export type ActivateProviderErrors = {
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ActivateProviderError = ActivateProviderErrors[keyof ActivateProviderErrors];
+
+export type ActivateProviderResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
+        mode: 'api' | 'subscription';
+        label: string;
+        active: boolean;
+        credentialKind: 'api-key' | 'subscription-token';
+        createdAt: string;
+        baseUrl: string | null;
+    };
+};
+
+export type ActivateProviderResponse = ActivateProviderResponses[keyof ActivateProviderResponses];
+
+export type StartCodexLoginData = {
+    body: {
+        accountId?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/providers/openai/device-login';
+};
+
+export type StartCodexLoginErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type StartCodexLoginError = StartCodexLoginErrors[keyof StartCodexLoginErrors];
+
+export type StartCodexLoginResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        loginId: string;
+        verificationUrl: string;
+        userCode: string;
+    };
+};
+
+export type StartCodexLoginResponse = StartCodexLoginResponses[keyof StartCodexLoginResponses];
+
+export type GetCodexLoginData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/providers/openai/device-login/{id}';
+};
+
+export type GetCodexLoginErrors = {
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetCodexLoginError = GetCodexLoginErrors[keyof GetCodexLoginErrors];
+
+export type GetCodexLoginResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'pending' | 'connected' | 'failed';
+        account?: {
+            id: string;
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible' | 'replicate';
+            mode: 'api' | 'subscription';
+            label: string;
+            active: boolean;
+            credentialKind: 'api-key' | 'subscription-token';
+            createdAt: string;
+            baseUrl: string | null;
+        };
+        error?: string;
+    };
+};
+
+export type GetCodexLoginResponse = GetCodexLoginResponses[keyof GetCodexLoginResponses];
+
+export type ClaimBrowserRequestData = {
+    body: {
+        requestId: string;
+    };
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{id}/conversations/{conversationId}/browser-claims';
+};
+
+export type ClaimBrowserRequestErrors = {
     /**
      * Default Response
      */
@@ -6142,18 +5604,1440 @@ export type DisconnectWebSearchErrors = {
     };
 };
 
-export type DisconnectWebSearchError = DisconnectWebSearchErrors[keyof DisconnectWebSearchErrors];
+export type ClaimBrowserRequestError = ClaimBrowserRequestErrors[keyof ClaimBrowserRequestErrors];
 
-export type DisconnectWebSearchResponses = {
+export type ClaimBrowserRequestResponses = {
     /**
      * Default Response
      */
     200: {
-        providers: Array<'tavily' | 'brave'>;
+        claimed: boolean;
     };
 };
 
-export type DisconnectWebSearchResponse = DisconnectWebSearchResponses[keyof DisconnectWebSearchResponses];
+export type ClaimBrowserRequestResponse = ClaimBrowserRequestResponses[keyof ClaimBrowserRequestResponses];
+
+export type AnswerBrowserRequestData = {
+    body: {
+        requestId: string;
+        reply: {
+            result: string;
+        } | {
+            error: string;
+        };
+    };
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{id}/conversations/{conversationId}/browser-results';
+};
+
+export type AnswerBrowserRequestErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type AnswerBrowserRequestError = AnswerBrowserRequestErrors[keyof AnswerBrowserRequestErrors];
+
+export type AnswerBrowserRequestResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        accepted: boolean;
+    };
+};
+
+export type AnswerBrowserRequestResponse = AnswerBrowserRequestResponses[keyof AnswerBrowserRequestResponses];
+
+export type ListLlmModelsData = {
+    body?: never;
+    path?: never;
+    query: {
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        accountId?: string;
+    };
+    url: '/v1/llm/models';
+};
+
+export type ListLlmModelsErrors = {
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListLlmModelsError = ListLlmModelsErrors[keyof ListLlmModelsErrors];
+
+export type ListLlmModelsResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        displayName?: string;
+        contextWindow?: number;
+        maxOutputTokens?: number;
+        inputModalities?: Array<string>;
+        outputModalities?: Array<string>;
+        reasoningEfforts?: Array<string>;
+        fast?: boolean;
+        family?: string;
+        lifecycle?: string;
+        tools?: boolean;
+        price?: {
+            inputPerMillion: number;
+            outputPerMillion: number;
+        };
+    }>;
+};
+
+export type ListLlmModelsResponse = ListLlmModelsResponses[keyof ListLlmModelsResponses];
+
+export type GetLlmUsageData = {
+    body?: never;
+    path?: never;
+    query?: {
+        days?: number;
+        agentId?: string;
+    };
+    url: '/v1/llm/usage';
+};
+
+export type GetLlmUsageErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetLlmUsageError = GetLlmUsageErrors[keyof GetLlmUsageErrors];
+
+export type GetLlmUsageResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        provider: string;
+        modelId: string;
+        calls: number;
+        inputTokens: number;
+        outputTokens: number;
+        cachedInputTokens: number;
+        estimatedCostUsd: number | null;
+        unpricedCalls: number;
+    }>;
+};
+
+export type GetLlmUsageResponse = GetLlmUsageResponses[keyof GetLlmUsageResponses];
+
+export type ListConversationsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        includeArchived?: 'true' | 'false';
+    };
+    url: '/v1/llm/agents/{id}/conversations';
+};
+
+export type ListConversationsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListConversationsError = ListConversationsErrors[keyof ListConversationsErrors];
+
+export type ListConversationsResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        title: string | null;
+        createdAt: string;
+        archived: boolean;
+        channel?: 'whatsapp' | 'telegram';
+        sources?: {
+            kind: 'folders';
+            folders: Array<string>;
+        } | {
+            kind: 'repositories';
+            repositories: Array<string>;
+        };
+        lastCompletedAt?: string;
+        status: 'idle' | 'running' | 'done' | 'pending';
+        activeTool?: {
+            name: string;
+            target?: string;
+        };
+    }>;
+};
+
+export type ListConversationsResponse = ListConversationsResponses[keyof ListConversationsResponses];
+
+export type DeleteConversationData = {
+    body?: never;
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/conversations/{conversationId}';
+};
+
+export type DeleteConversationErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DeleteConversationError = DeleteConversationErrors[keyof DeleteConversationErrors];
+
+export type DeleteConversationResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type DeleteConversationResponse = DeleteConversationResponses[keyof DeleteConversationResponses];
+
+export type GetConversationData = {
+    body?: never;
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: {
+        before?: string;
+    };
+    url: '/v1/llm/agents/{id}/conversations/{conversationId}';
+};
+
+export type GetConversationErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetConversationError = GetConversationErrors[keyof GetConversationErrors];
+
+export type GetConversationResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        role: 'system' | 'user' | 'assistant' | 'tool';
+        content: unknown;
+        createdAt: string;
+        receivedAudio?: {
+            id: string;
+            mediaType: string;
+        };
+        liveDelegated?: boolean;
+        inProgress?: boolean;
+        liveCall?: {
+            durationMs: number;
+            summary?: string | null;
+        };
+    }>;
+};
+
+export type GetConversationResponse = GetConversationResponses[keyof GetConversationResponses];
+
+export type UpdateConversationData = {
+    body: {
+        title?: string;
+        archived?: boolean;
+    };
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/conversations/{conversationId}';
+};
+
+export type UpdateConversationErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UpdateConversationError = UpdateConversationErrors[keyof UpdateConversationErrors];
+
+export type UpdateConversationResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type UpdateConversationResponse = UpdateConversationResponses[keyof UpdateConversationResponses];
+
+export type SuggestConversationTitleData = {
+    body?: never;
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/conversations/{conversationId}/title';
+};
+
+export type SuggestConversationTitleErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type SuggestConversationTitleError = SuggestConversationTitleErrors[keyof SuggestConversationTitleErrors];
+
+export type SuggestConversationTitleResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        title: string;
+    };
+};
+
+export type SuggestConversationTitleResponse = SuggestConversationTitleResponses[keyof SuggestConversationTitleResponses];
+
+export type StreamConversationData = {
+    body: {
+        provider?: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        accountId?: string;
+        modelId?: string;
+        tools?: Array<{
+            name: string;
+            description: string;
+            inputSchema: {
+                [key: string]: unknown;
+            };
+        }>;
+        maxOutputTokens?: number;
+        temperature?: number;
+        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+        fast?: boolean;
+        protection?: 'auto' | 'full';
+        conversationId?: string;
+        sources?: {
+            kind: 'folders';
+            folders: Array<string>;
+        } | {
+            kind: 'repositories';
+            repositories: Array<string>;
+        };
+        inspectorBrowser?: boolean;
+        requestId?: string;
+        messages: Array<{
+            role: 'user';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'image';
+                data: string;
+                mediaType: string;
+                filename?: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+                transcript?: string;
+            }>;
+        } | {
+            role: 'assistant';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+                transcript?: string;
+            } | {
+                type: 'tool-call';
+                toolCallId: string;
+                toolName: string;
+                input: unknown;
+            } | {
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        } | {
+            role: 'tool';
+            content: Array<{
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        }>;
+        runtimeTools?: Array<'text_length'>;
+    };
+    headers?: {
+        'last-event-id'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/conversations/stream';
+};
+
+export type StreamConversationErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type StreamConversationError = StreamConversationErrors[keyof StreamConversationErrors];
+
+export type StreamConversationResponses = {
+    /**
+     * Server-sent events. Each data frame carries a LlmStreamEvent.
+     */
+    200: string;
+};
+
+export type StreamConversationResponse = StreamConversationResponses[keyof StreamConversationResponses];
+
+export type CancelConversationTurnData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/turns/{requestId}';
+};
+
+export type CancelConversationTurnErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type CancelConversationTurnError = CancelConversationTurnErrors[keyof CancelConversationTurnErrors];
+
+export type CancelConversationTurnResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type CancelConversationTurnResponse = CancelConversationTurnResponses[keyof CancelConversationTurnResponses];
+
+export type FollowConversationTurnData = {
+    body?: never;
+    headers?: {
+        'last-event-id'?: string;
+    };
+    path: {
+        id: string;
+        runId: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/turns/{runId}/events';
+};
+
+export type FollowConversationTurnErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type FollowConversationTurnError = FollowConversationTurnErrors[keyof FollowConversationTurnErrors];
+
+export type FollowConversationTurnResponses = {
+    /**
+     * Server-sent events. Each data frame carries a LlmStreamEvent.
+     */
+    200: string;
+};
+
+export type FollowConversationTurnResponse = FollowConversationTurnResponses[keyof FollowConversationTurnResponses];
+
+export type StreamAgentChatData = {
+    body: {
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        accountId?: string;
+        modelId: string;
+        tools?: Array<{
+            name: string;
+            description: string;
+            inputSchema: {
+                [key: string]: unknown;
+            };
+        }>;
+        maxOutputTokens?: number;
+        temperature?: number;
+        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+        fast?: boolean;
+        messages: Array<{
+            role: 'user';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'image';
+                data: string;
+                mediaType: string;
+                filename?: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+                transcript?: string;
+            }>;
+        } | {
+            role: 'assistant';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+                transcript?: string;
+            } | {
+                type: 'tool-call';
+                toolCallId: string;
+                toolName: string;
+                input: unknown;
+            } | {
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        } | {
+            role: 'tool';
+            content: Array<{
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        }>;
+        runtimeTools?: Array<'text_length'>;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/chat/stream';
+};
+
+export type StreamAgentChatErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type StreamAgentChatError = StreamAgentChatErrors[keyof StreamAgentChatErrors];
+
+export type StreamAgentChatResponses = {
+    /**
+     * Server-sent events. Each data frame carries a LlmStreamEvent.
+     */
+    200: string;
+};
+
+export type StreamAgentChatResponse = StreamAgentChatResponses[keyof StreamAgentChatResponses];
+
+export type CompleteAgentChatData = {
+    body: {
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        accountId?: string;
+        modelId: string;
+        tools?: Array<{
+            name: string;
+            description: string;
+            inputSchema: {
+                [key: string]: unknown;
+            };
+        }>;
+        maxOutputTokens?: number;
+        temperature?: number;
+        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+        fast?: boolean;
+        messages: Array<{
+            role: 'user';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'image';
+                data: string;
+                mediaType: string;
+                filename?: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+                transcript?: string;
+            }>;
+        } | {
+            role: 'assistant';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+                transcript?: string;
+            } | {
+                type: 'tool-call';
+                toolCallId: string;
+                toolName: string;
+                input: unknown;
+            } | {
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        } | {
+            role: 'tool';
+            content: Array<{
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        }>;
+        runtimeTools?: Array<'text_length'>;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/chat';
+};
+
+export type CompleteAgentChatErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type CompleteAgentChatError = CompleteAgentChatErrors[keyof CompleteAgentChatErrors];
+
+export type CompleteAgentChatResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        modelId: string;
+        text: string;
+        finishReason: string;
+        toolCalls: Array<{
+            toolCallId: string;
+            toolName: string;
+            input: unknown;
+        }>;
+        usage: {
+            inputTokens: number | null;
+            contextInputTokens?: number | null;
+            outputTokens: number | null;
+            totalTokens: number | null;
+            cachedInputTokens: number | null;
+            costUsd: number | null;
+        };
+    };
+};
+
+export type CompleteAgentChatResponse = CompleteAgentChatResponses[keyof CompleteAgentChatResponses];
+
+export type CompleteChatData = {
+    body: {
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        accountId?: string;
+        modelId: string;
+        tools?: Array<{
+            name: string;
+            description: string;
+            inputSchema: {
+                [key: string]: unknown;
+            };
+        }>;
+        maxOutputTokens?: number;
+        temperature?: number;
+        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+        fast?: boolean;
+        messages: Array<{
+            role: 'system';
+            content: string;
+        } | {
+            role: 'user';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'image';
+                data: string;
+                mediaType: string;
+                filename?: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+                transcript?: string;
+            }>;
+        } | {
+            role: 'assistant';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+                transcript?: string;
+            } | {
+                type: 'tool-call';
+                toolCallId: string;
+                toolName: string;
+                input: unknown;
+            } | {
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        } | {
+            role: 'tool';
+            content: Array<{
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        }>;
+        runtimeTools?: Array<'text_length'>;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/llm/chat';
+};
+
+export type CompleteChatErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type CompleteChatError = CompleteChatErrors[keyof CompleteChatErrors];
+
+export type CompleteChatResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        modelId: string;
+        text: string;
+        finishReason: string;
+        toolCalls: Array<{
+            toolCallId: string;
+            toolName: string;
+            input: unknown;
+        }>;
+        usage: {
+            inputTokens: number | null;
+            contextInputTokens?: number | null;
+            outputTokens: number | null;
+            totalTokens: number | null;
+            cachedInputTokens: number | null;
+            costUsd: number | null;
+        };
+    };
+};
+
+export type CompleteChatResponse = CompleteChatResponses[keyof CompleteChatResponses];
+
+export type ReadConversationControlData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/control';
+};
+
+export type ReadConversationControlErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ReadConversationControlError = ReadConversationControlErrors[keyof ReadConversationControlErrors];
+
+export type ReadConversationControlResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        protection: 'auto' | 'full';
+        channelModel?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+            reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+            fast?: boolean;
+        };
+        objective: {
+            text: string;
+            status: 'active' | 'blocked' | 'completed' | 'cancelled';
+            note?: string;
+            continuations: number;
+        } | null;
+        runId: string | null;
+        requestId?: string | null;
+        requests: Array<{
+            id: string;
+            kind: 'question' | 'approval';
+            prompt: string;
+            options: Array<string>;
+            workerId?: string;
+        }>;
+        workers: Array<{
+            id: string;
+            brief: string;
+            status: 'running' | 'completed' | 'cancelled' | 'failed';
+            result?: string;
+        }>;
+        steering: Array<{
+            id: string;
+            text: string;
+        }>;
+    };
+};
+
+export type ReadConversationControlResponse = ReadConversationControlResponses[keyof ReadConversationControlResponses];
+
+export type UpdateConversationControlData = {
+    body: {
+        action: 'channel-model';
+        model: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+            reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+            fast?: boolean;
+        } | null;
+    } | {
+        action: 'protection';
+        mode: 'auto' | 'full';
+    } | {
+        action: 'answer';
+        id: string;
+        answer: string;
+    } | {
+        action: 'approve';
+        id: string;
+        approved: boolean;
+    } | {
+        action: 'steer';
+        runId: string;
+        id: string;
+        text: string;
+    } | {
+        action: 'cancel-worker';
+        id: string;
+    };
+    path: {
+        agentId: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/control';
+};
+
+export type UpdateConversationControlErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UpdateConversationControlError = UpdateConversationControlErrors[keyof UpdateConversationControlErrors];
+
+export type UpdateConversationControlResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        protection: 'auto' | 'full';
+        channelModel?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+            reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+            fast?: boolean;
+        };
+        objective: {
+            text: string;
+            status: 'active' | 'blocked' | 'completed' | 'cancelled';
+            note?: string;
+            continuations: number;
+        } | null;
+        runId: string | null;
+        requestId?: string | null;
+        requests: Array<{
+            id: string;
+            kind: 'question' | 'approval';
+            prompt: string;
+            options: Array<string>;
+            workerId?: string;
+        }>;
+        workers: Array<{
+            id: string;
+            brief: string;
+            status: 'running' | 'completed' | 'cancelled' | 'failed';
+            result?: string;
+        }>;
+        steering: Array<{
+            id: string;
+            text: string;
+        }>;
+    };
+};
+
+export type UpdateConversationControlResponse = UpdateConversationControlResponses[keyof UpdateConversationControlResponses];
 
 export type ListImageModelsData = {
     body?: never;
@@ -6212,113 +7096,14 @@ export type ListImageModelsResponses = {
 
 export type ListImageModelsResponse = ListImageModelsResponses[keyof ListImageModelsResponses];
 
-export type GetGeneratedImageData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/media/images/{id}';
-};
-
-export type GetGeneratedImageErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetGeneratedImageError = GetGeneratedImageErrors[keyof GetGeneratedImageErrors];
-
-export type GetGeneratedImageResponses = {
-    /**
-     * Default Response
-     */
-    200: Blob | File;
-};
-
-export type GetGeneratedImageResponse = GetGeneratedImageResponses[keyof GetGeneratedImageResponses];
-
-export type DownloadConversationFileData = {
-    body?: never;
-    path: {
-        agentId: string;
-        conversationId: string;
-        fileId: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/conversations/{conversationId}/files/{fileId}';
-};
-
-export type DownloadConversationFileErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type DownloadConversationFileError = DownloadConversationFileErrors[keyof DownloadConversationFileErrors];
-
-export type DownloadConversationFileResponses = {
-    /**
-     * Default Response
-     */
-    200: Blob | File;
-};
-
-export type DownloadConversationFileResponse = DownloadConversationFileResponses[keyof DownloadConversationFileResponses];
-
-export type ListSpeechVoicesData = {
+export type GetGatewayDefaultsData = {
     body?: never;
     path?: never;
-    query: {
-        provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
-        accountId: string;
-    };
-    url: '/v1/media/voices';
+    query?: never;
+    url: '/v1/settings/defaults';
 };
 
-export type ListSpeechVoicesErrors = {
+export type GetGatewayDefaultsErrors = {
     /**
      * Default Response
      */
@@ -6334,211 +7119,152 @@ export type ListSpeechVoicesErrors = {
     /**
      * Default Response
      */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
     503: {
         error: string;
     };
 };
 
-export type ListSpeechVoicesError = ListSpeechVoicesErrors[keyof ListSpeechVoicesErrors];
+export type GetGatewayDefaultsError = GetGatewayDefaultsErrors[keyof GetGatewayDefaultsErrors];
 
-export type ListSpeechVoicesResponses = {
-    /**
-     * Default Response
-     */
-    200: Array<{
-        id: string;
-        label: string;
-        language?: string;
-    }>;
-};
-
-export type ListSpeechVoicesResponse = ListSpeechVoicesResponses[keyof ListSpeechVoicesResponses];
-
-export type TranscribeAudioData = {
-    body: {
-        data: string;
-        mediaType: 'audio/mpeg' | 'audio/wav' | 'audio/mp4' | 'audio/ogg' | 'audio/webm' | 'audio/flac' | 'audio/aac' | 'audio/opus';
-    };
-    path?: never;
-    query?: {
-        agentId?: string;
-    };
-    url: '/v1/media/transcriptions';
-};
-
-export type TranscribeAudioErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type TranscribeAudioError = TranscribeAudioErrors[keyof TranscribeAudioErrors];
-
-export type TranscribeAudioResponses = {
+export type GetGatewayDefaultsResponses = {
     /**
      * Default Response
      */
     200: {
-        text: string;
-    };
-};
-
-export type TranscribeAudioResponse = TranscribeAudioResponses[keyof TranscribeAudioResponses];
-
-export type GetGeneratedAudioData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/v1/media/audio/{id}';
-};
-
-export type GetGeneratedAudioErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetGeneratedAudioError = GetGeneratedAudioErrors[keyof GetGeneratedAudioErrors];
-
-export type GetGeneratedAudioResponses = {
-    /**
-     * Default Response
-     */
-    200: Blob | File;
-};
-
-export type GetGeneratedAudioResponse = GetGeneratedAudioResponses[keyof GetGeneratedAudioResponses];
-
-export type ListLiveVoiceOptionsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/v1/media/live/options';
-};
-
-export type ListLiveVoiceOptionsErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ListLiveVoiceOptionsError = ListLiveVoiceOptionsErrors[keyof ListLiveVoiceOptionsErrors];
-
-export type ListLiveVoiceOptionsResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        voices: {
-            openai: Array<string>;
-            google: Array<string>;
-        };
-        languages: Array<{
-            id: string;
-            label: string;
-        }>;
-    };
-};
-
-export type ListLiveVoiceOptionsResponse = ListLiveVoiceOptionsResponses[keyof ListLiveVoiceOptionsResponses];
-
-export type StartLiveVoiceData = {
-    body: {
-        provider: 'openai' | 'xai' | 'google';
-        accountId: string;
-        voiceId?: string;
-        language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
-        agentId: string;
-        conversationId?: string;
-        backend?: {
+        conversationModel: {
             provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
             accountId: string;
             modelId: string;
-        };
+        } | null;
+        webSearchProvider: 'tavily' | 'brave' | null;
+        audioAccountId: string | null;
+        liveVoice: {
+            provider: 'openai' | 'xai' | 'google';
+            accountId: string;
+            voiceId?: string;
+            language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+        } | {
+            disabled: true;
+        } | null;
+        speech: {
+            provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+            accountId: string;
+            language?: string;
+            voiceId: string;
+        } | null;
+        imageGenerationModel: {
+            provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+            accountId: string;
+            modelId: string;
+        } | null;
+    };
+};
+
+export type GetGatewayDefaultsResponse = GetGatewayDefaultsResponses[keyof GetGatewayDefaultsResponses];
+
+export type UpdateGatewayDefaultsData = {
+    body: {
+        conversationModel?: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+        } | null;
+        webSearchProvider?: 'tavily' | 'brave' | null;
+        audioAccountId?: string | null;
+        liveVoice?: {
+            provider: 'openai' | 'xai' | 'google';
+            accountId: string;
+            voiceId?: string;
+            language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+        } | {
+            disabled: true;
+        } | null;
+        speech?: {
+            provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+            accountId: string;
+            language?: string;
+            voiceId: string;
+        } | null;
+        imageGenerationModel?: {
+            provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+            accountId: string;
+            modelId: string;
+        } | null;
     };
     path?: never;
     query?: never;
-    url: '/v1/media/live';
+    url: '/v1/settings/defaults';
 };
 
-export type StartLiveVoiceErrors = {
+export type UpdateGatewayDefaultsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type UpdateGatewayDefaultsError = UpdateGatewayDefaultsErrors[keyof UpdateGatewayDefaultsErrors];
+
+export type UpdateGatewayDefaultsResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        conversationModel: {
+            provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+            accountId: string;
+            modelId: string;
+        } | null;
+        webSearchProvider: 'tavily' | 'brave' | null;
+        audioAccountId: string | null;
+        liveVoice: {
+            provider: 'openai' | 'xai' | 'google';
+            accountId: string;
+            voiceId?: string;
+            language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+        } | {
+            disabled: true;
+        } | null;
+        speech: {
+            provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+            accountId: string;
+            language?: string;
+            voiceId: string;
+        } | null;
+        imageGenerationModel: {
+            provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+            accountId: string;
+            modelId: string;
+        } | null;
+    };
+};
+
+export type UpdateGatewayDefaultsResponse = UpdateGatewayDefaultsResponses[keyof UpdateGatewayDefaultsResponses];
+
+export type GetAgentDefaultsData = {
+    body?: never;
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/defaults';
+};
+
+export type GetAgentDefaultsErrors = {
     /**
      * Default Response
      */
@@ -6560,13 +7286,163 @@ export type StartLiveVoiceErrors = {
     /**
      * Default Response
      */
-    409: {
+    503: {
+        error: string;
+    };
+};
+
+export type GetAgentDefaultsError = GetAgentDefaultsErrors[keyof GetAgentDefaultsErrors];
+
+export type GetAgentDefaultsResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        inherited: {
+            conversationModel: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider: 'tavily' | 'brave' | null;
+            audioAccountId: string | null;
+            liveVoice: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
+            speech: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        overrides: {
+            conversationModel?: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider?: 'tavily' | 'brave' | null;
+            audioAccountId?: string | null;
+            liveVoice?: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
+            speech?: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel?: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        effective: {
+            conversationModel: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider: 'tavily' | 'brave' | null;
+            audioAccountId: string | null;
+            liveVoice: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
+            speech: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+    };
+};
+
+export type GetAgentDefaultsResponse = GetAgentDefaultsResponses[keyof GetAgentDefaultsResponses];
+
+export type SaveAgentDefaultsData = {
+    body: {
+        values: {
+            conversationModel?: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider?: 'tavily' | 'brave' | null;
+            audioAccountId?: string | null;
+            liveVoice?: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
+            speech?: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel?: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        inherit: Array<'conversationModel' | 'webSearchProvider' | 'audioAccountId' | 'liveVoice' | 'speech' | 'imageGenerationModel'>;
+    };
+    path: {
+        agentId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/defaults';
+};
+
+export type SaveAgentDefaultsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
         error: string;
     };
     /**
      * Default Response
      */
-    502: {
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
         error: string;
     };
     /**
@@ -6577,831 +7453,140 @@ export type StartLiveVoiceErrors = {
     };
 };
 
-export type StartLiveVoiceError = StartLiveVoiceErrors[keyof StartLiveVoiceErrors];
+export type SaveAgentDefaultsError = SaveAgentDefaultsErrors[keyof SaveAgentDefaultsErrors];
 
-export type StartLiveVoiceResponses = {
+export type SaveAgentDefaultsResponses = {
     /**
      * Default Response
+     */
+    200: {
+        inherited: {
+            conversationModel: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider: 'tavily' | 'brave' | null;
+            audioAccountId: string | null;
+            liveVoice: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
+            speech: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        overrides: {
+            conversationModel?: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider?: 'tavily' | 'brave' | null;
+            audioAccountId?: string | null;
+            liveVoice?: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
+            speech?: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel?: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+        effective: {
+            conversationModel: {
+                provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+                accountId: string;
+                modelId: string;
+            } | null;
+            webSearchProvider: 'tavily' | 'brave' | null;
+            audioAccountId: string | null;
+            liveVoice: {
+                provider: 'openai' | 'xai' | 'google';
+                accountId: string;
+                voiceId?: string;
+                language?: 'pt-BR' | 'pt-PT' | 'en-US' | 'en-GB' | 'es-MX' | 'es-ES' | 'fr-FR' | 'de-DE' | 'it-IT' | 'ja-JP' | 'ko-KR' | 'hi-IN' | 'cmn-CN';
+            } | {
+                disabled: true;
+            } | null;
+            speech: {
+                provider: 'google' | 'groq' | 'openai' | 'openrouter' | 'xai';
+                accountId: string;
+                language?: string;
+                voiceId: string;
+            } | null;
+            imageGenerationModel: {
+                provider: 'openai' | 'google' | 'xai' | 'openrouter' | 'replicate';
+                accountId: string;
+                modelId: string;
+            } | null;
+        };
+    };
+};
+
+export type SaveAgentDefaultsResponse = SaveAgentDefaultsResponses[keyof SaveAgentDefaultsResponses];
+
+export type FollowGatewayEventsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The decimal cursor from the last processed event.
+         */
+        'last-event-id'?: string;
+    };
+    path?: never;
+    query?: {
+        includeMemories?: 'true';
+        includeDefaults?: 'true';
+    };
+    url: '/v1/events';
+};
+
+export type FollowGatewayEventsErrors = {
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type FollowGatewayEventsError = FollowGatewayEventsErrors[keyof FollowGatewayEventsErrors];
+
+export type FollowGatewayEventsResponses = {
+    /**
+     * Server-sent events. Each data frame carries a GatewayEvent and its cursor as the SSE id.
      */
     200: string;
 };
 
-export type StartLiveVoiceResponse = StartLiveVoiceResponses[keyof StartLiveVoiceResponses];
-
-export type SendLiveVoiceAudioData = {
-    body: {
-        frames: Array<string>;
-    };
-    path: {
-        sessionId: string;
-    };
-    query?: never;
-    url: '/v1/media/live/{sessionId}/audio';
-};
-
-export type SendLiveVoiceAudioErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type SendLiveVoiceAudioError = SendLiveVoiceAudioErrors[keyof SendLiveVoiceAudioErrors];
-
-export type SendLiveVoiceAudioResponses = {
-    /**
-     * Default Response
-     */
-    204: void;
-};
-
-export type SendLiveVoiceAudioResponse = SendLiveVoiceAudioResponses[keyof SendLiveVoiceAudioResponses];
-
-export type SendLiveVoiceMessageData = {
-    body: {
-        id: string;
-        content: string | Array<{
-            type: 'text';
-            text: string;
-        } | {
-            type: 'image';
-            mediaType: string;
-            data: string;
-            filename?: string;
-        } | {
-            type: 'file';
-            mediaType: string;
-            data: string;
-            filename?: string;
-        }>;
-    };
-    path: {
-        sessionId: string;
-    };
-    query?: never;
-    url: '/v1/media/live/{sessionId}/message';
-};
-
-export type SendLiveVoiceMessageErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type SendLiveVoiceMessageError = SendLiveVoiceMessageErrors[keyof SendLiveVoiceMessageErrors];
-
-export type SendLiveVoiceMessageResponses = {
-    /**
-     * Default Response
-     */
-    202: {
-        conversationId: string;
-        delegated: boolean;
-    };
-};
-
-export type SendLiveVoiceMessageResponse = SendLiveVoiceMessageResponses[keyof SendLiveVoiceMessageResponses];
-
-export type EndLiveVoiceData = {
-    body?: never;
-    path: {
-        sessionId: string;
-    };
-    query?: never;
-    url: '/v1/media/live/{sessionId}';
-};
-
-export type EndLiveVoiceErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type EndLiveVoiceError = EndLiveVoiceErrors[keyof EndLiveVoiceErrors];
-
-export type EndLiveVoiceResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        conversationId: string;
-    };
-    /**
-     * Default Response
-     */
-    204: void;
-};
-
-export type EndLiveVoiceResponse = EndLiveVoiceResponses[keyof EndLiveVoiceResponses];
-
-export type MarketplaceCatalogData = {
-    body: {
-        repository: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/v1/marketplace/catalog';
-};
-
-export type MarketplaceCatalogErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type MarketplaceCatalogError = MarketplaceCatalogErrors[keyof MarketplaceCatalogErrors];
-
-export type MarketplaceCatalogResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        repository: string;
-        commit: string;
-        name: string;
-        entries: Array<{
-            name: string;
-            description?: string;
-            category?: string;
-            available: boolean;
-            reason?: string;
-        }>;
-    };
-};
-
-export type MarketplaceCatalogResponse = MarketplaceCatalogResponses[keyof MarketplaceCatalogResponses];
-
-export type MarketplacePreviewData = {
-    body: {
-        repository: string;
-        commit: string;
-        plugin: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/v1/marketplace/preview';
-};
-
-export type MarketplacePreviewErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type MarketplacePreviewError = MarketplacePreviewErrors[keyof MarketplacePreviewErrors];
-
-export type MarketplacePreviewResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        name: string;
-        unsupported: Array<string>;
-        skills: Array<{
-            path: string;
-            name: string;
-            description: string;
-            instructions: string;
-        }>;
-    };
-};
-
-export type MarketplacePreviewResponse = MarketplacePreviewResponses[keyof MarketplacePreviewResponses];
-
-export type MarketplaceInstallData = {
-    body: {
-        repository: string;
-        commit: string;
-        plugin: string;
-        paths: Array<string>;
-    };
-    path?: never;
-    query?: never;
-    url: '/v1/marketplace/install';
-};
-
-export type MarketplaceInstallErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type MarketplaceInstallError = MarketplaceInstallErrors[keyof MarketplaceInstallErrors];
-
-export type MarketplaceInstallResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        installed: Array<string>;
-        skipped: Array<string>;
-    };
-};
-
-export type MarketplaceInstallResponse = MarketplaceInstallResponses[keyof MarketplaceInstallResponses];
-
-export type ListAgentMemoriesData = {
-    body?: never;
-    path: {
-        agentId: string;
-    };
-    query?: {
-        query?: string;
-        kind?: 'permanent' | 'flash';
-        limit?: number;
-        offset?: number;
-    };
-    url: '/v1/agents/{agentId}/memories';
-};
-
-export type ListAgentMemoriesErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type ListAgentMemoriesError = ListAgentMemoriesErrors[keyof ListAgentMemoriesErrors];
-
-export type ListAgentMemoriesResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        items: Array<{
-            key: string;
-            content: string;
-            version: number;
-            sourceConversationId: string | null;
-            updatedAt: string;
-            expiresAt: string | null;
-            links: Array<string>;
-        }>;
-        nextOffset: number | null;
-    };
-};
-
-export type ListAgentMemoriesResponse = ListAgentMemoriesResponses[keyof ListAgentMemoriesResponses];
-
-export type DeleteAgentMemoryData = {
-    body?: never;
-    path: {
-        agentId: string;
-        key: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/v1/agents/{agentId}/memories/{key}';
-};
-
-export type DeleteAgentMemoryErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type DeleteAgentMemoryError = DeleteAgentMemoryErrors[keyof DeleteAgentMemoryErrors];
-
-export type DeleteAgentMemoryResponses = {
-    /**
-     * Default Response
-     */
-    204: void;
-};
-
-export type DeleteAgentMemoryResponse = DeleteAgentMemoryResponses[keyof DeleteAgentMemoryResponses];
-
-export type GetAgentMemoryData = {
-    body?: never;
-    path: {
-        agentId: string;
-        key: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/memories/{key}';
-};
-
-export type GetAgentMemoryErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type GetAgentMemoryError = GetAgentMemoryErrors[keyof GetAgentMemoryErrors];
-
-export type GetAgentMemoryResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        key: string;
-        content: string;
-        version: number;
-        sourceConversationId: string | null;
-        updatedAt: string;
-        expiresAt: string | null;
-        links: Array<string>;
-    };
-};
-
-export type GetAgentMemoryResponse = GetAgentMemoryResponses[keyof GetAgentMemoryResponses];
-
-export type SaveAgentMemoryData = {
-    body: {
-        content: string;
-        expectedVersion: number;
-        flash?: boolean;
-        expiresInHours?: number;
-    };
-    path: {
-        agentId: string;
-        key: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/memories/{key}';
-};
-
-export type SaveAgentMemoryErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type SaveAgentMemoryError = SaveAgentMemoryErrors[keyof SaveAgentMemoryErrors];
-
-export type SaveAgentMemoryResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        key: string;
-        content: string;
-        version: number;
-        sourceConversationId: string | null;
-        updatedAt: string;
-        expiresAt: string | null;
-        links: Array<string>;
-    };
-};
-
-export type SaveAgentMemoryResponse = SaveAgentMemoryResponses[keyof SaveAgentMemoryResponses];
-
-export type UnlinkAgentMemoriesData = {
-    body?: never;
-    path: {
-        agentId: string;
-        key: string;
-        linkedKey: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/memories/{key}/links/{linkedKey}';
-};
-
-export type UnlinkAgentMemoriesErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type UnlinkAgentMemoriesError = UnlinkAgentMemoriesErrors[keyof UnlinkAgentMemoriesErrors];
-
-export type UnlinkAgentMemoriesResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        key: string;
-        content: string;
-        version: number;
-        sourceConversationId: string | null;
-        updatedAt: string;
-        expiresAt: string | null;
-        links: Array<string>;
-    };
-};
-
-export type UnlinkAgentMemoriesResponse = UnlinkAgentMemoriesResponses[keyof UnlinkAgentMemoriesResponses];
-
-export type LinkAgentMemoriesData = {
-    body?: never;
-    path: {
-        agentId: string;
-        key: string;
-        linkedKey: string;
-    };
-    query?: never;
-    url: '/v1/agents/{agentId}/memories/{key}/links/{linkedKey}';
-};
-
-export type LinkAgentMemoriesErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type LinkAgentMemoriesError = LinkAgentMemoriesErrors[keyof LinkAgentMemoriesErrors];
-
-export type LinkAgentMemoriesResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        key: string;
-        content: string;
-        version: number;
-        sourceConversationId: string | null;
-        updatedAt: string;
-        expiresAt: string | null;
-        links: Array<string>;
-    };
-};
-
-export type LinkAgentMemoriesResponse = LinkAgentMemoriesResponses[keyof LinkAgentMemoriesResponses];
-
-export type PostHooksEmailByChannelIdData = {
-    body?: never;
-    path: {
-        channelId: string;
-    };
-    query?: never;
-    url: '/hooks/email/{channelId}';
-};
-
-export type PostHooksEmailByChannelIdErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    502: {
-        error: string;
-    };
-};
-
-export type PostHooksEmailByChannelIdError = PostHooksEmailByChannelIdErrors[keyof PostHooksEmailByChannelIdErrors];
-
-export type PostHooksEmailByChannelIdResponses = {
-    /**
-     * Default Response
-     */
-    202: {
-        accepted: true;
-    };
-};
-
-export type PostHooksEmailByChannelIdResponse = PostHooksEmailByChannelIdResponses[keyof PostHooksEmailByChannelIdResponses];
-
-export type GetOpenaiV1ModelsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/openai/v1/models';
-};
-
-export type GetOpenaiV1ModelsResponses = {
-    /**
-     * Default Response
-     */
-    200: unknown;
-};
-
-export type PostOpenaiV1ChatCompletionsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/openai/v1/chat/completions';
-};
-
-export type PostOpenaiV1ChatCompletionsResponses = {
-    /**
-     * Default Response
-     */
-    200: unknown;
-};
+export type FollowGatewayEventsResponse = FollowGatewayEventsResponses[keyof FollowGatewayEventsResponses];

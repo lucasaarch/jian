@@ -2,7 +2,6 @@ import { House, Settings2, Shapes } from 'lucide-react';
 import { type ComponentProps, useEffect, useEffectEvent } from 'react';
 import type { WorkspaceNavigation } from '../../hooks/workspace/useWorkspaceNavigation';
 import { mac } from '../../lib/window/platform';
-import { GroupsSidebar } from '../groups/GroupsSidebar';
 import { LayoutGridPlus } from '../icons/LayoutGridPlus';
 import { RailButton } from '../shell/RailButton';
 import { useShell } from '../shell/shellContext';
@@ -120,10 +119,7 @@ export function WorkspaceSidebar({
               onGo={(section) => go({ kind: 'customize', section })}
             />
           ) : (
-            <AgentList
-              {...agentList}
-              groups={<GroupsSidebar gateways={agentList.gateways} navigation={navigation} />}
-            />
+            <AgentList {...agentList} />
           )}
         </WorkspacePages>
       </Sidebar>

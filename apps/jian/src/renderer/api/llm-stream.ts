@@ -3,7 +3,10 @@ import type { EventSourceMessage } from 'eventsource-parser/stream';
 import { GatewayHttpError } from './errors';
 import { readSseFrames } from './sse';
 
-type StreamRequest = (signal?: AbortSignal) => Promise<{ response?: Response; error?: unknown }>;
+type StreamRequest = (
+  signal?: AbortSignal,
+  cursor?: string,
+) => Promise<{ response?: Response; error?: unknown }>;
 
 class LlmStreamInterruptedError extends Error {
   constructor(options?: ErrorOptions) {
@@ -38,9 +41,13 @@ function parseEvent(frame: EventSourceMessage): LlmStreamEvent {
   return data as LlmStreamEvent;
 }
 
-export async function* readLlmStream(request: StreamRequest): AsyncGenerator<LlmStreamEvent> {
+export async function* readLlmStream(
+  request: StreamRequest,
+  onCursor?: (cursor: string) => void,
+): AsyncGenerator<LlmStreamEvent> {
   for await (const frame of readSseFrames(request, { maxBufferSize: 32 * 1024 * 1024 })) {
     const event = parseEvent(frame);
+    if (frame.id && /^[1-9]\d{0,9}$/.test(frame.id)) onCursor?.(frame.id);
     yield event;
     if (event.type === 'finish' || event.type === 'error') return;
   }
@@ -52,9 +59,15 @@ export async function* readResumableLlmStream(
   signal?: AbortSignal,
   onReconnect?: () => void,
 ): AsyncGenerator<LlmStreamEvent> {
+  let cursor: string | undefined;
   try {
     signal?.throwIfAborted();
-    yield* readLlmStream(() => request(signal));
+    yield* readLlmStream(
+      () => request(signal),
+      (id) => {
+        cursor = id;
+      },
+    );
     return;
   } catch (error) {
     signal?.throwIfAborted();
@@ -63,7 +76,7 @@ export async function* readResumableLlmStream(
 
   onReconnect?.();
   try {
-    yield* readLlmStream(() => reconnect(request, signal));
+    yield* readLlmStream(() => reconnect(request, signal, cursor));
   } catch (error) {
     signal?.throwIfAborted();
     // A transport abort can also come from Electron switching the gateway connection.
@@ -83,7 +96,7 @@ function canReconnect(error: unknown) {
   );
 }
 
-async function reconnect(request: StreamRequest, signal?: AbortSignal) {
+async function reconnect(request: StreamRequest, signal?: AbortSignal, cursor?: string) {
   const timeout = new AbortController();
   const reconnectSignal = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal;
   const deadline = setTimeout(
@@ -97,7 +110,7 @@ async function reconnect(request: StreamRequest, signal?: AbortSignal) {
       await waitForReplay(Math.min(250 * 2 ** retry, 1000), reconnectSignal);
       let result: Awaited<ReturnType<StreamRequest>>;
       try {
-        result = await request(reconnectSignal);
+        result = await request(reconnectSignal, cursor);
       } catch (error) {
         reconnectSignal.throwIfAborted();
         if (!canReconnect(error) || retry >= 9) throw error;

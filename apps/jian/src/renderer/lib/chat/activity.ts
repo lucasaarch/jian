@@ -1,11 +1,18 @@
 import type { LlmStreamEvent } from '@jian/protocol';
 
+export const thinkingStatus = 'Thinking';
+export const reviewingResultsStatus = 'Reviewing tool results';
+export const writingReplyStatus = 'Writing a reply';
+export const reconnectingStatus = 'Reconnecting…';
+
 type ToolEvent = Extract<LlmStreamEvent, { type: 'tool-call' | 'tool-result' }>;
 
 export interface ToolActivity {
   id: string;
   name: string;
   offset: number;
+  phase?: 'queued' | 'running';
+  target?: string;
   query?: string;
   imagePrompt?: string;
   imageId?: string;
@@ -58,7 +65,13 @@ export function appendToolEvent(
         )
       : [...activities, { id, name: toolName(name, undefined), offset, result, ...attachment }];
   }
-  if (existing) return [...activities];
+  if (existing) {
+    if (event.phase !== 'running' || existing.result || existing.phase === 'running')
+      return [...activities];
+    return activities.map((activity) =>
+      activity === existing ? { ...activity, phase: 'running' } : activity,
+    );
+  }
   const args = record(event.input);
   const query = record(args?.arguments) ?? args;
   const search = query?.query ?? query?.q ?? query?.queries;
@@ -75,6 +88,8 @@ export function appendToolEvent(
       id,
       name: label,
       offset,
+      phase: event.phase,
+      target: fileTarget(label, args),
       imagePrompt:
         name === 'generate_image' && typeof args?.prompt === 'string'
           ? args.prompt.trim().slice(0, 4_000) || undefined
@@ -95,8 +110,10 @@ export function readToolEvent(value: unknown): ToolEvent | undefined {
   const part = record(value);
   if (!part || typeof part.toolCallId !== 'string' || typeof part.toolName !== 'string') return;
   const { toolCallId, toolName } = part;
-  if (part.type === 'tool-call')
-    return { type: 'tool-call', toolCallId, toolName, input: part.input };
+  if (part.type === 'tool-call') {
+    const phase = part.phase === 'queued' || part.phase === 'running' ? part.phase : undefined;
+    return { type: 'tool-call', toolCallId, toolName, input: part.input, phase };
+  }
   if (part.type === 'tool-result') {
     return {
       type: 'tool-result',
@@ -105,6 +122,43 @@ export function readToolEvent(value: unknown): ToolEvent | undefined {
       output: part.output,
       isError: part.isError === true,
     };
+  }
+}
+
+export function currentTool(calls: readonly ToolActivity[]) {
+  return (
+    calls.find(({ phase, result }) => phase === 'running' && !result) ??
+    // Gateways that do not advertise a phase execute the batch in order, too.
+    calls.find(({ phase, result }) => !phase && !result)
+  );
+}
+
+function fileTarget(name: string, args: ReturnType<typeof record>) {
+  if (name === 'read_file' && Array.isArray(args?.paths)) return shortTarget(args.paths[0]);
+  if (name === 'edit_file' && Array.isArray(args?.files))
+    return shortTarget(record(args.files[0])?.path);
+  if (name === 'write_file') return shortTarget(args?.path);
+}
+
+function shortTarget(input: unknown) {
+  return typeof input === 'string' ? input.replace(/\s+/g, ' ').trim().slice(0, 120) : undefined;
+}
+
+export function toolProgress({ name, target }: { name: string; target?: string }) {
+  const subject = shortTarget(target);
+  const label = toolCaption(name).active;
+  if (!subject) return label;
+  if (isWebSearch(name)) return `${label} for “${subject}”`;
+  const file = subject.split(/[\\/]/).at(-1);
+  switch (name) {
+    case 'read_file':
+      return file ? `Reading ${file}` : label;
+    case 'write_file':
+      return file ? `Writing ${file}` : label;
+    case 'edit_file':
+      return file ? `Editing ${file}` : label;
+    default:
+      return label;
   }
 }
 
@@ -117,6 +171,18 @@ export function isWebSearch(name: string): boolean {
 export function toolCaption(name: string): { active: string; complete: string } {
   if (isWebSearch(name)) return { active: 'Searching the web', complete: 'Searched the web' };
   switch (name) {
+    case 'browser_open':
+      return { active: 'Opening the browser', complete: 'Opened the browser' };
+    case 'browser_snapshot':
+      return { active: 'Reading the page', complete: 'Read the page' };
+    case 'browser_act':
+      return { active: 'Interacting with the page', complete: 'Interacted with the page' };
+    case 'read_file':
+      return { active: 'Reading files', complete: 'Read files' };
+    case 'write_file':
+      return { active: 'Writing a file', complete: 'Wrote a file' };
+    case 'edit_file':
+      return { active: 'Editing files', complete: 'Edited files' };
     case 'list_conversation_files':
       return { active: 'Finding attachments', complete: 'Found conversation files' };
     case 'read_conversation_file':
@@ -144,15 +210,21 @@ export function toolCaption(name: string): { active: string; complete: string } 
     case 'call_memory_tool':
     case 'run_memory_program':
       return { active: 'Working with memories', complete: 'Used memory tools' };
+    case 'read_memories':
+    case 'get_memory':
     case 'memory.read_memories':
     case 'memory.get_memory':
       return { active: 'Reading memories', complete: 'Read memories' };
+    case 'remember':
     case 'memory.remember':
       return { active: 'Saving a memory', complete: 'Saved a memory' };
+    case 'forget_memory':
     case 'memory.forget_memory':
       return { active: 'Deleting a memory', complete: 'Deleted a memory' };
+    case 'link_memories':
     case 'memory.link_memories':
       return { active: 'Linking memories', complete: 'Linked memories' };
+    case 'unlink_memories':
     case 'memory.unlink_memories':
       return { active: 'Removing a memory link', complete: 'Removed a memory link' };
     case 'load_skill':

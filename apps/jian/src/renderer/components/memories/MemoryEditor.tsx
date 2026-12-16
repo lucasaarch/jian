@@ -1,12 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { GatewayHttpError } from '../../api/errors';
-import {
-  type AgentMemory,
-  type MemoryWrite,
-  memoriesKey,
-  memoryMutations,
-} from '../../queries/memories';
+import { type AgentMemory, type MemoryWrite, memoryMutations } from '../../queries/memories';
 import { Markdown } from '../chat/Markdown';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -22,14 +16,12 @@ export function MemoryEditor({
   memory,
   onCancel,
   onSaved,
-  onReload,
 }: {
   gatewayId: string;
   agentId: string;
   memory?: AgentMemory;
   onCancel: () => void;
   onSaved: (key: string) => void;
-  onReload?: () => void;
 }) {
   const client = useQueryClient();
   const save = useMutation(memoryMutations(client, gatewayId, agentId).save);
@@ -40,8 +32,6 @@ export function MemoryEditor({
   const [duration, setDuration] = useState('24');
   const [preview, setPreview] = useState(false);
   const contentId = useId();
-  const incoming = Boolean(base && memory?.version !== base.version);
-  const conflict = save.error instanceof GatewayHttpError && save.error.status === 409;
   const hours = Number(duration);
   const valid =
     /^[a-z0-9_-]{1,100}$/.test(key) &&
@@ -65,17 +55,14 @@ export function MemoryEditor({
       className="grid min-w-0 gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!valid || !changed || incoming || save.isPending) return;
-        const body: MemoryWrite = { content, expectedVersion: base?.version ?? 0 };
+        if (!valid || !changed || save.isPending) return;
+        const body: MemoryWrite = { content, mode: base ? 'update' : 'create' };
         if (lifetime !== 'keep') body.flash = lifetime === 'flash';
         if (lifetime === 'flash') body.expiresInHours = hours;
         save.mutate(
           { key, body },
           {
             onSuccess: (record) => onSaved(record.key),
-            onError: () => {
-              void client.invalidateQueries({ queryKey: memoriesKey(gatewayId, agentId) });
-            },
           },
         );
       }}
@@ -153,11 +140,6 @@ export function MemoryEditor({
           />
         )}
       </div>
-      {incoming ? (
-        <p role="alert" className="text-sm text-bad-ink">
-          This memory changed while you were editing.
-        </p>
-      ) : null}
       {save.isError ? (
         <p role="alert" className="text-sm text-bad-ink">
           {save.error.message}
@@ -173,17 +155,12 @@ export function MemoryEditor({
         >
           Cancel
         </Button>
-        {onReload && (incoming || conflict) ? (
-          <Button type="button" size="field" onClick={onReload} disabled={save.isPending}>
-            Reload saved memory
-          </Button>
-        ) : null}
         <Button
           type="submit"
           size="field"
           variant="primary"
           className="ml-auto"
-          disabled={!valid || !changed || incoming || save.isPending}
+          disabled={!valid || !changed || save.isPending}
         >
           {save.isPending ? 'Saving…' : base ? 'Save memory' : 'Create memory'}
         </Button>

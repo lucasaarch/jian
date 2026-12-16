@@ -40,7 +40,7 @@ export function useTurnBrowser(composerFocus: number) {
       const access = AbortSignal.any([visible.signal, signal]);
       const handled = new Set<string>();
       const key = browserScopeKey(scope);
-      return async (event: BrowserRequest, conversationId: string | undefined) => {
+      return async (event: BrowserRequest, conversationId: string | undefined, replay = false) => {
         const { requestId, command } = event;
         if (
           !conversationId ||
@@ -49,13 +49,27 @@ export function useTurnBrowser(composerFocus: number) {
           handled.has(requestId)
         )
           return;
-        handled.add(requestId);
         const selection = useWorkspaceStore.getState().selection;
         let reply: InspectorReply;
         // The Inspector keeps its draft key until the first reply completes.
         if (access.aborted || !selection || browserScopeKey(selection) !== key) {
+          if (!channel) return;
           reply = { error: 'Open this conversation in Jian Desktop to use its browser.' };
         } else {
+          if (
+            !channel &&
+            !(await llmApi.claimBrowser(
+              scope.gatewayId,
+              { id: scope.agentId, conversationId },
+              requestId,
+              access,
+              replay,
+            ))
+          ) {
+            return;
+          }
+          handled.add(requestId);
+          access.throwIfAborted();
           reveal.current();
           const stop = () => bridge.cancelControl(requestId);
           access.addEventListener('abort', stop, { once: true });
@@ -69,6 +83,7 @@ export function useTurnBrowser(composerFocus: number) {
             access.removeEventListener('abort', stop);
           }
         }
+        handled.add(requestId);
         signal.throwIfAborted();
         if (channel)
           return channelsApi.answerBrowser(

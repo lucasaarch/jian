@@ -1,10 +1,8 @@
 import { motion, useReducedMotion } from 'motion/react';
 import type { IdentityDraft } from '../../lib/agents/identity';
-import { agentRoles } from '../../lib/agents/roles';
 import { SETTLE_EASE } from '../../lib/animation/easing';
 import { AgentFace } from '../avatar/AgentFace';
 import { FaceActions } from '../avatar/FaceActions';
-import { Button } from '../ui/Button';
 import { AgentNameInput } from './AgentNameInput';
 
 interface IdentityStepProps {
@@ -18,7 +16,7 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
   const still = useReducedMotion() ?? false;
 
   return (
-    <div className="grid gap-7">
+    <div className="grid pb-8">
       <motion.section
         aria-label="Agent preview"
         initial={still ? false : { opacity: 0, y: 18 }}
@@ -47,39 +45,6 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
           disabled={disabled}
         />
       </motion.section>
-
-      <motion.fieldset
-        disabled={disabled}
-        initial={still ? false : { opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: still ? 0 : 0.6, delay: still ? 0 : 0.2, ease: SETTLE_EASE }}
-        className="grid w-full justify-items-center gap-3 border-0 p-0 pb-8 text-center"
-      >
-        <legend className="text-base font-semibold">Choose a role</legend>
-        <p className="text-sm text-muted">
-          Pick a starting point. You can customize your agent later.
-        </p>
-        <div className="mt-6 flex w-full max-w-140 flex-wrap justify-center gap-2">
-          {agentRoles.map((role) => {
-            const selected = draft.roleId === role.id;
-
-            return (
-              <Button
-                key={role.id}
-                type="button"
-                size="sm"
-                variant={selected ? 'primary' : 'outline'}
-                aria-pressed={selected}
-                disabled={disabled}
-                onClick={() => change({ ...draft, roleId: role.id })}
-                className="px-4 text-center"
-              >
-                {role.name}
-              </Button>
-            );
-          })}
-        </div>
-      </motion.fieldset>
     </div>
   );
 }

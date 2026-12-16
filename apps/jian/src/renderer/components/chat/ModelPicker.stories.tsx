@@ -5,7 +5,7 @@ import { Shell } from '../shell/Shell';
 import { AgentPage } from './AgentPage';
 
 const gatewayId = 'model-picker-fixture';
-const agent = { id: 'model-picker-agent', name: 'Mira', avatar: null, role: 'developer' as const };
+const agent = { id: 'model-picker-agent', name: 'Mira', avatar: null };
 
 function ModelPickerExample() {
   return (

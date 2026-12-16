@@ -3,6 +3,9 @@
   "version": "0.0.0-dev",
   "private": true,
   "type": "module",
+  "imports": {
+    "#gateway/*": "./dist/src/*"
+  },
   "files": [
     "dist/src",
     "migrations"
@@ -13,16 +16,10 @@
   },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "start": "node --env-file-if-exists=../../.env dist/src/main.js",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "test:integration": "vitest run tests/platform/database.integration.test.ts",
-    "db:generate": "drizzle-kit generate",
-    "bench:runtime": "tsx bench/runtime-replay.ts",
-    "bench:cache-live": "tsx bench/live-prompt-cache.ts"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.58",
@@ -33,21 +30,19 @@
     "@fastify/swagger": "^9.9.6",
     "@fastify/type-provider-zod": "^1.0.4",
     "@libav.js/variant-default-cli": "6.11.9",
-    "@napi-rs/keyring": "^2.1.2",
     "@redis/client": "^6.4.0",
     "@scalar/fastify-api-reference": "^1.87.1",
     "ai": "^7.0.108",
-    "awilix": "^14.0.1",
     "baileys": "7.2.2",
     "cron-parser": "5.10.1",
     "drizzle-orm": "^0.45.2",
     "embedded-postgres": "18.7.0-beta.19",
     "fastify": "^5.12.7",
+    "jose": "6.3.1",
     "mpg123-decoder": "^1.0.3",
     "pg": "^8.23.0",
     "pino": "^10.4.0",
     "qrcode": "1.5.4",
-    "quickjs-emscripten": "0.32.0",
     "smol-toml": "1.9.1",
     "yaml": "2.9.1",
     "zod": "^4.6.6"
@@ -56,11 +51,9 @@
     "@types/node": "^26.6.2",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
-    "@vitest/coverage-v8": "^5.1.2",
     "drizzle-kit": "^0.31.10",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vitest": "^5.0.3"
+    "typescript": "^7.0.2"
   },
   "license": "Apache-2.0"
 }

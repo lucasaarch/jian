@@ -1,25 +1,5 @@
-import { createJianContainer } from './container.js';
-import { GracefulShutdown } from './core/graceful-shutdown.js';
-import type { JianGateway } from './core/jian-gateway.js';
-import { config } from './platform/config/config.js';
-import type { JianHttpServer } from './platform/http/jian-http-server.js';
-import type { JianLogger } from './platform/logging/jian-logger.js';
-import type { MasterKeyring } from './platform/security/master-keyring.js';
-
-const container = createJianContainer(config);
-
-const gateway = container.resolve<JianGateway>('jianGateway');
-const logger = container.resolve<JianLogger>('logger');
-const masterKeyring = container.resolve<MasterKeyring>('masterKeyring');
-if (masterKeyring.source === 'os-keyring') {
-  logger.info(
-    masterKeyring.generatedLocalKey
-      ? 'Generated the local master key in the operating system keyring'
-      : 'Loaded the local master key from the operating system keyring',
-    { service: 'jian-gateway', account: 'master-key' },
-  );
-}
-const gracefulShutdown = new GracefulShutdown(gateway, logger);
+import type { createJianApp } from './app.js';
+import { error } from './logger.js';
 
 const desktop = (
   process as NodeJS.Process & {
@@ -49,24 +29,33 @@ process.on('SIGINT', requestStop);
 process.on('SIGTERM', requestStop);
 desktop?.on('message', onMessage);
 
+let app: ReturnType<typeof createJianApp> | undefined;
 try {
-  await gateway.start();
+  // Import the process configuration inside the startup boundary so Electron also
+  // receives startup-error when environment validation fails.
+  const { createJianApp: createApp } = await import('./app.js');
+  app = createApp();
+  const address = await app.start();
   if (desktop && !stopping) {
     desktop.postMessage({
       type: 'ready',
-      address: container.resolve<JianHttpServer>('httpServer').address,
+      address,
     });
   }
-} catch (error) {
-  logger.error('Failed to start Jian Gateway', { err: error });
+} catch (err) {
+  error('Failed to start Jian Gateway', { err });
   process.exitCode = 1;
   requestStop('SIGTERM');
   desktop?.postMessage({ type: 'startup-error' });
 }
 
 const signal = await stopped;
-await gracefulShutdown.shutdown(signal);
-await container.dispose();
+try {
+  await app?.stop(signal);
+} catch (err) {
+  error('Failed to shut down Jian Gateway', { signal, err });
+  process.exitCode = 1;
+}
 if (desktop) {
   desktop.off('message', onMessage);
   // Electron's utility process can stay alive on IPC handles after cleanup.

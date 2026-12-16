@@ -31,6 +31,10 @@ const officialPlugins = (
 
 const cloudFlowId = '310e973d-1fb9-4015-b5d2-17679e674ad6';
 const openCloudLink = fn(async (_url: string) => {});
+const mcpOAuthFlowId = '39305d75-23ed-42b0-83cb-f3a2e13f7237';
+const mcpOAuthState = 'a'.repeat(64);
+const mcpOAuthRedirect = 'http://127.0.0.1:43210/oauth/f84ca244f22f91184724b637e1d34d2f';
+const mcpAuthorizationUrl = `https://tools.example.com/authorize?state=${mcpOAuthState}`;
 
 const meta = {
   title: 'Workspace/Customize',
@@ -39,9 +43,23 @@ const meta = {
     const originalFetch = window.fetch;
     const originalBridge = window.jian;
     const cloud = id.endsWith('--connect-jian-cloud-accounts');
+    const customOAuth = id.endsWith('--connect-remote-mcp-with-o-auth');
     if (cloud) {
       openCloudLink.mockClear();
       window.jian = { ...originalBridge, openLink: openCloudLink };
+    }
+    if (customOAuth) {
+      window.jian = {
+        ...originalBridge,
+        mcpOAuth: {
+          prepare: async () => ({ id: 'fixture-callback', redirectUri: mcpOAuthRedirect }),
+          authorize: async (id, url) => {
+            expect({ id, url }).toEqual({ id: 'fixture-callback', url: mcpAuthorizationUrl });
+            return { code: 'fixture-code', state: mcpOAuthState };
+          },
+          cancel: async () => {},
+        },
+      };
     }
     const linked = { github: false, notion: false };
     let signedIn = false;
@@ -57,7 +75,7 @@ const meta = {
       useGatewaysStore.getState().setStatus('local', 'connected');
     }
     let skills: { name: string; description: string; version: number; available: boolean }[] = [];
-    let servers: { name: string; transport: 'http'; officialPlugin?: string }[] = detail
+    let servers: { name: string; transport: 'http' | 'stdio'; officialPlugin?: string }[] = detail
       ? [{ name: 'github-work', transport: 'http', officialPlugin: 'github' }]
       : [];
     let personal = false;
@@ -103,33 +121,25 @@ const meta = {
           error: retrying ? 'WhatsApp did not respond in time. Retrying automatically.' : null,
         });
       }
-      if (path === '/gateways/local/v1/cloud/account') {
-        const draft = {
-          id: cloudFlowId,
-          code: 'F091B8EF',
-          expiresAt: '2030-01-01T12:00:00Z',
-          authorizeUrl: 'https://github.com/login/oauth/authorize?state=cloud-account',
-        };
+      if (path === '/cloud/v1/cloud/account') {
         if (request.method === 'POST' && cloud) {
           accountStarted = true;
-          return Response.json(draft, { status: 201 });
+          return new Response(null, { status: 202 });
         }
         if (request.method === 'DELETE' && cloud) {
           signedIn = false;
           accountStarted = false;
           return new Response(null, { status: 204 });
         }
-        if (accountStarted && openCloudLink.mock.calls.some(([url]) => url === draft.authorizeUrl))
+        if (accountStarted && !signedIn) {
           signedIn = true;
+          return Response.json({ status: 'authorizing' });
+        }
         return Response.json(
-          signedIn
-            ? { status: 'connected', login: 'cloud-owner' }
-            : accountStarted
-              ? { status: 'authorizing', ...draft }
-              : { status: 'disconnected' },
+          signedIn ? { status: 'connected', login: 'cloud-owner' } : { status: 'disconnected' },
         );
       }
-      const cloudPrefix = '/gateways/local/v1/cloud/plugins';
+      const cloudPrefix = '/cloud/v1/cloud/plugins';
       if (signedIn && path.startsWith(`${cloudPrefix}/`)) {
         const plugin = path.includes('/github/') ? 'github' : 'notion';
         const connection =
@@ -172,6 +182,47 @@ const meta = {
         }
       }
       if (path === '/gateways/local/v1/local/plugins') return Response.json(officialPlugins);
+      if (/^\/gateways\/(?:local|cloud-fixture)\/v1\/mcp\/capabilities$/.test(path)) {
+        const local = path.startsWith('/gateways/local/');
+        return Response.json({ stdio: local, httpAuthenticationRequired: !local });
+      }
+      if (/^\/gateways\/(?:local|cloud-fixture)\/v1\/mcp\/servers$/.test(path)) {
+        if (request.method === 'GET') return Response.json(servers);
+        const body = await request.json();
+        if (id.endsWith('--connect-stdio-mcp')) {
+          expect(body).toEqual({
+            name: 'garden-tools',
+            command: 'node',
+            args: ['server.mjs'],
+          });
+        } else if (id.endsWith('--connect-remote-mcp-with-headers')) {
+          expect(body).toEqual({
+            name: 'garden-tools',
+            url: 'https://tools.example.com/mcp',
+            headers: { Authorization: 'Bearer fixture-token' },
+          });
+        } else {
+          expect(body).toEqual({ name: 'garden-tools', url: 'https://tools.example.com/mcp' });
+        }
+        servers = [{ name: body.name, transport: body.command ? 'stdio' : 'http' }];
+        return Response.json({ name: body.name }, { status: 201 });
+      }
+      if (customOAuth && path === '/gateways/cloud-fixture/v1/mcp/oauth') {
+        expect(await request.json()).toEqual({
+          name: 'garden-tools',
+          url: 'https://tools.example.com/mcp',
+          redirectUri: mcpOAuthRedirect,
+        });
+        return Response.json({ id: mcpOAuthFlowId, authorizationUrl: mcpAuthorizationUrl });
+      }
+      if (
+        customOAuth &&
+        path === `/gateways/cloud-fixture/v1/mcp/oauth/${mcpOAuthFlowId}/complete`
+      ) {
+        expect(await request.json()).toEqual({ code: 'fixture-code', state: mcpOAuthState });
+        servers = [{ name: 'garden-tools', transport: 'http' }];
+        return Response.json({ name: 'garden-tools' }, { status: 201 });
+      }
       if (path === '/gateways/local/v1/local/mcp/servers') {
         if (request.method === 'GET') return Response.json(servers);
         const body = await request.json();
@@ -189,8 +240,8 @@ const meta = {
         }
         if (path === '/gateways/local/v1/agents') {
           return Response.json([
-            { id: 'mira', name: 'Mira', role: 'Research', avatar: null, archived: false },
-            { id: 'sam', name: 'Sam', role: 'Engineering', avatar: null, archived: false },
+            { id: 'mira', name: 'Mira', avatar: null, archived: false },
+            { id: 'sam', name: 'Sam', avatar: null, archived: false },
           ]);
         }
         if (path === '/gateways/local/v1/local/plugins/github/accounts/github-work/tools') {
@@ -212,7 +263,7 @@ const meta = {
     };
     return () => {
       window.fetch = originalFetch;
-      if (cloud) window.jian = originalBridge;
+      if (cloud || customOAuth) window.jian = originalBridge;
       if (detail) {
         useGatewaysStore.setState({ gateways: gatewayState });
         useWorkspaceStore.setState(workspaceState);
@@ -245,20 +296,84 @@ export const CreateAndReadSkill: StoryObj<typeof meta> = {
 export const ConnectMcp: StoryObj<typeof meta> = {
   render: () => (
     <div className="flex h-dvh flex-col">
-      <PluginsPage local onImport={() => {}} />
+      <PluginsPage gatewayId="local" />
     </div>
   ),
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Connect MCP' }));
-    await userEvent.type(canvas.getByRole('textbox', { name: 'Name' }), 'garden-tools');
+    const form = within(await screen.findByRole('dialog', { name: 'Connect an MCP server' }));
+    await userEvent.type(form.getByRole('textbox', { name: 'Name' }), 'garden-tools');
     await userEvent.type(
-      canvas.getByRole('textbox', { name: 'Streamable HTTP URL' }),
+      form.getByRole('textbox', { name: 'Streamable HTTP URL' }),
       'https://tools.example.com/mcp',
     );
-    await userEvent.click(canvas.getByRole('button', { name: /^Connect$/ }));
+    await userEvent.click(form.getByRole('button', { name: /^Connect$/ }));
     await expect(
       await canvas.findByRole('button', { name: 'Disconnect garden-tools' }),
     ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  },
+};
+
+export const ConnectStdioMcp: StoryObj<typeof meta> = {
+  render: () => <PluginsPage gatewayId="local" />,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Connect MCP' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Connect an MCP server' }));
+    await userEvent.click(form.getByRole('combobox', { name: /Transport/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'STDIO' }));
+    await userEvent.type(form.getByRole('textbox', { name: 'Name' }), 'garden-tools');
+    await userEvent.type(form.getByRole('textbox', { name: 'Command' }), 'node');
+    await userEvent.type(form.getByRole('textbox', { name: /Arguments/ }), '[["server.mjs"]');
+    await userEvent.click(form.getByRole('button', { name: /^Connect$/ }));
+    await expect(
+      await canvas.findByRole('button', { name: 'Disconnect garden-tools' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  },
+};
+
+export const ConnectRemoteMcpWithHeaders: StoryObj<typeof meta> = {
+  render: () => <PluginsPage gatewayId="cloud-fixture" />,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Connect MCP' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Connect an MCP server' }));
+    await userEvent.type(form.getByRole('textbox', { name: 'Name' }), 'garden-tools');
+    await userEvent.type(
+      form.getByRole('textbox', { name: 'Streamable HTTP URL' }),
+      'https://tools.example.com/mcp',
+    );
+    await userEvent.type(
+      form.getByRole('textbox', { name: 'HTTP headers' }),
+      '{{"Authorization":"Bearer fixture-token"}',
+    );
+    await userEvent.click(form.getByRole('button', { name: 'Connect' }));
+    await expect(
+      await canvas.findByRole('button', { name: 'Disconnect garden-tools' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  },
+};
+
+export const ConnectRemoteMcpWithOAuth: StoryObj<typeof meta> = {
+  render: () => <PluginsPage gatewayId="cloud-fixture" />,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Connect MCP' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Connect an MCP server' }));
+    await expect(form.queryByRole('combobox', { name: /Transport/ })).not.toBeInTheDocument();
+    await userEvent.click(form.getByRole('combobox', { name: /Authentication/ }));
+    await expect(screen.queryByRole('option', { name: 'None' })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('option', { name: 'OAuth' }));
+    await userEvent.type(form.getByRole('textbox', { name: 'Name' }), 'garden-tools');
+    await userEvent.type(
+      form.getByRole('textbox', { name: 'Streamable HTTP URL' }),
+      'https://tools.example.com/mcp',
+    );
+    await userEvent.click(form.getByRole('button', { name: 'Continue with OAuth' }));
+    await expect(
+      await canvas.findByRole('button', { name: 'Disconnect garden-tools' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   },
 };
 
@@ -360,7 +475,6 @@ export const PairPersonalWhatsApp: StoryObj<typeof meta> = {
             {
               id: 'mira',
               name: 'Mira',
-              role: 'research-partner',
               avatar: null,
               gatewayId: 'local',
               gatewayName: 'Local',
@@ -431,12 +545,10 @@ export const ConnectJianCloudAccounts: StoryObj<typeof meta> = {
     const account = await screen.findByRole('dialog', { name: 'Jian Cloud account' });
     const login = within(account);
     await userEvent.click(await login.findByRole('button', { name: 'Continue with GitHub' }));
-    await expect(await login.findByText('F091B8EF')).toBeInTheDocument();
-    await userEvent.click(login.getByRole('button', { name: 'Open GitHub' }));
-    await waitFor(
-      () => expect(login.getByRole('button', { name: 'Disconnect gateway' })).toBeEnabled(),
-      { timeout: 5000 },
-    );
+    await expect(await login.findByText('Finish signing in in your browser.')).toBeInTheDocument();
+    await waitFor(() => expect(login.getByRole('button', { name: 'Sign out' })).toBeEnabled(), {
+      timeout: 5000,
+    });
     await userEvent.click(login.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(account).not.toBeInTheDocument());
     const providers = [
@@ -466,7 +578,7 @@ export const ConnectJianCloudAccounts: StoryObj<typeof meta> = {
     }
     await userEvent.click(canvas.getByRole('button', { name: 'cloud-owner' }));
     const unlink = await screen.findByRole('dialog', { name: 'Jian Cloud account' });
-    await userEvent.click(within(unlink).getByRole('button', { name: 'Disconnect gateway' }));
+    await userEvent.click(within(unlink).getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(unlink).not.toBeInTheDocument());
     await expect(canvas.getByRole('button', { name: 'Sign in to Jian Cloud' })).toBeVisible();
   },

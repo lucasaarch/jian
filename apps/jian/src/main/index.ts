@@ -1,10 +1,11 @@
 import { join, resolve } from 'node:path';
-import { app, type BrowserWindow, type Event, safeStorage } from 'electron';
+import { app, type BrowserWindow, type Event, safeStorage, shell } from 'electron';
 import { InspectorBrowser } from './browser/inspector-browser';
 import { getGatewayCacheDirectory } from './cache-directory';
+import { createCloudSession } from './cloud-session';
 import { registerDesktopIpc, sendGatewayState, sendGateways } from './desktop-ipc';
 import { GatewayDiskCache } from './gateway-cache';
-import { GatewayRegistry } from './gateway-registry';
+import { GatewayRegistry, type GatewayVault } from './gateway-registry';
 import { LocalGateway } from './local-gateway';
 import { createMainWindow } from './main-window';
 import { registerAppProtocol, registerAppScheme } from './protocol';
@@ -30,24 +31,33 @@ async function startApp(): Promise<void> {
   const cache = new GatewayDiskCache(getGatewayCacheDirectory(app.getPath('userData')), {
     modelCatalogVersion: app.getVersion(),
   });
+  const vault: GatewayVault = {
+    async available() {
+      if (!(await safeStorage.isAsyncEncryptionAvailable())) return false;
+      if (process.platform !== 'linux') return true;
+      const backend = safeStorage.getSelectedStorageBackend();
+      // The Linux basic backend uses a fixed password instead of a credential store.
+      return backend !== 'basic_text' && backend !== 'unknown';
+    },
+    encrypt: (token) => safeStorage.encryptStringAsync(token),
+    decrypt: (sealed) => safeStorage.decryptStringAsync(sealed),
+  };
+  const cloud = createCloudSession({
+    file: join(app.getPath('userData'), 'cloud-session'),
+    origin: process.env.JIAN_CLOUD_URL,
+    vault,
+    openBrowser: (url) => shell.openExternal(url),
+    onChange: () => sendGateways(mainWindow, gateways.list()),
+  });
   const gateways = new GatewayRegistry(
     gateway,
     join(app.getPath('userData'), 'gateways.json'),
-    {
-      async available() {
-        if (!(await safeStorage.isAsyncEncryptionAvailable())) return false;
-        if (process.platform !== 'linux') return true;
-        const backend = safeStorage.getSelectedStorageBackend();
-        // The Linux basic backend uses a fixed password instead of a credential store.
-        return backend !== 'basic_text' && backend !== 'unknown';
-      },
-      encrypt: (token) => safeStorage.encryptStringAsync(token),
-      decrypt: (sealed) => safeStorage.decryptStringAsync(sealed),
-    },
+    vault,
     (connections) => sendGateways(mainWindow, connections),
+    cloud,
   );
 
-  registerAppProtocol(gateways, join(import.meta.dirname, '../renderer'), cache);
+  registerAppProtocol(gateways, join(import.meta.dirname, '../renderer'), cache, cloud);
   const closeNotices = registerDesktopIpc({
     getWindow: () => mainWindow,
     getGatewayState: () => gateway.state,

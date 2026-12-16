@@ -8,7 +8,7 @@ import { useShellStore } from '../../stores/shellStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { WorkspaceShell } from '../workspace/WorkspaceShell';
 
-const agent = { id: 'voice-agent', name: 'Mira', avatar: null, role: 'developer' as const };
+const agent = { id: 'voice-agent', name: 'Mira', avatar: null };
 const otherAgent = { ...agent, id: 'other-agent', name: 'Basil' };
 const gatewayId = 'voice-fixture';
 const prefix = `/gateways/${gatewayId}/v1`;
@@ -446,7 +446,8 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await waitFor(() =>
       expect(submittedNote).toMatchObject({
         filename: 'Voice note.webm',
-        mediaType: 'text/plain',
+        mediaType: 'audio/webm',
+        transcript: 'A recorded note.',
       }),
     );
     await waitFor(() => expect(record()).toBeEnabled(), { timeout: 5000 });

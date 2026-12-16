@@ -56,7 +56,6 @@ const meta = {
           {
             id: 'mira',
             name: 'Mira',
-            role: 'developer',
             avatar: null,
             instructions: '',
             archived: false,

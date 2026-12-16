@@ -73,7 +73,6 @@ const meta = {
     const memory = (key: string, content: string, flash = false): GetAgentMemoryResponse => ({
       key,
       content,
-      version: 1,
       expiresAt: flash ? new Date(Date.now() + 3_600_000).toISOString() : null,
       updatedAt,
       sourceConversationId: null,
@@ -144,16 +143,18 @@ const meta = {
         const current = records.get(key);
         if (request.method === 'PUT') {
           const body = await request.json();
-          expect(body.expectedVersion).toBe(current?.version ?? 0);
-          const value = {
-            ...memory(key, body.content, body.flash ?? Boolean(current?.expiresAt)),
-            version: body.expectedVersion + 1,
-          };
+          if (body.mode === 'create' && current)
+            return Response.json(
+              { error: 'A memory with this key already exists.' },
+              { status: 409 },
+            );
+          if (body.mode === 'update' && !current)
+            return Response.json({ error: 'Memory not found.' }, { status: 404 });
+          const value = memory(key, body.content, body.flash ?? Boolean(current?.expiresAt));
           records.set(key, value);
           return Response.json(value);
         }
         if (request.method === 'DELETE') {
-          expect(url.searchParams.get('expectedVersion')).toBe(String(current?.version));
           records.delete(key);
           return new Response(null, { status: 204 });
         }
@@ -301,6 +302,24 @@ export const SearchAndManageMemories: Story = {
     await expect(await inspector.findByText('Jasmine tea')).toBeVisible();
     await userEvent.click(inspector.getByRole('button', { name: 'Close memory inspector' }));
     await userEvent.clear(search);
+
+    await userEvent.click(content.getByRole('button', { name: 'New memory' }));
+    const duplicate = within(await screen.findByRole('complementary', { name: 'Inspector' }));
+    await userEvent.type(
+      await duplicate.findByRole('textbox', { name: 'Memory key' }),
+      'club-preferences',
+    );
+    await userEvent.type(
+      duplicate.getByRole('textbox', { name: 'Content' }),
+      'Different preference',
+    );
+    await userEvent.click(duplicate.getByRole('button', { name: 'Create memory' }));
+    await expect(await duplicate.findByRole('alert')).toBeVisible();
+    await userEvent.click(duplicate.getByRole('button', { name: 'Close memory inspector' }));
+    await userEvent.click(await content.findByRole('button', { name: 'Open club-preferences' }));
+    await expect(await inspector.findByText('Jasmine tea')).toBeVisible();
+    await userEvent.click(inspector.getByRole('button', { name: 'Close memory inspector' }));
+
     await userEvent.click(content.getByRole('button', { name: /^Flash$/ }));
     await expect(await content.findByRole('button', { name: 'Open trail-plan' })).toBeVisible();
     await userEvent.click(content.getByRole('button', { name: 'New memory' }));

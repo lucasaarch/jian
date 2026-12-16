@@ -12,7 +12,6 @@ import { contactName } from '../channels/contactLabels';
 import { AgentPage } from '../chat/AgentPage';
 import { PluginsWorkspace } from '../customize/PluginsWorkspace';
 import { SkillsWorkspace } from '../customize/SkillsWorkspace';
-import { GroupsPage } from '../groups/GroupsPage';
 import { LocalImportPage } from '../imports/LocalImportPage';
 import { MachinesSettings } from '../machines/MachinesSettings';
 import { MemoriesPage } from '../memories/MemoriesPage';
@@ -104,8 +103,6 @@ export function WorkspaceContent({
         </Page>
       );
     }
-    case 'groups':
-      return <GroupsPage gateways={model.agentList.gateways} navigation={model.navigation} />;
     case 'artifacts':
       return <Page title={pageTitle.artifacts} />;
     case 'customize': {
