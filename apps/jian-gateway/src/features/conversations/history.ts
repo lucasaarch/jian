@@ -36,6 +36,7 @@ import {
   conversationRuns,
   conversations,
   conversationToolCalls,
+  liveCalls,
 } from '#gateway/schema.js';
 
 const maxConversationCount = 100;
@@ -73,6 +74,11 @@ async function historyPageIds(
         eq(messages.tenantId, tenantId),
         eq(messages.conversationId, conversationId),
         beforeSequence === undefined ? undefined : lt(messages.sequence, beforeSequence),
+        sql`NOT EXISTS (
+          SELECT 1 FROM ${liveCalls} WHERE ${liveCalls.messageId} = ${messages.id}
+          AND ${liveCalls.endedAt} IS NULL
+          AND ${liveCalls.heartbeatAt} > clock_timestamp() - interval '25 seconds'
+        )`,
       ),
     )
     .orderBy(desc(messages.sequence))
@@ -248,9 +254,20 @@ export async function readConversation(
       parts: conversationMessages.parts,
       createdAt: conversationMessages.createdAt,
       inProgress: conversationMessages.inProgress,
+      liveDelegated: conversationMessages.liveDelegated,
+      liveCallId: liveCalls.id,
+      liveCallSummary: liveCalls.summary,
+      // If the Gateway stopped during synthesis, show the completed call without its recap.
+      liveCallSummaryReady: sql<boolean>`${liveCalls.summaryReady}
+        OR ${liveCalls.endedAt} IS NULL
+        OR ${liveCalls.endedAt} < clock_timestamp() - interval '45 seconds'`,
+      liveCallDuration: sql<number>`greatest(0, extract(epoch from
+        (coalesce(${liveCalls.endedAt}, ${liveCalls.heartbeatAt}) - ${liveCalls.startedAt})
+      ) * 1000)::integer`.mapWith(Number),
       sequence: conversationMessages.sequence,
     })
     .from(conversationMessages)
+    .leftJoin(liveCalls, eq(liveCalls.messageId, conversationMessages.id))
     .where(
       and(
         eq(conversationMessages.tenantId, tenantId),
@@ -294,6 +311,15 @@ export async function readConversation(
       content,
       createdAt: row.createdAt.toISOString(),
       ...(row.inProgress ? { inProgress: true } : {}),
+      ...(row.liveDelegated ? { liveDelegated: true } : {}),
+      ...(row.liveCallId
+        ? {
+            liveCall: {
+              durationMs: row.liveCallDuration,
+              ...(row.liveCallSummaryReady ? { summary: row.liveCallSummary } : {}),
+            },
+          }
+        : {}),
     });
   }
 
@@ -552,5 +578,19 @@ async function hasRunningTurn(tx: JianTransaction, scope: ConversationScope) {
       ),
     )
     .limit(1);
-  return Boolean(run);
+  if (run) return true;
+  const [call] = await tx
+    .select({ id: liveCalls.id })
+    .from(liveCalls)
+    .where(
+      and(
+        eq(liveCalls.tenantId, scope.tenantId),
+        eq(liveCalls.agentId, scope.agentId),
+        eq(liveCalls.conversationId, scope.conversationId),
+        isNull(liveCalls.endedAt),
+        gt(liveCalls.heartbeatAt, sql`clock_timestamp() - interval '25 seconds'`),
+      ),
+    )
+    .limit(1);
+  return Boolean(call);
 }

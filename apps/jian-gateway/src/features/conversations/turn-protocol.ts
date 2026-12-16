@@ -8,17 +8,32 @@ import { chatModelProviders } from '#gateway/features/providers/accounts.js';
 const chatProvider = chatModelProviders;
 const modelId = z.string().trim().min(1).max(200);
 const textPart = z.object({ type: z.literal('text'), text: z.string().max(200_000) });
+const encodedAttachment = z.base64().min(4).max(20_000_000);
+const attachmentName = z
+  .string()
+  .max(255)
+  .refine((value) => !value.includes('\0'))
+  .optional();
+const safeMediaType = z
+  .string()
+  .max(200)
+  .regex(/^[a-z0-9.+_-]+\/[a-z0-9.+_-]+$/i);
 const imagePart = z.object({
   type: z.literal('image'),
-  data: z.string().max(20_000_000),
-  mediaType: z.string().startsWith('image/').max(200),
-  filename: z.string().max(255).optional(),
+  data: encodedAttachment,
+  mediaType: safeMediaType.refine((value) => value.startsWith('image/')),
+  filename: attachmentName,
 });
 const filePart = z.object({
   type: z.literal('file'),
-  data: z.string().max(20_000_000),
-  mediaType: z.string().max(200),
-  filename: z.string().max(255).optional(),
+  data: encodedAttachment,
+  mediaType: safeMediaType,
+  filename: attachmentName,
+  transcript: z
+    .string()
+    .max(100_000)
+    .refine((value) => !value.includes('\0'))
+    .optional(),
 });
 const toolCallPart = z.object({
   type: z.literal('tool-call'),
@@ -230,7 +245,7 @@ export const conversationControlSchema = z.object({
 });
 export type ConversationControl = z.infer<typeof conversationControlSchema>;
 
-/** Kept fully typed for compatibility; this phase executes only protection and steering. */
+/** The toolbar can view objectives and stop workers. Only the agent can change an objective. */
 export const conversationControlActionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('channel-model'), model: channelModelSchema.nullable() }),
   z.strictObject({ action: z.literal('protection'), mode: z.enum(['auto', 'full']) }),

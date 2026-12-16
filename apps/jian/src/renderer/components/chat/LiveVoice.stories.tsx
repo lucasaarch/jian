@@ -446,7 +446,8 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
     await waitFor(() =>
       expect(submittedNote).toMatchObject({
         filename: 'Voice note.webm',
-        mediaType: 'text/plain',
+        mediaType: 'audio/webm',
+        transcript: 'A recorded note.',
       }),
     );
     await waitFor(() => expect(record()).toBeEnabled(), { timeout: 5000 });

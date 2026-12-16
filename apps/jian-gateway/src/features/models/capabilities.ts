@@ -105,8 +105,14 @@ function enrichModel(provider: ChatProvider, model: Model, entry: unknown): Mode
     maxOutputTokens: model.maxOutputTokens ?? metadata?.limit?.output,
     inputModalities: model.inputModalities ?? metadata?.modalities?.input,
     outputModalities: model.outputModalities ?? metadata?.modalities?.output,
-    // Ultra is an agent runtime workflow. The chat picker exposes provider-native efforts.
-    reasoningEfforts: advertisedEfforts?.filter((effort) => allowedEfforts.includes(effort)),
+    // The saved agent runtime can delegate independently of the native effort values.
+    reasoningEfforts:
+      tools === true
+        ? [
+            ...(advertisedEfforts?.filter((effort) => allowedEfforts.includes(effort)) ?? []),
+            'ultra',
+          ]
+        : advertisedEfforts?.filter((effort) => allowedEfforts.includes(effort)),
     fast: supportsFastModel(provider, model.id),
     tools,
     family: model.family ?? metadata?.family,

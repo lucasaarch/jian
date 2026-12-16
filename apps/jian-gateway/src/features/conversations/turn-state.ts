@@ -15,6 +15,13 @@ import { credentials } from '#gateway/credentials.js';
 import { db, type JianDatabase, type JianTransaction } from '#gateway/database/default.js';
 import { notifyGatewayReaders } from '#gateway/database/notifications.js';
 import {
+  advanceObjective,
+  blockObjectiveWhenExhausted,
+  cancelWorkers,
+  readObjective,
+  readWorkers,
+} from '#gateway/features/autonomy/control.js';
+import {
   conversationTitlePrompt,
   initialConversationTitle,
 } from '#gateway/features/conversations/titles.js';
@@ -26,6 +33,7 @@ import type {
 import { readDefaultConversationModel } from '#gateway/features/defaults/selections.js';
 import { recordGatewayChange } from '#gateway/features/events/changes.js';
 import type { InferenceInput } from '#gateway/features/inference/types.js';
+import { indexAttachments } from '#gateway/features/media/storage.js';
 import {
   lockTenantForProviderWrites,
   ProviderSelectionError,
@@ -38,6 +46,7 @@ import {
   conversationToolCalls,
   conversationRunInputs as followUps,
   conversationRunEvents as frames,
+  liveCalls,
   conversationMessages as messages,
   conversationRuns as runs,
   conversationRunSettings as settings,
@@ -51,6 +60,11 @@ type Usage = Extract<TurnStreamEvent, { type: 'usage' }>['usage'];
 export type AgentScope = { tenantId: string; agentId: string };
 export type ConversationScope = AgentScope & { conversationId: string };
 export type TurnAdmission = AgentScope & TurnStartBody;
+export type TurnReference = {
+  savedUserMessageId?: string;
+  queuedVoiceMessageId?: string;
+  context?: string;
+};
 export type OwnedTurn = ConversationScope & { runId: string; ownerId: string };
 export type TurnSettings = typeof settings.$inferSelect;
 
@@ -120,7 +134,7 @@ function lockRequest(tx: JianTransaction, scope: AgentScope, requestId: string) 
   return tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
 }
 
-async function lockConversation(tx: JianTransaction, scope: ConversationScope) {
+export async function lockConversation(tx: JianTransaction, scope: ConversationScope) {
   const [conversation] = await tx
     .select()
     .from(conversations)
@@ -193,7 +207,10 @@ async function appendMessages(
       inProgress: true,
     });
   }
-  if (entriesToSave.length) await tx.insert(messages).values(entriesToSave);
+  if (entriesToSave.length) {
+    await tx.insert(messages).values(entriesToSave);
+    await indexAttachments(tx, turn, entriesToSave);
+  }
 
   return { draftId, messageIds: entriesToSave.slice(0, entries.length).map(({ id }) => id) };
 }
@@ -250,6 +267,7 @@ export async function admitTurn(
   input: TurnAdmission,
   entries: Message[],
   cloudAccess?: string,
+  reference?: TurnReference,
 ) {
   const { tenantId, agentId, conversationId: existingId, requestId = randomUUID() } = input;
   const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
@@ -297,6 +315,27 @@ export async function admitTurn(
       if (conversation.archivedAt)
         throw new TurnError(409, 'Restore this conversation before sending a message.');
       if (await activeRun(tx, scope)) throw busy();
+    }
+
+    if (reference?.savedUserMessageId) {
+      const content = entries.at(-1)?.content;
+      const match =
+        typeof content === 'string'
+          ? eq(messages.text, content)
+          : sql`${messages.parts} = ${JSON.stringify(content)}::jsonb`;
+      const [saved] = await tx
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.id, reference.savedUserMessageId),
+            eq(messages.tenantId, tenantId),
+            eq(messages.conversationId, conversationId),
+            eq(messages.role, 'user'),
+            match,
+          ),
+        );
+      if (!saved) throw new TurnError(409, 'The saved user message is unavailable.');
     }
 
     const [active] = await tx
@@ -347,6 +386,10 @@ export async function admitTurn(
       reasoningEffort: input.reasoningEffort ?? null,
       fast: input.fast ?? null,
       inspectorBrowser: input.inspectorBrowser ?? false,
+      objectiveContinuation: false,
+      workerReportsThrough: 0,
+      referenceContext: reference?.context?.replaceAll('\0', ' ').slice(0, 16_000) ?? null,
+      queuedVoiceMessageId: reference?.queuedVoiceMessageId ?? null,
       cloudCredential: cloudAccess
         ? await credentials.seal(turnCloudScope(runId), cloudAccess)
         : null,
@@ -354,7 +397,12 @@ export async function admitTurn(
     };
     await tx.insert(settings).values(execution);
 
-    const { draftId } = await appendMessages(tx, turn, entries, true);
+    const { draftId } = await appendMessages(
+      tx,
+      turn,
+      reference?.savedUserMessageId ? [] : entries,
+      true,
+    );
     if (!draftId) throw new Error('The turn was opened without its assistant draft.');
 
     await appendFrames(tx, runId, [{ type: 'conversation', conversationId }]);
@@ -382,7 +430,14 @@ export async function readTurnCloudAccess(runId: string) {
 }
 
 /** Only complete messages enter inference. Keep the newest contiguous history within the request budget. */
-export async function readTurnHistory(turn: ConversationScope) {
+export async function readTurnHistory(
+  turn: ConversationScope,
+  queuedVoiceMessageId: string | null,
+) {
+  // A delegated voice turn can predate text already saved while its response was streaming.
+  const deliveredHistory = queuedVoiceMessageId
+    ? sql`AND id <> ${queuedVoiceMessageId}`
+    : sql.empty();
   const history = await db.execute<{
     role: Message['role'];
     text: string | null;
@@ -391,6 +446,8 @@ export async function readTurnHistory(turn: ConversationScope) {
     WITH recent AS (
       SELECT role, text, parts, sequence FROM ${messages}
       WHERE tenant_id = ${turn.tenantId} AND conversation_id = ${turn.conversationId} AND NOT in_progress
+        ${deliveredHistory}
+        AND NOT EXISTS (SELECT 1 FROM ${liveCalls} WHERE ${liveCalls.messageId} = ${messages.id})
       ORDER BY sequence DESC LIMIT ${historyMessageLimit}
     ), sized AS (
       SELECT *, sum(coalesce(octet_length(text), octet_length(parts::text)) + 48)
@@ -469,13 +526,20 @@ async function closeDraft(tx: JianTransaction, runId: string) {
   await tx.update(messages).set({ inProgress: false }).where(draft);
 }
 
-async function consumeFollowUps(tx: JianTransaction, turn: OwnedTurn, beginNextSegment: boolean) {
-  const queued = await tx
+function pendingFollowUps(tx: Query, runId: string) {
+  return tx
     .select()
     .from(followUps)
-    .where(and(eq(followUps.runId, turn.runId), isNull(followUps.consumedAt)))
+    .where(and(eq(followUps.runId, runId), isNull(followUps.consumedAt)))
     .orderBy(asc(followUps.sequence));
+}
 
+async function consumeFollowUps(
+  tx: JianTransaction,
+  turn: OwnedTurn,
+  queued: Awaited<ReturnType<typeof pendingFollowUps>>,
+  beginNextSegment: boolean,
+) {
   if (!queued.length) return null;
   const entries: Message[] = queued.map(({ text }) => ({ role: 'user', content: text }));
   const { messageIds, draftId } = await appendMessages(tx, turn, entries, beginNextSegment);
@@ -494,10 +558,20 @@ async function consumeFollowUps(tx: JianTransaction, turn: OwnedTurn, beginNextS
 }
 
 export type SegmentResult =
-  | { reason: string; usage?: Usage }
+  | { reason: string; usage?: Usage; exhaustedTools?: boolean }
   | { error: string; status: 'failed' | 'interrupted'; usage?: Usage };
 
-export function addUsage(run: Run, usage: Usage | undefined) {
+type RecordedUsage = Pick<
+  Run,
+  | 'inputTokens'
+  | 'contextInputTokens'
+  | 'outputTokens'
+  | 'totalTokens'
+  | 'cachedInputTokens'
+  | 'costUsd'
+>;
+
+export function addUsage(run: RecordedUsage, usage: Usage | undefined) {
   const add = (prior: number | null, current: number | null | undefined) => {
     if (current == null) return prior;
     return Math.min((prior ?? 0) + current, 2_147_483_647);
@@ -536,11 +610,45 @@ export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
     const [run] = await tx.select().from(runs).where(liveOwnedRun(turn)).for('update');
     if (!run) return { draftId: null, completed: false };
 
-    await closeDraft(tx, turn.runId);
     const stopped = Boolean(run.cancelRequestedAt);
     const usage = addUsage(run, result.usage);
-    const next = await consumeFollowUps(tx, turn, !stopped && 'reason' in result);
+    const queued = await pendingFollowUps(tx, turn.runId);
+    if (!stopped && !queued.length && 'reason' in result && result.reason === 'stop') {
+      const [draft] = await tx
+        .select({ id: messages.id })
+        .from(messages)
+        .where(and(eq(messages.runId, turn.runId), eq(messages.inProgress, true)));
+      const workerReport = draft ? await reserveWorkerReport(tx, turn.runId) : 0;
+      if (draft && workerReport) {
+        await tx
+          .update(runs)
+          .set({ ...usage, retryCount: 0 })
+          .where(eq(runs.id, turn.runId));
+        return { draftId: draft.id, completed: false, workerReportsThrough: workerReport };
+      }
+      if (draft && !result.exhaustedTools && (await advanceObjective(tx, turn))) {
+        // Continue in the same assistant message so tools and media keep their
+        // order and the Desktop does not show a fictitious user prompt.
+        await tx
+          .update(settings)
+          .set({ objectiveContinuation: true })
+          .where(eq(settings.runId, turn.runId));
+        await tx
+          .update(runs)
+          .set({ ...usage, retryCount: 0 })
+          .where(eq(runs.id, turn.runId));
+        return { draftId: draft.id, completed: false, objectiveContinuation: true };
+      }
+      await blockObjectiveWhenExhausted(tx, turn, Boolean(result.exhaustedTools));
+    }
+
+    await closeDraft(tx, turn.runId);
+    const next = await consumeFollowUps(tx, turn, queued, !stopped && 'reason' in result);
     if (next?.draftId) {
+      await tx
+        .update(settings)
+        .set({ objectiveContinuation: false })
+        .where(eq(settings.runId, turn.runId));
       await tx
         .update(runs)
         .set({ ...usage, retryCount: 0 })
@@ -549,6 +657,7 @@ export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
     }
 
     const status = stopped ? 'interrupted' : 'status' in result ? result.status : 'completed';
+    await cancelWorkers(tx, turn.runId);
     const finishedAt = new Date();
     await tx
       .update(runs)
@@ -606,6 +715,53 @@ export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
     }
     return { draftId: null, completed: status === 'completed' };
   });
+}
+
+/**
+ * Schedule one synthesis for workers whose findings the model did not collect.
+ * Store the report count before the next request so recovery can reconstruct
+ * the same context without scheduling another synthesis for those workers.
+ */
+async function reserveWorkerReport(tx: JianTransaction, runId: string) {
+  const workers = await readWorkers(tx, runId);
+  if (!workers.length) return 0;
+  const [work] = await tx
+    .select({ count: settings.workerReportsThrough })
+    .from(settings)
+    .where(eq(settings.runId, runId));
+  if (workers.length <= (work?.count ?? 0)) return 0;
+
+  const receipts = await tx
+    .select({ output: conversationToolCalls.output })
+    .from(conversationToolCalls)
+    .where(
+      and(
+        eq(conversationToolCalls.runId, runId),
+        inArray(conversationToolCalls.name, ['wait_subagent', 'delegate_analysis']),
+        eq(conversationToolCalls.status, 'done'),
+        eq(conversationToolCalls.isError, false),
+      ),
+    );
+  const collected = new Set<string>();
+  for (const { output } of receipts) {
+    if (
+      !output ||
+      typeof output !== 'object' ||
+      !('workers' in output) ||
+      !Array.isArray(output.workers)
+    )
+      continue;
+    for (const worker of output.workers) {
+      if (worker && typeof worker.id === 'string') collected.add(worker.id);
+    }
+  }
+  if (workers.every(({ id }) => collected.has(id))) return 0;
+
+  await tx
+    .update(settings)
+    .set({ workerReportsThrough: workers.length })
+    .where(eq(settings.runId, runId));
+  return workers.length;
 }
 
 // Reconnect, cancellation and conversation controls
@@ -688,21 +844,22 @@ export async function requestCancellation(scope: AgentScope, requestId: string) 
 
 async function projectControl(db: Query, scope: ConversationScope, conversation: Conversation) {
   const run = await activeRun(db, scope);
-  const steering = run
-    ? await db
-        .select({ id: followUps.id, text: followUps.text })
-        .from(followUps)
-        .where(and(eq(followUps.runId, run.id), isNull(followUps.consumedAt)))
-        .orderBy(asc(followUps.sequence))
-    : [];
+  const objective = await readObjective(db, scope);
+  const steering = run ? await pendingFollowUps(db, run.id) : [];
+  const workers = run ? await readWorkers(db, run.id) : [];
   return {
     protection: conversation.protection,
     runId: run?.id ?? null,
     requestId: run?.requestId,
-    steering,
-    objective: null,
+    steering: steering.map(({ id, text }) => ({ id, text })),
+    objective,
     requests: [],
-    workers: [],
+    workers: workers.map(({ id, brief, status, result }) => ({
+      id,
+      brief,
+      status,
+      ...(result ? { result } : {}),
+    })),
   };
 }
 
@@ -726,6 +883,18 @@ export async function updateTurnControl(
     if (action.action === 'protection') {
       await tx.update(conversations).set({ protection: action.mode }).where(threadScope(scope));
       return projectControl(tx, scope, { ...conversation, protection: action.mode });
+    }
+    if (action.action === 'cancel-worker') {
+      const run = await activeRun(tx, scope);
+      if (!run) throw new TurnError(409, 'The worker is no longer available.');
+      const worker = (await readWorkers(tx, run.id)).find(({ id }) => id === action.id);
+      if (!worker || (worker.status !== 'running' && worker.status !== 'cancelled')) {
+        throw new TurnError(409, 'The worker is no longer available.');
+      }
+      if (worker.status === 'running' && !(await cancelWorkers(tx, run.id, action.id))) {
+        throw new TurnError(409, 'The worker has already finished.');
+      }
+      return projectControl(tx, scope, conversation);
     }
 
     if (action.action !== 'steer')

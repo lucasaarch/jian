@@ -5,25 +5,21 @@
  */
 import { and, eq, inArray } from 'drizzle-orm';
 import type { JianTransaction } from '#gateway/database/default.js';
+import { supportsLiveVoice } from '#gateway/features/live-voice/protocol.js';
+import { groqSpeechVoices } from '#gateway/features/media/voices.js';
 import { supportsImageModel } from '#gateway/features/models/provider-catalog.js';
 import { providers, webSearchConnections } from '#gateway/schema.js';
 import { type Defaults, speechProviders } from './settings.js';
 
 export class InvalidDefaultError extends Error {}
 
-const liveVoices = {
-  openai: ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'],
-  google: ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede'],
-};
-const groqVoices = {
-  en: ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'],
-  'ar-SA': ['abdullah', 'fahad', 'sultan', 'lulwa', 'noura', 'aisha'],
-};
-
 function validateGroqVoice(speech: NonNullable<Defaults['speech']>) {
   // Groq uses the voice ID to select the speech locale. `auto` defers to that voice.
-  const voice = Object.entries(groqVoices).find(([, voices]) => voices.includes(speech.voiceId));
-  if (!voice || (speech.language && speech.language !== 'auto' && speech.language !== voice[0])) {
+  const voice = groqSpeechVoices.find(({ id }) => id === speech.voiceId);
+  if (
+    !voice ||
+    (speech.language && speech.language !== 'auto' && speech.language !== voice.language)
+  ) {
     throw new InvalidDefaultError('Choose a Groq voice that matches the spoken language.');
   }
 }
@@ -103,11 +99,7 @@ export async function validateSelections(
       'Choose an active OpenAI, xAI, or Google API account for live calls.',
     );
   }
-  if (
-    live?.voiceId &&
-    live.provider !== 'xai' &&
-    !liveVoices[live.provider].includes(live.voiceId)
-  ) {
+  if (live && !supportsLiveVoice(live.provider, live.voiceId)) {
     throw new InvalidDefaultError('Choose an available voice for this live provider.');
   }
   if (speech && !matchesActiveAccount(speech)) {

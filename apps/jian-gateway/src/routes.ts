@@ -29,7 +29,9 @@ import { defaultsEndpoints } from './http/handlers/defaults.js';
 import { deviceLoginEndpoints } from './http/handlers/device-login.js';
 import { eventEndpoint } from './http/handlers/events.js';
 import { healthEndpoint } from './http/handlers/health.js';
+import { liveEndpoints } from './http/handlers/live-voice.js';
 import { mcpEndpoints } from './http/handlers/mcp.js';
+import { mediaEndpoints } from './http/handlers/media.js';
 import { memoryEndpoints } from './http/handlers/memories.js';
 import { modelEndpoints } from './http/handlers/models.js';
 import { providerEndpoints } from './http/handlers/providers.js';
@@ -60,6 +62,37 @@ export function registerRoutes(app: FastifyInstance, legacy?: LegacyRoutes) {
   agents({ method: 'POST', url: '/v1/agents', ...mountedAgents.createAgent });
 
   if (legacy) return;
+
+  const media = tenantGroup('Media');
+  media({ method: 'GET', url: '/v1/media/images/:id', ...mediaEndpoints.image });
+  media({ method: 'GET', url: '/v1/media/audio/:id', ...mediaEndpoints.audio });
+  media({ method: 'GET', url: '/v1/media/voices', ...mediaEndpoints.voices });
+  media({ method: 'GET', url: '/v1/media/live/options', ...liveEndpoints.options });
+  media({ method: 'POST', url: '/v1/media/live', ...liveEndpoints.start });
+  media({
+    method: 'POST',
+    url: '/v1/media/live/:sessionId/audio',
+    bodyLimit: 30_000,
+    ...liveEndpoints.audio,
+  });
+  media({
+    method: 'POST',
+    url: '/v1/media/live/:sessionId/message',
+    bodyLimit: 14_100_000,
+    ...liveEndpoints.message,
+  });
+  media({ method: 'DELETE', url: '/v1/media/live/:sessionId', ...liveEndpoints.end });
+  media({
+    method: 'POST',
+    url: '/v1/media/transcriptions',
+    bodyLimit: 14_100_000,
+    ...mediaEndpoints.transcribe,
+  });
+  media({
+    method: 'GET',
+    url: '/v1/agents/:agentId/conversations/:conversationId/files/:fileId',
+    ...mediaEndpoints.file,
+  });
 
   const memories = tenantGroup('Memories');
   const memoryPath = '/v1/agents/:agentId/memories';

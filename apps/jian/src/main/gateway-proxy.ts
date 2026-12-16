@@ -98,7 +98,8 @@ export async function proxyGatewayRequest(
     const headers = new Headers({ authorization: `Bearer ${token}` });
     if (
       (request.method === 'POST' &&
-        /^\/v1\/llm\/agents\/[^/]+\/conversations\/stream$/.test(path)) ||
+        (/^\/v1\/llm\/agents\/[^/]+\/conversations\/stream$/.test(path) ||
+          path === '/v1/media/live')) ||
       path === '/v1/projects/github/repositories'
     ) {
       const cloudAccess = await target.getCloudToken?.();

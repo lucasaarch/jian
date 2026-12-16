@@ -5,15 +5,15 @@ const continuationRequest =
   'Continue your interrupted answer from the exact point where it ends. ' +
   'Return only the continuation, preserving spacing and Markdown. Do not repeat the draft.';
 
-export function continueDraft(history: InferenceMessage[], draft: string): InferenceMessage[] {
+export function continueDraft(
+  history: InferenceMessage[],
+  draft: string,
+  next = continuationRequest,
+): InferenceMessage[] {
   if (!draft) return history;
 
   // End with a user message so this also works with providers that reject assistant prefills.
-  return [
-    ...history,
-    { role: 'assistant', content: draft },
-    { role: 'user', content: continuationRequest },
-  ];
+  return [...history, { role: 'assistant', content: draft }, { role: 'user', content: next }];
 }
 
 /** Drop a verbatim replay of the whole draft, even when the provider changes chunk boundaries. */

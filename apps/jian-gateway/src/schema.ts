@@ -43,7 +43,7 @@ const tenantId = () =>
   text('tenant_id')
     .notNull()
     .references(() => tenants.id, { onDelete: 'cascade' });
-const encryptedBytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+const binaryBytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 
 export const agents = jian.table(
   'agents',
@@ -169,7 +169,7 @@ export const providers = jian.table(
     label: text('label').notNull(),
     baseUrl: text('base_url'),
     active: boolean('active').notNull().default(true),
-    credential: encryptedBytes('credential').notNull(),
+    credential: binaryBytes('credential').notNull(),
     credentialVersion: uuid('credential_version').notNull().defaultRandom(),
     createdAt: createdAt(),
   },
@@ -194,7 +194,7 @@ export const providerDeviceLogins = jian.table(
     id: uuid('id').primaryKey(),
     tenantId: tenantId(),
     accountId: uuid('account_id'),
-    challenge: encryptedBytes('challenge'),
+    challenge: binaryBytes('challenge'),
     intervalMs: integer('interval_ms').notNull(),
     nextPollAt: timestamp('next_poll_at', { withTimezone: true }).notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -241,6 +241,7 @@ export const conversations = jian.table(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     lastCompletedAt: timestamp('last_completed_at', { withTimezone: true }),
+    mediaIndexed: boolean('media_indexed').notNull().default(false),
   },
   (table) => [
     unique('conversations_tenant_id_unique').on(table.tenantId, table.id),
@@ -331,9 +332,66 @@ export const conversationRunSettings = jian.table('conversation_run_settings', {
   reasoningEffort: turnReasoningEffort('reasoning_effort'),
   fast: boolean('fast'),
   inspectorBrowser: boolean('inspector_browser').notNull().default(false),
-  cloudCredential: encryptedBytes('cloud_credential'),
+  cloudCredential: binaryBytes('cloud_credential'),
   titlePrompt: text('title_prompt'),
+  objectiveContinuation: boolean('objective_continuation').notNull().default(false),
+  workerReportsThrough: integer('worker_reports_through').notNull().default(0),
+  referenceContext: text('reference_context'),
+  queuedVoiceMessageId: uuid('queued_voice_message_id'),
 });
+
+export const objectiveStatus = jian.enum('objective_status', [
+  'active',
+  'blocked',
+  'completed',
+  'cancelled',
+]);
+
+/** The agent owns one objective per conversation, including while the thread is idle. */
+export const conversationObjectives = jian.table(
+  'conversation_objectives',
+  {
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    conversationId: uuid('conversation_id').primaryKey(),
+    text: text('text').notNull(),
+    status: objectiveStatus('status').notNull().default('active'),
+    note: text('note'),
+    continuations: integer('continuations').notNull().default(0),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.tenantId, table.agentId, table.conversationId],
+      foreignColumns: [conversations.tenantId, conversations.agentId, conversations.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const workerStatus = jian.enum('conversation_worker_status', [
+  'running',
+  'completed',
+  'cancelled',
+  'failed',
+]);
+
+/** Workers are scoped through their run. The original tool call fixes their identity. */
+export const conversationWorkers = jian.table(
+  'conversation_workers',
+  {
+    id: uuid('id').primaryKey(),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => conversationRuns.id, { onDelete: 'cascade' }),
+    toolId: uuid('tool_id').notNull(),
+    ordinal: integer('ordinal').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    brief: text('brief').notNull(),
+    status: workerStatus('status').notNull().default('running'),
+    result: text('result'),
+    createdAt: createdAt(),
+  },
+  (table) => [unique('conversation_workers_tool').on(table.runId, table.toolId, table.ordinal)],
+);
 
 /** Plain text in its own column. Multipart messages carry a variable list of media or text parts. */
 export const conversationMessages = jian.table(
@@ -349,6 +407,7 @@ export const conversationMessages = jian.table(
     parts: jsonb('parts').$type<unknown[]>(),
     createdAt: createdAt(),
     inProgress: boolean('in_progress').notNull().default(false),
+    liveDelegated: boolean('live_delegated').notNull().default(false),
   },
   (table) => [
     unique('conversation_messages_sequence').on(
@@ -362,6 +421,88 @@ export const conversationMessages = jian.table(
       foreignColumns: [conversations.tenantId, conversations.id],
     }).onDelete('cascade'),
     check('conversation_messages_content', sql`num_nonnulls(${table.text}, ${table.parts}) = 1`),
+  ],
+);
+
+export const conversationMediaOrigin = jian.enum('conversation_media_origin', [
+  'received',
+  'generated',
+]);
+
+/** Durable call history. The voice socket remains on the replica that admitted it. */
+export const liveCalls = jian.table(
+  'live_calls',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    messageId: uuid('message_id')
+      .notNull()
+      .unique()
+      .references(() => conversationMessages.id, { onDelete: 'cascade' }),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    heartbeatAt: timestamp('heartbeat_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    transcript: text('transcript').notNull().default(''),
+    summary: text('summary'),
+    summaryReady: boolean('summary_ready').notNull().default(false),
+  },
+  (table) => [
+    uniqueIndex('live_calls_active_tenant').on(table.tenantId).where(sql`${table.endedAt} IS NULL`),
+    foreignKey({
+      columns: [table.tenantId, table.agentId, table.conversationId],
+      foreignColumns: [conversations.tenantId, conversations.agentId, conversations.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+/**
+ * Stable file IDs for chat attachments. Received files point to the original
+ * saved message part. Generated files carry their bytes here so SSE frames and
+ * resumed model conversations only need to keep the content ID.
+ */
+export const conversationMedia = jian.table(
+  'conversation_media',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    messageId: uuid('message_id').references(() => conversationMessages.id, {
+      onDelete: 'cascade',
+    }),
+    partIndex: integer('part_index'),
+    toolId: uuid('tool_id'),
+    origin: conversationMediaOrigin('origin').notNull(),
+    name: text('name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    bytes: integer('bytes').notNull(),
+    content: binaryBytes('content'),
+    transcript: text('transcript'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('conversation_media_received_part').on(table.messageId, table.partIndex),
+    unique('conversation_media_tool').on(table.toolId),
+    index('conversation_media_scope_date').on(
+      table.tenantId,
+      table.agentId,
+      table.conversationId,
+      table.createdAt,
+    ),
+    foreignKey({
+      columns: [table.tenantId, table.agentId, table.conversationId],
+      foreignColumns: [conversations.tenantId, conversations.agentId, conversations.id],
+    }).onDelete('cascade'),
+    check(
+      'conversation_media_storage',
+      sql`(
+      ${table.origin} = 'received' AND ${table.messageId} IS NOT NULL AND ${table.partIndex} IS NOT NULL AND ${table.content} IS NULL
+    ) OR (
+      ${table.origin} = 'generated' AND ${table.toolId} IS NOT NULL AND ${table.content} IS NOT NULL
+    )`,
+    ),
   ],
 );
 
@@ -501,7 +642,7 @@ export const webSearchConnections = jian.table(
   {
     tenantId: tenantId(),
     provider: defaultSearchProvider('provider').notNull(),
-    credential: encryptedBytes('credential').notNull(),
+    credential: binaryBytes('credential').notNull(),
   },
   (table) => [primaryKey({ columns: [table.tenantId, table.provider] })],
 );
@@ -565,7 +706,7 @@ export const disabledAgentSkills = jian.table(
 
 export const cloudGatewayLinks = jian.table('cloud_gateway_links', {
   tenantId: tenantId().primaryKey(),
-  credential: encryptedBytes('credential').notNull(),
+  credential: binaryBytes('credential').notNull(),
 });
 
 /** Transport options are sealed together because imported process arguments may contain secrets. */
@@ -576,7 +717,7 @@ export const mcpConnections = jian.table(
     name: text('name').notNull(),
     transport: text('transport').$type<'http' | 'stdio'>().notNull(),
     officialPlugin: text('official_plugin'),
-    options: encryptedBytes('options').notNull(),
+    options: binaryBytes('options').notNull(),
   },
   (table) => [primaryKey({ columns: [table.tenantId, table.name] })],
 );

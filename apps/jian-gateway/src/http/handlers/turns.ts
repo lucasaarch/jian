@@ -131,7 +131,7 @@ const readControlSchema = {
 };
 const updateControlSchema = {
   operationId: 'updateConversationControl',
-  summary: 'Update protection or steer an active conversation turn',
+  summary: 'Update protection, steer the conversation, or stop a worker',
   params: conversationParams,
   body: conversationControlActionSchema,
   response: { 200: conversationControlSchema, ...turnErrors },
@@ -151,7 +151,6 @@ const completeChatSchema = {
 };
 
 const unsupportedToolsMessage = 'Tools are not available for this turn yet.';
-const unsupportedControlMessage = 'This conversation control action is not available yet.';
 const statelessStreamTimeoutMs = 10 * 60_000;
 const heartbeatMs = 15_000;
 
@@ -354,9 +353,6 @@ const updateConversationControl: RouteHandler<typeof updateControlSchema> = asyn
   reply,
 ) => {
   if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
-  if (request.body.action !== 'protection' && request.body.action !== 'steer') {
-    return reply.code(400).send({ error: unsupportedControlMessage });
-  }
   try {
     return await updateTurnControl({ tenantId: request.tenantId, ...request.params }, request.body);
   } catch (error) {

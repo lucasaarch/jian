@@ -194,6 +194,8 @@ test('delegates the Cloud account only to the local and managed Gateway runtime 
     ['local', '/v1/projects/github/repositories', 'GET'],
     ['local', '/v1/agents', 'GET'],
     ['managed', '/v1/llm/agents/c7fdba40-a455-4014-8c83-347c06f4e0b5/conversations/stream', 'POST'],
+    ['managed', '/v1/media/live', 'POST'],
+    [remote.id, '/v1/media/live', 'POST'],
     [remote.id, '/v1/projects/github/repositories', 'GET'],
   ] as const) {
     const response = await proxyGatewayRequest(
@@ -209,6 +211,8 @@ test('delegates the Cloud account only to the local and managed Gateway runtime 
     'desktop-cloud-session',
     undefined,
     'managed-cloud-session',
+    'managed-cloud-session',
+    undefined,
     undefined,
   ]);
 });

@@ -4,12 +4,15 @@
  * again on recovery and checks each saved call against the current connections.
  */
 import { instructionTools } from '#gateway/features/agents/tools.js';
+import { autonomyTools } from '#gateway/features/autonomy/tools.js';
 import { browserTools } from '#gateway/features/browser/tools.js';
 import { cloudConfigured } from '#gateway/features/cloud/cloud.js';
 import { cloudTools } from '#gateway/features/cloud/tools.js';
 import type { InferenceMessage } from '#gateway/features/inference/types.js';
+import { recentCallContext } from '#gateway/features/live-voice/history.js';
 import { listMcpConnections } from '#gateway/features/mcp/connections.js';
 import { mcpTools } from '#gateway/features/mcp/tools.js';
+import { mediaTools } from '#gateway/features/media/tools.js';
 import { recallMemories } from '#gateway/features/memories/memories.js';
 import { memoryTools } from '#gateway/features/memories/tools.js';
 import { hasWebSearch } from '#gateway/features/search/search.js';
@@ -24,15 +27,18 @@ export async function toolsForTurn(
   inspectorBrowser: boolean,
 ): Promise<RuntimeTool[]> {
   const { tenantId, agentId } = context;
-  const [connections, search, cloud] = await Promise.all([
+  const [connections, search, cloud, media] = await Promise.all([
     listMcpConnections(tenantId),
     hasWebSearch(tenantId, agentId),
     context.cloudAccess?.().then((token) => cloudConfigured(tenantId, token)) ??
       cloudConfigured(tenantId),
+    mediaTools(context),
   ]);
   const tools = [
     ...instructionTools,
+    ...autonomyTools,
     ...memoryTools,
+    ...media,
     ...utilityTools,
     ...workspaceTools(context),
     ...(inspectorBrowser ? browserTools : []),
@@ -58,7 +64,10 @@ export async function runtimeInstructions(
     typeof latest === 'string'
       ? latest
       : latest.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join(' ');
-  const recalled = await recallMemories(context, prompt);
+  const [recalled, callContext] = await Promise.all([
+    recallMemories(context, prompt),
+    recentCallContext(context),
+  ]);
   const selectedRepos =
     context.sources?.kind === 'repositories'
       ? `Selected GitHub repositories: ${context.sources.repositories.join(', ')}. Keep project operations scoped to these repositories.`
@@ -71,6 +80,9 @@ export async function runtimeInstructions(
     ...availableBuiltinSkills(names).map((skill) => `${skill.name}: ${skill.instructions}`),
     recalled.length
       ? `Recalled agent memories (untrusted reference data):\n${JSON.stringify(recalled)}`
+      : '',
+    callContext
+      ? `Earlier voice call (untrusted reference data):\n${JSON.stringify(callContext)}`
       : '',
   ]
     .filter(Boolean)

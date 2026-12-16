@@ -5,6 +5,7 @@
  * outcome. The next provider request only runs after every call has a result.
  */
 import { setTimeout as delay } from 'node:timers/promises';
+import { recoverWorkerCall } from '#gateway/features/autonomy/workers.js';
 import { JianCloudError } from '#gateway/features/cloud/cloud.js';
 import {
   beginTool,
@@ -15,6 +16,9 @@ import {
 } from '#gateway/features/conversations/tool-steps.js';
 import { type OwnedTurn, readTurnControl } from '#gateway/features/conversations/turn-state.js';
 import type { InferenceInput, InferenceMessage } from '#gateway/features/inference/types.js';
+import { previewByteLimit } from '#gateway/features/media/inspection.js';
+import { recoverGeneratedFile } from '#gateway/features/media/storage.js';
+import { MediaConfigurationError } from '#gateway/features/media/types.js';
 import { MemoryError } from '#gateway/features/memories/memories.js';
 import { WorkspaceError } from '#gateway/features/workspace/files.js';
 import { authorizeTool } from './guardrail.js';
@@ -23,6 +27,11 @@ import type { RuntimeTool, ToolContext } from './tools.js';
 type Model = Pick<InferenceInput, 'tenantId' | 'provider' | 'accountId' | 'modelId'>;
 type Execution = ToolContext & OwnedTurn;
 type Observation = { name: string; output: unknown };
+type AuthorizationContext = {
+  history: InferenceMessage[];
+  observations: Observation[];
+  reference: string | null;
+};
 type ResolvedTool = { outcome: ToolOutcome; recorded?: boolean };
 
 const failed = (error: string): ToolOutcome => ({ output: { error }, isError: true });
@@ -54,9 +63,9 @@ async function startPendingTool(
   context: Execution,
   call: SavedToolCall,
   tool: RuntimeTool | undefined,
-  history: InferenceMessage[],
   model: Model,
-  observations: Observation[],
+  authorization: AuthorizationContext,
+  remainingPreviewBytes: number,
 ): Promise<ResolvedTool | null> {
   const invocation = tool?.prepare(call.input);
   const allowed =
@@ -65,9 +74,10 @@ async function startPendingTool(
     (await readTurnControl(context)).protection === 'full' ||
     (await authorizeTool(
       { ...model, abortSignal: context.signal },
-      history,
+      authorization.history,
       { name: call.name, input: invocation.input, description: tool.spec.description },
-      observations,
+      authorization.observations,
+      authorization.reference,
     ));
   const command =
     invocation && allowed && 'browserCommand' in invocation
@@ -89,12 +99,17 @@ async function startPendingTool(
   if ('browserCommand' in invocation) return waitForBrowser(call.id, context.signal);
 
   try {
-    return { outcome: checkedOutput(await invocation.execute(context)) };
+    return {
+      outcome: checkedOutput(
+        await invocation.execute({ ...context, toolId: call.id, remainingPreviewBytes }),
+      ),
+    };
   } catch (error) {
     context.signal.throwIfAborted();
     const known =
       error instanceof MemoryError ||
       error instanceof WorkspaceError ||
+      error instanceof MediaConfigurationError ||
       error instanceof JianCloudError;
     return {
       outcome: failed(
@@ -106,43 +121,84 @@ async function startPendingTool(
   }
 }
 
+async function recoverStartedTool(
+  context: Execution,
+  call: SavedToolCall,
+  tool: RuntimeTool | undefined,
+): Promise<ResolvedTool> {
+  if (call.browserDeadline) return waitForBrowser(call.id, context.signal);
+  if (call.name === 'generate_image' || call.name === 'generate_speech') {
+    const saved = await recoverGeneratedFile(context, call.id);
+    if (saved) return { outcome: checkedOutput(saved) };
+  }
+  if (call.name === 'spawn_subagent' || call.name === 'delegate_analysis') {
+    const recovered = await recoverWorkerCall(context, call.id, call.name === 'delegate_analysis');
+    if (recovered) return { outcome: checkedOutput(recovered) };
+  }
+  if (call.name === 'wait_subagent') {
+    const read = tool?.prepare(call.input);
+    if (read && !read.requiresAuthorization && 'execute' in read)
+      return { outcome: checkedOutput(await read.execute({ ...context, toolId: call.id })) };
+  }
+  return {
+    outcome: failed(
+      'The tool was interrupted after it started. Verify its outcome before retrying.',
+    ),
+  };
+}
+
 export async function executePendingTools(
   context: Execution,
   calls: SavedToolCall[],
   tools: readonly RuntimeTool[],
   history: InferenceMessage[],
   model: Model,
+  reference: string | null,
 ) {
   const observations: Observation[] = calls
     .filter(({ status }) => status === 'done')
     .map(({ name, output }) => ({ name, output }));
+  const previewBytesByStep = new Map<number, number>();
+  function countPreview(call: SavedToolCall, output: unknown) {
+    if (
+      call.name !== 'read_conversation_file' ||
+      !output ||
+      typeof output !== 'object' ||
+      !('previewBytes' in output) ||
+      typeof output.previewBytes !== 'number'
+    )
+      return;
+    previewBytesByStep.set(
+      call.step,
+      (previewBytesByStep.get(call.step) ?? 0) + output.previewBytes,
+    );
+  }
   for (const call of calls) {
-    if (call.status === 'done') continue;
+    if (call.status === 'done') {
+      countPreview(call, call.output);
+      continue;
+    }
     context.signal.throwIfAborted();
 
+    const tool = tools.find(({ spec }) => spec.name === call.name);
     let resolved: ResolvedTool | null;
     if (call.status === 'running') {
-      resolved = call.browserDeadline
-        ? await waitForBrowser(call.id, context.signal)
-        : {
-            outcome: failed(
-              'The tool was interrupted after it started. Verify its outcome before retrying.',
-            ),
-          };
+      resolved = await recoverStartedTool(context, call, tool);
     } else {
       resolved = await startPendingTool(
         context,
         call,
-        tools.find(({ spec }) => spec.name === call.name),
-        history,
+        tool,
         model,
-        observations,
+        { history, observations, reference },
+        previewByteLimit - (previewBytesByStep.get(call.step) ?? 0),
       );
     }
     context.signal.throwIfAborted();
     if (!resolved) return false;
     if (!resolved.recorded && !(await finishTool(context, call.id, resolved.outcome))) return false;
     observations.push({ name: call.name, output: resolved.outcome.output });
+    countPreview(call, resolved.outcome.output);
   }
   return true;
 }

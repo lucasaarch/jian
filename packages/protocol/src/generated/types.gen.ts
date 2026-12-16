@@ -4303,6 +4303,7 @@ export type StreamConversationData = {
                 data: string;
                 mediaType: string;
                 filename?: string;
+                transcript?: string;
             }>;
         } | {
             role: 'assistant';
@@ -4314,6 +4315,7 @@ export type StreamConversationData = {
                 data: string;
                 mediaType: string;
                 filename?: string;
+                transcript?: string;
             } | {
                 type: 'tool-call';
                 toolCallId: string;
@@ -4435,6 +4437,7 @@ export type StreamAgentChatData = {
                 data: string;
                 mediaType: string;
                 filename?: string;
+                transcript?: string;
             }>;
         } | {
             role: 'assistant';
@@ -4446,6 +4449,7 @@ export type StreamAgentChatData = {
                 data: string;
                 mediaType: string;
                 filename?: string;
+                transcript?: string;
             } | {
                 type: 'tool-call';
                 toolCallId: string;
@@ -4564,6 +4568,7 @@ export type CompleteAgentChatData = {
                 data: string;
                 mediaType: string;
                 filename?: string;
+                transcript?: string;
             }>;
         } | {
             role: 'assistant';
@@ -4575,6 +4580,7 @@ export type CompleteAgentChatData = {
                 data: string;
                 mediaType: string;
                 filename?: string;
+                transcript?: string;
             } | {
                 type: 'tool-call';
                 toolCallId: string;
@@ -4714,6 +4720,7 @@ export type CompleteChatData = {
                 data: string;
                 mediaType: string;
                 filename?: string;
+                transcript?: string;
             }>;
         } | {
             role: 'assistant';
@@ -4725,6 +4732,7 @@ export type CompleteChatData = {
                 data: string;
                 mediaType: string;
                 filename?: string;
+                transcript?: string;
             } | {
                 type: 'tool-call';
                 toolCallId: string;
@@ -6444,6 +6452,18 @@ export type GetGeneratedImageErrors = {
     /**
      * Default Response
      */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
@@ -6493,6 +6513,18 @@ export type DownloadConversationFileErrors = {
     /**
      * Default Response
      */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
@@ -6530,6 +6562,18 @@ export type ListSpeechVoicesErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
         error: string;
     };
     /**
@@ -6651,6 +6695,18 @@ export type GetGeneratedAudioErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
         error: string;
     };
     /**

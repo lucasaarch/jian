@@ -85,6 +85,12 @@ export function toModelMessages(messages: InferenceMessage[]): ModelMessages {
             : { type: 'json' as const, value: part.output as JSONValue },
         };
       }
+      if (part.type === 'file' && part.mediaType.startsWith('audio/') && part.transcript) {
+        return {
+          type: 'text' as const,
+          text: `Audio transcript for ${part.filename ?? 'recording'}:\n${part.transcript}`,
+        };
+      }
       const data = Buffer.from(part.data, 'base64');
       if (message.role === 'user' && part.type === 'file' && part.mediaType.startsWith('text/')) {
         const label = part.filename || 'Text attachment';

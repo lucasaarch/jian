@@ -253,7 +253,8 @@ export const ReadOnEntryOrExit: StoryObj<typeof meta> = {
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Agent introduction' })).not.toBeInTheDocument(),
     );
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Send message' })).toBeVisible());
+    // The completed stream hands the draft to the saved thread before the composer returns to idle.
+    await screen.findByRole('button', { name: 'Send message' }, { timeout: 5_000 });
     await waitFor(
       () =>
         expect(device.getByRole('button', { name: /^Done New thread/ })).toHaveAttribute(

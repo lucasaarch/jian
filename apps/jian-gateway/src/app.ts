@@ -5,6 +5,7 @@
 import { config } from './config.js';
 import { processDatabase } from './database/default.js';
 import { startTurnWorker, stopTurnWorker } from './features/conversations/turns.js';
+import { stopLiveSessions } from './features/live-voice/sessions.js';
 import { prepareLocalTenant } from './features/tenants.js';
 import { registerDeviceLogins } from './http/handlers/device-login.js';
 import { registerEventFeed } from './http/handlers/events.js';
@@ -28,6 +29,7 @@ export function createJianApp() {
   function stopStreams() {
     http.eventFeed.stop();
     http.turnStreams.stop();
+    stopLiveSessions();
   }
 
   http.addHook('preClose', async () => stopStreams());

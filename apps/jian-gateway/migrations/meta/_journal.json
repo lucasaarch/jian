@@ -71,6 +71,13 @@
       "when": 1797416491313,
       "tag": "0009_runtime_and_tools",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797419385826,
+      "tag": "0010_autonomy_and_media",
+      "breakpoints": true
     }
   ]
 }

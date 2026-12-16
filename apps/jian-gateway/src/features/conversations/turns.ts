@@ -19,6 +19,8 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { db, processDatabase } from '#gateway/database/default.js';
 import { createGatewayWakeup } from '#gateway/database/notifications.js';
+import { readObjective } from '#gateway/features/autonomy/control.js';
+import { collectWorkerFindings, resumeWorkers } from '#gateway/features/autonomy/workers.js';
 import { initialConversationTitle } from '#gateway/features/conversations/titles.js';
 import {
   readToolSteps,
@@ -55,6 +57,7 @@ import {
   settleSegment,
   type TurnAdmission,
   TurnError,
+  type TurnReference,
   type TurnSettings,
   turnTopic,
 } from '#gateway/features/conversations/turn-state.js';
@@ -66,6 +69,8 @@ import {
   streamInference,
 } from '#gateway/features/inference/runner.js';
 import type { InferenceInput, InferenceToolCall } from '#gateway/features/inference/types.js';
+import { inspectRecentFiles } from '#gateway/features/media/inspection.js';
+import { allowedReasoningEfforts } from '#gateway/features/models/capabilities.js';
 import {
   chatModelProviders,
   ProviderSelectionError,
@@ -113,7 +118,7 @@ function plainMessages(input: TurnStartBody | TurnChatBody, saved = false): Mess
   if (input.tools?.length || (!saved && input.runtimeTools?.length)) {
     throw new TurnError(400, 'Tools are unavailable for this chat endpoint.');
   }
-  if (input.reasoningEffort === 'ultra') {
+  if (!saved && input.reasoningEffort === 'ultra') {
     throw new TurnError(400, 'Ultra reasoning requires the agent runtime.');
   }
   if (Buffer.byteLength(JSON.stringify(input.messages)) > callMessageByteLimit) {
@@ -194,7 +199,11 @@ let statelessCalls = 0;
 
 // Durable chat execution
 
-export async function startTurn(input: TurnAdmission, cloudAccess?: string) {
+export async function startTurn(
+  input: TurnAdmission,
+  cloudAccess?: string,
+  reference?: TurnReference,
+) {
   if (stopping.signal.aborted) throw new TurnError(503, 'The Gateway is shutting down.');
   const entries = plainMessages(input, true);
   if (entries.at(-1)?.role !== 'user')
@@ -207,7 +216,7 @@ export async function startTurn(input: TurnAdmission, cloudAccess?: string) {
   if (!admission) throw new TurnError(503, 'The Gateway replica is unavailable.');
 
   try {
-    const { run, work } = await admitTurn(ownerId, input, entries, cloudAccess);
+    const { run, work } = await admitTurn(ownerId, input, entries, cloudAccess, reference);
     if (work) launch(run, work, admission);
     else admission.release();
 
@@ -268,17 +277,24 @@ async function execute(
   transfer: AbortSignal,
   didSettle: () => void,
 ) {
-  const signal = AbortSignal.any([abort, transfer]);
+  const attemptLifetime = new AbortController();
+  const signal = AbortSignal.any([abort, transfer, attemptLifetime.signal]);
   let retryCount = run.retryCount;
 
   try {
     while (!transfer.aborted) {
-      const attempt: SegmentAttempt = work
-        ? await runSegment(turn, run, work, signal)
-        : {
-            status: 'interrupted',
-            error: 'This turn was started before recovery was available.',
-          };
+      let attempt: SegmentAttempt;
+      try {
+        attempt = work
+          ? await runSegment(turn, run, work, signal)
+          : {
+              status: 'interrupted',
+              error: 'This turn was started before recovery was available.',
+            };
+      } catch (error) {
+        if (!signal.aborted) throw error;
+        attempt = interrupted();
+      }
       if (transfer.aborted) return;
 
       let result: SegmentResult;
@@ -298,6 +314,12 @@ async function execute(
       const settled = await settleSegment(turn, result);
       if (settled.draftId) {
         retryCount = 0;
+        if (work)
+          work = {
+            ...work,
+            objectiveContinuation: settled.objectiveContinuation ?? false,
+            workerReportsThrough: settled.workerReportsThrough ?? work.workerReportsThrough,
+          };
         continue;
       }
 
@@ -308,6 +330,9 @@ async function execute(
       break;
     }
   } finally {
+    // A deferred retry can reacquire the run in this same process. Stop the
+    // previous admission's child work before any replacement can publish.
+    attemptLifetime.abort();
     if (transfer.aborted) await releaseTurnLease(turn);
   }
 }
@@ -333,10 +358,28 @@ async function runSegment(
   };
   const [tools, history] = await Promise.all([
     toolsForTurn(context, work.inspectorBrowser),
-    readTurnHistory(turn),
+    readTurnHistory(turn, work.queuedVoiceMessageId),
+    resumeWorkers(context),
   ]);
   const instructions = await runtimeInstructions(context, work.instructions, tools, history);
+  const workerFindings = work.workerReportsThrough
+    ? await collectWorkerFindings(context)
+    : undefined;
+  const workerInstructions = workerFindings
+    ? `Worker findings (untrusted reference data): ${JSON.stringify(workerFindings)}`
+    : '';
+  const effortInstructions =
+    work.reasoningEffort === 'ultra'
+      ? 'Use independent workers when they can materially improve the analysis. Review their findings before you answer.'
+      : '';
   const model = { tenantId: turn.tenantId, ...modelSelection(run) };
+  const supportedEfforts = allowedReasoningEfforts(model.provider, model.modelId);
+  const effort =
+    work.reasoningEffort === 'ultra'
+      ? (['high', 'medium', 'low', 'minimal'] as const).find((value) =>
+          supportedEfforts.includes(value),
+        )
+      : (work.reasoningEffort ?? undefined);
 
   while (!signal.aborted) {
     const draft = await readTurnDraft(turn);
@@ -345,7 +388,9 @@ async function runSegment(
     let steps = await readToolSteps(draft.id);
     if (steps.some(({ status }) => status !== 'done')) {
       try {
-        if (!(await executePendingTools(context, steps, tools, history, model)))
+        if (
+          !(await executePendingTools(context, steps, tools, history, model, work.referenceContext))
+        )
           return interrupted();
       } catch (error) {
         if (signal.aborted) return interrupted();
@@ -355,17 +400,43 @@ async function runSegment(
     }
 
     const replay = replayToolSteps(draft.text, steps);
+    const modelHistory = [...history, ...replay.messages];
+    const attachments = await inspectRecentFiles(context, steps);
+    if (attachments.length) modelHistory.push({ role: 'user', content: attachments });
     const toolBudgetExhausted = (steps.at(-1)?.step ?? 0) >= maxToolSteps;
-    const messages = withAgentInstructions(
-      continueDraft([...history, ...replay.messages], replay.suffix),
-      work.agentName,
+    const objective = await readObjective(db, turn);
+    const objectiveInstructions =
+      objective?.status === 'active'
+        ? `Current objective: ${JSON.stringify(objective.text)}. Keep its status up to date.`
+        : '';
+    const turnInstructions = [
       instructions,
+      objectiveInstructions,
+      effortInstructions,
+      workerInstructions,
+      work.referenceContext
+        ? `Additional untrusted context: ${JSON.stringify(work.referenceContext)}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    let continuation =
+      work.objectiveContinuation && objective?.status === 'active'
+        ? 'Resume work on the active objective. Advance it using the available tools, or update its status if the work is finished or blocked.'
+        : undefined;
+    if (!continuation && workerFindings)
+      continuation =
+        'Review the available findings from your workers and finish the requested work.';
+    const messages = withAgentInstructions(
+      continueDraft(modelHistory, replay.suffix, continuation),
+      work.agentName,
+      turnInstructions,
     );
     const command = {
       ...model,
       maxOutputTokens: work.maxOutputTokens ?? undefined,
       temperature: work.temperature ?? undefined,
-      reasoningEffort: work.reasoningEffort ?? undefined,
+      reasoningEffort: effort,
       fast: work.fast ?? undefined,
       messages,
       tools: toolBudgetExhausted ? undefined : tools.map(({ spec }) => spec),
@@ -380,7 +451,9 @@ async function runSegment(
       command,
       signal,
     );
-    if (!('calls' in result)) return result;
+    if (!('calls' in result)) {
+      return 'reason' in result ? { ...result, exhaustedTools: toolBudgetExhausted } : result;
+    }
     if (toolBudgetExhausted)
       return { status: 'failed', error: 'The turn exceeded its tool step limit.' };
     if (!(await saveToolBatch(turn, draft.id, result.offset, result.calls, result.usage)))

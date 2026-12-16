@@ -33,7 +33,7 @@ export const readConversationControl = <ThrowOnError extends boolean = false>(op
 });
 
 /**
- * Update protection or steer an active conversation turn
+ * Update protection, steer the conversation, or stop a worker
  */
 export const updateConversationControl = <ThrowOnError extends boolean = false>(options: Options<UpdateConversationControlData, ThrowOnError>): RequestResult<UpdateConversationControlResponses, UpdateConversationControlErrors, ThrowOnError> => (options.client ?? client).post<UpdateConversationControlResponses, UpdateConversationControlErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -881,7 +881,7 @@ export const getGeneratedAudio = <ThrowOnError extends boolean = false>(options:
 });
 
 /**
- * List bundled presets and default languages for live calls
+ * List voice presets and languages available for live calls
  */
 export const listLiveVoiceOptions = <ThrowOnError extends boolean = false>(options?: Options<ListLiveVoiceOptionsData, ThrowOnError>): RequestResult<ListLiveVoiceOptionsResponses, ListLiveVoiceOptionsErrors, ThrowOnError> => (options?.client ?? client).get<ListLiveVoiceOptionsResponses, ListLiveVoiceOptionsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -903,7 +903,7 @@ export const startLiveVoice = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
- * Send a chunk of 24 kHz mono PCM16 to a live voice session
+ * Send frames of 24 kHz mono PCM16 to a voice session
  */
 export const sendLiveVoiceAudio = <ThrowOnError extends boolean = false>(options: Options<SendLiveVoiceAudioData, ThrowOnError>): RequestResult<SendLiveVoiceAudioResponses, SendLiveVoiceAudioErrors, ThrowOnError> => (options.client ?? client).post<SendLiveVoiceAudioResponses, SendLiveVoiceAudioErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -916,7 +916,7 @@ export const sendLiveVoiceAudio = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Send a typed message or attachments to an active live voice session
+ * Send typed text or attachments to an active call
  */
 export const sendLiveVoiceMessage = <ThrowOnError extends boolean = false>(options: Options<SendLiveVoiceMessageData, ThrowOnError>): RequestResult<SendLiveVoiceMessageResponses, SendLiveVoiceMessageErrors, ThrowOnError> => (options.client ?? client).post<SendLiveVoiceMessageResponses, SendLiveVoiceMessageErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -929,7 +929,7 @@ export const sendLiveVoiceMessage = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
- * End a live voice session
+ * End a voice call and return its conversation
  */
 export const endLiveVoice = <ThrowOnError extends boolean = false>(options: Options<EndLiveVoiceData, ThrowOnError>): RequestResult<EndLiveVoiceResponses, EndLiveVoiceErrors, ThrowOnError> => (options.client ?? client).delete<EndLiveVoiceResponses, EndLiveVoiceErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

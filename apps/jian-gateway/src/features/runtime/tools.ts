@@ -22,12 +22,20 @@ export type RuntimeTool = {
 };
 
 type PreparedTool = { input: unknown; requiresAuthorization: boolean } & (
-  | { execute(context: ToolContext): Promise<unknown> | unknown }
+  | { execute(context: ToolExecutionContext): Promise<unknown> | unknown }
   | { browserCommand(): BrowserCommand }
 );
 
+/** Mutating tools can bind an artifact or worker to the durable call that requested it. */
+export type ToolExecutionContext = ToolContext & {
+  runId: string;
+  ownerId: string;
+  toolId: string;
+  remainingPreviewBytes?: number;
+};
+
 type Implementation<Input> =
-  | ((context: ToolContext, input: Input) => Promise<unknown> | unknown)
+  | ((context: ToolExecutionContext, input: Input) => Promise<unknown> | unknown)
   | { browser(input: Input): BrowserCommand };
 
 export function defineTool<S extends z.ZodType>(
@@ -37,7 +45,9 @@ export function defineTool<S extends z.ZodType>(
   protection: boolean | ((input: z.output<S>) => boolean),
   implementation: Implementation<z.output<S>>,
 ): RuntimeTool {
-  const { $schema: _, ...inputSchema } = z.toJSONSchema(schema, { io: 'input' });
+  const { $schema: _, ...inputSchema } = z.toJSONSchema(schema, {
+    io: 'input',
+  });
   return {
     spec: { name, description, inputSchema },
     prepare(input) {
@@ -48,8 +58,14 @@ export function defineTool<S extends z.ZodType>(
         typeof protection === 'function' ? protection(parsed.data) : protection;
       const invocation = { input: parsed.data, requiresAuthorization };
       return typeof implementation === 'function'
-        ? { ...invocation, execute: (context) => implementation(context, parsed.data) }
-        : { ...invocation, browserCommand: () => implementation.browser(parsed.data) };
+        ? {
+            ...invocation,
+            execute: (context) => implementation(context, parsed.data),
+          }
+        : {
+            ...invocation,
+            browserCommand: () => implementation.browser(parsed.data),
+          };
     },
   };
 }

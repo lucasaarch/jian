@@ -7,7 +7,13 @@ export const reasoningEffortSchema = z.enum(turnReasoningEffort.enumValues);
 
 export type InferenceContentPart =
   | { type: 'text'; text: string }
-  | { type: 'image' | 'file'; data: string; mediaType: string; filename?: string }
+  | {
+      type: 'image' | 'file';
+      data: string;
+      mediaType: string;
+      filename?: string;
+      transcript?: string;
+    }
   | InferenceToolCall
   | InferenceToolResult;
 

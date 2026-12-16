@@ -26,7 +26,8 @@ const blocked =
 const maxFileBytes = 2_000_000;
 const textDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const writes = new Map<string, Promise<void>>();
-export const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+export const digest = (data: string | Uint8Array) =>
+  createHash('sha256').update(data).digest('hex');
 export class WorkspaceError extends Error {}
 
 function privateName(name: string) {
@@ -138,11 +139,27 @@ export function writeWorkspaceText(
   signal: AbortSignal,
   expectedDigest?: string,
 ) {
+  if (Buffer.byteLength(content) > maxFileBytes || content.includes('\0'))
+    throw new WorkspaceError('Use text up to 2 MB.');
+  return writeWorkspaceFile(path, content, signal, expectedDigest);
+}
+
+/** Save an attachment under a new filename without overwriting workspace content. */
+export function writeWorkspaceAttachment(path: string, content: Uint8Array, signal: AbortSignal) {
+  return writeWorkspaceFile(path, content, signal);
+}
+
+function writeWorkspaceFile(
+  path: string,
+  content: string | Uint8Array,
+  signal: AbortSignal,
+  expectedDigest?: string,
+) {
   // Coalesce normal case and Unicode aliases on platforms that commonly use
   // case-insensitive volumes. The actual write always uses the original path.
   const key = process.platform === 'linux' ? path : path.normalize('NFD').toLowerCase();
   const pending = writes.get(key) ?? Promise.resolve();
-  const write = pending.then(() => publishText(path, content, signal, expectedDigest));
+  const write = pending.then(() => publishFile(path, content, signal, expectedDigest));
   const settled = write.then(
     () => {},
     () => {},
@@ -153,15 +170,13 @@ export function writeWorkspaceText(
   });
 }
 
-async function publishText(
+async function publishFile(
   path: string,
-  content: string,
+  content: string | Uint8Array,
   signal: AbortSignal,
   expectedDigest: string | undefined,
 ) {
   signal.throwIfAborted();
-  if (Buffer.byteLength(content) > maxFileBytes || content.includes('\0'))
-    throw new WorkspaceError('Use text up to 2 MB.');
 
   const temporary = join(dirname(path), `.${basename(path)}.jian-${randomUUID()}`);
   try {

@@ -509,6 +509,41 @@ export const TranscribedVoice: StoryObj<typeof meta> = {
   },
 };
 
+export const RecordingWithTranscript: StoryObj<typeof meta> = {
+  args: {
+    messages: historyRows([
+      {
+        id: 'transcribed-recording',
+        role: 'user',
+        content: [
+          {
+            type: 'file',
+            mediaType: 'audio/wav',
+            filename: 'Garden recording.wav',
+            data: btoa(
+              Array.from(new Uint8Array(fixtureWave()), (byte) => String.fromCharCode(byte)).join(
+                '',
+              ),
+            ),
+            transcript: 'Water the garden.',
+          },
+        ],
+        createdAt: savedAt,
+      },
+    ]),
+  },
+  play: async ({ canvas }) => {
+    const log = within(canvas.getByRole('log'));
+    const play = await log.findByRole('button', { name: 'Play voice message' });
+    await userEvent.click(play);
+    await userEvent.click(await log.findByRole('button', { name: 'Pause voice message' }));
+    const transcript = log.getByRole('button', { name: 'Transcript', expanded: false });
+    await userEvent.click(transcript);
+    await expect(transcript).toHaveAttribute('aria-expanded', 'true');
+    await expect(await log.findByText('Water the garden.')).toBeInTheDocument();
+  },
+};
+
 export const VoiceReply: StoryObj<typeof meta> = {
   beforeEach: withVoiceReply,
   args: {
