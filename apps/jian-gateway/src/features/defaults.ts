@@ -12,8 +12,12 @@ import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { JianDatabase, JianTransaction } from '#gateway/database.js';
 import { recordGatewayChange } from '#gateway/features/events.js';
-import { imageProviders, supportsImageModel } from '#gateway/features/models.js';
-import { chatModelProviders, lockTenantForProviderWrites } from '#gateway/features/providers.js';
+import { imageProviders } from '#gateway/features/models/contracts.js';
+import { supportsImageModel } from '#gateway/features/models/provider-catalog.js';
+import {
+  chatModelProviders,
+  lockTenantForProviderWrites,
+} from '#gateway/features/providers/accounts.js';
 import {
   errorResponseSchema,
   httpError,
@@ -192,6 +196,27 @@ async function readAgentSelections(db: Database, tenantId: string, agentId: stri
   const inherited = { ...emptyDefaults, ...savedSelections(tenantRows) };
   const overrides = savedSelections(agentRows);
   return { inherited, overrides, effective: { ...inherited, ...overrides } };
+}
+
+/** Resolve a turn's model against the defaults visible in its admission transaction. */
+export async function readDefaultConversationModel(
+  db: Database,
+  tenantId: string,
+  agentId: string,
+) {
+  const rows = await db
+    .select()
+    .from(defaultSelections)
+    .where(
+      and(
+        eq(defaultSelections.tenantId, tenantId),
+        eq(defaultSelections.field, 'conversationModel'),
+        or(isNull(defaultSelections.agentId), eq(defaultSelections.agentId, agentId)),
+      ),
+    );
+  const selected = rows.find((row) => row.agentId === agentId) ?? rows.find((row) => !row.agentId);
+  if (!selected) return null;
+  return defaultsSchema.shape.conversationModel.parse(readSelectionValue(selected));
 }
 
 function validateGroqVoice(speech: NonNullable<Defaults['speech']>) {

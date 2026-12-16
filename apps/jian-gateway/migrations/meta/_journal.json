@@ -43,6 +43,13 @@
       "when": 1797387543253,
       "tag": "0005_chief_husk",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797388649167,
+      "tag": "0006_aromatic_dakota_north",
+      "breakpoints": true
     }
   ]
 }

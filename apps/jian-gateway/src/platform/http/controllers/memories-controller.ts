@@ -10,11 +10,7 @@ import {
 } from '#gateway/core/memories/memory-input.js';
 import { AgentNotFoundError } from '#gateway/features/agents.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import {
-  errorResponseSchema,
-  httpError,
-  tenantRouteErrorResponses,
-} from '#gateway/platform/http/schemas/common.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const base = '/v1/agents/:agentId/memories';
 const item = `${base}/:key`;

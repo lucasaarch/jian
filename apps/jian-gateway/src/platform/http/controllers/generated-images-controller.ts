@@ -8,11 +8,7 @@ import {
 import { imageProviders } from '#gateway/core/images/image-models.js';
 import { ProviderAccountSelectionError } from '#gateway/core/llm/ports.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import {
-  errorResponseSchema,
-  httpError,
-  tenantRouteErrorResponses,
-} from '#gateway/platform/http/schemas/common.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 export class GeneratedImagesController implements HttpController {
   private readonly images: GeneratedImageStore;

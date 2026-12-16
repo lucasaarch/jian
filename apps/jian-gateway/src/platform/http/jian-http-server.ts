@@ -12,9 +12,9 @@ import type { JianHttpServer as JianHttpServerPort } from '#gateway/core/ports/i
 import type { ResolveTenantUseCase } from '#gateway/core/tenancy/resolve-tenant.js';
 import { httpLogger } from '#gateway/logger.js';
 import type { RedisShards } from '#gateway/platform/redis/shards.js';
+import { httpError } from '#gateway/routes.js';
 import type { HttpController } from './http-controller.js';
 import { registerReplicaRouting } from './replica-routing.js';
-import { httpError } from './schemas/common.js';
 import { gatewayEventSchema } from './schemas/events.js';
 import { llmStreamEventSchema } from './schemas/llm.js';
 import { registerTenantContext } from './tenant-context.js';

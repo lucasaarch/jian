@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { tenantSlot } from '#gateway/platform/redis/slot-leases.js';
+import { tenantSlot } from '#gateway/replicas/redis-leases.js';
 import { createLegacyApp } from '../../../bin/legacy-app.js';
 import { reservePort, trackHttpServer } from './helpers.js';
 

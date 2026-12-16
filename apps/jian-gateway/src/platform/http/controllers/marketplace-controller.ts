@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { type Marketplace, MarketplaceError } from '#gateway/core/plugins/marketplace.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import { httpError, tenantRouteErrorResponses } from '#gateway/platform/http/schemas/common.js';
+import { httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const repository = z.string().min(1).max(200);
 const commit = z.string().regex(/^[0-9a-f]{40}$/);

@@ -3,7 +3,8 @@
  * tables and are used only by the legacy composition and its regression tests.
  */
 import type { JianGatewayConfig } from '#gateway/config.js';
-import { createPostgresDatabase, resolveMigrationsFolder } from '#gateway/database.js';
+import { resolveMigrationsFolder } from '#gateway/database/migrations.js';
+import { createPostgresDatabase } from '#gateway/database.js';
 import * as schema from './schema.js';
 
 export function resolveLegacyMigrationsFolder() {

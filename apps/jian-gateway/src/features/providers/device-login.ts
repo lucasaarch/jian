@@ -15,19 +15,17 @@ import { z } from 'zod';
 import type { JianGatewayConfig } from '#gateway/config.js';
 import type { createCredentials } from '#gateway/credentials.js';
 import type { JianDatabase } from '#gateway/database.js';
-import { ProviderResponseError, providerJson } from '#gateway/features/provider-http.js';
+import { errorResponseSchema, httpError, type RouteHandler } from '#gateway/routes.js';
+import { providerDeviceLogins as logins, tenants } from '#gateway/schema.js';
 import {
-  codexTokens,
   createProviders,
   InvalidProviderError,
   lockTenantForProviderWrites,
   providerResponse,
-} from '#gateway/features/providers.js';
-import { errorResponseSchema, httpError, type RouteHandler } from '#gateway/routes.js';
-import { providerDeviceLogins as logins, tenants } from '#gateway/schema.js';
+} from './accounts.js';
+import { codexAuthOrigin, codexClientId, codexTokens, exchangeCodexToken } from './codex-auth.js';
+import { ProviderResponseError, providerJson } from './transport.js';
 
-const authOrigin = 'https://auth.openai.com';
-const clientId = 'app_EMoamEEZ73f0CkXaXp7hrann';
 const loginTtlMs = 15 * 60_000;
 const resultTtlMs = 5 * 60_000;
 const pollClaimMs = 45_000;
@@ -42,7 +40,6 @@ const approvalSchema = z.object({
   authorization_code: z.string().min(1),
   code_verifier: z.string().min(1),
 });
-const nextTokens = codexTokens.partial({ refresh_token: true });
 
 type Login = typeof logins.$inferSelect;
 type Credentials = ReturnType<typeof createCredentials>;
@@ -69,18 +66,21 @@ function dueChallenge(now: Date) {
 // OpenAI challenge and token exchange
 
 async function openAuthorizationChallenge(signal?: AbortSignal) {
-  const payload = await providerJson(new URL('/api/accounts/deviceauth/usercode', authOrigin), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ client_id: clientId }),
-    signal,
-  });
+  const payload = await providerJson(
+    new URL('/api/accounts/deviceauth/usercode', codexAuthOrigin),
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client_id: codexClientId }),
+      signal,
+    },
+  );
   return challengeSchema.parse(payload);
 }
 
 async function readApproval(challenge: z.infer<typeof challengeSchema>, signal?: AbortSignal) {
   try {
-    const payload = await providerJson(new URL('/api/accounts/deviceauth/token', authOrigin), {
+    const payload = await providerJson(new URL('/api/accounts/deviceauth/token', codexAuthOrigin), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -99,63 +99,14 @@ async function readApproval(challenge: z.infer<typeof challengeSchema>, signal?:
   }
 }
 
-function exchangeToken(body: URLSearchParams, signal?: AbortSignal) {
-  body.set('client_id', clientId);
-  return providerJson(new URL('/oauth/token', authOrigin), {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body,
-    signal,
-  });
-}
-
 async function exchangeApproval(approval: z.infer<typeof approvalSchema>, signal: AbortSignal) {
   const form = new URLSearchParams({
     grant_type: 'authorization_code',
     code: approval.authorization_code,
-    redirect_uri: `${authOrigin}/deviceauth/callback`,
+    redirect_uri: `${codexAuthOrigin}/deviceauth/callback`,
     code_verifier: approval.code_verifier,
   });
-  return codexTokens.parse(await exchangeToken(form, signal));
-}
-
-function tokenExpiresAt(token: string) {
-  try {
-    const payload: unknown = JSON.parse(
-      Buffer.from(token.split('.')[1] ?? '', 'base64url').toString(),
-    );
-    return z.object({ exp: z.number() }).parse(payload).exp * 1000;
-  } catch {
-    return 0;
-  }
-}
-
-/**
- * Models calls this while holding the provider account lock. Read the token's
- * expiration as a refresh hint, with two minutes of margin for the catalog request.
- * When OpenAI returns a rotated token, the caller must save it before releasing the lock.
- */
-export async function refreshCodexCredential(value: string) {
-  const stored = codexTokens.parse(JSON.parse(value));
-  if (tokenExpiresAt(stored.access_token) > Date.now() + 120_000) {
-    return { accessToken: stored.access_token };
-  }
-
-  const refreshed = nextTokens.parse(
-    await exchangeToken(
-      new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: stored.refresh_token,
-      }),
-    ),
-  );
-  return {
-    accessToken: refreshed.access_token,
-    next: JSON.stringify({
-      access_token: refreshed.access_token,
-      refresh_token: refreshed.refresh_token ?? stored.refresh_token,
-    }),
-  };
+  return codexTokens.parse(await exchangeCodexToken(form, signal));
 }
 
 export function createDeviceLogins(
@@ -220,7 +171,7 @@ export function createDeviceLogins(
 
       return {
         loginId: id,
-        verificationUrl: `${authOrigin}/codex/device`,
+        verificationUrl: `${codexAuthOrigin}/codex/device`,
         userCode: challenge.user_code,
       };
     } catch (error) {

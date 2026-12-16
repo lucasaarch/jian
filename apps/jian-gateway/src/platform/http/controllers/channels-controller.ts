@@ -14,11 +14,7 @@ import { browserCommand } from '#gateway/core/runtime/browser-tools.js';
 import { answerBrowser, claimBrowser } from '#gateway/platform/channels/channel-browser.js';
 import type { ChannelService } from '#gateway/platform/channels/channel-service.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import {
-  errorResponseSchema,
-  httpError,
-  tenantRouteErrorResponses,
-} from '#gateway/platform/http/schemas/common.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const agents = '/v1/agents/:agentId';
 const channels = `${agents}/channels`;

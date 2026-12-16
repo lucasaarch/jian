@@ -12,11 +12,7 @@ import {
 import { speechProviders } from '#gateway/core/media/speech-selection.js';
 import type { Agents } from '#gateway/features/agents.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import {
-  errorResponseSchema,
-  httpError,
-  tenantRouteErrorResponses,
-} from '#gateway/platform/http/schemas/common.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const maxBase64Length = 4 * Math.ceil(maxAudioBytes / 3);
 const audioSchema = { tags: ['Audio'], security: [{ bearerAuth: [] }] };

@@ -12,7 +12,8 @@ import { once } from 'node:events';
 import { and, eq, lte, sql } from 'drizzle-orm';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { type Database, gatewayEventChannel, type JianTransaction } from '#gateway/database.js';
+import { createGatewayWakeup, notifyGatewayReaders } from '#gateway/database/notifications.js';
+import type { Database, JianTransaction } from '#gateway/database.js';
 import { errorResponseSchema, httpError, type RouteHandler } from '#gateway/routes.js';
 import { gatewayChangeEvents, gatewayEventCursors } from '#gateway/schema.js';
 
@@ -21,7 +22,10 @@ const replayPageSize = 64;
 const heartbeatMs = 15_000;
 const maxCursor = 9_223_372_036_854_775_807n;
 
-type CatalogChange = Pick<typeof gatewayChangeEvents.$inferInsert, 'resource' | 'action' | 'id'>;
+type CatalogChange = Pick<
+  typeof gatewayChangeEvents.$inferInsert,
+  'resource' | 'action' | 'id' | 'agentId' | 'notice'
+>;
 type ReplayRow = CatalogChange & {
   high_water: string;
   replay_floor: string;
@@ -29,7 +33,15 @@ type ReplayRow = CatalogChange & {
 };
 type FeedEvent =
   | { type: 'ready' | 'reset'; cursor: string }
-  | ({ type: 'change'; cursor: string } & Omit<CatalogChange, 'id'> & { id?: string });
+  | {
+      type: 'change';
+      cursor: string;
+      resource: CatalogChange['resource'];
+      action: CatalogChange['action'];
+      id?: string;
+      agentId?: string;
+      notice?: NonNullable<CatalogChange['notice']>;
+    };
 
 // Recording committed changes
 
@@ -65,7 +77,7 @@ export async function recordGatewayChange(
         ),
       );
   }
-  await tx.execute(sql`SELECT pg_notify(${gatewayEventChannel}, ${tenantId})`);
+  await notifyGatewayReaders(tx, tenantId);
 }
 
 // Public feed contract
@@ -129,10 +141,11 @@ async function readReplayPage(
           WHERE tenant_id = ${tenantId} ORDER BY cursor LIMIT 1) AS replay_floor
     )
     SELECT bounds.high_water::text, coalesce(bounds.replay_floor, bounds.high_water)::text
-      AS replay_floor, page.cursor::text, page.resource, page.action, page.resource_id AS id
+      AS replay_floor, page.cursor::text, page.resource, page.action, page.resource_id AS id,
+      page.agent_id AS "agentId", page.notice
     FROM bounds
     LEFT JOIN LATERAL (
-      SELECT cursor, resource, action, resource_id
+      SELECT cursor, resource, action, resource_id, agent_id, notice
       FROM ${gatewayChangeEvents}
       WHERE tenant_id = ${tenantId}
         AND ${after ?? null}::bigint BETWEEN coalesce(bounds.replay_floor, bounds.high_water) AND bounds.high_water
@@ -152,36 +165,6 @@ async function readReplayPage(
   };
 }
 
-/** Latch notifications received while the stream is reading a page or writing to the client. */
-function createWakeup() {
-  let pending = false;
-  let wake: (() => void) | undefined;
-  return {
-    notify() {
-      pending = true;
-      wake?.();
-    },
-    async wait(signal: AbortSignal) {
-      if (!pending && !signal.aborted) {
-        await new Promise<void>((resolve) => {
-          const finish = () => {
-            clearTimeout(timer);
-            signal.removeEventListener('abort', finish);
-            wake = undefined;
-            resolve();
-          };
-          const timer = setTimeout(finish, heartbeatMs).unref();
-          wake = finish;
-          signal.addEventListener('abort', finish, { once: true });
-        });
-      }
-      const signaled = pending;
-      pending = false;
-      return signaled;
-    },
-  };
-}
-
 async function* followChanges(
   database: Database,
   tenantId: string,
@@ -192,7 +175,7 @@ async function* followChanges(
   let cursor = decodeCursor(lastEventId);
   let ready = false;
   let replayThrough: string | undefined;
-  const wakeup = createWakeup();
+  const wakeup = createGatewayWakeup(heartbeatMs);
   const unsubscribe = database.subscribeGatewayEvents(tenantId, wakeup.notify);
 
   try {
@@ -232,6 +215,8 @@ async function* followChanges(
             resource: change.resource,
             action: change.action,
             ...(change.id ? { id: change.id } : {}),
+            ...(change.agentId ? { agentId: change.agentId } : {}),
+            ...(change.notice ? { notice: change.notice } : {}),
           };
         }
         if (cursor !== (replayThrough ?? highWater)) continue;

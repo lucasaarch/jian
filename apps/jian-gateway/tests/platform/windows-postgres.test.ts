@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBundledPostgres } from '#gateway/database.js';
+import { createBundledPostgres } from '#gateway/database/embedded-postgres.js';
 
 describe('Windows embedded PostgreSQL launcher', () => {
   it('uses the bundled pg_ctl with separate arguments and waits for both operations', async () => {

@@ -3,7 +3,7 @@
  * migration generation. The jian namespace has its own migration history and can be created
  * in a database that still contains the previous Gateway's public tables.
  *
- * Agents, provider accounts and in-progress device logins belong to a tenant.
+ * Agents, provider accounts, conversations and execution state belong to a tenant.
  */
 import { sql } from 'drizzle-orm';
 import {
@@ -11,9 +11,11 @@ import {
   boolean,
   check,
   customType,
+  doublePrecision,
   foreignKey,
   index,
   integer,
+  jsonb,
   pgSchema,
   primaryKey,
   text,
@@ -124,6 +126,8 @@ export const gatewayChangeResource = jian.enum('gateway_change_resource', [
   'agents',
   'providers',
   'defaults',
+  'conversations',
+  'usage',
 ]);
 export const gatewayChangeAction = jian.enum('gateway_change_action', [
   'created',
@@ -145,6 +149,8 @@ export const gatewayChangeEvents = jian.table(
     resource: gatewayChangeResource('resource').notNull(),
     action: gatewayChangeAction('action').notNull(),
     id: uuid('resource_id'),
+    agentId: uuid('agent_id'),
+    notice: text('notice').$type<'completed' | 'waiting' | 'failed'>(),
   },
   (table) => [primaryKey({ columns: [table.tenantId, table.cursor] })],
 );
@@ -197,5 +203,182 @@ export const providerDeviceLogins = jian.table(
     index('provider_device_logins_tenant_status').on(table.tenantId, table.status),
     index('provider_device_logins_poll').on(table.status, table.nextPollAt),
     index('provider_device_logins_expiration').on(table.expiresAt),
+  ],
+);
+
+export const conversationProtection = jian.enum('conversation_protection', ['auto', 'full']);
+export const conversationRole = jian.enum('conversation_role', [
+  'system',
+  'user',
+  'assistant',
+  'tool',
+]);
+export const turnStatus = jian.enum('turn_status', [
+  'running',
+  'completed',
+  'failed',
+  'interrupted',
+]);
+
+/** Sources are selected by the Desktop when it creates a conversation. */
+export type ConversationSources =
+  | { kind: 'folders'; folders: string[] }
+  | { kind: 'repositories'; repositories: string[] };
+
+export const conversations = jian.table(
+  'conversations',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    title: text('title'),
+    protection: conversationProtection('protection').notNull().default('auto'),
+    sources: jsonb('sources').$type<ConversationSources>(),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    lastCompletedAt: timestamp('last_completed_at', { withTimezone: true }),
+  },
+  (table) => [
+    unique('conversations_tenant_id_unique').on(table.tenantId, table.id),
+    unique('conversations_agent_id_unique').on(table.tenantId, table.agentId, table.id),
+    index('conversations_agent_updated').on(
+      table.tenantId,
+      table.agentId,
+      table.updatedAt,
+      table.id,
+    ),
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+/** One execution per conversation at a time. The caller's request ID is the replay key. */
+export const conversationRuns = jian.table(
+  'conversation_runs',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    requestId: uuid('request_id').notNull(),
+    requestFingerprint: text('request_fingerprint').notNull(),
+    status: turnStatus('status').notNull().default('running'),
+    provider: providerKind('provider').notNull(),
+    accountId: uuid('account_id').notNull(),
+    modelId: text('model_id').notNull(),
+    ownerId: uuid('owner_id').notNull(),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }).notNull(),
+    cancelRequestedAt: timestamp('cancel_requested_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    inputTokens: integer('input_tokens'),
+    contextInputTokens: integer('context_input_tokens'),
+    outputTokens: integer('output_tokens'),
+    totalTokens: integer('total_tokens'),
+    cachedInputTokens: integer('cached_input_tokens'),
+    costUsd: doublePrecision('cost_usd'),
+  },
+  (table) => [
+    unique('conversation_runs_request').on(table.tenantId, table.agentId, table.requestId),
+    uniqueIndex('conversation_runs_active')
+      .on(table.tenantId, table.conversationId)
+      .where(sql`${table.status} = 'running'`),
+    index('conversation_runs_conversation').on(
+      table.tenantId,
+      table.conversationId,
+      table.createdAt,
+    ),
+    index('conversation_runs_usage')
+      .on(table.tenantId, table.createdAt)
+      .where(sql`${table.status} = 'completed'`),
+    index('conversation_runs_expiry').on(table.leaseUntil).where(sql`${table.status} = 'running'`),
+    foreignKey({
+      columns: [table.tenantId, table.agentId, table.conversationId],
+      foreignColumns: [conversations.tenantId, conversations.agentId, conversations.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+/** Plain text in its own column. Multipart messages carry a variable list of media or text parts. */
+export const conversationMessages = jian.table(
+  'conversation_messages',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantId(),
+    conversationId: uuid('conversation_id').notNull(),
+    runId: uuid('run_id').references(() => conversationRuns.id, { onDelete: 'cascade' }),
+    sequence: integer('sequence').notNull(),
+    role: conversationRole('role').notNull(),
+    text: text('text'),
+    parts: jsonb('parts').$type<unknown[]>(),
+    createdAt: createdAt(),
+    inProgress: boolean('in_progress').notNull().default(false),
+  },
+  (table) => [
+    unique('conversation_messages_sequence').on(
+      table.tenantId,
+      table.conversationId,
+      table.sequence,
+    ),
+    index('conversation_messages_run').on(table.runId),
+    foreignKey({
+      columns: [table.tenantId, table.conversationId],
+      foreignColumns: [conversations.tenantId, conversations.id],
+    }).onDelete('cascade'),
+    check('conversation_messages_content', sql`num_nonnulls(${table.text}, ${table.parts}) = 1`),
+  ],
+);
+
+/** Replayable SSE frames. Event payload shape depends on the frame type. */
+export const conversationRunEvents = jian.table(
+  'conversation_run_events',
+  {
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => conversationRuns.id, { onDelete: 'cascade' }),
+    sequence: integer('sequence').notNull(),
+    event: jsonb('event').$type<Record<string, unknown>>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.runId, table.sequence] })],
+);
+
+/** Follow-ups are ordered under the conversation lock and consumed in the same run. */
+export const conversationRunInputs = jian.table(
+  'conversation_run_inputs',
+  {
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => conversationRuns.id, { onDelete: 'cascade' }),
+    id: uuid('id').notNull(),
+    sequence: integer('sequence').notNull(),
+    text: text('text').notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.id] }),
+    unique('conversation_run_inputs_sequence').on(table.runId, table.sequence),
+  ],
+);
+
+/** A Stop can arrive before the matching POST is admitted on another HTTP connection. */
+export const conversationTurnCancellations = jian.table(
+  'conversation_turn_cancellations',
+  {
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    requestId: uuid('request_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.agentId, table.requestId] }),
+    index('conversation_turn_cancellations_created').on(table.createdAt),
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+    }).onDelete('cascade'),
   ],
 );

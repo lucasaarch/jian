@@ -83,10 +83,13 @@ export function cancelActiveTurn(
   agentId: string,
   conversationId: string | null,
 ) {
-  findActiveTurn(
+  const turn = findActiveTurn(
     useTurnActivityStore.getState().active,
     gatewayId,
     agentId,
     conversationId,
-  )?.cancel();
+  );
+  if (!turn) return false;
+  turn.cancel();
+  return true;
 }

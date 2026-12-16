@@ -4,6 +4,7 @@ import { useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { transcribeAttachment } from '../../api/audio';
 import { LocalGatewayUnavailableError } from '../../api/errors';
+import { llmApi } from '../../api/llm';
 import {
   addAttachments,
   attachmentContent,
@@ -35,6 +36,7 @@ import { type LiveTurn, updateLiveTurn } from './liveTurn';
 import { createReplyWriter } from './replyWriter';
 import { useConversationControl } from './useConversationControl';
 import { useConversationTurn } from './useConversationTurn';
+import { useRemoteTurn } from './useRemoteTurn';
 
 interface TurnView {
   turn: LiveTurn;
@@ -97,6 +99,9 @@ export function useAgentConversation(
   const [notice, setNotice] = useState<string>();
   const [live, setLive] = useState<TurnView | null>(null);
   const [handoffId, setHandoffId] = useState<string>();
+  // A run started in this Desktop can outlive its original view when the user navigates away.
+  const remoteRunId = !live && control.data?.requestId ? control.data.runId : null;
+  useRemoteTurn(gatewayId, agentId, conversationId, remoteRunId);
   useEffect(() => {
     if (handoffId !== conversationId || (history.data === undefined && !history.isError)) return;
     setLive(null);
@@ -267,6 +272,7 @@ export function useAgentConversation(
             current = { ...current, reconnecting: true };
             publish();
           },
+          () => setNotice('Could not stop the current turn. Try again.'),
         );
       } catch (error) {
         // The conversation event confirms the gateway has accepted the prompt.
@@ -351,7 +357,7 @@ export function useAgentConversation(
       (conversationId === null || history.data !== undefined) &&
       (!active || live !== null),
     working,
-    canStop: transcribing || (live ? live.streaming : active),
+    canStop: transcribing || (live ? live.streaming : active || Boolean(remoteRunId)),
     status: archived
       ? 'Restore this conversation to send messages.'
       : transcribing
@@ -395,7 +401,15 @@ export function useAgentConversation(
     cancel: () => {
       if (preparation.current) preparation.current.abort();
       else if (live) cancel();
-      else cancelActiveTurn(gatewayId, agentId, conversationId);
+      else {
+        const cancelledLocal = cancelActiveTurn(gatewayId, agentId, conversationId);
+        const requestId = control.data?.requestId;
+        if (!cancelledLocal && requestId) {
+          void llmApi.cancelTurn(gatewayId, agentId, requestId).catch(() => {
+            setNotice('Could not stop the current turn. Try again.');
+          });
+        }
+      }
     },
     submit(text: string) {
       if (working) {

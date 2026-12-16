@@ -28,11 +28,6 @@ import type { HttpController } from '#gateway/platform/http/http-controller.js';
 import { limitLlmRequests } from '#gateway/platform/http/llm-admission.js';
 import { sendLlmStream } from '#gateway/platform/http/llm-stream.js';
 import {
-  errorResponseSchema,
-  httpError,
-  tenantRouteErrorResponses,
-} from '#gateway/platform/http/schemas/common.js';
-import {
   agentChatBody,
   agentTurnBody,
   chatBody,
@@ -40,6 +35,7 @@ import {
   modelResponse,
   providerKind,
 } from '#gateway/platform/http/schemas/llm.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const CHAT_BODY_LIMIT = 30_000_000;
 const conversationParams = z.object({ id: z.uuid(), conversationId: z.uuid() });

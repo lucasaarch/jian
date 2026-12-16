@@ -24,6 +24,7 @@ import {
   tenantRouteErrorResponses,
 } from '#gateway/routes.js';
 import { providerKind, providerMode, providers, tenants } from '#gateway/schema.js';
+import { codexTokens } from './codex-auth.js';
 
 // Public account contracts
 
@@ -135,12 +136,6 @@ function normalizeLabel(value: string) {
   return label;
 }
 
-/** Shared by device sign-in and credential refresh before storing the token pair. */
-export const codexTokens = z.object({
-  access_token: z.string().min(1),
-  refresh_token: z.string().min(1),
-});
-
 function normalizeCredential(kind: ProviderKind, mode: ProviderMode, input: string) {
   const credential = input.trim();
   if (credential.length < 8 || credential.length > 16_384 || /[\r\n]/.test(credential)) {
@@ -203,6 +198,31 @@ export async function lockTenantForProviderWrites(tx: JianTransaction, tenantId:
     .where(eq(tenants.id, tenantId))
     .for('no key update');
   return Boolean(tenant);
+}
+
+/** Select an active account without opening its credential. Omit the ID only when unambiguous. */
+export async function selectActiveProvider(
+  db: ProviderDatabase,
+  tenantId: string,
+  provider: ProviderKind,
+  accountId?: string,
+) {
+  const [account, alternate] = await db
+    .select()
+    .from(providers)
+    .where(
+      and(
+        eq(providers.tenantId, tenantId),
+        eq(providers.kind, provider),
+        eq(providers.active, true),
+        accountId ? eq(providers.id, accountId) : undefined,
+      ),
+    )
+    .limit(2);
+
+  if (!account) throw new ProviderSelectionError(`No active ${provider} account is connected.`);
+  if (alternate) throw new ProviderSelectionError(`Choose an active ${provider} account.`);
+  return account;
 }
 
 /** Accept a transaction when a device login needs to save its result with the account. */
@@ -366,26 +386,6 @@ export function createProviders(
     });
   }
 
-  /** Require an explicit account when API and subscription accounts are both active. */
-  async function select(tenantId: string, provider: ProviderKind, accountId?: string) {
-    const [account, alternate] = await db
-      .select()
-      .from(providers)
-      .where(
-        and(
-          eq(providers.tenantId, tenantId),
-          eq(providers.kind, provider),
-          eq(providers.active, true),
-          accountId ? eq(providers.id, accountId) : undefined,
-        ),
-      )
-      .limit(2);
-
-    if (!account) throw new ProviderSelectionError(`No active ${provider} account is connected.`);
-    if (alternate) throw new ProviderSelectionError(`Choose an active ${provider} account.`);
-    return account;
-  }
-
   async function openCredential(account: ProviderRow) {
     return credentials.open(credentialScope(account.tenantId, account.id), account.credential);
   }
@@ -428,7 +428,8 @@ export function createProviders(
     connectCodex,
     activate,
     revoke,
-    select,
+    select: (tenantId: string, provider: ProviderKind, accountId?: string) =>
+      selectActiveProvider(db, tenantId, provider, accountId),
     openCredential,
     refreshCodex,
   };

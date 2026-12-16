@@ -10,13 +10,9 @@ import { liveLanguages, liveVoices } from '#gateway/core/media/live-voice-provid
 import { speechLanguageName } from '#gateway/core/media/speech-selection.js';
 import { AgentNotFoundError } from '#gateway/features/agents.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import {
-  errorResponseSchema,
-  httpError,
-  tenantRouteErrorResponses,
-} from '#gateway/platform/http/schemas/common.js';
 import { liveVoiceMessage, liveVoiceSelection } from '#gateway/platform/http/schemas/live-voice.js';
 import { providerKind } from '#gateway/platform/http/schemas/llm.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const liveSchema = { tags: ['Audio'], security: [{ bearerAuth: [] }] };
 const errors = {

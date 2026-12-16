@@ -1,37 +1,39 @@
 /**
  * Composes the running Gateway. Tenant authentication precedes access to agents,
- * providers and model catalogs. Route metadata lives in routes.ts.
+ * providers, conversations and model catalogs. Route metadata lives in routes.ts.
  *
  * Construction registers routes without connecting to other services. Startup prepares
  * PostgreSQL before listening, then advertises the listener if sharding is configured.
  * Shutdown drains HTTP before closing the database owned by this app.
  */
-import swagger from '@fastify/swagger';
-import {
-  jsonSchemaTransform,
-  serializerCompiler,
-  validatorCompiler,
-} from '@fastify/type-provider-zod';
-import { DrizzleQueryError } from 'drizzle-orm';
-import Fastify, { type FastifyBaseLogger } from 'fastify';
-import { z } from 'zod';
 import type { JianGatewayConfig } from './config.js';
 import { createCredentials } from './credentials.js';
 import { createDatabase, type Database } from './database.js';
 import { createAgentEndpoints, createAgents } from './features/agents.js';
 import { createCatalogEndpoint } from './features/catalog.js';
+import { createConversations } from './features/conversations/history.js';
+import { createConversationEndpoints } from './features/conversations/history-http.js';
+import { createTurnHttpEndpoints } from './features/conversations/turn-http.js';
+import { createTurns } from './features/conversations/turns.js';
 import { createDefaultsEndpoints } from './features/defaults.js';
-import { createEventEndpoint, gatewayEventSchema } from './features/events.js';
-import { createModelEndpoints, createModels } from './features/models.js';
+import { createEventEndpoint } from './features/events.js';
+import { createInference } from './features/inference/runner.js';
+import { createModelEndpoints, createModels } from './features/models/catalog.js';
+import {
+  chatModelProviders,
+  createProviderEndpoints,
+  createProviders,
+} from './features/providers/accounts.js';
 import {
   createDeviceLoginEndpoints,
   createDeviceLogins,
-} from './features/provider-device-login.js';
-import { createProviderEndpoints, createProviders } from './features/providers.js';
+} from './features/providers/device-login.js';
 import { prepareLocalTenant, registerTenantAccess } from './features/tenants.js';
-import { httpLogger, info, warn } from './logger.js';
-import { registerReplicas } from './replicas.js';
-import { httpError, registerAppRoutes } from './routes.js';
+import { registerGatewayOpenApi } from './http/openapi.js';
+import { createHttpServer } from './http/server.js';
+import { info, warn } from './logger.js';
+import { registerReplicas } from './replicas/http-admission.js';
+import { registerRoutes } from './routes.js';
 
 /**
  * Tests can borrow an existing migrated database. Only the app that creates a database owns
@@ -39,33 +41,7 @@ import { httpError, registerAppRoutes } from './routes.js';
  */
 export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Database) {
   const database = suppliedDatabase ?? createDatabase(config);
-  const loggerInstance: FastifyBaseLogger = httpLogger;
-  const http = Fastify({
-    loggerInstance,
-    logController: new Fastify.LogController({ disableRequestLogging: true }),
-  });
-  http.setValidatorCompiler(validatorCompiler);
-  http.setSerializerCompiler(serializerCompiler);
-  http.setNotFoundHandler((_request, reply) => reply.code(404).send(httpError.notFound));
-  http.setErrorHandler((error, request, reply) => {
-    const status =
-      typeof error === 'object' && error !== null && 'statusCode' in error
-        ? error.statusCode
-        : undefined;
-    if (typeof status === 'number' && status >= 400 && status < 500) {
-      return reply.code(status).send(httpError.invalidRequest);
-    }
-
-    // Drizzle's error text includes bound SQL values, which can contain profile instructions.
-    if (error instanceof DrizzleQueryError) {
-      const cause = error.cause;
-      const code = cause instanceof Error && 'code' in cause ? cause.code : undefined;
-      request.log.error({ code }, 'Database request failed');
-    } else {
-      request.log.error({ err: error }, 'Request failed');
-    }
-    return reply.code(500).send(httpError.internalServerError);
-  });
+  const http = createHttpServer();
 
   registerTenantAccess(http, config);
   const replicas = registerReplicas(http, config);
@@ -73,37 +49,33 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
   const providers = createProviders(database.db, credentials, config.TENANCY_MODE);
   const deviceLogins = createDeviceLogins(database.db, credentials, config.TENANCY_MODE);
   const models = createModels(providers, config.TENANCY_MODE);
-  const events = createEventEndpoint(database);
-  http.addHook('preClose', async () => events.stop());
-
-  http.register(swagger, {
-    openapi: {
-      openapi: '3.1.0',
-      info: { title: 'Jian Gateway API', version: '0.1.0' },
-      components: {
-        securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer' } },
-      },
-    },
-    transform: jsonSchemaTransform,
-    transformObject(document) {
-      if ('swaggerObject' in document) return document.swaggerObject;
-      const { openapiObject } = document;
-      openapiObject.components ??= {};
-      openapiObject.components.schemas ??= {};
-      Object.assign(openapiObject.components.schemas, {
-        GatewayEvent: z.toJSONSchema(gatewayEventSchema),
-      });
-      const events = openapiObject.paths?.['/v1/events']?.get?.responses?.['200'];
-      if (events && 'content' in events) {
-        events.description =
-          'Server-sent events. Each data frame carries a GatewayEvent and its cursor as the SSE id.';
-        events.content = { 'text/event-stream': { schema: { type: 'string' } } };
-      }
-      return openapiObject;
-    },
+  const inference = createInference(providers, {
+    tenancyMode: config.TENANCY_MODE,
+    estimateCost: models.estimateCost,
   });
+  const conversations = createConversations(database.db, {
+    suggestTitle: ({ tenantId, provider, accountId, modelId, prompt }) =>
+      inference.generateTitle({
+        tenantId,
+        provider: chatModelProviders.parse(provider),
+        accountId,
+        modelId,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+  });
+  const turns = createTurns(database, inference);
+  const turnHttp = createTurnHttpEndpoints(turns);
+  const events = createEventEndpoint(database);
+
+  function stopStreams() {
+    events.stop();
+    turnHttp.stop();
+  }
+
+  http.addHook('preClose', async () => stopStreams());
+  registerGatewayOpenApi(http);
   http.after(() => {
-    registerAppRoutes(http, {
+    registerRoutes(http, {
       health: async () => ({ status: 'ok' as const }),
       agents: createAgentEndpoints(createAgents(database.db)),
       catalog: createCatalogEndpoint(database.db),
@@ -112,6 +84,8 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
       models: createModelEndpoints(models),
       defaults: createDefaultsEndpoints(database.db),
       events: events.endpoint,
+      conversations: createConversationEndpoints(conversations),
+      turns: turnHttp,
     });
   });
 
@@ -131,6 +105,7 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
       throw error;
     }
     deviceLogins.start(() => warn('Provider device login polling failed'));
+    turns.startWorker();
     info('Jian Gateway started', { address });
     return address;
   }
@@ -139,10 +114,11 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
     await starting?.catch(() => {});
     info('Stopping Jian Gateway', { signal });
 
-    events.stop();
+    stopStreams();
     try {
       await replicas?.drain();
       await deviceLogins.stop();
+      await turns.stop();
       await http.close();
     } finally {
       if (!suppliedDatabase) await database.close();

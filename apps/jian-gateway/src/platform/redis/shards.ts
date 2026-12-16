@@ -1,4 +1,4 @@
-import { createTenantShards } from '#gateway/replica-coordination.js';
+import { createTenantShards } from '#gateway/replicas/tenant-shards.js';
 
 /** Compatibility adapter for the archived Gateway. */
 export class RedisShards {

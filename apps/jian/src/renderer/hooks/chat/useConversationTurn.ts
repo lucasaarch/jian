@@ -14,7 +14,7 @@ import { useTurnBrowser } from './useTurnBrowser';
 export function useConversationTurn(composerFocus: number) {
   const client = useQueryClient();
   const forBrowserTurn = useTurnBrowser(composerFocus);
-  const active = useRef<AbortController | null>(null);
+  const active = useRef<(() => void) | null>(null);
   const mounted = useRef(false);
 
   useEffect(() => {
@@ -31,6 +31,7 @@ export function useConversationTurn(composerFocus: number) {
     input: StreamConversationData['body'],
     onEvent: (event: LlmStreamEvent) => void,
     onReconnect?: () => void,
+    onStopFailure?: () => void,
   ) {
     // Reading a local attachment can finish after its conversation has closed.
     if (!mounted.current) throw new DOMException('The conversation was closed.', 'AbortError');
@@ -38,9 +39,23 @@ export function useConversationTurn(composerFocus: number) {
 
     const activity = useTurnActivityStore.getState();
     const abort = new AbortController();
-    const key = activity.begin(gatewayId, agentId, input.conversationId ?? null, () =>
-      abort.abort(),
-    );
+    const requestId = input.tools?.length ? undefined : (input.requestId ?? crypto.randomUUID());
+    let cancelling = false;
+    function stop() {
+      if (cancelling) return;
+      if (!requestId) return abort.abort();
+
+      cancelling = true;
+      void llmApi.cancelTurn(gatewayId, agentId, requestId).then(
+        () => abort.abort(),
+        () => {
+          cancelling = false;
+          if (mounted.current) onStopFailure?.();
+        },
+      );
+    }
+
+    const key = activity.begin(gatewayId, agentId, input.conversationId ?? null, stop);
     if (!key) throw new Error('A turn is already running for this conversation.');
     if (input.conversationId) {
       const { queryKey } = conversationsQuery(gatewayId, agentId);
@@ -54,13 +69,13 @@ export function useConversationTurn(composerFocus: number) {
       { gatewayId, agentId, conversationId: input.conversationId ?? null },
       abort.signal,
     );
-    active.current = abort;
+    active.current = stop;
     let conversationId: string | undefined;
     try {
       for await (const event of llmApi.streamConversation(
         gatewayId,
         agentId,
-        answerBrowser ? { ...input, inspectorBrowser: true } : input,
+        { ...input, requestId, ...(answerBrowser ? { inspectorBrowser: true } : {}) },
         abort.signal,
         onReconnect,
       )) {
@@ -88,6 +103,6 @@ export function useConversationTurn(composerFocus: number) {
   return {
     send,
     isMounted: () => mounted.current,
-    cancel: () => active.current?.abort(),
+    cancel: () => active.current?.(),
   };
 }

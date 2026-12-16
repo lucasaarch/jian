@@ -21,9 +21,8 @@ export type GatewayEvent = {
 };
 
 export type LlmStreamEvent = {
-    type: 'steering';
-    id: string;
-    text: string;
+    type: 'conversation';
+    conversationId: string;
 } | {
     type: 'browser-request';
     requestId: string;
@@ -31,26 +30,14 @@ export type LlmStreamEvent = {
     command: {
         tool: 'browser_open';
         input: {
-            /**
-             * HTTP(S) URL or search query.
-             */
             address?: string;
             newTab?: boolean;
-            /**
-             * Switch to an existing tab before navigating.
-             */
             tabId?: string;
         };
     } | {
         tool: 'browser_snapshot';
         input: {
-            /**
-             * Show only controls.
-             */
             interactive?: boolean;
-            /**
-             * Case-insensitive substring.
-             */
             filter?: string;
             offset?: number;
         };
@@ -58,21 +45,12 @@ export type LlmStreamEvent = {
         tool: 'browser_act';
         input: {
             action: 'click' | 'hover' | 'fill' | 'select' | 'press' | 'scroll' | 'back' | 'forward' | 'reload';
-            /**
-             * Exact ref from the latest snapshot.
-             */
             ref?: string;
-            /**
-             * Replacement text or option label.
-             */
             text?: string;
             key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
             direction?: 'up' | 'down';
         };
     };
-} | {
-    type: 'conversation';
-    conversationId: string;
 } | {
     type: 'text-delta';
     text: string;
@@ -87,6 +65,11 @@ export type LlmStreamEvent = {
     toolName: string;
     output: unknown;
     isError?: boolean;
+} | {
+    type: 'steering';
+    id: string;
+    text: string;
+    newSegment?: true;
 } | {
     type: 'usage';
     usage: {
@@ -172,6 +155,18 @@ export type ReadConversationControlErrors = {
     /**
      * Default Response
      */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
@@ -199,6 +194,7 @@ export type ReadConversationControlResponses = {
             continuations: number;
         } | null;
         runId: string | null;
+        requestId?: string | null;
         requests: Array<{
             id: string;
             kind: 'question' | 'approval';
@@ -287,6 +283,18 @@ export type UpdateConversationControlErrors = {
     /**
      * Default Response
      */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
@@ -314,6 +322,7 @@ export type UpdateConversationControlResponses = {
             continuations: number;
         } | null;
         runId: string | null;
+        requestId?: string | null;
         requests: Array<{
             id: string;
             kind: 'question' | 'approval';
@@ -3786,6 +3795,12 @@ export type GetLlmUsageErrors = {
     /**
      * Default Response
      */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     401: {
         error: string;
     };
@@ -3902,6 +3917,12 @@ export type ListConversationsErrors = {
     /**
      * Default Response
      */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     401: {
         error: string;
     };
@@ -3930,6 +3951,7 @@ export type ListConversationsResponses = {
         title: string | null;
         createdAt: string;
         archived: boolean;
+        channel?: 'whatsapp' | 'telegram';
         sources?: {
             kind: 'folders';
             folders: Array<string>;
@@ -3938,7 +3960,6 @@ export type ListConversationsResponses = {
             repositories: Array<string>;
         };
         lastCompletedAt?: string;
-        channel?: 'whatsapp' | 'telegram';
         status: 'idle' | 'running' | 'done' | 'pending';
     }>;
 };
@@ -4012,6 +4033,12 @@ export type GetConversationData = {
 };
 
 export type GetConversationErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
     /**
      * Default Response
      */
@@ -4236,9 +4263,6 @@ export type AnswerBrowserRequestResponse = AnswerBrowserRequestResponses[keyof A
 
 export type StreamConversationData = {
     body: {
-        /**
-         * Omit with modelId to use the default for a new conversation.
-         */
         provider?: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
         accountId?: string;
         modelId?: string;
@@ -4251,9 +4275,9 @@ export type StreamConversationData = {
         }>;
         maxOutputTokens?: number;
         temperature?: number;
-        protection?: 'auto' | 'full';
         reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
         fast?: boolean;
+        protection?: 'auto' | 'full';
         conversationId?: string;
         sources?: {
             kind: 'folders';
@@ -4263,10 +4287,139 @@ export type StreamConversationData = {
             repositories: Array<string>;
         };
         inspectorBrowser?: boolean;
-        /**
-         * Reuse this id with the same turn payload to resume an interrupted request.
-         */
         requestId?: string;
+        messages: Array<{
+            role: 'user';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'image';
+                data: string;
+                mediaType: string;
+                filename?: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+            }>;
+        } | {
+            role: 'assistant';
+            content: string | Array<{
+                type: 'text';
+                text: string;
+            } | {
+                type: 'file';
+                data: string;
+                mediaType: string;
+                filename?: string;
+            } | {
+                type: 'tool-call';
+                toolCallId: string;
+                toolName: string;
+                input: unknown;
+            } | {
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        } | {
+            role: 'tool';
+            content: Array<{
+                type: 'tool-result';
+                toolCallId: string;
+                toolName: string;
+                output: unknown;
+                isError?: boolean;
+            }>;
+        }>;
+        runtimeTools?: Array<'text_length'>;
+    };
+    headers?: {
+        'last-event-id'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/conversations/stream';
+};
+
+export type StreamConversationErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type StreamConversationError = StreamConversationErrors[keyof StreamConversationErrors];
+
+export type StreamConversationResponses = {
+    /**
+     * Server-sent events. Each data frame carries a LlmStreamEvent.
+     */
+    200: string;
+};
+
+export type StreamConversationResponse = StreamConversationResponses[keyof StreamConversationResponses];
+
+export type StreamAgentChatData = {
+    body: {
+        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
+        accountId?: string;
+        modelId: string;
+        tools?: Array<{
+            name: string;
+            description: string;
+            inputSchema: {
+                [key: string]: unknown;
+            };
+        }>;
+        maxOutputTokens?: number;
+        temperature?: number;
+        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+        fast?: boolean;
         messages: Array<{
             role: 'user';
             content: string | Array<{
@@ -4321,120 +4474,6 @@ export type StreamConversationData = {
         id: string;
     };
     query?: never;
-    url: '/v1/llm/agents/{id}/conversations/stream';
-};
-
-export type StreamConversationErrors = {
-    /**
-     * Default Response
-     */
-    400: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    401: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    404: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    409: {
-        error: string;
-    };
-    /**
-     * Default Response
-     */
-    503: {
-        error: string;
-    };
-};
-
-export type StreamConversationError = StreamConversationErrors[keyof StreamConversationErrors];
-
-export type StreamConversationResponses = {
-    /**
-     * Server-sent events. Each data frame carries a LlmStreamEvent.
-     */
-    200: string;
-};
-
-export type StreamConversationResponse = StreamConversationResponses[keyof StreamConversationResponses];
-
-export type StreamAgentChatData = {
-    body: {
-        provider: 'openai' | 'anthropic' | 'google' | 'openrouter' | 'groq' | 'xai' | 'openai-compatible';
-        accountId?: string;
-        modelId: string;
-        tools?: Array<{
-            name: string;
-            description: string;
-            inputSchema: {
-                [key: string]: unknown;
-            };
-        }>;
-        maxOutputTokens?: number;
-        temperature?: number;
-        messages: Array<{
-            role: 'user';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'image';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            }>;
-        } | {
-            role: 'assistant';
-            content: string | Array<{
-                type: 'text';
-                text: string;
-            } | {
-                type: 'file';
-                data: string;
-                mediaType: string;
-                filename?: string;
-            } | {
-                type: 'tool-call';
-                toolCallId: string;
-                toolName: string;
-                input: unknown;
-            } | {
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
-        } | {
-            role: 'tool';
-            content: Array<{
-                type: 'tool-result';
-                toolCallId: string;
-                toolName: string;
-                output: unknown;
-                isError?: boolean;
-            }>;
-        }>;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
     url: '/v1/llm/agents/{id}/chat/stream';
 };
 
@@ -4461,6 +4500,18 @@ export type StreamAgentChatErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
         error: string;
     };
     /**
@@ -4496,6 +4547,8 @@ export type CompleteAgentChatData = {
         }>;
         maxOutputTokens?: number;
         temperature?: number;
+        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+        fast?: boolean;
         messages: Array<{
             role: 'user';
             content: string | Array<{
@@ -4544,6 +4597,7 @@ export type CompleteAgentChatData = {
                 isError?: boolean;
             }>;
         }>;
+        runtimeTools?: Array<'text_length'>;
     };
     path: {
         id: string;
@@ -4575,6 +4629,12 @@ export type CompleteAgentChatErrors = {
      * Default Response
      */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -4634,6 +4694,8 @@ export type CompleteChatData = {
         }>;
         maxOutputTokens?: number;
         temperature?: number;
+        reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+        fast?: boolean;
         messages: Array<{
             role: 'system';
             content: string;
@@ -4685,6 +4747,7 @@ export type CompleteChatData = {
                 isError?: boolean;
             }>;
         }>;
+        runtimeTools?: Array<'text_length'>;
     };
     path?: never;
     query?: never;
@@ -4707,7 +4770,19 @@ export type CompleteChatErrors = {
     /**
      * Default Response
      */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
         error: string;
     };
     /**
@@ -7405,3 +7480,138 @@ export type PostOpenaiV1ChatCompletionsResponses = {
      */
     200: unknown;
 };
+
+export type CancelConversationTurnData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/turns/{requestId}';
+};
+
+export type CancelConversationTurnErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type CancelConversationTurnError = CancelConversationTurnErrors[keyof CancelConversationTurnErrors];
+
+export type CancelConversationTurnResponses = {
+    /**
+     * Default Response
+     */
+    204: void;
+};
+
+export type CancelConversationTurnResponse = CancelConversationTurnResponses[keyof CancelConversationTurnResponses];
+
+export type FollowConversationTurnData = {
+    body?: never;
+    headers?: {
+        'last-event-id'?: string;
+    };
+    path: {
+        id: string;
+        runId: string;
+    };
+    query?: never;
+    url: '/v1/llm/agents/{id}/turns/{runId}/events';
+};
+
+export type FollowConversationTurnErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type FollowConversationTurnError = FollowConversationTurnErrors[keyof FollowConversationTurnErrors];
+
+export type FollowConversationTurnResponses = {
+    /**
+     * Server-sent events. Each data frame carries a LlmStreamEvent.
+     */
+    200: string;
+};
+
+export type FollowConversationTurnResponse = FollowConversationTurnResponses[keyof FollowConversationTurnResponses];

@@ -1,16 +1,15 @@
 /**
- * Route registration for Gateway features built from functions.
+ * Registers the Gateway's HTTP methods, paths, and shared route metadata.
  *
- * `app.ts` builds the endpoints and passes them here. This file owns their HTTP methods, paths,
- * and shared metadata. Each feature supplies its request and response schemas and the handlers
- * that implement the operation.
+ * `app.ts` supplies the handlers and schemas that each feature owns. The OpenAPI exporter uses
+ * the same registration. Compatibility fixtures also use it to mount only the Agents routes.
  *
  * The HTTP server sets up Zod validation, serialization, Swagger, and tenant authentication.
  * The `bearerAuth` entry documents the credential in OpenAPI. The server resolves that
  * credential at request time.
  *
- * The running server and OpenAPI exporter share these definitions. The `gateway` value of
- * `x-jian-desktop` allows the Desktop renderer to proxy the operation to a selected gateway.
+ * The `gateway` value of `x-jian-desktop` allows the Desktop renderer to proxy the operation
+ * to a selected gateway.
  * Changing the method, path, schema, operation ID, or proxy scope can affect Desktop callers.
  */
 import type { ZodTypeProvider } from '@fastify/type-provider-zod';
@@ -27,11 +26,13 @@ import type {
 import { z } from 'zod';
 import type { createAgentEndpoints } from './features/agents.js';
 import type { createCatalogEndpoint } from './features/catalog.js';
+import type { createConversationEndpoints } from './features/conversations/history-http.js';
+import type { createTurnHttpEndpoints } from './features/conversations/turn-http.js';
 import type { createDefaultsEndpoints } from './features/defaults.js';
 import type { createEventEndpoint } from './features/events.js';
-import type { createModelEndpoints } from './features/models.js';
-import type { createDeviceLoginEndpoints } from './features/provider-device-login.js';
-import type { createProviderEndpoints } from './features/providers.js';
+import type { createModelEndpoints } from './features/models/catalog.js';
+import type { createProviderEndpoints } from './features/providers/accounts.js';
+import type { createDeviceLoginEndpoints } from './features/providers/device-login.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -66,33 +67,47 @@ const healthSchema = {
 };
 
 const tenantRoute = { security: [{ bearerAuth: [] }], 'x-jian-desktop': 'gateway' };
+const chatBodyLimit = 30_000_000;
 
-/** Mount the application health check and the feature routes. */
-export function registerAppRoutes(
+type AgentEndpoints = { agents: ReturnType<typeof createAgentEndpoints> };
+type AppEndpoints = AgentEndpoints & {
+  health: RouteHandler<typeof healthSchema>;
+  catalog: ReturnType<typeof createCatalogEndpoint>;
+  providers: ReturnType<typeof createProviderEndpoints>;
+  deviceLogins: ReturnType<typeof createDeviceLoginEndpoints>;
+  models: ReturnType<typeof createModelEndpoints>;
+  defaults: ReturnType<typeof createDefaultsEndpoints>;
+  events: ReturnType<typeof createEventEndpoint>['endpoint'];
+  conversations: ReturnType<typeof createConversationEndpoints>;
+  turns: ReturnType<typeof createTurnHttpEndpoints>;
+};
+type CompatibilityEndpoints = AgentEndpoints & { health?: never };
+
+/** Mount the full Gateway or the Agents routes used by the compatibility fixtures. */
+export function registerRoutes(
   app: FastifyInstance,
-  endpoints: Parameters<typeof registerRoutes>[1] & {
-    health: RouteHandler<typeof healthSchema>;
-    catalog: ReturnType<typeof createCatalogEndpoint>;
-    providers: ReturnType<typeof createProviderEndpoints>;
-    deviceLogins: ReturnType<typeof createDeviceLoginEndpoints>;
-    models: ReturnType<typeof createModelEndpoints>;
-    defaults: ReturnType<typeof createDefaultsEndpoints>;
-    events: ReturnType<typeof createEventEndpoint>['endpoint'];
-  },
+  endpoints: AppEndpoints | CompatibilityEndpoints,
 ) {
-  const systemRoute = defineRoute(app, {});
-  systemRoute({
-    method: 'GET',
-    url: '/health',
-    schema: healthSchema,
-    handler: endpoints.health,
-  });
-  registerRoutes(app, endpoints);
+  const tenantGroup = (tag: string) => defineRoute(app, { ...tenantRoute, tags: [tag] });
 
-  const catalog = defineRoute(app, { ...tenantRoute, tags: ['Catalog'] });
+  if (endpoints.health) {
+    const system = defineRoute(app, {});
+    system({ method: 'GET', url: '/health', schema: healthSchema, handler: endpoints.health });
+  }
+
+  const agents = tenantGroup('Agents');
+  agents({ method: 'GET', url: '/v1/agents', ...endpoints.agents.listAgents });
+  agents({ method: 'GET', url: '/v1/agents/:id', ...endpoints.agents.getAgent });
+  agents({ method: 'PATCH', url: '/v1/agents/:id', ...endpoints.agents.updateAgent });
+  agents({ method: 'DELETE', url: '/v1/agents/:id', ...endpoints.agents.deleteAgent });
+  agents({ method: 'POST', url: '/v1/agents', ...endpoints.agents.createAgent });
+
+  if (!endpoints.health) return;
+
+  const catalog = tenantGroup('Catalog');
   catalog({ method: 'GET', url: '/v1/catalog', ...endpoints.catalog });
 
-  const providers = defineRoute(app, { ...tenantRoute, tags: ['Providers'] });
+  const providers = tenantGroup('Providers');
   providers({ method: 'GET', url: '/v1/providers', ...endpoints.providers.listProviders });
   providers({ method: 'POST', url: '/v1/providers', ...endpoints.providers.connectProvider });
   providers({
@@ -118,13 +133,87 @@ export function registerAppRoutes(
     ...endpoints.deviceLogins.getCodexLogin,
   });
 
-  const llm = defineRoute(app, { ...tenantRoute, tags: ['LLM'] });
+  const llm = tenantGroup('LLM');
   llm({ method: 'GET', url: '/v1/llm/models', ...endpoints.models.listLlmModels });
+  llm({ method: 'GET', url: '/v1/llm/usage', ...endpoints.conversations.getLlmUsage });
+  llm({
+    method: 'GET',
+    url: '/v1/llm/agents/:id/conversations',
+    ...endpoints.conversations.listConversations,
+  });
+  llm({
+    method: 'GET',
+    url: '/v1/llm/agents/:id/conversations/:conversationId',
+    ...endpoints.conversations.getConversation,
+  });
+  llm({
+    method: 'PATCH',
+    url: '/v1/llm/agents/:id/conversations/:conversationId',
+    ...endpoints.conversations.updateConversation,
+  });
+  llm({
+    method: 'DELETE',
+    url: '/v1/llm/agents/:id/conversations/:conversationId',
+    ...endpoints.conversations.deleteConversation,
+  });
+  llm({
+    method: 'POST',
+    url: '/v1/llm/agents/:id/conversations/:conversationId/title',
+    ...endpoints.conversations.suggestConversationTitle,
+  });
+  llm({
+    method: 'POST',
+    url: '/v1/llm/agents/:id/conversations/stream',
+    bodyLimit: chatBodyLimit,
+    ...endpoints.turns.streamConversation,
+  });
+  llm({
+    method: 'DELETE',
+    url: '/v1/llm/agents/:id/turns/:requestId',
+    ...endpoints.turns.cancelConversationTurn,
+  });
+  llm({
+    method: 'GET',
+    url: '/v1/llm/agents/:id/turns/:runId/events',
+    exposeHeadRoute: false,
+    config: { useReplicaLease: false },
+    ...endpoints.turns.followConversationTurn,
+  });
+  llm({
+    method: 'POST',
+    url: '/v1/llm/agents/:id/chat/stream',
+    bodyLimit: chatBodyLimit,
+    ...endpoints.turns.streamAgentChat,
+  });
+  llm({
+    method: 'POST',
+    url: '/v1/llm/agents/:id/chat',
+    bodyLimit: chatBodyLimit,
+    ...endpoints.turns.completeAgentChat,
+  });
+  llm({
+    method: 'POST',
+    url: '/v1/llm/chat',
+    bodyLimit: chatBodyLimit,
+    ...endpoints.turns.completeChat,
+  });
 
-  const images = defineRoute(app, { ...tenantRoute, tags: ['Images'] });
+  const control = tenantGroup('Conversations');
+  control({
+    method: 'GET',
+    url: '/v1/agents/:agentId/conversations/:conversationId/control',
+    ...endpoints.turns.readConversationControl,
+  });
+  control({
+    method: 'POST',
+    url: '/v1/agents/:agentId/conversations/:conversationId/control',
+    ...endpoints.turns.updateConversationControl,
+  });
+
+  const images = tenantGroup('Images');
   images({ method: 'GET', url: '/v1/llm/image-models', ...endpoints.models.listImageModels });
 
-  const settings = defineRoute(app, { ...tenantRoute, tags: ['Settings'] });
+  const settings = tenantGroup('Settings');
   settings({ method: 'GET', url: '/v1/settings/defaults', ...endpoints.defaults.getTenant });
   settings({
     method: 'PATCH',
@@ -140,54 +229,13 @@ export function registerAppRoutes(
     ...endpoints.defaults.patchAgent,
   });
 
-  const events = defineRoute(app, { ...tenantRoute, tags: ['Events'] });
+  const events = tenantGroup('Events');
   events({
     method: 'GET',
     url: '/v1/events',
     exposeHeadRoute: false,
     config: { useReplicaLease: false },
     ...endpoints.events,
-  });
-}
-
-/** Mount the supplied feature endpoints on the configured Fastify instance. */
-export function registerRoutes(
-  app: FastifyInstance,
-  { agents }: { agents: ReturnType<typeof createAgentEndpoints> },
-) {
-  const route = defineRoute(app, {
-    ...tenantRoute,
-    tags: ['Agents'],
-  });
-
-  route({
-    method: 'GET',
-    url: '/v1/agents',
-    ...agents.listAgents,
-  });
-
-  route({
-    method: 'GET',
-    url: '/v1/agents/:id',
-    ...agents.getAgent,
-  });
-
-  route({
-    method: 'PATCH',
-    url: '/v1/agents/:id',
-    ...agents.updateAgent,
-  });
-
-  route({
-    method: 'DELETE',
-    url: '/v1/agents/:id',
-    ...agents.deleteAgent,
-  });
-
-  route({
-    method: 'POST',
-    url: '/v1/agents',
-    ...agents.createAgent,
   });
 }
 

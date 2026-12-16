@@ -5,13 +5,9 @@ import { officialPlugins } from '#gateway/core/plugins/official-plugins.js';
 import { LOCAL_TENANT_ID } from '#gateway/core/tenancy/tenant.js';
 import { mcpServerSpec } from '#gateway/platform/config/mcp-config.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import {
-  errorResponseSchema,
-  httpError,
-  tenantRouteErrorResponses,
-} from '#gateway/platform/http/schemas/common.js';
 import type { JianCloud } from '#gateway/platform/plugins/jian-cloud.js';
 import type { McpCatalog } from '#gateway/platform/runtime/mcp-catalog.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const sourceParams = z.object({ source: z.enum(localImportSources) });
 const selectable = z.object({

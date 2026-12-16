@@ -2,7 +2,7 @@
 import { asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { JianDatabase } from '#gateway/database.js';
-import { providerSummary } from '#gateway/features/providers.js';
+import { providerSummary } from '#gateway/features/providers/accounts.js';
 import { errorResponseSchema, httpError, type RouteHandler } from '#gateway/routes.js';
 import { agents, providers } from '#gateway/schema.js';
 

@@ -1,0 +1,740 @@
+/**
+ * Coordinates the persisted lifecycle of a conversation turn. The conversation row
+ * serializes message order, admission, steering, and terminal transitions. The run
+ * row fences its writer by owner and lease. Every SSE frame commits with its history
+ * update, so replay and an independently opened conversation agree.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { and, asc, count, eq, gt, inArray, isNull, lt, lte, max, sql } from 'drizzle-orm';
+import { notifyGatewayReaders } from '#gateway/database/notifications.js';
+import type { JianDatabase, JianTransaction } from '#gateway/database.js';
+import {
+  conversationTitlePrompt,
+  initialConversationTitle,
+} from '#gateway/features/conversations/titles.js';
+import type {
+  ConversationControlAction,
+  TurnStartBody,
+  TurnStreamEvent,
+} from '#gateway/features/conversations/turn-protocol.js';
+import { readDefaultConversationModel } from '#gateway/features/defaults.js';
+import { recordGatewayChange } from '#gateway/features/events.js';
+import type { InferenceInput } from '#gateway/features/inference/types.js';
+import {
+  lockTenantForProviderWrites,
+  ProviderSelectionError,
+  selectActiveProvider,
+} from '#gateway/features/providers/accounts.js';
+import {
+  agents,
+  conversationTurnCancellations as cancellations,
+  conversations,
+  conversationRunInputs as followUps,
+  conversationRunEvents as frames,
+  conversationMessages as messages,
+  conversationRuns as runs,
+} from '#gateway/schema.js';
+
+type Query = JianDatabase | JianTransaction;
+type Run = typeof runs.$inferSelect;
+type Conversation = typeof conversations.$inferSelect;
+type Message = InferenceInput['messages'][number];
+type Usage = Extract<TurnStreamEvent, { type: 'usage' }>['usage'];
+export type AgentScope = { tenantId: string; agentId: string };
+export type ConversationScope = AgentScope & { conversationId: string };
+export type TurnAdmission = AgentScope & TurnStartBody;
+export type OwnedTurn = ConversationScope & { runId: string; ownerId: string };
+
+const leaseMs = 12_000;
+const tenantRunLimit = 8;
+const followUpLimit = 32;
+const cancellationLifetimeMs = 15 * 60_000;
+const historyMessageLimit = 190;
+const historySizeLimit = 20_000_000;
+const replayPageSize = 128;
+
+export class TurnError extends Error {
+  constructor(
+    readonly status: 400 | 404 | 409 | 429 | 502 | 503,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const busy = () => new TurnError(409, 'This conversation already has a running turn.');
+const conversationMissing = () => new TurnError(404, 'Conversation not found.');
+const cancelled = () => new TurnError(409, 'The turn was cancelled.');
+
+// Scoped queries and shared transaction helpers
+
+function threadScope({ tenantId, agentId, conversationId }: ConversationScope) {
+  return and(
+    eq(conversations.tenantId, tenantId),
+    eq(conversations.agentId, agentId),
+    eq(conversations.id, conversationId),
+  );
+}
+
+function agentScope({ tenantId, agentId }: AgentScope) {
+  return and(eq(agents.tenantId, tenantId), eq(agents.id, agentId));
+}
+
+function requestScope({ tenantId, agentId }: AgentScope, requestId: string) {
+  return and(eq(runs.tenantId, tenantId), eq(runs.agentId, agentId), eq(runs.requestId, requestId));
+}
+
+function runningIn({ tenantId, agentId, conversationId }: ConversationScope) {
+  return and(
+    eq(runs.tenantId, tenantId),
+    eq(runs.agentId, agentId),
+    eq(runs.conversationId, conversationId),
+    eq(runs.status, 'running'),
+  );
+}
+
+function ownedRun(turn: OwnedTurn) {
+  return and(runningIn(turn), eq(runs.id, turn.runId), eq(runs.ownerId, turn.ownerId));
+}
+
+function liveOwnedRun(turn: OwnedTurn) {
+  return and(ownedRun(turn), gt(runs.leaseUntil, sql`clock_timestamp()`));
+}
+
+export function turnTopic(runId: string) {
+  return `turn:${runId}`;
+}
+
+function lockRequest(tx: JianTransaction, scope: AgentScope, requestId: string) {
+  // Stop and POST can arrive in either order, including when the conversation doesn't exist yet.
+  const key = `jian-turn:${scope.tenantId}:${scope.agentId}:${requestId}`;
+  return tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+}
+
+async function lockConversation(tx: JianTransaction, scope: ConversationScope) {
+  const [conversation] = await tx
+    .select()
+    .from(conversations)
+    .where(threadScope(scope))
+    .for('update');
+  if (!conversation) throw conversationMissing();
+  return conversation;
+}
+
+async function activeRun(db: Query, scope: ConversationScope) {
+  const [run] = await db.select().from(runs).where(runningIn(scope));
+  return run;
+}
+
+async function appendFrames(tx: JianTransaction, runId: string, events: TurnStreamEvent[]) {
+  const [last] = await tx
+    .select({ sequence: max(frames.sequence) })
+    .from(frames)
+    .where(eq(frames.runId, runId));
+  const next = (last?.sequence ?? 0) + 1;
+  await tx
+    .insert(frames)
+    .values(events.map((event, index) => ({ runId, sequence: next + index, event })));
+  await notifyGatewayReaders(tx, turnTopic(runId));
+}
+
+async function appendMessages(
+  tx: JianTransaction,
+  turn: OwnedTurn,
+  entries: Message[],
+  assistantDraft: boolean,
+) {
+  const scope = and(
+    eq(messages.tenantId, turn.tenantId),
+    eq(messages.conversationId, turn.conversationId),
+  );
+  const [last] = await tx
+    .select({ sequence: max(messages.sequence) })
+    .from(messages)
+    .where(scope);
+  let sequence = last?.sequence ?? 0;
+  const entriesToSave = entries.map(({ role, content }) => ({
+    id: randomUUID(),
+    tenantId: turn.tenantId,
+    conversationId: turn.conversationId,
+    runId: turn.runId,
+    sequence: ++sequence,
+    role,
+    text: typeof content === 'string' ? content : null,
+    parts: Array.isArray(content) ? content : null,
+    inProgress: false,
+  }));
+
+  const draftId = assistantDraft ? randomUUID() : null;
+  if (draftId) {
+    entriesToSave.push({
+      id: draftId,
+      tenantId: turn.tenantId,
+      conversationId: turn.conversationId,
+      runId: turn.runId,
+      sequence: ++sequence,
+      role: 'assistant',
+      text: '',
+      parts: null,
+      inProgress: true,
+    });
+  }
+  if (entriesToSave.length) await tx.insert(messages).values(entriesToSave);
+
+  return { draftId, messageIds: entriesToSave.slice(0, entries.length).map(({ id }) => id) };
+}
+
+function lockLeaseDeadline() {
+  return sql`clock_timestamp() + ${leaseMs} * interval '1 millisecond'`;
+}
+
+// Opening a turn
+
+export async function readTurnAgent(db: Query, scope: AgentScope, lock = false) {
+  const query = db.select().from(agents).where(agentScope(scope)).limit(1);
+  const [agent] = await (lock ? query.for('share') : query);
+  if (!agent) throw new TurnError(404, 'Agent not found.');
+  if (agent.archivedAt) throw new TurnError(400, 'Restore this agent before sending a message.');
+  return agent;
+}
+
+async function resolveModel(
+  db: Query,
+  input: TurnAdmission,
+): Promise<{
+  provider: InferenceInput['provider'];
+  modelId: string;
+  accountId: string;
+}> {
+  const { tenantId, agentId, provider, modelId, accountId, conversationId } = input;
+  if (provider && modelId) {
+    try {
+      const account = await selectActiveProvider(db, tenantId, provider, accountId);
+      return { provider, modelId, accountId: account.id };
+    } catch (error) {
+      if (error instanceof ProviderSelectionError) throw new TurnError(409, error.message);
+      throw error;
+    }
+  }
+
+  if (provider || modelId || accountId) {
+    throw new TurnError(
+      400,
+      'Specify both a provider and a model, or use the agent’s effective default.',
+    );
+  }
+  if (conversationId) throw new TurnError(400, 'Specify a model when continuing a conversation.');
+
+  const defaults = await readDefaultConversationModel(db, tenantId, agentId);
+  if (!defaults) throw new TurnError(400, 'Choose a default model for this agent.');
+  return resolveModel(db, { ...input, ...defaults });
+}
+
+/** Existing run admission is resolved before model lookup, including after a provider reconnect. */
+export async function admitTurn(
+  db: JianDatabase,
+  ownerId: string,
+  input: TurnAdmission,
+  entries: Message[],
+) {
+  const { tenantId, agentId, conversationId: existingId, requestId = randomUUID() } = input;
+  const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+
+  return db.transaction(async (tx) => {
+    await lockRequest(tx, input, requestId);
+    const [existing] = await tx.select().from(runs).where(requestScope(input, requestId));
+    if (existing) {
+      if (existing.requestFingerprint !== fingerprint) {
+        throw new TurnError(409, 'The turn cannot be resumed with this request.');
+      }
+      return { run: existing, work: null };
+    }
+
+    await lockTenantForProviderWrites(tx, tenantId);
+    const agent = await readTurnAgent(tx, input, true);
+    const [stopped] = await tx
+      .select({ requestId: cancellations.requestId })
+      .from(cancellations)
+      .where(
+        and(
+          eq(cancellations.tenantId, tenantId),
+          eq(cancellations.agentId, agentId),
+          eq(cancellations.requestId, requestId),
+        ),
+      );
+    if (stopped) throw cancelled();
+
+    const selection = await resolveModel(tx, input);
+    const conversationId = existingId ?? randomUUID();
+    const scope = { tenantId, agentId, conversationId };
+    const runId = randomUUID();
+    const turn = { ...scope, runId, ownerId };
+
+    if (existingId) {
+      const conversation = await lockConversation(tx, scope);
+      if (conversation.archivedAt)
+        throw new TurnError(409, 'Restore this conversation before sending a message.');
+      if (await activeRun(tx, scope)) throw busy();
+    }
+
+    const [active] = await tx
+      .select({ total: count() })
+      .from(runs)
+      .where(and(eq(runs.tenantId, tenantId), eq(runs.status, 'running')));
+    if ((active?.total ?? 0) >= tenantRunLimit) {
+      throw new TurnError(429, 'Too many active LLM requests. Try again shortly.');
+    }
+
+    const prompt = !existingId
+      ? conversationTitlePrompt(entries.find(({ role }) => role === 'user')?.content)
+      : '';
+    const title = initialConversationTitle(prompt);
+    if (!existingId) {
+      await tx.insert(conversations).values({
+        id: conversationId,
+        tenantId,
+        agentId,
+        title,
+        protection: input.protection,
+        sources: input.sources,
+      });
+    } else {
+      await tx.update(conversations).set({ updatedAt: new Date() }).where(threadScope(scope));
+    }
+
+    const [run] = await tx
+      .insert(runs)
+      .values({
+        id: runId,
+        ...scope,
+        requestId,
+        requestFingerprint: fingerprint,
+        ...selection,
+        ownerId,
+        leaseUntil: lockLeaseDeadline(),
+      })
+      .returning();
+    if (!run) throw new Error('PostgreSQL did not return the new turn.');
+
+    const { draftId } = await appendMessages(tx, turn, entries, true);
+    if (!draftId) throw new Error('The turn was opened without its assistant draft.');
+
+    await appendFrames(tx, runId, [{ type: 'conversation', conversationId }]);
+    await recordGatewayChange(tx, tenantId, {
+      resource: 'conversations',
+      action: existingId ? 'updated' : 'created',
+      id: conversationId,
+      agentId,
+    });
+    return {
+      run,
+      work: {
+        draftId,
+        selection,
+        instructions: agent.instructions,
+        agentName: agent.name,
+        autoTitle: prompt ? { fallback: title, prompt } : null,
+      },
+    };
+  });
+}
+
+/** Only complete messages enter inference. Keep the newest contiguous history within the request budget. */
+export async function readTurnHistory(db: JianDatabase, turn: ConversationScope) {
+  const history = await db.execute<{
+    role: Message['role'];
+    text: string | null;
+    parts: Exclude<Message['content'], string> | null;
+  }>(sql`
+    WITH recent AS (
+      SELECT role, text, parts, sequence FROM ${messages}
+      WHERE tenant_id = ${turn.tenantId} AND conversation_id = ${turn.conversationId} AND NOT in_progress
+      ORDER BY sequence DESC LIMIT ${historyMessageLimit}
+    ), sized AS (
+      SELECT *, sum(coalesce(octet_length(text), octet_length(parts::text)) + 48)
+        OVER (ORDER BY sequence DESC) AS bytes
+      FROM recent
+    )
+    SELECT role, text, parts FROM sized WHERE bytes <= ${historySizeLimit} ORDER BY sequence
+  `);
+
+  const selected: Message[] = [];
+  for (const row of history.rows) {
+    const content = row.text ?? row.parts;
+    if (content !== null) selected.push({ role: row.role, content });
+  }
+  // A truncated history can begin with an assistant answer whose prompt was pruned.
+  const firstUser = selected.findIndex(({ role }) => role === 'user');
+  return firstUser > 0 ? selected.slice(firstUser) : selected;
+}
+
+// Recording output and finishing inference segments
+
+/** Commit a text frame with the draft shown by GET conversation. */
+export async function saveTurnText(
+  db: JianDatabase,
+  turn: OwnedTurn,
+  draftId: string,
+  text: string,
+) {
+  return db.transaction(async (tx) => {
+    const [run] = await tx
+      .select({ id: runs.id })
+      .from(runs)
+      .where(and(liveOwnedRun(turn), isNull(runs.cancelRequestedAt)))
+      .for('update');
+    if (!run) return false;
+
+    await tx
+      .update(messages)
+      .set({ text: sql`${messages.text} || ${text}` })
+      .where(and(eq(messages.id, draftId), eq(messages.runId, turn.runId)));
+    await appendFrames(tx, turn.runId, [{ type: 'text-delta', text }]);
+    return true;
+  });
+}
+
+async function closeDraft(tx: JianTransaction, runId: string) {
+  const draft = and(eq(messages.runId, runId), eq(messages.inProgress, true));
+  await tx.delete(messages).where(and(draft, eq(messages.text, '')));
+  await tx.update(messages).set({ inProgress: false }).where(draft);
+}
+
+async function consumeFollowUps(tx: JianTransaction, turn: OwnedTurn, beginNextSegment: boolean) {
+  const queued = await tx
+    .select()
+    .from(followUps)
+    .where(and(eq(followUps.runId, turn.runId), isNull(followUps.consumedAt)))
+    .orderBy(asc(followUps.sequence));
+
+  if (!queued.length) return null;
+  const entries: Message[] = queued.map(({ text }) => ({ role: 'user', content: text }));
+  const { messageIds, draftId } = await appendMessages(tx, turn, entries, beginNextSegment);
+  await tx
+    .update(followUps)
+    .set({ consumedAt: new Date() })
+    .where(and(eq(followUps.runId, turn.runId), isNull(followUps.consumedAt)));
+
+  const events = queued.map(({ text }, index): TurnStreamEvent => {
+    const id = messageIds[index];
+    if (!id) throw new Error('A saved follow-up did not return a message ID.');
+    return { type: 'steering', id, text, ...(index === 0 ? { newSegment: true } : {}) };
+  });
+  await appendFrames(tx, turn.runId, events);
+  return { draftId };
+}
+
+export type SegmentResult =
+  | { reason: string; usage?: Usage }
+  | { error: string; status: 'failed' | 'interrupted'; usage?: Usage };
+
+function addUsage(run: Run, usage: Usage | undefined) {
+  const add = (prior: number | null, current: number | null | undefined) => {
+    if (current == null) return prior;
+    return Math.min((prior ?? 0) + current, 2_147_483_647);
+  };
+  const previousSegment =
+    run.inputTokens !== null || run.outputTokens !== null || run.totalTokens !== null;
+  let costUsd = run.costUsd;
+  if (usage) {
+    const unpriced = usage.costUsd === null || (previousSegment && run.costUsd === null);
+    costUsd = unpriced ? null : (run.costUsd ?? 0) + (usage.costUsd ?? 0);
+  }
+  return {
+    inputTokens: add(run.inputTokens, usage?.inputTokens),
+    contextInputTokens: usage?.contextInputTokens ?? run.contextInputTokens,
+    outputTokens: add(run.outputTokens, usage?.outputTokens),
+    totalTokens: add(run.totalTokens, usage?.totalTokens),
+    cachedInputTokens: add(run.cachedInputTokens, usage?.cachedInputTokens),
+    costUsd,
+  };
+}
+
+/**
+ * Finish or advance while holding the conversation lock. A follow-up that won the
+ * lock becomes a new provider segment in this run. If Stop or an upstream error
+ * ends the run, any accepted follow-up still becomes a visible user message.
+ */
+export async function settleSegment(
+  db: JianDatabase,
+  turn: OwnedTurn,
+  result: SegmentResult,
+  expired = false,
+) {
+  return db.transaction(async (tx) => {
+    const [conversation] = await tx
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(threadScope(turn))
+      .for('update');
+    if (!conversation) return { draftId: null, completed: false };
+
+    const lease = expired
+      ? lte(runs.leaseUntil, sql`clock_timestamp()`)
+      : gt(runs.leaseUntil, sql`clock_timestamp()`);
+    const [run] = await tx
+      .select()
+      .from(runs)
+      .where(and(ownedRun(turn), lease))
+      .for('update');
+    if (!run) return { draftId: null, completed: false };
+
+    await closeDraft(tx, turn.runId);
+    const stopped = Boolean(run.cancelRequestedAt);
+    const usage = addUsage(run, result.usage);
+    const next = await consumeFollowUps(tx, turn, !stopped && 'reason' in result);
+    if (next?.draftId) {
+      await tx.update(runs).set(usage).where(eq(runs.id, turn.runId));
+      return { draftId: next.draftId, completed: false };
+    }
+
+    const status = stopped ? 'interrupted' : 'status' in result ? result.status : 'completed';
+    const finishedAt = new Date();
+    await tx
+      .update(runs)
+      .set({ ...usage, status, finishedAt })
+      .where(eq(runs.id, turn.runId));
+    await tx
+      .update(conversations)
+      .set({
+        updatedAt: finishedAt,
+        ...(status === 'completed' ? { lastCompletedAt: finishedAt } : {}),
+      })
+      .where(threadScope(turn));
+
+    const events: TurnStreamEvent[] = [];
+    if (Object.values(usage).some((value) => value !== null)) events.push({ type: 'usage', usage });
+    if (stopped) events.push({ type: 'finish', reason: 'cancelled' });
+    else if ('error' in result) events.push({ type: 'error', error: result.error });
+    else events.push({ type: 'finish', reason: result.reason });
+    await appendFrames(tx, turn.runId, events);
+
+    await recordGatewayChange(tx, turn.tenantId, {
+      resource: 'conversations',
+      action: 'updated',
+      id: turn.conversationId,
+      agentId: turn.agentId,
+      ...(status === 'completed' || status === 'failed' ? { notice: status } : {}),
+    });
+    if (status === 'completed') {
+      await recordGatewayChange(tx, turn.tenantId, {
+        resource: 'usage',
+        action: 'updated',
+        agentId: turn.agentId,
+      });
+    }
+    return { draftId: null, completed: status === 'completed' };
+  });
+}
+
+// Reconnect, cancellation and conversation controls
+
+/** The ownership predicate and page share a statement, including the terminal frame. */
+export async function readRunFrames(
+  db: JianDatabase,
+  scope: AgentScope & { runId: string },
+  after: number,
+) {
+  const stream = db
+    .select({ sequence: frames.sequence, event: frames.event })
+    .from(frames)
+    .where(and(eq(frames.runId, runs.id), gt(frames.sequence, after)))
+    .orderBy(asc(frames.sequence))
+    .limit(replayPageSize)
+    .as('stream');
+  const rows = await db
+    .select({ status: runs.status, sequence: stream.sequence, event: stream.event })
+    .from(runs)
+    .leftJoinLateral(stream, sql`true`)
+    .where(
+      and(
+        eq(runs.id, scope.runId),
+        eq(runs.tenantId, scope.tenantId),
+        eq(runs.agentId, scope.agentId),
+      ),
+    )
+    .orderBy(asc(stream.sequence));
+  const run = rows[0];
+  if (!run) throw new TurnError(404, 'Turn not found.');
+  const events = rows.flatMap(({ sequence, event }) =>
+    sequence !== null && event ? [{ sequence, event: event as TurnStreamEvent }] : [],
+  );
+  return { status: run.status, events };
+}
+
+export async function requireReadableRun(db: JianDatabase, scope: AgentScope & { runId: string }) {
+  const [run] = await db
+    .select({ id: runs.id })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.id, scope.runId),
+        eq(runs.tenantId, scope.tenantId),
+        eq(runs.agentId, scope.agentId),
+      ),
+    );
+  if (!run) throw new TurnError(404, 'Turn not found.');
+}
+
+export async function requestCancellation(db: JianDatabase, scope: AgentScope, requestId: string) {
+  return db.transaction(async (tx) => {
+    await lockRequest(tx, scope, requestId);
+    const [agent] = await tx
+      .select({ id: agents.id })
+      .from(agents)
+      .where(agentScope(scope))
+      .for('key share');
+    if (!agent) throw new TurnError(404, 'Agent not found.');
+
+    const [run] = await tx
+      .select({ id: runs.id, status: runs.status })
+      .from(runs)
+      .where(requestScope(scope, requestId))
+      .for('update');
+    if (!run) {
+      await tx
+        .insert(cancellations)
+        .values({ ...scope, requestId })
+        .onConflictDoNothing();
+      return null;
+    }
+    if (run.status !== 'running') return null;
+
+    await tx.update(runs).set({ cancelRequestedAt: new Date() }).where(eq(runs.id, run.id));
+    await notifyGatewayReaders(tx, turnTopic(run.id));
+    return run.id;
+  });
+}
+
+async function projectControl(db: Query, scope: ConversationScope, conversation: Conversation) {
+  const run = await activeRun(db, scope);
+  const steering = run
+    ? await db
+        .select({ id: followUps.id, text: followUps.text })
+        .from(followUps)
+        .where(and(eq(followUps.runId, run.id), isNull(followUps.consumedAt)))
+        .orderBy(asc(followUps.sequence))
+    : [];
+  return {
+    protection: conversation.protection,
+    runId: run?.id ?? null,
+    requestId: run?.requestId,
+    steering,
+    objective: null,
+    requests: [],
+    workers: [],
+  };
+}
+
+export async function readTurnControl(db: JianDatabase, scope: ConversationScope) {
+  return db.transaction(
+    async (tx) => {
+      const [conversation] = await tx.select().from(conversations).where(threadScope(scope));
+      if (!conversation) throw conversationMissing();
+      return projectControl(tx, scope, conversation);
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
+export async function updateTurnControl(
+  db: JianDatabase,
+  scope: ConversationScope,
+  action: ConversationControlAction,
+) {
+  return db.transaction(async (tx) => {
+    const conversation = await lockConversation(tx, scope);
+    if (action.action === 'protection') {
+      await tx.update(conversations).set({ protection: action.mode }).where(threadScope(scope));
+      return projectControl(tx, scope, { ...conversation, protection: action.mode });
+    }
+
+    if (action.action !== 'steer')
+      throw new TurnError(400, 'This conversation control is unavailable.');
+    const [run] = await tx
+      .select()
+      .from(runs)
+      .where(
+        and(
+          eq(runs.id, action.runId),
+          eq(runs.tenantId, scope.tenantId),
+          eq(runs.agentId, scope.agentId),
+          eq(runs.conversationId, scope.conversationId),
+        ),
+      )
+      .for('update');
+    if (!run) throw new TurnError(409, 'This turn has already ended.');
+
+    const [existing] = await tx
+      .select({ text: followUps.text })
+      .from(followUps)
+      .where(and(eq(followUps.runId, run.id), eq(followUps.id, action.id)));
+    if (existing) {
+      if (existing.text !== action.text)
+        throw new TurnError(409, 'The follow-up ID was already used.');
+      return projectControl(tx, scope, conversation);
+    }
+    if (run.status !== 'running' || run.cancelRequestedAt) {
+      throw new TurnError(409, 'This turn has already ended.');
+    }
+
+    const [last] = await tx
+      .select({ sequence: max(followUps.sequence) })
+      .from(followUps)
+      .where(eq(followUps.runId, run.id));
+    const sequence = (last?.sequence ?? 0) + 1;
+    if (sequence > followUpLimit)
+      throw new TurnError(429, 'Too many follow-up messages for this turn.');
+
+    await tx
+      .insert(followUps)
+      .values({ runId: run.id, id: action.id, sequence, text: action.text });
+    return projectControl(tx, scope, conversation);
+  });
+}
+
+// Worker leases and interrupted execution recovery
+
+/** Only running workers may renew. Failed finalizations must expire even if this process lives. */
+export async function renewTurnLeases(db: JianDatabase, ownerId: string, activeRunIds: string[]) {
+  if (!activeRunIds.length) return [];
+  return db
+    .update(runs)
+    .set({ leaseUntil: lockLeaseDeadline() })
+    .where(
+      and(
+        eq(runs.ownerId, ownerId),
+        inArray(runs.id, activeRunIds),
+        eq(runs.status, 'running'),
+        gt(runs.leaseUntil, sql`clock_timestamp()`),
+      ),
+    )
+    .returning({ id: runs.id, cancelRequestedAt: runs.cancelRequestedAt });
+}
+
+export async function recoverExpiredTurns(db: JianDatabase) {
+  const expired = await db
+    .select()
+    .from(runs)
+    .where(and(eq(runs.status, 'running'), lte(runs.leaseUntil, sql`clock_timestamp()`)))
+    .orderBy(asc(runs.leaseUntil))
+    .limit(32);
+  for (const run of expired) {
+    await settleSegment(
+      db,
+      { ...run, runId: run.id },
+      {
+        status: 'interrupted',
+        error:
+          'The Gateway interrupted this turn. Its saved progress is available in the conversation.',
+      },
+      true,
+    );
+  }
+}
+
+export async function pruneTurnCancellations(db: JianDatabase) {
+  await db
+    .delete(cancellations)
+    .where(lt(cancellations.createdAt, new Date(Date.now() - cancellationLifetimeMs)));
+}

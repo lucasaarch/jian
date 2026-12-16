@@ -11,11 +11,7 @@ import {
 } from '#gateway/core/schedules/schedule.js';
 import { ScheduleConflictError, type Schedules } from '#gateway/core/schedules/service.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import {
-  errorResponseSchema,
-  httpError,
-  tenantRouteErrorResponses,
-} from '#gateway/platform/http/schemas/common.js';
+import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const agentParams = z.object({ agentId: z.uuid() });
 const scheduleParams = agentParams.extend({ scheduleId: z.uuid() });

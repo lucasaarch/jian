@@ -6,7 +6,7 @@ import {
 } from '#gateway/core/catalog/read-gateway-catalog.js';
 import { providerKinds } from '#gateway/core/providers/provider.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import { errorResponseSchema, httpError } from '#gateway/platform/http/schemas/common.js';
+import { errorResponseSchema, httpError } from '#gateway/routes.js';
 
 const catalogResponse = z.object({
   agents: z.object({

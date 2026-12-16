@@ -16,6 +16,9 @@ export function updateLiveTurn(current: LiveTurn, event: LlmStreamEvent): LiveTu
     if (!current.reconnecting) return current;
     return { ...current, reconnecting: false, responding: false, replay: '', tools: [] };
   }
+  // Cursor-based replay resumes after the last consumed event, without another conversation frame.
+  if (current.reconnecting) current = { ...current, reconnecting: false };
+
   if (event.type === 'text-delta') {
     if (current.replay === undefined)
       return { ...current, responding: true, answer: current.answer + event.text };
@@ -27,9 +30,15 @@ export function updateLiveTurn(current: LiveTurn, event: LlmStreamEvent): LiveTu
   }
   if (event.type === 'steering') {
     if (current.messages.some(({ id }) => id === event.id)) return current;
+    const messages = [...current.messages];
+    if (event.newSegment && current.answer) {
+      messages.push({ id: `${event.id}:previous-answer`, role: 'assistant', text: current.answer });
+    }
+    messages.push({ id: event.id, role: 'user', text: event.text });
     return {
       ...current,
-      messages: [...current.messages, { id: event.id, role: 'user', text: event.text }],
+      messages,
+      ...(event.newSegment ? { answer: '', responding: false, replay: undefined } : {}),
     };
   }
   if (event.type === 'tool-call' || event.type === 'tool-result') {

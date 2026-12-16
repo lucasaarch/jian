@@ -3,6 +3,7 @@ import {
   answerBrowserRequest,
   type CompleteAgentChatData,
   type CompleteChatData,
+  cancelConversationTurn,
   completeAgentChat,
   completeChat,
   deleteConversation,
@@ -109,6 +110,29 @@ export const llmApi = {
   ) => {
     ensureSuccess(await answerBrowserRequest({ ...gatewayRequest(gatewayId, signal), path, body }));
   },
+  async cancelTurn(gatewayId: string, id: string, requestId: string) {
+    const result = await cancelConversationTurn({
+      ...gatewayRequest(gatewayId, AbortSignal.timeout(5_000)),
+      path: { id, requestId },
+    });
+    // Older gateways cancel execution when their stream disconnects.
+    if (result.response?.status === 404 || result.response?.status === 405) return;
+    ensureSuccess(result);
+  },
+  followTurn(gatewayId: string, id: string, runId: string, signal: AbortSignal) {
+    return readResumableLlmStream(
+      (requestSignal = signal, cursor) =>
+        gatewayClient.get({
+          url: '/v1/llm/agents/{id}/turns/{runId}/events',
+          path: { id, runId },
+          baseUrl: gatewayBaseUrl(gatewayId),
+          signal: requestSignal,
+          parseAs: 'stream',
+          headers: { accept: 'text/event-stream', ...(cursor ? { 'last-event-id': cursor } : {}) },
+        }),
+      signal,
+    );
+  },
   streamConversation: (
     gatewayId: string,
     id: string,
@@ -137,12 +161,16 @@ function streamRequest(
   request: StreamAgentChatData | StreamConversationData,
   signal?: AbortSignal,
 ) {
-  return (requestSignal = signal) =>
+  return (requestSignal = signal, cursor?: string) =>
     gatewayClient.post({
       ...request,
       baseUrl: gatewayBaseUrl(gatewayId),
       signal: requestSignal,
       parseAs: 'stream',
-      headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
+      headers: {
+        accept: 'text/event-stream',
+        'content-type': 'application/json',
+        ...(cursor ? { 'last-event-id': cursor } : {}),
+      },
     });
 }
