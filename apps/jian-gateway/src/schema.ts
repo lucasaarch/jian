@@ -271,6 +271,8 @@ export const conversationRuns = jian.table(
     modelId: text('model_id').notNull(),
     ownerId: uuid('owner_id').notNull(),
     leaseUntil: timestamp('lease_until', { withTimezone: true }).notNull(),
+    retryAt: timestamp('retry_at', { withTimezone: true }),
+    retryCount: integer('retry_count').notNull().default(0),
     cancelRequestedAt: timestamp('cancel_requested_at', { withTimezone: true }),
     createdAt: createdAt(),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
@@ -302,6 +304,31 @@ export const conversationRuns = jian.table(
     }).onDelete('cascade'),
   ],
 );
+
+export const turnReasoningEffort = jian.enum('turn_reasoning_effort', [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+]);
+
+/** The admitted inference settings needed to finish an open run, including after a takeover. */
+export const conversationRunSettings = jian.table('conversation_run_settings', {
+  runId: uuid('run_id')
+    .primaryKey()
+    .references(() => conversationRuns.id, { onDelete: 'cascade' }),
+  agentName: text('agent_name').notNull(),
+  instructions: text('instructions').notNull(),
+  maxOutputTokens: integer('max_output_tokens'),
+  temperature: doublePrecision('temperature'),
+  reasoningEffort: turnReasoningEffort('reasoning_effort'),
+  fast: boolean('fast'),
+  titlePrompt: text('title_prompt'),
+});
 
 /** Plain text in its own column. Multipart messages carry a variable list of media or text parts. */
 export const conversationMessages = jian.table(

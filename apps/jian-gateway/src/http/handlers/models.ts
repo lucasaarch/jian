@@ -1,6 +1,5 @@
-import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { createModels, type ModelCatalog } from '#gateway/features/models/catalog.js';
+import { listChatCatalog, listImageCatalog } from '#gateway/features/models/catalog.js';
 import { imageModel, imageProviders, modelResponse } from '#gateway/features/models/contracts.js';
 import {
   chatModelProviders,
@@ -12,12 +11,6 @@ import {
   type RouteHandler,
   tenantRouteErrorResponses,
 } from '#gateway/http/contracts.js';
-
-declare module 'fastify' {
-  interface FastifyInstance {
-    models: ModelCatalog;
-  }
-}
 
 const chatSchema = {
   operationId: 'listLlmModels',
@@ -43,17 +36,12 @@ const imageSchema = {
   },
 };
 
-/** Install this app's model cache and metadata cache on its Fastify instance. */
-export function registerModels(server: FastifyInstance) {
-  server.decorate('models', createModels(server.db, server.credentials, server.tenancyMode));
-}
-
 const listChat: RouteHandler<typeof chatSchema> = async (request, reply) => {
   if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
   const { provider, accountId } = request.query;
 
   try {
-    return await request.server.models.listChat(request.tenantId, provider, accountId);
+    return await listChatCatalog(request.tenantId, provider, accountId);
   } catch (error) {
     if (error instanceof ProviderSelectionError)
       return reply.code(409).send({ error: error.message });
@@ -69,7 +57,7 @@ const listImages: RouteHandler<typeof imageSchema> = async (request, reply) => {
   const { provider, accountId } = request.query;
 
   try {
-    return await request.server.models.listImages(request.tenantId, provider, accountId);
+    return await listImageCatalog(request.tenantId, provider, accountId);
   } catch (error) {
     if (error instanceof ProviderSelectionError)
       return reply.code(409).send({ error: error.message });

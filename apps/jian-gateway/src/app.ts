@@ -4,11 +4,11 @@
  */
 import { config } from './config.js';
 import { processDatabase } from './database/default.js';
+import { startTurnWorker, stopTurnWorker } from './features/conversations/turns.js';
 import { prepareLocalTenant } from './features/tenants.js';
-import { registerConversationRuntime } from './http/conversation-runtime.js';
 import { registerDeviceLogins } from './http/handlers/device-login.js';
 import { registerEventFeed } from './http/handlers/events.js';
-import { registerModels } from './http/handlers/models.js';
+import { registerTurnStreams } from './http/handlers/turns.js';
 import { registerGatewayOpenApi } from './http/openapi.js';
 import { createHttpServer } from './http/server.js';
 import { registerTenantAccess } from './http/tenant-access.js';
@@ -21,9 +21,8 @@ export function createJianApp() {
 
   registerTenantAccess(http);
   const replicas = registerReplicas(http);
-  registerModels(http);
   registerDeviceLogins(http);
-  registerConversationRuntime(http, processDatabase);
+  registerTurnStreams(http);
   registerEventFeed(http, processDatabase);
 
   function stopStreams() {
@@ -51,7 +50,7 @@ export function createJianApp() {
       throw error;
     }
     http.deviceLogins.start(() => warn('Provider device login polling failed'));
-    http.turns.startWorker();
+    startTurnWorker(replicas?.admitWork);
     info('Jian Gateway started', { address });
     return address;
   }
@@ -64,7 +63,7 @@ export function createJianApp() {
     try {
       await replicas?.drain();
       await http.deviceLogins.stop();
-      await http.turns.stop();
+      await stopTurnWorker();
       await http.close();
     } finally {
       await processDatabase.close();

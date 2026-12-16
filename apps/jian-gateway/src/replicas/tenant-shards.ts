@@ -175,13 +175,7 @@ export function createTenantShards({
       return { origin: cached.origin, replicaId: cached.replicaId };
     }
 
-    const placement = (await commands.eval(locateSlot, {
-      keys: [membersKey, shardKey, drainingKey],
-      arguments: [localMember, String(LEASE_TTL_MS)],
-    })) as [member: string, ttlMs: number] | null;
-    if (!placement || !ready()) throw new Error('No active gateway replica.');
-
-    const [member, ttlMs] = placement;
+    const [member, ttlMs] = await locate(shardKey);
     if (member === localMember) {
       forwardingHints.delete(shardKey);
       return localLeases.admit(shardKey, tenantId, cancelRequest);
@@ -203,6 +197,26 @@ export function createTenantShards({
       expiresAt: now + hintDurationMs,
     });
     return { origin: peerOrigin, replicaId: peer.replicaId };
+  }
+
+  /** Retain shard affinity for a durable worker even when nobody is following its stream. */
+  async function admitWork(tenantId: string) {
+    const shardKey = keyForTenant(tenantId);
+    const [member] = await locate(shardKey);
+    if (member !== localMember) return undefined;
+
+    return localLeases.admit(shardKey, tenantId, () => {});
+  }
+
+  async function locate(shardKey: string) {
+    if (!ready()) throw new Error('Gateway replica unavailable.');
+
+    const placement = (await commands.eval(locateSlot, {
+      keys: [membersKey, shardKey, drainingKey],
+      arguments: [localMember, String(LEASE_TTL_MS)],
+    })) as [member: string, ttlMs: number] | null;
+    if (!placement || !ready()) throw new Error('No active gateway replica.');
+    return placement;
   }
 
   /**
@@ -229,5 +243,15 @@ export function createTenantShards({
     }
   }
 
-  return { replicaId, peerProof: identity.peerProof, ready, start, route, owns, drain, close };
+  return {
+    replicaId,
+    peerProof: identity.peerProof,
+    ready,
+    start,
+    route,
+    admitWork,
+    owns,
+    drain,
+    close,
+  };
 }

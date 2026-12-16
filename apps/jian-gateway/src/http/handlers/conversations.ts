@@ -198,8 +198,6 @@ export const conversationEndpoints = {
     if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
     try {
       const title = await suggestConversationTitle(
-        request.server.db,
-        request.server.generateConversationTitle,
         request.tenantId,
         request.params.id,
         request.params.conversationId,

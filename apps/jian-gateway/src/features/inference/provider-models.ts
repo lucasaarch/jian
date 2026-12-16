@@ -4,14 +4,11 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { LanguageModel } from 'ai';
+import type { JianGatewayConfig } from '#gateway/config.js';
 import { providerApiBases } from '../providers/endpoints.js';
 import { providerFetch } from '../providers/transport.js';
 import { createCodexModel } from './codex-model.js';
-import {
-  type InferenceModelSelection,
-  type InferenceOptions,
-  InferenceRequestError,
-} from './types.js';
+import { type InferenceModelSelection, InferenceRequestError } from './types.js';
 
 export const anthropicIdentity = "You are Claude Code, Anthropic's official CLI for Claude.";
 const anthropicSubscriptionHeaders = {
@@ -24,7 +21,7 @@ export function createProviderModel(
   selection: InferenceModelSelection,
   modelId: string,
   credential: string,
-  tenancyMode: InferenceOptions['tenancyMode'],
+  tenancyMode: JianGatewayConfig['TENANCY_MODE'],
 ): LanguageModel {
   const fetch = (input: RequestInfo | URL, init?: RequestInit) =>
     providerFetch(

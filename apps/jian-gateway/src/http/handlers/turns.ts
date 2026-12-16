@@ -21,7 +21,19 @@ import {
   turnEventSchema,
   turnStartBodySchema,
 } from '#gateway/features/conversations/turn-protocol.js';
-import { TurnError } from '#gateway/features/conversations/turn-state.js';
+import {
+  readTurnControl,
+  requireReadableRun,
+  TurnError,
+  updateTurnControl,
+} from '#gateway/features/conversations/turn-state.js';
+import {
+  cancelTurn,
+  completeChat as completeStatelessChat,
+  followTurn,
+  startTurn,
+  streamChat,
+} from '#gateway/features/conversations/turns.js';
 import {
   errorResponseSchema,
   httpError,
@@ -139,7 +151,7 @@ const completeChatSchema = {
 
 const unsupportedToolsMessage = 'Tools are not available for this turn yet.';
 const unsupportedControlMessage = 'This conversation control action is not available yet.';
-const streamTimeoutMs = 10 * 60_000;
+const statelessStreamTimeoutMs = 10 * 60_000;
 const heartbeatMs = 15_000;
 
 function hasRequestedTools(body: { tools?: unknown[]; runtimeTools?: unknown[] }) {
@@ -176,9 +188,10 @@ function beginEventStream(
   reply: FastifyReply,
   abort: AbortController,
   activeStreams: Set<{ abort: AbortController; close: () => void }>,
+  maxLifetimeMs?: number,
 ) {
   const stop = () => abort.abort();
-  const timer = setTimeout(stop, streamTimeoutMs).unref();
+  const timer = maxLifetimeMs === undefined ? undefined : setTimeout(stop, maxLifetimeMs).unref();
   const heartbeat = setInterval(() => {
     if (reply.raw.headersSent && !reply.raw.destroyed && !reply.raw.writableNeedDrain)
       reply.raw.write(': waiting\n\n');
@@ -222,10 +235,9 @@ async function streamSavedTurn(
   input: { tenantId: string; agentId: string; runId: string; after?: number },
   prevalidated = false,
 ) {
-  const turns = request.server.turns;
   if (!prevalidated) {
     try {
-      await turns.assertReadable({
+      await requireReadableRun({
         tenantId: input.tenantId,
         agentId: input.agentId,
         runId: input.runId,
@@ -246,7 +258,7 @@ async function streamSavedTurn(
     request.server.turnStreams.activeStreams,
   );
   try {
-    for await (const row of turns.follow({ ...input, signal: abort.signal })) {
+    for await (const row of followTurn({ ...input, signal: abort.signal })) {
       abort.signal.throwIfAborted();
       const event = turnEventSchema.parse(row.event);
       await writeWithBackpressure(reply, event, abort.signal, row.sequence);
@@ -267,7 +279,7 @@ const streamConversation: RouteHandler<typeof savedStreamSchema> = async (reques
 
   let started: { runId: string; conversationId: string };
   try {
-    started = await request.server.turns.start({
+    started = await startTurn({
       tenantId: request.tenantId,
       agentId: request.params.id,
       ...request.body,
@@ -293,7 +305,7 @@ const streamConversation: RouteHandler<typeof savedStreamSchema> = async (reques
 const cancelConversationTurn: RouteHandler<typeof cancelTurnSchema> = async (request, reply) => {
   if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
   try {
-    await request.server.turns.cancel({
+    await cancelTurn({
       tenantId: request.tenantId,
       agentId: request.params.id,
       requestId: request.params.requestId,
@@ -319,7 +331,7 @@ const followConversationTurn: RouteHandler<typeof followTurnSchema> = async (req
 const readConversationControl: RouteHandler<typeof readControlSchema> = async (request, reply) => {
   if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
   try {
-    return await request.server.turns.readControl({
+    return await readTurnControl({
       tenantId: request.tenantId,
       ...request.params,
     });
@@ -338,10 +350,7 @@ const updateConversationControl: RouteHandler<typeof updateControlSchema> = asyn
     return reply.code(400).send({ error: unsupportedControlMessage });
   }
   try {
-    return await request.server.turns.updateControl(
-      { tenantId: request.tenantId, ...request.params },
-      request.body,
-    );
+    return await updateTurnControl({ tenantId: request.tenantId, ...request.params }, request.body);
   } catch (error) {
     if (error instanceof TurnError) return sendTurnError(reply, error);
     throw error;
@@ -358,9 +367,10 @@ const streamAgentChat: RouteHandler<typeof statelessAgentStreamSchema> = async (
     reply,
     abort,
     request.server.turnStreams.activeStreams,
+    statelessStreamTimeoutMs,
   );
   try {
-    const events = request.server.turns.streamChat({
+    const events = streamChat({
       tenantId: request.tenantId,
       agentId: request.params.id,
       ...request.body,
@@ -400,7 +410,7 @@ async function completeRequest(
   request.raw.once('aborted', disconnect);
   reply.raw.once('close', disconnect);
   try {
-    return await request.server.turns.complete({ ...input, signal: abort.signal });
+    return await completeStatelessChat({ ...input, signal: abort.signal });
   } catch (error) {
     if (abort.signal.aborted) return;
     if (error instanceof TurnError) return sendTurnError(reply, error);

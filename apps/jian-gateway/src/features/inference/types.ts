@@ -1,18 +1,9 @@
-import type { LanguageModel } from 'ai';
 import { z } from 'zod';
+import { turnReasoningEffort } from '#gateway/schema.js';
 import type { ChatProvider } from '../models/contracts.js';
 
 export type ReasoningEffort = z.infer<typeof reasoningEffortSchema>;
-export const reasoningEffortSchema = z.enum([
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-  'ultra',
-]);
+export const reasoningEffortSchema = z.enum(turnReasoningEffort.enumValues);
 
 export type InferenceContentPart =
   | { type: 'text'; text: string }
@@ -30,6 +21,8 @@ export interface InferenceInput {
   modelId: string;
   messages: InferenceMessage[];
   abortSignal?: AbortSignal;
+  /** Durable callers set zero and schedule retries from their saved checkpoint. */
+  maxRetries?: number;
   reasoningEffort?: ReasoningEffort;
   fast?: boolean;
   maxOutputTokens?: number;
@@ -65,30 +58,6 @@ export interface InferenceAccountSelection {
 
 export interface InferenceModelSelection extends InferenceAccountSelection {
   baseUrl: string | null;
-}
-
-export interface InferenceOptions {
-  tenancyMode: 'local' | 'cloud';
-  requestTimeoutMs?: number;
-  titleTimeoutMs?: number;
-  defaultMaxOutputTokens?: number;
-  maxStreamEvents?: number;
-  maxStreamBytes?: number;
-  /** A synchronous estimate may use an already loaded catalog; this hook must not fetch. */
-  estimateCost?: (input: {
-    provider: ChatProvider;
-    modelId: string;
-    inputTokens: number | null;
-    outputTokens: number | null;
-    cachedInputTokens: number | null;
-    cacheWriteInputTokens?: number | null;
-  }) => number | null;
-  /** Lets tests exercise stream handling without sending provider requests. */
-  createModel?: (
-    selection: InferenceModelSelection,
-    modelId: string,
-    credential: string,
-  ) => LanguageModel;
 }
 
 export class InferenceRequestError extends Error {}

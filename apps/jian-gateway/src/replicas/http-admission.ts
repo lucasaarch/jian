@@ -112,9 +112,11 @@ export function registerReplicas(app: FastifyInstance) {
     }
   });
 
-  // The drain wait runs before Fastify closes. Cancel any responses that outlast it.
+  // After the bounded drain, close sockets left by hijacked forwarding responses.
+  // Fastify's ordinary idle-connection cleanup does not own those responses.
   app.addHook('preClose', async () => {
     for (const output of activeResponses.keys()) output.destroy();
+    app.server.closeAllConnections();
   });
   app.addHook('onClose', shards.close);
 
@@ -145,5 +147,9 @@ export function registerReplicas(app: FastifyInstance) {
     }
   }
 
-  return { start: shards.start, drain };
+  return {
+    start: shards.start,
+    drain,
+    admitWork: (tenantId: string) => (draining ? undefined : shards.admitWork(tenantId)),
+  };
 }

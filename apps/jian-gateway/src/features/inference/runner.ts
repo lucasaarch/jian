@@ -4,11 +4,13 @@
  * Message conversion and provider SDK setup live in the adjacent inference modules.
  */
 import { streamText } from 'ai';
-import type { JianDatabase } from '#gateway/database/default.js';
+import { config } from '#gateway/config.js';
+import { credentials } from '#gateway/credentials.js';
+import { db } from '#gateway/database/default.js';
+import { estimateModelCost } from '#gateway/features/models/capabilities.js';
 import type { ChatProvider } from '../models/contracts.js';
 import {
   openProviderCredential,
-  type ProviderCredentials,
   refreshCodexAccount,
   selectActiveProvider,
 } from '../providers/accounts.js';
@@ -22,12 +24,12 @@ import {
   validateInput,
 } from './messages.js';
 import { createProviderModel } from './provider-models.js';
+import { InferenceStreamInterrupted } from './retry.js';
 import type {
   InferenceAccountSelection,
   InferenceEvent,
   InferenceInput,
   InferenceModelSelection,
-  InferenceOptions,
   InferenceTitleInput,
   InferenceUsage,
 } from './types.js';
@@ -45,219 +47,189 @@ type ProviderStreamPart =
     ? Part
     : never;
 
-/** Resolves provider credentials and bounds stream and title generation requests. */
-export function createInference(
-  db: JianDatabase,
-  credentials: ProviderCredentials,
-  options: InferenceOptions,
-) {
-  const modelFactory =
-    options.createModel ??
-    ((selection: InferenceModelSelection, modelId: string, credential: string) =>
-      createProviderModel(selection, modelId, credential, options.tenancyMode));
-  const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-  const titleTimeoutMs = options.titleTimeoutMs ?? DEFAULT_TITLE_TIMEOUT_MS;
-  const defaultMaxOutputTokens = options.defaultMaxOutputTokens ?? DEFAULT_OUTPUT_TOKENS;
-  const maxStreamEvents = options.maxStreamEvents ?? MAX_STREAM_EVENTS;
-  const maxStreamBytes = options.maxStreamBytes ?? MAX_STREAM_BYTES;
+/** Resolve the effective account. The caller can pin its ID on subsequent provider requests. */
+export async function selectInferenceAccount(
+  tenantId: string,
+  provider: ChatProvider,
+  accountId?: string,
+): Promise<InferenceAccountSelection> {
+  const account = await selectActiveProvider(db, tenantId, provider, accountId);
+  return { id: account.id, provider, mode: account.mode };
+}
 
-  async function selectAccount(
-    tenantId: string,
-    provider: ChatProvider,
-    accountId?: string,
-  ): Promise<InferenceAccountSelection> {
-    const account = await selectActiveProvider(db, tenantId, provider, accountId);
-    return { id: account.id, provider, mode: account.mode };
-  }
+/** Stream a single bounded provider request, with credentials read for the selected account. */
+export async function* streamInference(input: InferenceInput): AsyncIterable<InferenceEvent> {
+  validateInput(input);
+  const providerOptions = toProviderOptions(input);
+  const stop = new AbortController();
+  const deadline = AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+  const signal = combineSignals(stop.signal, deadline, input.abortSignal);
+  let reader: ReadableStreamDefaultReader<ProviderStreamPart> | undefined;
+  const cancelRead = () => {
+    void reader?.cancel().catch(() => {});
+  };
 
-  async function* stream(input: InferenceInput): AsyncIterable<InferenceEvent> {
-    validateInput(input);
-    const providerOptions = toProviderOptions(input);
-    const stop = new AbortController();
-    const deadline = AbortSignal.timeout(requestTimeoutMs);
-    const signal = combineSignals(stop.signal, deadline, input.abortSignal);
-    let reader: ReadableStreamDefaultReader<ProviderStreamPart> | undefined;
-    const cancelRead = () => {
-      void reader?.cancel().catch(() => {});
+  try {
+    signal.throwIfAborted();
+    const account = await selectActiveProvider(db, input.tenantId, input.provider, input.accountId);
+    signal.throwIfAborted();
+    const credential = await credentialFor(account, signal);
+    signal.throwIfAborted();
+    const selection: InferenceModelSelection = {
+      id: account.id,
+      provider: input.provider,
+      mode: account.mode,
+      baseUrl: account.baseUrl,
     };
+    const model = createProviderModel(selection, input.modelId, credential, config.TENANCY_MODE);
+    const instructions = instructionsFor(input.messages, {
+      provider: input.provider,
+      mode: account.mode,
+    });
+    const messages = toModelMessages(input.messages);
+    const result = streamText({
+      model,
+      ...(instructions ? { instructions } : {}),
+      messages,
+      providerOptions,
+      maxRetries: input.maxRetries ?? 2,
+      maxOutputTokens: input.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS,
+      ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+      abortSignal: signal,
+      // Provider exceptions can include private prompt or credential details.
+      onError: () => {},
+    });
 
-    try {
+    reader = result.fullStream.getReader();
+    signal.addEventListener('abort', cancelRead, { once: true });
+
+    let emittedEvents = 0;
+    let emittedBytes = 0;
+    while (true) {
       signal.throwIfAborted();
-      const account = await selectActiveProvider(
-        db,
-        input.tenantId,
-        input.provider,
-        input.accountId,
-      );
+      const { value: part, done } = await readWithAbort(reader, signal);
       signal.throwIfAborted();
-      const credential = await credentialFor(account, db, credentials, signal);
-      signal.throwIfAborted();
-      const selection: InferenceModelSelection = {
+      if (done) break;
+
+      emittedEvents += 1;
+      if (emittedEvents > MAX_STREAM_EVENTS) {
+        throw new Error('The model exceeded the stream event limit.');
+      }
+
+      if (part.type === 'error') throw part.error;
+      if (part.type === 'abort') throw new InferenceStreamInterrupted();
+      if (part.type === 'tool-call') {
+        throw new Error('Tool calls are not supported in plain chat.');
+      }
+
+      if (part.type === 'text-delta' || part.type === 'reasoning-delta') {
+        const event: InferenceEvent = { type: part.type, text: part.text };
+        emittedBytes += Buffer.byteLength(JSON.stringify(event));
+        if (emittedBytes > MAX_STREAM_BYTES) {
+          throw new Error('The model exceeded the output byte limit.');
+        }
+        yield event;
+        continue;
+      }
+
+      if (part.type === 'finish') {
+        if (part.finishReason === 'error') throw new Error('The provider stream failed.');
+        const usage = normalizeUsage(part.totalUsage, {
+          provider: input.provider,
+          modelId: input.modelId,
+          mode: account.mode,
+          fast: input.fast,
+        });
+        yield { type: 'usage', usage };
+        yield { type: 'finish', reason: part.finishReason };
+        return;
+      }
+    }
+
+    throw new InferenceStreamInterrupted('The provider ended without a finish event.');
+  } finally {
+    signal.removeEventListener('abort', cancelRead);
+    stop.abort();
+    cancelRead();
+    reader?.releaseLock();
+  }
+}
+
+/** Generate a short title from the first user message using the selected chat model. */
+export async function generateTitle(input: InferenceTitleInput): Promise<string> {
+  validateInput(input);
+  const stop = new AbortController();
+  const deadline = AbortSignal.timeout(DEFAULT_TITLE_TIMEOUT_MS);
+  const signal = combineSignals(stop.signal, deadline, input.abortSignal);
+
+  try {
+    signal.throwIfAborted();
+    const account = await selectActiveProvider(db, input.tenantId, input.provider, input.accountId);
+    signal.throwIfAborted();
+    const credential = await credentialFor(account, signal);
+    signal.throwIfAborted();
+    const model = createProviderModel(
+      {
         id: account.id,
         provider: input.provider,
         mode: account.mode,
         baseUrl: account.baseUrl,
-      };
-      const model = modelFactory(selection, input.modelId, credential);
-      const instructions = instructionsFor(input.messages, {
-        provider: input.provider,
-        mode: account.mode,
-      });
-      const messages = toModelMessages(input.messages);
-      const result = streamText({
-        model,
-        ...(instructions ? { instructions } : {}),
-        messages,
-        providerOptions,
-        maxRetries: 2,
-        maxOutputTokens: input.maxOutputTokens ?? defaultMaxOutputTokens,
-        ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
-        abortSignal: signal,
-        // Provider exceptions can include private prompt or credential details.
-        onError: () => {},
-      });
-
-      reader = result.fullStream.getReader();
-      signal.addEventListener('abort', cancelRead, { once: true });
-
-      let emittedEvents = 0;
-      let emittedBytes = 0;
+      },
+      input.modelId,
+      credential,
+      config.TENANCY_MODE,
+    );
+    const source = titleSource(input.messages);
+    const result = streamText({
+      model,
+      instructions:
+        'Write a short conversation title in the user’s language. Use at most eight words. Return only the title, without quotes, markdown, or a prefix.',
+      messages: [{ role: 'user', content: source }],
+      maxOutputTokens: 48,
+      temperature: 0,
+      maxRetries: 0,
+      abortSignal: signal,
+      onError: () => {},
+    });
+    const reader = result.fullStream.getReader();
+    const cancelRead = () => {
+      void reader.cancel().catch(() => {});
+    };
+    signal.addEventListener('abort', cancelRead, { once: true });
+    let title = '';
+    let outputBytes = 0;
+    try {
       while (true) {
         signal.throwIfAborted();
         const { value: part, done } = await readWithAbort(reader, signal);
         signal.throwIfAborted();
         if (done) break;
-
-        emittedEvents += 1;
-        if (emittedEvents > maxStreamEvents) {
-          throw new Error('The model exceeded the stream event limit.');
+        if (part.type === 'error' || part.type === 'abort' || part.type === 'tool-call') {
+          throw new Error('The provider could not generate a title.');
         }
-
-        if (part.type === 'error' || part.type === 'abort') {
-          throw new Error('The provider stream failed.');
-        }
-        if (part.type === 'tool-call') {
-          throw new Error('Tool calls are not supported in plain chat.');
-        }
-
-        if (part.type === 'text-delta' || part.type === 'reasoning-delta') {
-          const event: InferenceEvent = { type: part.type, text: part.text };
-          emittedBytes += Buffer.byteLength(JSON.stringify(event));
-          if (emittedBytes > maxStreamBytes) {
-            throw new Error('The model exceeded the output byte limit.');
+        if (part.type === 'text-delta') {
+          outputBytes += Buffer.byteLength(part.text);
+          if (outputBytes > MAX_TITLE_OUTPUT_BYTES) {
+            throw new Error('The provider returned an oversized title.');
           }
-          yield event;
-          continue;
+          title += part.text;
         }
-
         if (part.type === 'finish') {
-          if (part.finishReason === 'error') throw new Error('The provider stream failed.');
-          const usage = normalizeUsage(
-            part.totalUsage,
-            {
-              provider: input.provider,
-              modelId: input.modelId,
-              mode: account.mode,
-              fast: input.fast,
-            },
-            options.estimateCost,
-          );
-          yield { type: 'usage', usage };
-          yield { type: 'finish', reason: part.finishReason };
-          return;
-        }
-      }
-
-      throw new Error('The provider ended without a finish event.');
-    } finally {
-      signal.removeEventListener('abort', cancelRead);
-      stop.abort();
-      cancelRead();
-      reader?.releaseLock();
-    }
-  }
-
-  async function generateTitle(input: InferenceTitleInput): Promise<string> {
-    validateInput(input);
-    const stop = new AbortController();
-    const deadline = AbortSignal.timeout(titleTimeoutMs);
-    const signal = combineSignals(stop.signal, deadline, input.abortSignal);
-
-    try {
-      signal.throwIfAborted();
-      const account = await selectActiveProvider(
-        db,
-        input.tenantId,
-        input.provider,
-        input.accountId,
-      );
-      signal.throwIfAborted();
-      const credential = await credentialFor(account, db, credentials, signal);
-      signal.throwIfAborted();
-      const model = modelFactory(
-        {
-          id: account.id,
-          provider: input.provider,
-          mode: account.mode,
-          baseUrl: account.baseUrl,
-        },
-        input.modelId,
-        credential,
-      );
-      const source = titleSource(input.messages);
-      const result = streamText({
-        model,
-        instructions:
-          'Write a short conversation title in the user’s language. Use at most eight words. Return only the title, without quotes, markdown, or a prefix.',
-        messages: [{ role: 'user', content: source }],
-        maxOutputTokens: 48,
-        temperature: 0,
-        maxRetries: 0,
-        abortSignal: signal,
-        onError: () => {},
-      });
-      const reader = result.fullStream.getReader();
-      const cancelRead = () => {
-        void reader.cancel().catch(() => {});
-      };
-      signal.addEventListener('abort', cancelRead, { once: true });
-      let title = '';
-      let outputBytes = 0;
-      try {
-        while (true) {
-          signal.throwIfAborted();
-          const { value: part, done } = await readWithAbort(reader, signal);
-          signal.throwIfAborted();
-          if (done) break;
-          if (part.type === 'error' || part.type === 'abort' || part.type === 'tool-call') {
+          if (part.finishReason === 'error') {
             throw new Error('The provider could not generate a title.');
           }
-          if (part.type === 'text-delta') {
-            outputBytes += Buffer.byteLength(part.text);
-            if (outputBytes > MAX_TITLE_OUTPUT_BYTES) {
-              throw new Error('The provider returned an oversized title.');
-            }
-            title += part.text;
-          }
-          if (part.type === 'finish') {
-            if (part.finishReason === 'error') {
-              throw new Error('The provider could not generate a title.');
-            }
-            return normalizeTitle(title);
-          }
+          return normalizeTitle(title);
         }
-        throw new Error('The provider ended without a title.');
-      } finally {
-        signal.removeEventListener('abort', cancelRead);
-        cancelRead();
-        reader.releaseLock();
       }
+      throw new Error('The provider ended without a title.');
     } finally {
-      stop.abort();
+      signal.removeEventListener('abort', cancelRead);
+      cancelRead();
+      reader.releaseLock();
     }
+  } finally {
+    stop.abort();
   }
-
-  return { selectAccount, stream, generateTitle };
 }
 
 function combineSignals(...signals: (AbortSignal | undefined)[]): AbortSignal {
@@ -301,12 +273,7 @@ function readWithAbort<Value>(
   });
 }
 
-async function credentialFor(
-  account: ConnectedAccount,
-  db: JianDatabase,
-  credentials: ProviderCredentials,
-  signal: AbortSignal,
-) {
+async function credentialFor(account: ConnectedAccount, signal: AbortSignal) {
   if (account.kind === 'openai' && account.mode === 'subscription') {
     const { token } = await refreshCodexAccount(db, credentials, account, (credential) =>
       refreshCodexCredential(credential, signal),
@@ -329,16 +296,15 @@ function normalizeUsage(
     mode: 'api' | 'subscription';
     fast: boolean | undefined;
   },
-  estimateCost?: InferenceOptions['estimateCost'],
 ): InferenceUsage {
   const inputTokens = tokenCount(usage.inputTokens);
   const outputTokens = tokenCount(usage.outputTokens);
   const cachedInputTokens = tokenCount(usage.inputTokenDetails?.cacheReadTokens);
   const cacheWriteInputTokens = tokenCount(usage.inputTokenDetails?.cacheWriteTokens);
   const costUsd =
-    context.mode === 'api' && !context.fast && estimateCost
+    context.mode === 'api' && !context.fast
       ? safeCost(
-          estimateCost({
+          estimateModelCost({
             provider: context.provider,
             modelId: context.modelId,
             inputTokens,

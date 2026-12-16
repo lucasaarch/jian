@@ -1,19 +1,25 @@
 /**
  * Executes plain chat turns for the Gateway. The HTTP connection only follows the
- * persisted journal. When a client disconnects, the worker keeps writing to that
- * journal so another connection can replay the same turn without a second request
- * to the provider. Explicit Stop cancels worker execution and preserves recorded text.
+ * persisted journal. A client disconnect leaves the worker running. After a Gateway
+ * restart, a lost lease, or a temporary provider failure, a worker reads the saved
+ * draft and settings to continue the same segment. Explicit Stop ends the turn.
  *
  * A turn may contain multiple provider calls. A follow-up accepted during one call
  * enters the next segment in the same run, after the current answer and before the
  * next provider request. Turn state coordinates the transaction at that boundary.
+ * This worker executes plain inference. It can continue from a visible draft because
+ * every conversation effect is committed in PostgreSQL and no tools run in the stream.
  */
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import type { Database } from '#gateway/database/default.js';
+import { db, processDatabase } from '#gateway/database/default.js';
 import { createGatewayWakeup } from '#gateway/database/notifications.js';
+import { initialConversationTitle } from '#gateway/features/conversations/titles.js';
+import {
+  continueDraft,
+  skipRepeatedDraft,
+} from '#gateway/features/conversations/turn-continuation.js';
 import type {
-  ConversationControlAction,
   TurnChatBody,
   TurnStartBody,
   TurnStreamEvent,
@@ -21,42 +27,61 @@ import type {
 import {
   type AgentScope,
   admitTurn,
-  type ConversationScope,
+  claimTurn,
+  deferTurn,
+  listRecoverableTurns,
   type OwnedTurn,
   pruneTurnCancellations,
   readRunFrames,
   readTurnAgent,
-  readTurnControl,
+  readTurnDraft,
   readTurnHistory,
-  recoverExpiredTurns,
+  releaseTurnLease,
   renewTurnLeases,
   requestCancellation,
-  requireReadableRun,
   type SegmentResult,
   saveTurnText,
   settleSegment,
   type TurnAdmission,
   TurnError,
+  type TurnSettings,
   turnTopic,
-  updateTurnControl,
 } from '#gateway/features/conversations/turn-state.js';
 import { recordGatewayChange } from '#gateway/features/events/changes.js';
-import type { createInference } from '#gateway/features/inference/runner.js';
+import { inferenceRetryDelay } from '#gateway/features/inference/retry.js';
+import {
+  generateTitle,
+  selectInferenceAccount,
+  streamInference,
+} from '#gateway/features/inference/runner.js';
 import type { InferenceInput } from '#gateway/features/inference/types.js';
-import { ProviderSelectionError } from '#gateway/features/providers/accounts.js';
-import { warn } from '#gateway/logger.js';
+import {
+  chatModelProviders,
+  ProviderSelectionError,
+} from '#gateway/features/providers/accounts.js';
+import { info, warn } from '#gateway/logger.js';
 import { conversations } from '#gateway/schema.js';
 
-type Inference = ReturnType<typeof createInference>;
 type Message = InferenceInput['messages'][number];
 type Usage = Extract<TurnStreamEvent, { type: 'usage' }>['usage'];
-type RunWork = NonNullable<Awaited<ReturnType<typeof admitTurn>>['work']>;
-type ActiveWork = { abort: AbortController; finished: Promise<void>; executing: boolean };
+type SegmentAttempt = SegmentResult | { retryAfterMs: number };
+type Run = Awaited<ReturnType<typeof admitTurn>>['run'];
+type WorkerAdmission = { signal: AbortSignal; release(): void };
+type AdmitWork = (
+  tenantId: string,
+) => WorkerAdmission | undefined | Promise<WorkerAdmission | undefined>;
+type ActiveWork = {
+  abort: AbortController;
+  transfer: AbortSignal;
+  finished: Promise<void>;
+  executing: boolean;
+};
 type ChatCommand = TurnChatBody & { tenantId: string; agentId?: string; signal?: AbortSignal };
 
 const workerTickMs = 2_000;
 const replayPollMs = 1_000;
-const inferenceDeadlineMs = 5 * 60_000;
+const statelessDeadlineMs = 5 * 60_000;
+const maxRecoveryBackoffMs = 60_000;
 const callMessageByteLimit = 19_900_000;
 const responseByteLimit = 4_000_000;
 const maxStatelessCalls = 8;
@@ -115,6 +140,10 @@ function modelOptions(input: TurnStartBody | TurnChatBody) {
   };
 }
 
+function modelSelection({ provider, accountId, modelId }: Run) {
+  return { provider: chatModelProviders.parse(provider), accountId, modelId };
+}
+
 function withAgentInstructions(
   messages: Message[],
   agentName: string,
@@ -133,327 +162,434 @@ function errorCode(error: unknown) {
     : undefined;
 }
 
-export function createTurns(database: Database, inference: Inference) {
-  const { db } = database;
-  const ownerId = randomUUID();
-  const stopping = new AbortController();
-  const active = new Map<string, ActiveWork>();
-  let maintenance: Promise<void> | undefined;
-  let maintenanceTimer: NodeJS.Timeout | undefined;
-  let nextPrune = 0;
-  let statelessCalls = 0;
+function interrupted(usage?: Usage): SegmentResult {
+  return { status: 'interrupted', error: 'The turn was interrupted.', usage };
+}
 
-  // Durable chat execution
+// Process state is shared by every turn route. Startup owns the maintenance timer.
+const ownerId = randomUUID();
+const stopping = new AbortController();
+const active = new Map<string, ActiveWork>();
+let maintenance: Promise<void> | undefined;
+let maintenanceTimer: NodeJS.Timeout | undefined;
+let admitWork: AdmitWork | undefined;
+let nextPrune = 0;
+let statelessCalls = 0;
 
-  async function start(input: TurnAdmission) {
-    if (stopping.signal.aborted) throw new TurnError(503, 'The Gateway is shutting down.');
-    const entries = plainMessages(input);
-    if (entries.at(-1)?.role !== 'user')
-      throw new TurnError(400, 'End a conversation turn with a user message.');
-    const last = entries.at(-1)?.content;
-    if (typeof last === 'string' && !last.trim())
-      throw new TurnError(400, 'Enter a message before sending.');
+// Durable chat execution
 
-    const { run, work } = await admitTurn(db, ownerId, input, entries);
-    if (work) {
-      const turn = {
-        tenantId: run.tenantId,
-        agentId: run.agentId,
-        conversationId: run.conversationId,
-        runId: run.id,
-        ownerId,
-      };
-      const abort = new AbortController();
-      const finished = execute(turn, input, work, abort.signal, () => {
-        const entry = active.get(run.id);
-        if (entry) entry.executing = false;
-      })
-        .catch((error: unknown) => {
-          warn('A conversation turn could not be finalized', {
-            runId: turn.runId,
-            status: errorCode(error),
-          });
-        })
-        .finally(() => active.delete(run.id));
-      active.set(run.id, { abort, finished, executing: true });
-    }
+export async function startTurn(input: TurnAdmission) {
+  if (stopping.signal.aborted) throw new TurnError(503, 'The Gateway is shutting down.');
+  const entries = plainMessages(input);
+  if (entries.at(-1)?.role !== 'user')
+    throw new TurnError(400, 'End a conversation turn with a user message.');
+  const last = entries.at(-1)?.content;
+  if (typeof last === 'string' && !last.trim())
+    throw new TurnError(400, 'Enter a message before sending.');
+
+  const admission = await reserve(input.tenantId);
+  if (!admission) throw new TurnError(503, 'The Gateway replica is unavailable.');
+
+  try {
+    const { run, work } = await admitTurn(ownerId, input, entries);
+    if (work) launch(run, work, admission);
+    else admission.release();
 
     return { runId: run.id, conversationId: run.conversationId };
+  } catch (error) {
+    admission.release();
+    throw error;
   }
+}
 
-  async function execute(
-    turn: OwnedTurn,
-    input: TurnAdmission,
-    work: RunWork,
-    abort: AbortSignal,
-    didSettle: () => void,
-  ) {
-    const signal = AbortSignal.any([
-      abort,
-      stopping.signal,
-      AbortSignal.timeout(inferenceDeadlineMs),
-    ]);
-    let draftId = work.draftId;
+async function reserve(tenantId: string) {
+  if (!maintenanceTimer || stopping.signal.aborted) return;
+  if (!admitWork) return { signal: stopping.signal, release() {} };
 
-    for (;;) {
-      const result = await runSegment(turn, input, work, draftId, signal);
-      const settled = await settleSegment(db, turn, result);
-      if (!settled.draftId) {
-        didSettle();
-        if (settled.completed && work.autoTitle) await improveInitialTitle(turn, work, signal);
-        return;
-      }
-      draftId = settled.draftId;
-    }
+  try {
+    return await admitWork(tenantId);
+  } catch {
+    warn('Conversation worker could not acquire its tenant shard', { tenantId });
+    return undefined;
   }
+}
 
-  async function runSegment(
-    turn: OwnedTurn,
-    input: TurnAdmission,
-    work: RunWork,
-    draftId: string,
-    signal: AbortSignal,
-  ): Promise<SegmentResult> {
-    let usage: Usage | undefined;
-    let size = 0;
-    try {
-      signal.throwIfAborted();
-      const history = await readTurnHistory(db, turn);
-      const messages = withAgentInstructions(history, work.agentName, work.instructions);
-      const command = {
-        tenantId: turn.tenantId,
-        ...work.selection,
-        ...modelOptions(input),
-        messages,
-        abortSignal: signal,
-      };
+function launch(run: Run, work: TurnSettings | undefined, admission: WorkerAdmission) {
+  const turn = {
+    tenantId: run.tenantId,
+    agentId: run.agentId,
+    conversationId: run.conversationId,
+    runId: run.id,
+    ownerId,
+  };
+  const abort = new AbortController();
+  if (run.cancelRequestedAt) abort.abort();
+  const transfer = AbortSignal.any([admission.signal, stopping.signal]);
 
-      for await (const event of inference.stream(command)) {
-        signal.throwIfAborted();
-        if (event.type === 'usage') usage = event.usage;
-        if (event.type === 'finish') return { reason: event.reason, usage };
-        if (event.type !== 'text-delta' || !event.text) continue;
-
-        size += Buffer.byteLength(event.text);
-        if (size > responseByteLimit) return { reason: 'length', usage };
-        if (!(await saveTurnText(db, turn, draftId, event.text))) {
-          return { status: 'interrupted', error: 'The turn was interrupted.', usage };
-        }
-      }
-      return {
-        status: 'failed',
-        error: 'The provider closed the response before completing it.',
-        usage,
-      };
-    } catch (error) {
-      if (signal.aborted)
-        return { status: 'interrupted', error: 'The turn was interrupted.', usage };
-      warn('The provider could not complete a conversation turn', {
+  const finished = execute(turn, run, work, abort.signal, transfer, () => {
+    const entry = active.get(run.id);
+    if (entry) entry.executing = false;
+  })
+    .catch((error: unknown) => {
+      warn('A conversation turn could not be finalized', {
         runId: turn.runId,
         status: errorCode(error),
       });
+    })
+    .finally(() => {
+      admission.release();
+      active.delete(run.id);
+    });
+
+  active.set(run.id, { abort, transfer, finished, executing: true });
+}
+
+async function execute(
+  turn: OwnedTurn,
+  run: Run,
+  work: TurnSettings | undefined,
+  abort: AbortSignal,
+  transfer: AbortSignal,
+  didSettle: () => void,
+) {
+  const signal = AbortSignal.any([abort, transfer]);
+  let retryCount = run.retryCount;
+
+  try {
+    while (!transfer.aborted) {
+      const attempt: SegmentAttempt = work
+        ? await runSegment(turn, run, work, signal)
+        : {
+            status: 'interrupted',
+            error: 'This turn was started before recovery was available.',
+          };
+      if (transfer.aborted) return;
+
+      let result: SegmentResult;
+      if ('retryAfterMs' in attempt) {
+        const backoffMs = Math.min(1000 * 2 ** Math.min(retryCount, 6), maxRecoveryBackoffMs);
+        const delayMs = Math.max(backoffMs, attempt.retryAfterMs);
+        if (await deferTurn(turn, delayMs)) {
+          info('Conversation turn retry scheduled', { runId: turn.runId, delayMs });
+          return;
+        }
+        // Stop or a lost lease may win while the provider failure is being recorded.
+        result = interrupted();
+      } else {
+        result = attempt;
+      }
+
+      const settled = await settleSegment(turn, result);
+      if (settled.draftId) {
+        retryCount = 0;
+        continue;
+      }
+
+      didSettle();
+      if (settled.completed && work?.titlePrompt) {
+        await improveInitialTitle(turn, run, work.titlePrompt, signal);
+      }
+      break;
+    }
+  } finally {
+    if (transfer.aborted) await releaseTurnLease(turn);
+  }
+}
+
+async function runSegment(
+  turn: OwnedTurn,
+  run: Run,
+  work: TurnSettings,
+  signal: AbortSignal,
+): Promise<SegmentAttempt> {
+  if (signal.aborted) return interrupted();
+  const draft = await readTurnDraft(turn);
+  if (!draft || draft.text === null) {
+    return { status: 'failed', error: 'The conversation draft could not be recovered.' };
+  }
+
+  const history = await readTurnHistory(turn);
+  const messages = withAgentInstructions(
+    continueDraft(history, draft.text),
+    work.agentName,
+    work.instructions,
+  );
+  const command = {
+    tenantId: turn.tenantId,
+    ...modelSelection(run),
+    maxOutputTokens: work.maxOutputTokens ?? undefined,
+    temperature: work.temperature ?? undefined,
+    reasoningEffort: work.reasoningEffort ?? undefined,
+    fast: work.fast ?? undefined,
+    messages,
+    abortSignal: signal,
+    maxRetries: 0,
+  };
+  const continuation = skipRepeatedDraft(draft.text);
+  let size = Buffer.byteLength(draft.text);
+  let usage: Usage | undefined;
+
+  for await (const event of readProviderEvents(turn.runId, command)) {
+    if (signal.aborted) return interrupted(usage);
+    if (event.type === 'provider-error') {
+      if (event.retryAfterMs !== undefined) return { retryAfterMs: event.retryAfterMs };
       return {
         status: 'failed',
         error: 'The connected provider could not complete the request.',
         usage,
       };
     }
-  }
-
-  async function improveInitialTitle(turn: OwnedTurn, work: RunWork, signal: AbortSignal) {
-    // The thread already has a title from its first prompt. Only replace that exact value.
-    const initial = work.autoTitle;
-    if (!initial || signal.aborted) return;
-
-    try {
-      const title = await inference.generateTitle({
-        tenantId: turn.tenantId,
-        ...work.selection,
-        messages: [{ role: 'user', content: initial.prompt }],
-        abortSignal: signal,
-      });
-      if (!title || title === initial.fallback || signal.aborted) return;
-
-      await db.transaction(async (tx) => {
-        const [changed] = await tx
-          .update(conversations)
-          .set({ title })
-          .where(
-            and(
-              eq(conversations.tenantId, turn.tenantId),
-              eq(conversations.agentId, turn.agentId),
-              eq(conversations.id, turn.conversationId),
-              eq(conversations.title, initial.fallback),
-            ),
-          )
-          .returning({ id: conversations.id });
-        if (!changed) return;
-        await recordGatewayChange(tx, turn.tenantId, {
-          resource: 'conversations',
-          action: 'updated',
-          id: changed.id,
-          agentId: turn.agentId,
-        });
-      });
-    } catch {
-      // The deterministic title remains available when title generation fails.
-    }
-  }
-
-  async function* follow(
-    input: AgentScope & { runId: string; after?: number; signal: AbortSignal },
-  ) {
-    const signal = AbortSignal.any([input.signal, stopping.signal]);
-    const wake = createGatewayWakeup(replayPollMs);
-    const unsubscribe = database.subscribeGatewayEvents(turnTopic(input.runId), wake.notify);
-    let cursor = input.after ?? 0;
-
-    try {
-      while (!signal.aborted) {
-        const page = await readRunFrames(db, input, cursor);
-        if (signal.aborted) return;
-        for (const frame of page.events) {
-          if (signal.aborted) return;
-          cursor = frame.sequence;
-          yield frame;
-          if (frame.event.type === 'finish' || frame.event.type === 'error') return;
-        }
-        if (page.events.length) continue;
-        if (page.status !== 'running') return;
-
-        await wake.wait(signal);
-      }
-    } finally {
-      unsubscribe();
-    }
-  }
-
-  async function cancel(input: AgentScope & { requestId: string }) {
-    const runId = await requestCancellation(db, input, input.requestId);
-    if (runId) active.get(runId)?.abort.abort();
-  }
-
-  // Chat endpoints that do not create a conversation
-
-  async function* streamChat(input: ChatCommand): AsyncGenerator<TurnStreamEvent> {
-    if (stopping.signal.aborted) throw new TurnError(503, 'The Gateway is shutting down.');
-    if (statelessCalls >= maxStatelessCalls)
-      throw new TurnError(429, 'Too many active LLM requests. Try again shortly.');
-    statelessCalls += 1;
-    try {
-      let messages = plainMessages(input);
-      if (input.agentId) {
-        const agent = await readTurnAgent(db, { tenantId: input.tenantId, agentId: input.agentId });
-        messages = withAgentInstructions(messages, agent.name, agent.instructions);
-      }
-
-      if (!input.provider || !input.modelId)
-        throw new TurnError(400, 'Specify both a provider and a model.');
-      const { provider, modelId, accountId, tenantId } = input;
-      const signal = AbortSignal.any([
-        stopping.signal,
-        AbortSignal.timeout(inferenceDeadlineMs),
-        ...(input.signal ? [input.signal] : []),
-      ]);
-      try {
-        const account = await inference.selectAccount(tenantId, provider, accountId);
-        const command = {
-          tenantId,
-          provider,
-          modelId,
-          accountId: account.id,
-          ...modelOptions(input),
-          messages,
-          abortSignal: signal,
-        };
-        let size = 0;
-        for await (const event of inference.stream(command)) {
-          if (event.type === 'reasoning-delta') continue;
-          if (event.type === 'text-delta') {
-            size += Buffer.byteLength(event.text);
-            if (size > responseByteLimit) {
-              yield { type: 'finish', reason: 'length' };
-              return;
-            }
-          }
-          yield event;
-          if (event.type === 'finish') return;
-        }
-        throw new Error('The provider stream ended without a terminal event.');
-      } catch (error) {
-        if (error instanceof ProviderSelectionError) throw new TurnError(409, error.message);
-        if (signal.aborted) throw signal.reason;
-        throw new TurnError(502, 'The connected provider could not complete the request.');
-      }
-    } finally {
-      statelessCalls -= 1;
-    }
-  }
-
-  async function complete(input: ChatCommand) {
+    if (event.type === 'usage') usage = event.usage;
     let text = '';
-    let finishReason = 'stop';
-    let usage = noUsage;
-    for await (const event of streamChat(input)) {
-      if (event.type === 'text-delta') text += event.text;
-      else if (event.type === 'usage') usage = event.usage;
-      else if (event.type === 'finish') finishReason = event.reason;
+    if (event.type === 'text-delta' && event.text) text = continuation.push(event.text);
+    if (event.type === 'finish') text = continuation.finish();
+
+    if (text) {
+      size += Buffer.byteLength(text);
+      if (size > responseByteLimit) return { reason: 'length', usage };
+      if (!(await saveTurnText(turn, draft.id, text))) {
+        return interrupted(usage);
+      }
     }
-    return {
-      provider: input.provider,
-      modelId: input.modelId,
-      text,
-      finishReason,
-      usage,
-      toolCalls: [],
-    };
+    if (event.type === 'finish') return { reason: event.reason, usage };
   }
-
-  // Lifecycle
-
-  async function maintain() {
-    const activeBeforeRenewal = [...active.entries()].filter(([, work]) => work.executing);
-    const owned = await renewTurnLeases(
-      db,
-      ownerId,
-      activeBeforeRenewal.map(([id]) => id),
-    );
-    const leases = new Map(owned.map((run) => [run.id, run]));
-    for (const [id, work] of activeBeforeRenewal) {
-      const lease = leases.get(id);
-      if (work.executing && (!lease || lease.cancelRequestedAt)) work.abort.abort();
-    }
-
-    await recoverExpiredTurns(db);
-    if (Date.now() < nextPrune) return;
-    await pruneTurnCancellations(db);
-    nextPrune = Date.now() + 60_000;
-  }
-
   return {
-    start,
-    follow,
-    assertReadable: (scope: AgentScope & { runId: string }) => requireReadableRun(db, scope),
-    cancel,
-    readControl: (scope: ConversationScope) => readTurnControl(db, scope),
-    updateControl: (scope: ConversationScope, action: ConversationControlAction) =>
-      updateTurnControl(db, scope, action),
-    streamChat,
-    complete,
-    startWorker() {
-      maintenanceTimer = setInterval(() => {
-        maintenance ??= maintain()
-          .catch(() => warn('Conversation turn maintenance failed'))
-          .finally(() => {
-            maintenance = undefined;
-          });
-      }, workerTickMs).unref();
-    },
-    async stop() {
-      clearInterval(maintenanceTimer);
-      stopping.abort();
-      await maintenance;
-      await Promise.all([...active.values()].map(({ finished }) => finished));
-    },
+    status: 'failed',
+    error: 'The provider closed the response before completing it.',
+    usage,
   };
+}
+
+/** Let database write failures leave an open checkpoint instead of reporting a provider failure. */
+async function* readProviderEvents(runId: string, command: InferenceInput) {
+  try {
+    yield* streamInference(command);
+  } catch (error) {
+    if (!command.abortSignal?.aborted) {
+      warn('The provider could not complete a conversation turn', {
+        runId,
+        status: errorCode(error),
+      });
+    }
+    yield { type: 'provider-error', retryAfterMs: inferenceRetryDelay(error) } as const;
+  }
+}
+
+async function improveInitialTitle(turn: OwnedTurn, run: Run, prompt: string, signal: AbortSignal) {
+  // The thread already has a title from its first prompt. Only replace that exact value.
+  if (signal.aborted) return;
+  const fallback = initialConversationTitle(prompt);
+
+  try {
+    const title = await generateTitle({
+      tenantId: turn.tenantId,
+      ...modelSelection(run),
+      messages: [{ role: 'user', content: prompt }],
+      abortSignal: signal,
+    });
+    if (!title || title === fallback || signal.aborted) return;
+
+    await db.transaction(async (tx) => {
+      const [changed] = await tx
+        .update(conversations)
+        .set({ title })
+        .where(
+          and(
+            eq(conversations.tenantId, turn.tenantId),
+            eq(conversations.agentId, turn.agentId),
+            eq(conversations.id, turn.conversationId),
+            eq(conversations.title, fallback),
+          ),
+        )
+        .returning({ id: conversations.id });
+      if (!changed) return;
+      await recordGatewayChange(tx, turn.tenantId, {
+        resource: 'conversations',
+        action: 'updated',
+        id: changed.id,
+        agentId: turn.agentId,
+      });
+    });
+  } catch {
+    // The deterministic title remains available when title generation fails.
+  }
+}
+
+export async function* followTurn(
+  input: AgentScope & { runId: string; after?: number; signal: AbortSignal },
+) {
+  const signal = AbortSignal.any([input.signal, stopping.signal]);
+  const wake = createGatewayWakeup(replayPollMs);
+  const unsubscribe = processDatabase.subscribeGatewayEvents(turnTopic(input.runId), wake.notify);
+  let cursor = input.after ?? 0;
+
+  try {
+    while (!signal.aborted) {
+      const page = await readRunFrames(input, cursor);
+      if (signal.aborted) return;
+      for (const frame of page.events) {
+        if (signal.aborted) return;
+        cursor = frame.sequence;
+        yield frame;
+        if (frame.event.type === 'finish' || frame.event.type === 'error') return;
+      }
+      if (page.events.length) continue;
+      if (page.status !== 'running') return;
+
+      await wake.wait(signal);
+    }
+  } finally {
+    unsubscribe();
+  }
+}
+
+export async function cancelTurn(input: AgentScope & { requestId: string }) {
+  const runId = await requestCancellation(input, input.requestId);
+  if (runId) active.get(runId)?.abort.abort();
+}
+
+// Chat endpoints that do not create a conversation
+
+export async function* streamChat(input: ChatCommand): AsyncGenerator<TurnStreamEvent> {
+  if (stopping.signal.aborted) throw new TurnError(503, 'The Gateway is shutting down.');
+  if (statelessCalls >= maxStatelessCalls)
+    throw new TurnError(429, 'Too many active LLM requests. Try again shortly.');
+  statelessCalls += 1;
+  try {
+    let messages = plainMessages(input);
+    if (input.agentId) {
+      const agent = await readTurnAgent({ tenantId: input.tenantId, agentId: input.agentId });
+      messages = withAgentInstructions(messages, agent.name, agent.instructions);
+    }
+
+    if (!input.provider || !input.modelId)
+      throw new TurnError(400, 'Specify both a provider and a model.');
+    const { provider, modelId, accountId, tenantId } = input;
+    const signal = AbortSignal.any([
+      stopping.signal,
+      AbortSignal.timeout(statelessDeadlineMs),
+      ...(input.signal ? [input.signal] : []),
+    ]);
+    try {
+      const account = await selectInferenceAccount(tenantId, provider, accountId);
+      const command = {
+        tenantId,
+        provider,
+        modelId,
+        accountId: account.id,
+        ...modelOptions(input),
+        messages,
+        abortSignal: signal,
+      };
+      let size = 0;
+      for await (const event of streamInference(command)) {
+        if (event.type === 'reasoning-delta') continue;
+        if (event.type === 'text-delta') {
+          size += Buffer.byteLength(event.text);
+          if (size > responseByteLimit) {
+            yield { type: 'finish', reason: 'length' };
+            return;
+          }
+        }
+        yield event;
+        if (event.type === 'finish') return;
+      }
+      throw new Error('The provider stream ended without a terminal event.');
+    } catch (error) {
+      if (error instanceof ProviderSelectionError) throw new TurnError(409, error.message);
+      if (signal.aborted) throw signal.reason;
+      throw new TurnError(502, 'The connected provider could not complete the request.');
+    }
+  } finally {
+    statelessCalls -= 1;
+  }
+}
+
+export async function completeChat(input: ChatCommand) {
+  let text = '';
+  let finishReason = 'stop';
+  let usage = noUsage;
+  for await (const event of streamChat(input)) {
+    if (event.type === 'text-delta') text += event.text;
+    else if (event.type === 'usage') usage = event.usage;
+    else if (event.type === 'finish') finishReason = event.reason;
+  }
+  return {
+    provider: input.provider,
+    modelId: input.modelId,
+    text,
+    finishReason,
+    usage,
+    toolCalls: [],
+  };
+}
+
+// Lifecycle
+
+async function recoverTurn({ id, tenantId }: { id: string; tenantId: string }) {
+  if (active.has(id)) return;
+  const admission = await reserve(tenantId);
+  if (!admission) return;
+
+  try {
+    if (!stopping.signal.aborted && !admission.signal.aborted) {
+      const claimed = await claimTurn(id, ownerId);
+      if (claimed) {
+        info('Conversation turn lease reclaimed', { runId: id });
+        launch(claimed.run, claimed.work, admission);
+        return;
+      }
+    }
+  } catch (error) {
+    warn('Conversation worker could not claim a recoverable turn', {
+      runId: id,
+      status: errorCode(error),
+    });
+  }
+  admission.release();
+}
+
+async function maintain() {
+  const activeBeforeRenewal = [...active.entries()].filter(
+    ([, work]) => work.executing && !work.transfer.aborted,
+  );
+  const owned = await renewTurnLeases(
+    ownerId,
+    activeBeforeRenewal.map(([id]) => id),
+  );
+  const leases = new Map(owned.map((run) => [run.id, run]));
+  for (const [id, work] of activeBeforeRenewal) {
+    const lease = leases.get(id);
+    if (work.executing && (!lease || lease.cancelRequestedAt)) work.abort.abort();
+  }
+
+  if (!stopping.signal.aborted) {
+    const recoverable = await listRecoverableTurns();
+    await Promise.all(recoverable.map(recoverTurn));
+  }
+  if (Date.now() < nextPrune) return;
+  await pruneTurnCancellations();
+  nextPrune = Date.now() + 60_000;
+}
+
+/** Start recovery once the listener and, if configured, its shard coordinator are ready. */
+export function startTurnWorker(admitShard?: AdmitWork) {
+  if (maintenanceTimer || stopping.signal.aborted) return;
+
+  admitWork = admitShard;
+  maintenanceTimer = setInterval(() => {
+    maintenance ??= maintain()
+      .catch(() => warn('Conversation turn maintenance failed'))
+      .finally(() => {
+        maintenance = undefined;
+      });
+  }, workerTickMs).unref();
+}
+
+/** Abort live inference and wait for its checkpoints to be released before closing PostgreSQL. */
+export async function stopTurnWorker() {
+  clearInterval(maintenanceTimer);
+  stopping.abort();
+  await maintenance;
+  await Promise.all([...active.values()].map(({ finished }) => finished));
 }

@@ -5,8 +5,8 @@
  * update, so replay and an independently opened conversation agree.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, count, eq, gt, inArray, isNull, lt, lte, max, sql } from 'drizzle-orm';
-import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
+import { and, asc, count, eq, gt, inArray, isNull, lt, lte, max, or, sql } from 'drizzle-orm';
+import { db, type JianDatabase, type JianTransaction } from '#gateway/database/default.js';
 import { notifyGatewayReaders } from '#gateway/database/notifications.js';
 import {
   conversationTitlePrompt,
@@ -33,6 +33,7 @@ import {
   conversationRunEvents as frames,
   conversationMessages as messages,
   conversationRuns as runs,
+  conversationRunSettings as settings,
 } from '#gateway/schema.js';
 
 type Query = JianDatabase | JianTransaction;
@@ -44,6 +45,7 @@ export type AgentScope = { tenantId: string; agentId: string };
 export type ConversationScope = AgentScope & { conversationId: string };
 export type TurnAdmission = AgentScope & TurnStartBody;
 export type OwnedTurn = ConversationScope & { runId: string; ownerId: string };
+export type TurnSettings = typeof settings.$inferSelect;
 
 const leaseMs = 12_000;
 const tenantRunLimit = 8;
@@ -190,9 +192,9 @@ function lockLeaseDeadline() {
 
 // Opening a turn
 
-export async function readTurnAgent(db: Query, scope: AgentScope, lock = false) {
-  const query = db.select().from(agents).where(agentScope(scope)).limit(1);
-  const [agent] = await (lock ? query.for('share') : query);
+export async function readTurnAgent(scope: AgentScope, tx?: JianTransaction) {
+  const query = (tx ?? db).select().from(agents).where(agentScope(scope)).limit(1);
+  const [agent] = await (tx ? query.for('share') : query);
   if (!agent) throw new TurnError(404, 'Agent not found.');
   if (agent.archivedAt) throw new TurnError(400, 'Restore this agent before sending a message.');
   return agent;
@@ -231,12 +233,7 @@ async function resolveModel(
 }
 
 /** Existing run admission is resolved before model lookup, including after a provider reconnect. */
-export async function admitTurn(
-  db: JianDatabase,
-  ownerId: string,
-  input: TurnAdmission,
-  entries: Message[],
-) {
+export async function admitTurn(ownerId: string, input: TurnAdmission, entries: Message[]) {
   const { tenantId, agentId, conversationId: existingId, requestId = randomUUID() } = input;
   const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -251,7 +248,7 @@ export async function admitTurn(
     }
 
     await lockTenantForProviderWrites(tx, tenantId);
-    const agent = await readTurnAgent(tx, input, true);
+    const agent = await readTurnAgent(input, tx);
     const [stopped] = await tx
       .select({ requestId: cancellations.requestId })
       .from(cancellations)
@@ -316,6 +313,18 @@ export async function admitTurn(
       .returning();
     if (!run) throw new Error('PostgreSQL did not return the new turn.');
 
+    const execution = {
+      runId,
+      agentName: agent.name,
+      instructions: agent.instructions,
+      maxOutputTokens: input.maxOutputTokens ?? null,
+      temperature: input.temperature ?? null,
+      reasoningEffort: input.reasoningEffort ?? null,
+      fast: input.fast ?? null,
+      titlePrompt: prompt || null,
+    };
+    await tx.insert(settings).values(execution);
+
     const { draftId } = await appendMessages(tx, turn, entries, true);
     if (!draftId) throw new Error('The turn was opened without its assistant draft.');
 
@@ -326,21 +335,12 @@ export async function admitTurn(
       id: conversationId,
       agentId,
     });
-    return {
-      run,
-      work: {
-        draftId,
-        selection,
-        instructions: agent.instructions,
-        agentName: agent.name,
-        autoTitle: prompt ? { fallback: title, prompt } : null,
-      },
-    };
+    return { run, work: execution };
   });
 }
 
 /** Only complete messages enter inference. Keep the newest contiguous history within the request budget. */
-export async function readTurnHistory(db: JianDatabase, turn: ConversationScope) {
+export async function readTurnHistory(turn: ConversationScope) {
   const history = await db.execute<{
     role: Message['role'];
     text: string | null;
@@ -370,13 +370,17 @@ export async function readTurnHistory(db: JianDatabase, turn: ConversationScope)
 
 // Recording output and finishing inference segments
 
+export async function readTurnDraft(turn: OwnedTurn) {
+  const [draft] = await db
+    .select({ id: messages.id, text: messages.text })
+    .from(messages)
+    .innerJoin(runs, eq(runs.id, messages.runId))
+    .where(and(liveOwnedRun(turn), isNull(runs.cancelRequestedAt), eq(messages.inProgress, true)));
+  return draft;
+}
+
 /** Commit a text frame with the draft shown by GET conversation. */
-export async function saveTurnText(
-  db: JianDatabase,
-  turn: OwnedTurn,
-  draftId: string,
-  text: string,
-) {
+export async function saveTurnText(turn: OwnedTurn, draftId: string, text: string) {
   return db.transaction(async (tx) => {
     const [run] = await tx
       .select({ id: runs.id })
@@ -385,10 +389,19 @@ export async function saveTurnText(
       .for('update');
     if (!run) return false;
 
-    await tx
+    const [draft] = await tx
       .update(messages)
       .set({ text: sql`${messages.text} || ${text}` })
-      .where(and(eq(messages.id, draftId), eq(messages.runId, turn.runId)));
+      .where(
+        and(
+          eq(messages.id, draftId),
+          eq(messages.runId, turn.runId),
+          eq(messages.inProgress, true),
+        ),
+      )
+      .returning({ id: messages.id });
+    if (!draft) return false;
+
     await appendFrames(tx, turn.runId, [{ type: 'text-delta', text }]);
     return true;
   });
@@ -455,12 +468,7 @@ function addUsage(run: Run, usage: Usage | undefined) {
  * lock becomes a new provider segment in this run. If Stop or an upstream error
  * ends the run, any accepted follow-up still becomes a visible user message.
  */
-export async function settleSegment(
-  db: JianDatabase,
-  turn: OwnedTurn,
-  result: SegmentResult,
-  expired = false,
-) {
+export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
   return db.transaction(async (tx) => {
     const [conversation] = await tx
       .select({ id: conversations.id })
@@ -469,14 +477,7 @@ export async function settleSegment(
       .for('update');
     if (!conversation) return { draftId: null, completed: false };
 
-    const lease = expired
-      ? lte(runs.leaseUntil, sql`clock_timestamp()`)
-      : gt(runs.leaseUntil, sql`clock_timestamp()`);
-    const [run] = await tx
-      .select()
-      .from(runs)
-      .where(and(ownedRun(turn), lease))
-      .for('update');
+    const [run] = await tx.select().from(runs).where(liveOwnedRun(turn)).for('update');
     if (!run) return { draftId: null, completed: false };
 
     await closeDraft(tx, turn.runId);
@@ -484,7 +485,10 @@ export async function settleSegment(
     const usage = addUsage(run, result.usage);
     const next = await consumeFollowUps(tx, turn, !stopped && 'reason' in result);
     if (next?.draftId) {
-      await tx.update(runs).set(usage).where(eq(runs.id, turn.runId));
+      await tx
+        .update(runs)
+        .set({ ...usage, retryCount: 0 })
+        .where(eq(runs.id, turn.runId));
       return { draftId: next.draftId, completed: false };
     }
 
@@ -494,6 +498,7 @@ export async function settleSegment(
       .update(runs)
       .set({ ...usage, status, finishedAt })
       .where(eq(runs.id, turn.runId));
+    await tx.delete(settings).where(eq(settings.runId, turn.runId));
     await tx
       .update(conversations)
       .set({
@@ -530,11 +535,7 @@ export async function settleSegment(
 // Reconnect, cancellation and conversation controls
 
 /** The ownership predicate and page share a statement, including the terminal frame. */
-export async function readRunFrames(
-  db: JianDatabase,
-  scope: AgentScope & { runId: string },
-  after: number,
-) {
+export async function readRunFrames(scope: AgentScope & { runId: string }, after: number) {
   const stream = db
     .select({ sequence: frames.sequence, event: frames.event })
     .from(frames)
@@ -562,7 +563,7 @@ export async function readRunFrames(
   return { status: run.status, events };
 }
 
-export async function requireReadableRun(db: JianDatabase, scope: AgentScope & { runId: string }) {
+export async function requireReadableRun(scope: AgentScope & { runId: string }) {
   const [run] = await db
     .select({ id: runs.id })
     .from(runs)
@@ -576,7 +577,7 @@ export async function requireReadableRun(db: JianDatabase, scope: AgentScope & {
   if (!run) throw new TurnError(404, 'Turn not found.');
 }
 
-export async function requestCancellation(db: JianDatabase, scope: AgentScope, requestId: string) {
+export async function requestCancellation(scope: AgentScope, requestId: string) {
   return db.transaction(async (tx) => {
     await lockRequest(tx, scope, requestId);
     const [agent] = await tx
@@ -600,7 +601,10 @@ export async function requestCancellation(db: JianDatabase, scope: AgentScope, r
     }
     if (run.status !== 'running') return null;
 
-    await tx.update(runs).set({ cancelRequestedAt: new Date() }).where(eq(runs.id, run.id));
+    await tx
+      .update(runs)
+      .set({ cancelRequestedAt: new Date(), retryAt: null })
+      .where(eq(runs.id, run.id));
     await notifyGatewayReaders(tx, turnTopic(run.id));
     return run.id;
   });
@@ -626,7 +630,7 @@ async function projectControl(db: Query, scope: ConversationScope, conversation:
   };
 }
 
-export async function readTurnControl(db: JianDatabase, scope: ConversationScope) {
+export async function readTurnControl(scope: ConversationScope) {
   return db.transaction(
     async (tx) => {
       const [conversation] = await tx.select().from(conversations).where(threadScope(scope));
@@ -638,7 +642,6 @@ export async function readTurnControl(db: JianDatabase, scope: ConversationScope
 }
 
 export async function updateTurnControl(
-  db: JianDatabase,
   scope: ConversationScope,
   action: ConversationControlAction,
 ) {
@@ -696,7 +699,7 @@ export async function updateTurnControl(
 // Worker leases and interrupted execution recovery
 
 /** Only running workers may renew. Failed finalizations must expire even if this process lives. */
-export async function renewTurnLeases(db: JianDatabase, ownerId: string, activeRunIds: string[]) {
+export async function renewTurnLeases(ownerId: string, activeRunIds: string[]) {
   if (!activeRunIds.length) return [];
   return db
     .update(runs)
@@ -712,28 +715,58 @@ export async function renewTurnLeases(db: JianDatabase, ownerId: string, activeR
     .returning({ id: runs.id, cancelRequestedAt: runs.cancelRequestedAt });
 }
 
-export async function recoverExpiredTurns(db: JianDatabase) {
-  const expired = await db
-    .select()
-    .from(runs)
-    .where(and(eq(runs.status, 'running'), lte(runs.leaseUntil, sql`clock_timestamp()`)))
-    .orderBy(asc(runs.leaseUntil))
-    .limit(32);
-  for (const run of expired) {
-    await settleSegment(
-      db,
-      { ...run, runId: run.id },
-      {
-        status: 'interrupted',
-        error:
-          'The Gateway interrupted this turn. Its saved progress is available in the conversation.',
-      },
-      true,
-    );
-  }
+function availableForRecovery() {
+  return and(
+    eq(runs.status, 'running'),
+    lte(runs.leaseUntil, sql`clock_timestamp()`),
+    or(isNull(runs.retryAt), lte(runs.retryAt, sql`clock_timestamp()`)),
+  );
 }
 
-export async function pruneTurnCancellations(db: JianDatabase) {
+export async function listRecoverableTurns() {
+  return db
+    .select({ id: runs.id, tenantId: runs.tenantId })
+    .from(runs)
+    .where(availableForRecovery())
+    .orderBy(asc(runs.leaseUntil))
+    .limit(32);
+}
+
+/** Claim a due checkpoint and fence the previous attempt in the same PostgreSQL update. */
+export async function claimTurn(runId: string, ownerId: string) {
+  return db.transaction(async (tx) => {
+    const [run] = await tx
+      .update(runs)
+      .set({ ownerId, leaseUntil: lockLeaseDeadline(), retryAt: null })
+      .where(and(eq(runs.id, runId), availableForRecovery()))
+      .returning();
+    if (!run) return;
+
+    const [work] = await tx.select().from(settings).where(eq(settings.runId, runId));
+    return { run, work };
+  });
+}
+
+/** Persist the retry schedule and release ownership together. Stop can make the run due early. */
+export async function deferTurn(turn: OwnedTurn, delayMs: number) {
+  const [deferred] = await db
+    .update(runs)
+    .set({
+      retryAt: sql`clock_timestamp() + ${delayMs} * interval '1 millisecond'`,
+      retryCount: sql`LEAST(${runs.retryCount}::bigint + 1, 2147483647)`,
+      leaseUntil: sql`clock_timestamp()`,
+    })
+    .where(and(liveOwnedRun(turn), isNull(runs.cancelRequestedAt)))
+    .returning({ id: runs.id });
+  return Boolean(deferred);
+}
+
+/** Clean shutdown leaves the checkpoint available immediately. An expired owner cannot renew it. */
+export async function releaseTurnLease(turn: OwnedTurn) {
+  await db.update(runs).set({ leaseUntil: sql`clock_timestamp()` }).where(liveOwnedRun(turn));
+}
+
+export async function pruneTurnCancellations() {
   await db
     .delete(cancellations)
     .where(lt(cancellations.createdAt, new Date(Date.now() - cancellationLifetimeMs)));

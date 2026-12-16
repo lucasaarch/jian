@@ -32,18 +32,13 @@ const metadataCatalog = z.record(
 );
 type MetadataCatalog = z.infer<typeof metadataCatalog>;
 
-export interface ModelCostInput {
+interface ModelCostInput {
   provider: ChatProvider;
   modelId: string;
   inputTokens: number | null;
   outputTokens: number | null;
   cachedInputTokens: number | null;
   cacheWriteInputTokens?: number | null;
-}
-
-export interface ModelCapabilities {
-  enrich(provider: ChatProvider, models: Model[]): Promise<Model[]>;
-  estimateCost(input: ModelCostInput): number | null;
 }
 
 const standardEfforts = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -124,75 +119,71 @@ function enrichModel(provider: ChatProvider, model: Model, entry: unknown): Mode
   };
 }
 
-/** Cache optional public metadata without making provider catalogs depend on its availability. */
-export function createModelCapabilities(): ModelCapabilities {
-  let metadata: { expiresAt: number; value: MetadataCatalog } | undefined;
-  let loadingMetadata: Promise<MetadataCatalog> | undefined;
+// Catalog lookups populate this cache. Inference can price usage without a network request.
+let metadata: { expiresAt: number; value: MetadataCatalog } | undefined;
+let loadingMetadata: Promise<MetadataCatalog> | undefined;
 
-  async function loadMetadata() {
-    try {
-      const payload = await providerJson(metadataUrl, { signal: AbortSignal.timeout(5_000) });
-      const value = metadataCatalog.parse(payload);
-      metadata = { expiresAt: Date.now() + metadataTtlMs, value };
-      return value;
-    } catch {
-      // Provider models are usable without enrichment. Retry metadata sooner after a failure.
-      metadata = { expiresAt: Date.now() + metadataRetryMs, value: {} };
-      return metadata.value;
-    }
+async function loadMetadata() {
+  try {
+    const payload = await providerJson(metadataUrl, { signal: AbortSignal.timeout(5_000) });
+    const value = metadataCatalog.parse(payload);
+    metadata = { expiresAt: Date.now() + metadataTtlMs, value };
+    return value;
+  } catch {
+    // Provider models are usable without enrichment. Retry metadata sooner after a failure.
+    metadata = { expiresAt: Date.now() + metadataRetryMs, value: {} };
+    return metadata.value;
   }
+}
 
-  async function getMetadata() {
-    if (metadata && metadata.expiresAt > Date.now()) return metadata.value;
-    loadingMetadata ??= loadMetadata().finally(() => {
-      loadingMetadata = undefined;
-    });
-    return loadingMetadata;
-  }
+async function getMetadata() {
+  if (metadata && metadata.expiresAt > Date.now()) return metadata.value;
+  loadingMetadata ??= loadMetadata().finally(() => {
+    loadingMetadata = undefined;
+  });
+  return loadingMetadata;
+}
 
-  async function enrich(provider: ChatProvider, models: Model[]) {
-    const catalog = await getMetadata();
-    const entries = catalog[provider]?.models;
-    return models.map((model) => enrichModel(provider, model, entries?.[model.id]));
-  }
+export async function enrichModels(provider: ChatProvider, models: Model[]) {
+  const catalog = await getMetadata();
+  const entries = catalog[provider]?.models;
+  return models.map((model) => enrichModel(provider, model, entries?.[model.id]));
+}
 
-  /** Estimate list price only when the cached tariff and reported token counts are sufficient. */
-  function estimateCost({
-    provider,
-    modelId,
-    inputTokens,
-    outputTokens,
-    cachedInputTokens,
+/** Estimate list price only when the cached tariff and reported token counts are sufficient. */
+export function estimateModelCost({
+  provider,
+  modelId,
+  inputTokens,
+  outputTokens,
+  cachedInputTokens,
+  cacheWriteInputTokens,
+}: ModelCostInput): number | null {
+  if (
+    !metadata ||
+    metadata.expiresAt <= Date.now() ||
+    inputTokens === null ||
+    outputTokens === null
+  )
+    return null;
+
+  const entry = metadataEntry.safeParse(metadata.value[provider]?.models?.[modelId]);
+  const rates = entry.success ? entry.data.cost : undefined;
+  if (!rates) return null;
+
+  const cacheReadsRequired =
+    provider === 'anthropic' || provider === 'openai' || provider === 'google';
+  const cacheWritesRequired = provider === 'anthropic' || rates.cache_write !== undefined;
+  const cacheReadCost = cachedTokenCost(cachedInputTokens, rates.cache_read, cacheReadsRequired);
+  const cacheWriteCost = cachedTokenCost(
     cacheWriteInputTokens,
-  }: ModelCostInput): number | null {
-    if (
-      !metadata ||
-      metadata.expiresAt <= Date.now() ||
-      inputTokens === null ||
-      outputTokens === null
-    )
-      return null;
+    rates.cache_write,
+    cacheWritesRequired,
+  );
+  const uncachedInput = inputTokens - (cachedInputTokens ?? 0) - (cacheWriteInputTokens ?? 0);
+  if (uncachedInput < 0 || cacheReadCost === null || cacheWriteCost === null) return null;
 
-    const entry = metadataEntry.safeParse(metadata.value[provider]?.models?.[modelId]);
-    const rates = entry.success ? entry.data.cost : undefined;
-    if (!rates) return null;
-
-    const cacheReadsRequired =
-      provider === 'anthropic' || provider === 'openai' || provider === 'google';
-    const cacheWritesRequired = provider === 'anthropic' || rates.cache_write !== undefined;
-    const cacheReadCost = cachedTokenCost(cachedInputTokens, rates.cache_read, cacheReadsRequired);
-    const cacheWriteCost = cachedTokenCost(
-      cacheWriteInputTokens,
-      rates.cache_write,
-      cacheWritesRequired,
-    );
-    const uncachedInput = inputTokens - (cachedInputTokens ?? 0) - (cacheWriteInputTokens ?? 0);
-    if (uncachedInput < 0 || cacheReadCost === null || cacheWriteCost === null) return null;
-
-    const price =
-      uncachedInput * rates.input + outputTokens * rates.output + cacheReadCost + cacheWriteCost;
-    return price / 1_000_000;
-  }
-
-  return { enrich, estimateCost };
+  const price =
+    uncachedInput * rates.input + outputTokens * rates.output + cacheReadCost + cacheWriteCost;
+  return price / 1_000_000;
 }

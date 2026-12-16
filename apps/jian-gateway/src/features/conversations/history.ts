@@ -7,7 +7,7 @@
  * an owner cannot remove a conversation after a run has started.
  */
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
-import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
+import { db, type JianDatabase, type JianTransaction } from '#gateway/database/default.js';
 import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
 import { conversationSources } from '#gateway/features/conversations/protocol.js';
 import {
@@ -18,7 +18,7 @@ import {
   MAX_CONVERSATION_TITLE_LENGTH,
 } from '#gateway/features/conversations/titles.js';
 import { recordGatewayChange } from '#gateway/features/events/changes.js';
-import type { InferenceTitleInput } from '#gateway/features/inference/types.js';
+import { generateTitle } from '#gateway/features/inference/runner.js';
 import { chatModelProviders } from '#gateway/features/providers/accounts.js';
 import * as log from '#gateway/logger.js';
 import {
@@ -315,8 +315,6 @@ export async function deleteConversation(
 }
 
 export async function suggestConversationTitle(
-  db: JianDatabase,
-  generateTitle: (input: InferenceTitleInput) => Promise<string>,
   tenantId: string,
   agentId: string,
   conversationId: string,

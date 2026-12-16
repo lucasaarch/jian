@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { browserCommandSchema } from '#gateway/features/browser/protocol.js';
 import { conversationSources } from '#gateway/features/conversations/protocol.js';
+import { reasoningEffortSchema } from '#gateway/features/inference/types.js';
 import { chatModelProviders } from '#gateway/features/providers/accounts.js';
 
 const chatProvider = chatModelProviders;
@@ -79,9 +80,7 @@ const modelOptions = {
   tools: z.array(toolSchema).max(64).optional(),
   maxOutputTokens: z.number().int().min(1).max(64_000).optional(),
   temperature: z.number().min(0).max(2).optional(),
-  reasoningEffort: z
-    .enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
-    .optional(),
+  reasoningEffort: reasoningEffortSchema.optional(),
   fast: z.boolean().optional(),
 };
 

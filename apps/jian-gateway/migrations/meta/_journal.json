@@ -50,6 +50,20 @@
       "when": 1797388649167,
       "tag": "0006_aromatic_dakota_north",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797412693587,
+      "tag": "0007_old_peter_quill",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797413372851,
+      "tag": "0008_simple_switch",
+      "breakpoints": true
     }
   ]
 }
