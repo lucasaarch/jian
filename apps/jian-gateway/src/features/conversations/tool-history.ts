@@ -1,7 +1,9 @@
 /** Restores earlier tool outcomes as conversation evidence without replaying their calls. */
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '#gateway/database/default.js';
 import type { InferenceMessage } from '#gateway/features/inference/types.js';
+import { defineTool } from '#gateway/features/runtime/tools.js';
 import { conversationRuns, conversationToolCalls } from '#gateway/schema.js';
 import type { ConversationScope } from './turn-state.js';
 
@@ -18,6 +20,133 @@ type ToolEvidence = {
 const completeRunsKeptWhole = 2;
 const olderInputLimit = 300;
 const olderResultLimit = 400;
+
+const searchSavedResults = z.strictObject({
+  query: z.string().trim().min(1).max(500),
+  toolName: z.string().trim().min(1).max(100).optional(),
+  limit: z.number().int().min(1).max(10).default(5),
+});
+
+const readSavedResult = z.strictObject({
+  runId: z.uuid(),
+  callId: z.string().trim().min(1).max(200),
+  field: z.enum(['input', 'result']).default('result'),
+  offset: z.number().int().min(0).default(0),
+  maxCharacters: z.number().int().min(1_000).max(24_000).default(12_000),
+});
+
+/** Read compacted tool receipts from this conversation without repeating their side effects. */
+export const contextHistoryTools = [
+  defineTool(
+    'search_tool_history',
+    'Search saved tool inputs and results in this conversation. Use this to recover findings omitted from a compacted transcript; it never reruns a tool.',
+    searchSavedResults,
+    false,
+    async ({ tenantId, agentId, conversationId }, { query, toolName, limit }) => {
+      const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
+      const rows = await db
+        .select({
+          callId: conversationToolCalls.callId,
+          runId: conversationToolCalls.runId,
+          name: conversationToolCalls.name,
+          step: conversationToolCalls.step,
+          status: conversationToolCalls.status,
+          input: conversationToolCalls.input,
+          output: conversationToolCalls.output,
+          isError: conversationToolCalls.isError,
+          createdAt: conversationRuns.createdAt,
+        })
+        .from(conversationToolCalls)
+        .innerJoin(conversationRuns, eq(conversationRuns.id, conversationToolCalls.runId))
+        .where(
+          and(
+            eq(conversationRuns.tenantId, tenantId),
+            eq(conversationRuns.agentId, agentId),
+            eq(conversationRuns.conversationId, conversationId),
+            eq(conversationToolCalls.status, 'done'),
+            ...(toolName ? [eq(conversationToolCalls.name, toolName)] : []),
+            or(
+              sql`${conversationToolCalls.callId} ILIKE ${pattern}`,
+              sql`${conversationToolCalls.input}::text ILIKE ${pattern}`,
+              sql`${conversationToolCalls.output}::text ILIKE ${pattern}`,
+            ),
+          ),
+        )
+        .orderBy(
+          desc(conversationRuns.createdAt),
+          desc(conversationToolCalls.step),
+          desc(conversationToolCalls.position),
+        )
+        .limit(limit);
+
+      return {
+        matches: rows.map(({ callId, runId, name, step, status, input, output, isError }) => ({
+          callId,
+          runId,
+          tool: name,
+          step,
+          status: isError ? 'failed' : status,
+          input: excerpt(input, olderInputLimit),
+          resultPreview: excerpt(output, 1_200),
+          isError,
+        })),
+      };
+    },
+  ),
+  defineTool(
+    'read_tool_result',
+    'Read a saved tool input or result by run ID and call ID, including data omitted from compacted context. Use field, offset, and maxCharacters to read large values in chunks. This tool never repeats the original action.',
+    readSavedResult,
+    false,
+    async (
+      { tenantId, agentId, conversationId },
+      { runId, callId, field, offset, maxCharacters },
+    ) => {
+      const [call] = await db
+        .select({
+          callId: conversationToolCalls.callId,
+          runId: conversationToolCalls.runId,
+          name: conversationToolCalls.name,
+          step: conversationToolCalls.step,
+          status: conversationToolCalls.status,
+          input: conversationToolCalls.input,
+          output: conversationToolCalls.output,
+          isError: conversationToolCalls.isError,
+        })
+        .from(conversationToolCalls)
+        .innerJoin(conversationRuns, eq(conversationRuns.id, conversationToolCalls.runId))
+        .where(
+          and(
+            eq(conversationRuns.tenantId, tenantId),
+            eq(conversationRuns.agentId, agentId),
+            eq(conversationRuns.conversationId, conversationId),
+            eq(conversationToolCalls.runId, runId),
+            eq(conversationToolCalls.callId, callId),
+          ),
+        )
+        .limit(1);
+      if (!call)
+        return { error: 'No saved tool result with that call ID exists in this conversation.' };
+
+      const data = field === 'input' ? call.input : call.output;
+      const serialized = JSON.stringify(data) ?? 'null';
+      const chunk = serialized.slice(offset, offset + maxCharacters);
+      const nextOffset = offset + chunk.length;
+      return {
+        callId: call.callId,
+        tool: call.name,
+        step: call.step,
+        status: call.isError ? 'failed' : call.status,
+        inputPreview: excerpt(call.input, olderInputLimit),
+        field,
+        isError: call.isError,
+        resultJson: chunk,
+        totalCharacters: serialized.length,
+        nextOffset: nextOffset < serialized.length ? nextOffset : null,
+      };
+    },
+  ),
+];
 
 function excerpt(value: unknown, limit: number) {
   const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
@@ -128,6 +257,8 @@ export async function withHistoricalToolCalls(
           `${JSON.stringify(evidence)}\n` +
           'Calls without a confirmed result must be reconciled before repeating an external action.',
         runId,
+        contextSequence: message.contextSequence,
+        contextKind: 'tools',
       },
     ];
   });

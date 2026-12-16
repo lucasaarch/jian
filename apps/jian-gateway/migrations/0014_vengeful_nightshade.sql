@@ -1,0 +1,2 @@
+ALTER TABLE "jian"."conversation_run_settings" ADD COLUMN "context_activity_summary" text;--> statement-breakpoint
+ALTER TABLE "jian"."conversation_run_settings" ADD COLUMN "context_activity_through_step" integer DEFAULT 0 NOT NULL;

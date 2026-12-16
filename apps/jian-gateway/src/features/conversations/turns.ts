@@ -21,6 +21,10 @@ import { db, processDatabase } from '#gateway/database/default.js';
 import { createGatewayWakeup } from '#gateway/database/notifications.js';
 import { readObjective } from '#gateway/features/autonomy/control.js';
 import { collectWorkerFindings, resumeWorkers } from '#gateway/features/autonomy/workers.js';
+import {
+  compactTurnContext,
+  compactTurnToolActivity,
+} from '#gateway/features/conversations/context-compaction.js';
 import { initialConversationTitle } from '#gateway/features/conversations/titles.js';
 import {
   readToolSteps,
@@ -362,11 +366,13 @@ async function runSegment(
     sources: sources.data,
     cloudAccess: () => readTurnCloudAccess(turn.runId),
   };
-  const [tools, history] = await Promise.all([
+  const [tools, loadedHistory] = await Promise.all([
     toolsForTurn(context, work.inspectorBrowser),
     readTurnHistory(turn, work.queuedVoiceMessageId),
     resumeWorkers(context),
   ]);
+  let history = loadedHistory;
+  let activitySettings = work;
   const { instructions, skillInstructions } = await runtimeInstructions(
     context,
     work.instructions,
@@ -442,8 +448,9 @@ async function runSegment(
       work.agentName,
       turnInstructions,
     );
-    const command = {
+    let command: InferenceInput = {
       ...model,
+      promptCacheKey: turn.conversationId,
       maxOutputTokens: work.maxOutputTokens ?? undefined,
       temperature: work.temperature ?? undefined,
       reasoningEffort: effort,
@@ -454,6 +461,40 @@ async function runSegment(
       abortSignal: signal,
       maxRetries: 0,
     };
+    const compacted = await compactTurnContext({
+      turn,
+      history,
+      historyCount: history.length,
+      command,
+      force: work.forceContextCompaction,
+    });
+    history = compacted.history;
+    command = compacted.command;
+    if (work.forceContextCompaction) {
+      const compactedHistory = compacted.afterTokens < compacted.beforeTokens;
+      const note = compacted.failed
+        ? 'I could not compact this context because the summary request failed. The original conversation and saved tool results remain intact; try /compact again later.'
+        : compactedHistory
+          ? `Compacted older conversation context from about ${compacted.beforeTokens.toLocaleString()} to ${compacted.afterTokens.toLocaleString()} estimated tokens. The transcript and saved tool results are still available.`
+          : 'There was no older conversation history to compact yet. The current request and recent turns are kept in full.';
+      if (!(await saveTurnText(turn, draft.id, note))) return interrupted();
+      return { reason: 'done' };
+    }
+    const compactedActivity = await compactTurnToolActivity({
+      turn,
+      settings: activitySettings,
+      historyCount: history.length,
+      steps,
+      command,
+    });
+    activitySettings = compactedActivity.settings;
+    command = compactedActivity.command;
+    if (compactedActivity.overBudget) {
+      const error =
+        'I could not reduce this request below the selected model’s context budget, so I stopped before sending it. The transcript and full tool results are saved; try again shortly or recover a specific result in smaller parts.';
+      if (!(await saveTurnText(turn, draft.id, error))) return interrupted();
+      return { status: 'failed', error };
+    }
     const result = await runInferenceStep(
       turn,
       draft.id,

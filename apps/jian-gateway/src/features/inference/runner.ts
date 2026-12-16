@@ -88,7 +88,7 @@ export async function* streamInference(input: InferenceInput): AsyncIterable<Inf
       provider: input.provider,
       mode: account.mode,
     });
-    const messages = toModelMessages(input.messages);
+    const messages = toModelMessages(input.messages, input.provider === 'anthropic');
     const tools = input.tools?.length
       ? Object.fromEntries(
           input.tools.map((definition) => [
@@ -376,6 +376,13 @@ function estimateContextBreakdown(
   const tokenEstimate = (value: string) => Math.ceil(Buffer.byteLength(value, 'utf8') / 4);
 
   for (const message of messages) {
+    if (message.contextKind === 'tools') {
+      estimates.tools += tokenEstimate(
+        typeof message.content === 'string' ? message.content : JSON.stringify(message.content),
+      );
+      continue;
+    }
+
     if (message.role === 'system') {
       const systemText =
         typeof message.content === 'string'

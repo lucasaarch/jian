@@ -10,6 +10,7 @@ import { autonomyTools } from '#gateway/features/autonomy/tools.js';
 import { browserTools } from '#gateway/features/browser/tools.js';
 import { cloudConfigured } from '#gateway/features/cloud/cloud.js';
 import { cloudTools } from '#gateway/features/cloud/tools.js';
+import { contextHistoryTools } from '#gateway/features/conversations/tool-history.js';
 import type { InferenceMessage } from '#gateway/features/inference/types.js';
 import { recentCallContext } from '#gateway/features/live-voice/history.js';
 import { listMcpConnections } from '#gateway/features/mcp/connections.js';
@@ -57,6 +58,7 @@ export async function toolsForTurn(
     ...memoryTools,
     ...media,
     ...utilityTools,
+    ...contextHistoryTools,
     ...(thread && !thread.channel ? scheduleTools : []),
     ...(personalAccount ? personalWhatsAppTools : []),
     ...workspaceTools(context),

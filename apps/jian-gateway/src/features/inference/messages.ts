@@ -63,7 +63,10 @@ export function instructionsFor(
   return instructions.join('\n\n');
 }
 
-export function toModelMessages(messages: InferenceMessage[]): ModelMessages {
+export function toModelMessages(
+  messages: InferenceMessage[],
+  cacheAnthropicPrompt = false,
+): ModelMessages {
   const converted: ModelMessages = [];
   for (const message of messages) {
     if (message.role === 'system') continue;
@@ -105,11 +108,20 @@ export function toModelMessages(messages: InferenceMessage[]): ModelMessages {
     });
     converted.push({ role: message.role, content } as ModelMessage);
   }
+  const last = converted.at(-1);
+  if (cacheAnthropicPrompt && last?.role === 'user') {
+    last.providerOptions = {
+      anthropic: { cacheControl: { type: 'ephemeral' } },
+    };
+  }
   return converted;
 }
 
 export function toProviderOptions(
-  input: Pick<InferenceInput, 'provider' | 'modelId' | 'reasoningEffort' | 'fast'>,
+  input: Pick<
+    InferenceInput,
+    'provider' | 'modelId' | 'reasoningEffort' | 'fast' | 'promptCacheKey'
+  >,
 ): ProviderOptions {
   const { provider, modelId, fast } = input;
   const requestedEffort = input.reasoningEffort;
@@ -117,7 +129,7 @@ export function toProviderOptions(
     throw new InferenceRequestError('Ultra reasoning requires the agent runtime.');
   }
   const reasoningEffort = requestedEffort === 'none' ? undefined : requestedEffort;
-  if (!reasoningEffort && fast === undefined) return undefined;
+  if (!reasoningEffort && fast === undefined && !input.promptCacheKey) return undefined;
 
   if (reasoningEffort && !allowedReasoningEfforts(provider, modelId).includes(reasoningEffort)) {
     throw new InferenceRequestError('This reasoning effort is unavailable for the selected model.');
@@ -132,6 +144,7 @@ export function toProviderOptions(
         openai: {
           ...(reasoningEffort ? { reasoningEffort } : {}),
           ...(fast !== undefined ? { serviceTier: fast ? 'priority' : 'default' } : {}),
+          ...(input.promptCacheKey ? { promptCacheKey: input.promptCacheKey } : {}),
         },
       };
     case 'anthropic':

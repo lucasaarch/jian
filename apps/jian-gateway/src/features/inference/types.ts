@@ -39,6 +39,10 @@ export type InferenceTool = {
 export interface InferenceMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string | InferenceContentPart[];
+  /** Database sequence used by conversation compaction; stripped before provider conversion. */
+  contextSequence?: number;
+  /** Presentation category for context estimates; stripped before provider conversion. */
+  contextKind?: 'tools';
 }
 
 export interface InferenceInput {
@@ -52,6 +56,8 @@ export interface InferenceInput {
   maxRetries?: number;
   reasoningEffort?: ReasoningEffort;
   fast?: boolean;
+  /** Stable conversation key used by providers that expose prompt-cache routing. */
+  promptCacheKey?: string;
   maxOutputTokens?: number;
   temperature?: number;
   tools?: InferenceTool[];

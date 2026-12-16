@@ -92,6 +92,27 @@
       "when": 1797426590162,
       "tag": "0012_remove_memory_and_instruction_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797448769095,
+      "tag": "0013_burly_skreet",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797448930958,
+      "tag": "0014_vengeful_nightshade",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797449428650,
+      "tag": "0015_tricky_jocasta",
+      "breakpoints": true
     }
   ]
 }
