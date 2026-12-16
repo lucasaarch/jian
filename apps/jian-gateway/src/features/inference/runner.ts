@@ -4,7 +4,7 @@
  * Message conversion and provider SDK setup live in the adjacent inference modules.
  */
 import { streamText } from 'ai';
-import type { JianDatabase } from '#gateway/database.js';
+import type { JianDatabase } from '#gateway/database/default.js';
 import type { ChatProvider } from '../models/contracts.js';
 import {
   openProviderCredential,

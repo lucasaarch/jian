@@ -4,8 +4,8 @@
  * notification is delivered only after that transaction commits.
  */
 import { and, eq, lte, sql } from 'drizzle-orm';
+import type { JianTransaction } from '#gateway/database/default.js';
 import { notifyGatewayReaders } from '#gateway/database/notifications.js';
-import type { JianTransaction } from '#gateway/database.js';
 import { gatewayChangeEvents, gatewayEventCursors } from '#gateway/schema.js';
 
 const retainedChanges = 1024n;

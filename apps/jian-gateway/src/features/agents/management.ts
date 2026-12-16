@@ -12,7 +12,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq } from 'drizzle-orm';
-import type { JianDatabase, JianTransaction } from '#gateway/database.js';
+import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
 import { recordGatewayChange } from '#gateway/features/events/changes.js';
 import * as log from '#gateway/logger.js';
 import { agents, tenants } from '#gateway/schema.js';

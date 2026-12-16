@@ -8,7 +8,7 @@
  * invalidates the previously cached models on the others.
  */
 import type { JianGatewayConfig } from '#gateway/config.js';
-import type { JianDatabase } from '#gateway/database.js';
+import type { JianDatabase } from '#gateway/database/default.js';
 import {
   openProviderCredential,
   type ProviderCredentials,

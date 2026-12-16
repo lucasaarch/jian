@@ -11,7 +11,7 @@
  */
 import { setTimeout as wait } from 'node:timers/promises';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import type { JianGatewayConfig } from '#gateway/config.js';
+import { config } from '#gateway/config.js';
 import { errorResponseSchema, httpError } from '#gateway/http/contracts.js';
 import {
   listenerOrigins,
@@ -38,7 +38,7 @@ const unavailable = httpError.replicaUnavailable;
  * responses in every mode. Redis connects only when the caller starts the returned
  * lifecycle, so OpenAPI export can load the schemas offline.
  */
-export function registerReplicas(app: FastifyInstance, config: JianGatewayConfig) {
+export function registerReplicas(app: FastifyInstance) {
   app.addHook('onRoute', (route) => {
     if (route.url !== '/health' && !route.url.startsWith('/v1/')) return;
 

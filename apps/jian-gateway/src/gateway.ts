@@ -120,7 +120,6 @@ export type GatewayOverrides = {
 
 type GatewayDependencies = GatewayOverrides & {
   database: LegacyDatabase;
-  ownsDatabase: boolean;
   readAgents: LegacyAgents;
   registerAppRoutes: HttpController['register'];
 };
@@ -131,7 +130,7 @@ type GatewayDependencies = GatewayOverrides & {
  */
 export function createGateway(
   config: JianGatewayConfig,
-  { database, ownsDatabase, readAgents, registerAppRoutes, ...overrides }: GatewayDependencies,
+  { database, readAgents, registerAppRoutes, ...overrides }: GatewayDependencies,
 ) {
   const masterKeyring = new MasterKeyring(config.JIAN_MASTER_KEY);
   const { db } = database;
@@ -369,9 +368,7 @@ export function createGateway(
     ],
   });
   const gateway = new JianGateway({
-    database: ownsDatabase
-      ? database
-      : { migrate: () => database.migrate(), close: async () => {} },
+    database,
     httpServer,
     performanceMonitor,
     ensureLocalTenant,

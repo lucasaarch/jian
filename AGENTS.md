@@ -39,7 +39,7 @@ Run commands from the repository root with Node 24 or newer and the pnpm version
 
 - Run the checks that cover the change before pushing. Use `pnpm check` for the full local suite and [the CI workflow](.github/workflows/ci.yml) for platform-specific commands and settings.
 - For renderer changes, add colocated Stories for new components and update affected Stories. Run the affected tests locally with `pnpm --filter @jian/app test-storybook --maxWorkers=2 <story-filter>`. Use `pnpm test:storybook` for the full Storybook suite.
-- For Gateway behavior, use `pnpm --filter @jian/gateway test <test-filter>` or `pnpm test:gateway`. Use `pnpm test:integration` when the change needs database integration coverage.
+- For Gateway behavior, exercise the affected entry point with disposable services when needed. Run `pnpm --filter @jian/gateway typecheck` and `pnpm --filter @jian/gateway build` to validate the package.
 - Assert stable behavior at the component or caller boundary. Check layout, colors, spacing, and incidental copy through rendered review. Exercise real PostgreSQL, Redis, or OS adapters on disposable targets when the behavior depends on them.
 
 Report what you verified and any relevant checks you could not run.

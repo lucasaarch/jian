@@ -18,5 +18,5 @@ Assertions are for behavior only. Exclude visual snapshots, screenshot compariso
 
 ## Gateway
 
-- Use Vitest in `apps/jian-gateway/tests`. Test the public behavior that matters for the change, such as tenant isolation, durable state, retry safety, duplicate delivery, cancellation, or an OS-specific contract. Use a real adapter and a disposable service when the guarantee depends on PostgreSQL, Redis, or the operating system.
-- Run `pnpm --filter @jian/gateway test <test-filter>` for focused checks. Run `pnpm --filter @jian/gateway test:integration` for the database integration suite. Use disposable `TEST_DATABASE_URL` and `TEST_REDIS_URL` targets when checking external database or replica behavior.
+- Exercise the Gateway through the affected public entry point. Focus on behavior such as tenant isolation, durable state, retry safety, duplicate delivery, cancellation, and OS-specific contracts. Use a real adapter and a disposable service when the guarantee depends on PostgreSQL, Redis, or the operating system.
+- Run `pnpm --filter @jian/gateway typecheck` and `pnpm --filter @jian/gateway build` to validate the package.

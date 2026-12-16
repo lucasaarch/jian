@@ -6,7 +6,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { JianGatewayConfig } from '#gateway/config.js';
-import type { JianDatabase } from '#gateway/database.js';
+import type { JianDatabase } from '#gateway/database/default.js';
 import { initializeTenantAgent } from '#gateway/features/agents/management.js';
 
 const localTenantId = 'local';

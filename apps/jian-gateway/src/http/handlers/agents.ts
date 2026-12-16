@@ -1,4 +1,4 @@
-/** HTTP contract for agent profiles, shared by the active app and legacy fixtures. */
+/** HTTP contract for agent profiles, shared by the active and archived routes. */
 import type { FastifySchema } from 'fastify';
 import { z } from 'zod';
 import {
@@ -182,7 +182,7 @@ function defineAgentEndpoints(legacyAgents?: AgentHttpOperations) {
 /** Current app handlers read the database attached to their Fastify server. */
 export const agentEndpoints = defineAgentEndpoints();
 
-/** Compatibility adapter used by the archived app and HTTP fixtures. */
+/** Bind the archived agent operations when exporting the Desktop protocol. */
 export function createAgentEndpoints(agents: AgentHttpOperations) {
   return defineAgentEndpoints(agents);
 }

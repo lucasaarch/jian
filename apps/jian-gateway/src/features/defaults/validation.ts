@@ -4,7 +4,7 @@
  * until the settings commit.
  */
 import { and, eq, inArray } from 'drizzle-orm';
-import type { JianTransaction } from '#gateway/database.js';
+import type { JianTransaction } from '#gateway/database/default.js';
 import { supportsImageModel } from '#gateway/features/models/provider-catalog.js';
 import { providers } from '#gateway/schema.js';
 import { type Defaults, speechProviders } from './settings.js';

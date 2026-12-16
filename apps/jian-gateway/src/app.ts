@@ -1,11 +1,9 @@
 /**
  * Opens the Gateway's HTTP listener and owns its shutdown sequence. The running
  * process imports its configuration and PostgreSQL client from their modules.
- * Test instances may use a separate database or borrow an already migrated one.
  */
-import { config, type JianGatewayConfig } from './config.js';
+import { config } from './config.js';
 import { processDatabase } from './database/default.js';
-import { createDatabase, type Database } from './database.js';
 import { prepareLocalTenant } from './features/tenants.js';
 import { registerConversationRuntime } from './http/conversation-runtime.js';
 import { registerDeviceLogins } from './http/handlers/device-login.js';
@@ -18,18 +16,15 @@ import { info, warn } from './logger.js';
 import { registerReplicas } from './replicas/http-admission.js';
 import { registerRoutes } from './routes.js';
 
-export function createJianApp(settings: JianGatewayConfig = config, suppliedDatabase?: Database) {
-  const scopedDatabase =
-    suppliedDatabase ?? (settings === config ? undefined : createDatabase(settings));
-  const database = scopedDatabase ?? processDatabase;
-  const http = createHttpServer(settings, scopedDatabase?.db);
+export function createJianApp() {
+  const http = createHttpServer();
 
-  registerTenantAccess(http, settings);
-  const replicas = registerReplicas(http, settings);
+  registerTenantAccess(http);
+  const replicas = registerReplicas(http);
   registerModels(http);
   registerDeviceLogins(http);
-  registerConversationRuntime(http, database);
-  registerEventFeed(http, database);
+  registerConversationRuntime(http, processDatabase);
+  registerEventFeed(http, processDatabase);
 
   function stopStreams() {
     http.eventFeed.stop();
@@ -45,10 +40,10 @@ export function createJianApp(settings: JianGatewayConfig = config, suppliedData
 
   async function start() {
     info('Starting Jian Gateway');
-    await database.migrate();
-    if (settings.TENANCY_MODE === 'local') await prepareLocalTenant(http.db);
+    await processDatabase.migrate();
+    if (config.TENANCY_MODE === 'local') await prepareLocalTenant(http.db);
 
-    const address = await http.listen({ host: settings.HOST, port: settings.PORT });
+    const address = await http.listen({ host: config.HOST, port: config.PORT });
     try {
       await replicas?.start();
     } catch (error) {
@@ -72,14 +67,13 @@ export function createJianApp(settings: JianGatewayConfig = config, suppliedData
       await http.turns.stop();
       await http.close();
     } finally {
-      if (!suppliedDatabase) await database.close();
+      await processDatabase.close();
     }
 
     info('Jian Gateway stopped');
   }
 
   return {
-    database,
     start() {
       if (stopping) return Promise.reject(new Error('The Jian Gateway is closing.'));
       starting ??= start();

@@ -1,6 +1,6 @@
 /** Read a capped, tenant-scoped snapshot of agent and provider metadata. */
 import { asc, count, eq } from 'drizzle-orm';
-import type { JianDatabase } from '#gateway/database.js';
+import type { JianDatabase } from '#gateway/database/default.js';
 import { agents, providers } from '#gateway/schema.js';
 
 export const GATEWAY_CATALOG_LIMIT = 200;

@@ -1,20 +1,15 @@
 /**
- * Database fixture for the retired Gateway. Its schema and migration chain describe public
- * tables and are used only by the legacy composition and its regression tests.
+ * Provides the retired Gateway's database interface while generating the Desktop contract.
+ * The exporter registers routes and closes the pool without starting PostgreSQL.
  */
 import type { JianGatewayConfig } from '#gateway/config.js';
-import { resolveMigrationsFolder } from '#gateway/database/migrations.js';
-import { createPostgresDatabase } from '#gateway/database.js';
+import { createPostgresDatabase } from '#gateway/database/postgres.js';
 import * as schema from './schema.js';
 
-export function resolveLegacyMigrationsFolder() {
-  return resolveMigrationsFolder(import.meta.url, 'tests/fixtures/legacy/migrations');
-}
-
 export function createLegacyDatabase(config: JianGatewayConfig) {
-  return createPostgresDatabase(config, schema, () => ({
-    migrationsFolder: resolveLegacyMigrationsFolder(),
-  }));
+  return createPostgresDatabase(config, schema, () => {
+    throw new Error('The retired Gateway is available for OpenAPI export only.');
+  });
 }
 
 export type LegacyDatabase = ReturnType<typeof createLegacyDatabase>;

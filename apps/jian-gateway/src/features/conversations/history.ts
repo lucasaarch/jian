@@ -7,7 +7,7 @@
  * an owner cannot remove a conversation after a run has started.
  */
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
-import type { JianDatabase, JianTransaction } from '#gateway/database.js';
+import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
 import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
 import { conversationSources } from '#gateway/features/conversations/protocol.js';
 import {

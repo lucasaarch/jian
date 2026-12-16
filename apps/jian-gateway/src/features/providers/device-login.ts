@@ -12,7 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, count, eq, gt, isNotNull, lte } from 'drizzle-orm';
 import { z } from 'zod';
-import type { JianDatabase } from '#gateway/database.js';
+import type { JianDatabase } from '#gateway/database/default.js';
 import { providerDeviceLogins as logins, tenants } from '#gateway/schema.js';
 import {
   connectCodex,

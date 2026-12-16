@@ -2,7 +2,7 @@
 import { once } from 'node:events';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import type { Database } from '#gateway/database.js';
+import type { Database } from '#gateway/database/default.js';
 import { followGatewayEvents } from '#gateway/features/events/feed.js';
 import { errorResponseSchema, httpError, type RouteHandler } from '#gateway/http/contracts.js';
 

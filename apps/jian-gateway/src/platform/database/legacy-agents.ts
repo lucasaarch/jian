@@ -1,6 +1,6 @@
 /**
- * Agent storage for the retired Gateway's public tables. Keep its version snapshots compatible
- * with the archived fixtures. The running app uses src/features/agents/management.ts and the new Jian schema.
+ * Agent storage for the retired Gateway's public tables, used by the archived route composition.
+ * The running app uses src/features/agents/management.ts and the current Jian schema.
  */
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull } from 'drizzle-orm';

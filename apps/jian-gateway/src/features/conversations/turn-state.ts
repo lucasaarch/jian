@@ -6,8 +6,8 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, count, eq, gt, inArray, isNull, lt, lte, max, sql } from 'drizzle-orm';
+import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
 import { notifyGatewayReaders } from '#gateway/database/notifications.js';
-import type { JianDatabase, JianTransaction } from '#gateway/database.js';
 import {
   conversationTitlePrompt,
   initialConversationTitle,

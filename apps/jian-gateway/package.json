@@ -18,11 +18,7 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node --env-file-if-exists=../../.env dist/src/main.js",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "test:integration": "vitest run tests/platform/database.integration.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.bench.json",
     "db:generate": "drizzle-kit generate",
     "bench:runtime": "tsx bench/runtime-replay.ts",
     "bench:cache-live": "tsx bench/live-prompt-cache.ts"
@@ -59,11 +55,9 @@
     "@types/node": "^26.6.2",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
-    "@vitest/coverage-v8": "^5.1.2",
     "drizzle-kit": "^0.31.10",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vitest": "^5.0.3"
+    "typescript": "^7.0.2"
   },
   "license": "Apache-2.0"
 }

@@ -5,8 +5,8 @@
  */
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
+import type { Database } from '#gateway/database/default.js';
 import { createGatewayWakeup } from '#gateway/database/notifications.js';
-import type { Database } from '#gateway/database.js';
 import type { GatewayChange } from '#gateway/features/events/changes.js';
 import { gatewayChangeEvents, gatewayEventCursors } from '#gateway/schema.js';
 

@@ -4,8 +4,8 @@
  */
 import { sql } from 'drizzle-orm';
 import { Client } from 'pg';
-import type { JianTransaction } from '../database.js';
 import * as log from '../logger.js';
+import type { JianTransaction } from './default.js';
 
 const gatewayEventChannel = 'jian_gateway_changes';
 const reconnectDelayMs = 2_000;

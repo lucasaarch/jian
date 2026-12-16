@@ -10,8 +10,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
+import type { Database } from '#gateway/database/default.js';
 import { createGatewayWakeup } from '#gateway/database/notifications.js';
-import type { Database } from '#gateway/database.js';
 import type {
   ConversationControlAction,
   TurnChatBody,

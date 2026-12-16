@@ -6,9 +6,8 @@ import { serializerCompiler, validatorCompiler } from '@fastify/type-provider-zo
 import { DrizzleQueryError } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import { config, type JianGatewayConfig } from '../config.js';
-import { createCredentials, credentials } from '../credentials.js';
-import { db } from '../database/default.js';
-import type { JianDatabase } from '../database.js';
+import { credentials } from '../credentials.js';
+import { db, type JianDatabase } from '../database/default.js';
 import { httpLogger } from '../logger.js';
 import { httpError } from './contracts.js';
 
@@ -20,15 +19,15 @@ declare module 'fastify' {
   }
 }
 
-export function createHttpServer(settings = config, query = db) {
+export function createHttpServer() {
   const loggerInstance: FastifyBaseLogger = httpLogger;
   const http = Fastify({
     loggerInstance,
     logController: new Fastify.LogController({ disableRequestLogging: true }),
   });
-  http.decorate('db', query);
-  http.decorate('credentials', settings === config ? credentials : createCredentials(settings));
-  http.decorate('tenancyMode', settings.TENANCY_MODE);
+  http.decorate('db', db);
+  http.decorate('credentials', credentials);
+  http.decorate('tenancyMode', config.TENANCY_MODE);
   http.setValidatorCompiler(validatorCompiler);
   http.setSerializerCompiler(serializerCompiler);
   http.setNotFoundHandler((_request, reply) => reply.code(404).send(httpError.notFound));

@@ -3,7 +3,7 @@
  * Both use the model catalog installed on this server and the same account credentials.
  */
 import type { FastifyInstance } from 'fastify';
-import type { Database } from '../database.js';
+import type { Database } from '../database/default.js';
 import { createTurns } from '../features/conversations/turns.js';
 import { createInference } from '../features/inference/runner.js';
 import { registerTurnStreams } from './handlers/turns.js';

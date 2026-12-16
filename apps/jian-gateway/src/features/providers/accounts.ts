@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { JianGatewayConfig } from '#gateway/config.js';
-import type { JianDatabase, JianTransaction } from '#gateway/database.js';
+import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
 import { recordGatewayChange } from '#gateway/features/events/changes.js';
 import { providerKind, providerMode, providers, tenants } from '#gateway/schema.js';
 import { codexTokens } from './codex-auth.js';

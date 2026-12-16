@@ -8,7 +8,7 @@
  * validation and the commit. The event commits alongside the settings it announces.
  */
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
-import type { JianDatabase, JianTransaction } from '#gateway/database.js';
+import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
 import { recordGatewayChange } from '#gateway/features/events/changes.js';
 import { lockTenantForProviderWrites } from '#gateway/features/providers/accounts.js';
 import { agents, defaultField, defaultSelections, tenants } from '#gateway/schema.js';

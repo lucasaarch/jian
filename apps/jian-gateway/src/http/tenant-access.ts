@@ -1,11 +1,11 @@
 /** Resolve a tenant before scoped HTTP routes run or replicas try to forward them. */
 import type { FastifyInstance } from 'fastify';
-import { config, type JianGatewayConfig } from '../config.js';
+import { config } from '../config.js';
 import { createTenantResolver } from '../features/tenants.js';
 import { httpError } from './contracts.js';
 
-export function registerTenantAccess(http: FastifyInstance, settings: JianGatewayConfig = config) {
-  const resolveTenant = createTenantResolver(settings);
+export function registerTenantAccess(http: FastifyInstance) {
+  const resolveTenant = createTenantResolver(config);
   http.decorateRequest('tenantId', null);
 
   http.addHook('onRequest', async (request, reply) => {

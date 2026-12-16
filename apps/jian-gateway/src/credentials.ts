@@ -7,65 +7,60 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { link, mkdir, mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { config, type JianGatewayConfig } from '#gateway/config.js';
+import { config } from '#gateway/config.js';
 
 const version = 1;
 const keyBytes = 32;
 const nonceBytes = 12;
 const tagBytes = 16;
 
-export function createCredentials(
-  config: Pick<JianGatewayConfig, 'JIAN_MASTER_KEY' | 'DATABASE_DIR'>,
-) {
-  let loadingKey: Promise<Buffer> | undefined;
+let loadingKey: Promise<Buffer> | undefined;
 
-  function key() {
-    loadingKey ??= loadKey().catch((error: unknown) => {
-      loadingKey = undefined;
-      throw error;
-    });
-    return loadingKey;
-  }
-
-  async function loadKey() {
-    const configured = config.JIAN_MASTER_KEY;
-    const value = configured
-      ? Buffer.from(configured, 'base64')
-      : await loadLocalKey(`${resolve(config.DATABASE_DIR)}.key`);
-    if (value.length !== keyBytes) throw new Error('Invalid Gateway credential key.');
-    return value;
-  }
-
-  return {
-    async seal(scope: string, value: string) {
-      const nonce = randomBytes(nonceBytes);
-      const cipher = createCipheriv('aes-256-gcm', await key(), nonce);
-      cipher.setAAD(Buffer.from(scope));
-      const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
-      return Buffer.concat([Buffer.from([version]), nonce, cipher.getAuthTag(), ciphertext]);
-    },
-
-    async open(scope: string, envelope: Buffer) {
-      const nonceEnd = 1 + nonceBytes;
-      const tagEnd = nonceEnd + tagBytes;
-      if (envelope[0] !== version || envelope.length <= tagEnd) {
-        throw new Error('Invalid Gateway credential envelope.');
-      }
-
-      const decipher = createDecipheriv('aes-256-gcm', await key(), envelope.subarray(1, nonceEnd));
-      decipher.setAAD(Buffer.from(scope));
-      decipher.setAuthTag(envelope.subarray(nonceEnd, tagEnd));
-      const clear = Buffer.concat([decipher.update(envelope.subarray(tagEnd)), decipher.final()]);
-      try {
-        return clear.toString('utf8');
-      } finally {
-        clear.fill(0);
-      }
-    },
-  };
+/** Share the first key load across callers and let a later call retry if it fails. */
+function key() {
+  loadingKey ??= loadKey().catch((error: unknown) => {
+    loadingKey = undefined;
+    throw error;
+  });
+  return loadingKey;
 }
 
-export const credentials = createCredentials(config);
+async function loadKey() {
+  const configured = config.JIAN_MASTER_KEY;
+  const value = configured
+    ? Buffer.from(configured, 'base64')
+    : await loadLocalKey(`${resolve(config.DATABASE_DIR)}.key`);
+  if (value.length !== keyBytes) throw new Error('Invalid Gateway credential key.');
+  return value;
+}
+
+export const credentials = {
+  async seal(scope: string, value: string) {
+    const nonce = randomBytes(nonceBytes);
+    const cipher = createCipheriv('aes-256-gcm', await key(), nonce);
+    cipher.setAAD(Buffer.from(scope));
+    const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+    return Buffer.concat([Buffer.from([version]), nonce, cipher.getAuthTag(), ciphertext]);
+  },
+
+  async open(scope: string, envelope: Buffer) {
+    const nonceEnd = 1 + nonceBytes;
+    const tagEnd = nonceEnd + tagBytes;
+    if (envelope[0] !== version || envelope.length <= tagEnd) {
+      throw new Error('Invalid Gateway credential envelope.');
+    }
+
+    const decipher = createDecipheriv('aes-256-gcm', await key(), envelope.subarray(1, nonceEnd));
+    decipher.setAAD(Buffer.from(scope));
+    decipher.setAuthTag(envelope.subarray(nonceEnd, tagEnd));
+    const clear = Buffer.concat([decipher.update(envelope.subarray(tagEnd)), decipher.final()]);
+    try {
+      return clear.toString('utf8');
+    } finally {
+      clear.fill(0);
+    }
+  },
+};
 
 /** Publish a complete key atomically. Concurrent first writes all read the winner's key. */
 async function loadLocalKey(path: string): Promise<Buffer> {

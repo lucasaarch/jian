@@ -36,7 +36,7 @@ const chatBodyLimit = 30_000_000;
 
 type LegacyRoutes = { agents: ReturnType<typeof createAgentEndpoints> };
 
-/** Mount the full Gateway or the Agents routes supported by legacy fixtures. */
+/** Mount the full Gateway or the Agents routes needed by the archived protocol. */
 export function registerRoutes(app: FastifyInstance, legacy?: LegacyRoutes) {
   const tenantGroup = (tag: string) => defineRoute(app, { ...tenantRoute, tags: [tag] });
 
