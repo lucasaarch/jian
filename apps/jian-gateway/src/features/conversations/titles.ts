@@ -4,20 +4,6 @@ export const MAX_CONVERSATION_TITLE_LENGTH = 120;
 
 const titleSourceLimit = 2_000;
 
-export interface ConversationTitleSuggestionInput {
-  tenantId: string;
-  agentId: string;
-  conversationId: string;
-  provider: string;
-  accountId: string;
-  modelId: string;
-  prompt: string;
-}
-
-export type ConversationTitleSuggester = (
-  input: ConversationTitleSuggestionInput,
-) => Promise<string>;
-
 export class ConversationTitleUnavailableError extends Error {
   constructor() {
     super('This conversation needs a first message and a model to generate a title.');

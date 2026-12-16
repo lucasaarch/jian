@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { type RuntimeTool, toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
-import type { Agents } from '#gateway/features/agents.js';
+import type { Agents } from '#gateway/features/agents/management.js';
 import type { CommunicationRunner } from './runner.js';
 
 const target = z.strictObject({ agentId: z.uuid(), message: z.string().trim().min(1).max(8000) });

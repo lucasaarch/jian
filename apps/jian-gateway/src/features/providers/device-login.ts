@@ -1,6 +1,6 @@
 /**
- * Runs ChatGPT device sign-in for `/v1/providers/openai/device-login`. The Desktop
- * starts a challenge, directs the user to approve it and polls its stored status.
+ * Runs ChatGPT device sign-in. The Desktop starts a challenge, directs the user to
+ * approve it and polls its stored status.
  * The replica polling OpenAI can be different from the one serving either request.
  * PostgreSQL keeps the encrypted challenge, polling deadline and short-lived result.
  *
@@ -12,16 +12,15 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, count, eq, gt, isNotNull, lte } from 'drizzle-orm';
 import { z } from 'zod';
-import type { JianGatewayConfig } from '#gateway/config.js';
-import type { createCredentials } from '#gateway/credentials.js';
 import type { JianDatabase } from '#gateway/database.js';
-import { errorResponseSchema, httpError, type RouteHandler } from '#gateway/routes.js';
 import { providerDeviceLogins as logins, tenants } from '#gateway/schema.js';
 import {
-  createProviders,
+  connectCodex,
+  findProvider,
   InvalidProviderError,
   lockTenantForProviderWrites,
-  providerResponse,
+  type ProviderAccount,
+  type ProviderCredentials,
 } from './accounts.js';
 import { codexAuthOrigin, codexClientId, codexTokens, exchangeCodexToken } from './codex-auth.js';
 import { ProviderResponseError, providerJson } from './transport.js';
@@ -42,9 +41,27 @@ const approvalSchema = z.object({
 });
 
 type Login = typeof logins.$inferSelect;
-type Credentials = ReturnType<typeof createCredentials>;
+type LoginStatus = {
+  status: 'pending' | 'connected' | 'failed';
+  account?: ProviderAccount;
+  error?: string;
+};
 
-class LoginCapacityError extends Error {}
+export interface DeviceLoginOperations {
+  begin(
+    tenantId: string,
+    accountId?: string,
+  ): Promise<{
+    loginId: string;
+    verificationUrl: string;
+    userCode: string;
+  }>;
+  status(tenantId: string, id: string): Promise<LoginStatus | null>;
+  start(onError: () => void): void;
+  stop(): Promise<void>;
+}
+
+export class LoginCapacityError extends Error {}
 
 function loginScope(tenantId: string, id: string) {
   return and(eq(logins.tenantId, tenantId), eq(logins.id, id));
@@ -111,10 +128,8 @@ async function exchangeApproval(approval: z.infer<typeof approvalSchema>, signal
 
 export function createDeviceLogins(
   db: JianDatabase,
-  credentials: Credentials,
-  tenancyMode: JianGatewayConfig['TENANCY_MODE'],
-) {
-  const accounts = createProviders(db, credentials, tenancyMode);
+  credentials: ProviderCredentials,
+): DeviceLoginOperations {
   const stopping = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   let poll: Promise<void> | undefined;
@@ -124,7 +139,7 @@ export function createDeviceLogins(
 
   async function begin(tenantId: string, accountId?: string) {
     if (accountId) {
-      const account = await accounts.find(tenantId, accountId);
+      const account = await findProvider(db, tenantId, accountId);
       if (account?.provider !== 'openai' || account.mode !== 'subscription') {
         throw new InvalidProviderError(
           'Select a connected ChatGPT subscription account to reconnect.',
@@ -199,7 +214,7 @@ export function createDeviceLogins(
         : null;
     }
     if (login.status === 'connected' && login.resultAccountId) {
-      const account = await accounts.find(tenantId, login.resultAccountId);
+      const account = await findProvider(db, tenantId, login.resultAccountId);
       return account
         ? { status: 'connected' as const, account }
         : { status: 'failed' as const, error: 'The provider account no longer exists.' };
@@ -240,7 +255,9 @@ export function createDeviceLogins(
         .for('update');
       if (!current) return;
 
-      const account = await createProviders(tx, credentials, tenancyMode).connectCodex(
+      const account = await connectCodex(
+        tx,
+        credentials,
         login.tenantId,
         tokens,
         login.accountId ?? undefined,
@@ -344,68 +361,5 @@ export function createDeviceLogins(
       stopping.abort();
       await poll;
     },
-  };
-}
-
-// HTTP endpoints
-
-const startSchema = {
-  operationId: 'startCodexLogin',
-  summary: 'Start ChatGPT subscription sign-in',
-  body: z.object({ accountId: z.uuid().optional() }).default({}),
-  response: {
-    200: z.object({ loginId: z.uuid(), verificationUrl: z.url(), userCode: z.string() }),
-    400: errorResponseSchema,
-    401: errorResponseSchema,
-    429: errorResponseSchema,
-    502: errorResponseSchema,
-  },
-};
-
-const statusSchema = {
-  operationId: 'getCodexLogin',
-  summary: 'Read ChatGPT subscription sign-in status',
-  params: z.object({ id: z.uuid() }),
-  response: {
-    200: z.object({
-      status: z.enum(['pending', 'connected', 'failed']),
-      account: providerResponse.optional(),
-      error: z.string().optional(),
-    }),
-    401: errorResponseSchema,
-    404: errorResponseSchema,
-  },
-};
-
-export function createDeviceLoginEndpoints(logins: ReturnType<typeof createDeviceLogins>) {
-  const start: RouteHandler<typeof startSchema> = async (request, reply) => {
-    if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
-
-    try {
-      return await logins.begin(request.tenantId, request.body.accountId);
-    } catch (error) {
-      if (error instanceof LoginCapacityError) {
-        return reply
-          .code(429)
-          .send({ error: 'Too many device logins are active. Try again shortly.' });
-      }
-      if (error instanceof InvalidProviderError)
-        return reply.code(400).send({ error: error.message });
-      request.log.warn('ChatGPT device login could not start');
-      return reply.code(502).send({ error: 'ChatGPT device sign-in could not start.' });
-    }
-  };
-
-  const status: RouteHandler<typeof statusSchema> = async (request, reply) => {
-    if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
-    return (
-      (await logins.status(request.tenantId, request.params.id)) ??
-      reply.code(404).send(httpError.notFound)
-    );
-  };
-
-  return {
-    startCodexLogin: { schema: startSchema, handler: start },
-    getCodexLogin: { schema: statusSchema, handler: status },
   };
 }

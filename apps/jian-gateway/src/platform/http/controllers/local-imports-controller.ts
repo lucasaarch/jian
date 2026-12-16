@@ -3,11 +3,15 @@ import { z } from 'zod';
 import { type LocalImports, localImportSources } from '#gateway/core/imports/local-imports.js';
 import { officialPlugins } from '#gateway/core/plugins/official-plugins.js';
 import { LOCAL_TENANT_ID } from '#gateway/core/tenancy/tenant.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/http/contracts.js';
 import { mcpServerSpec } from '#gateway/platform/config/mcp-config.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
 import type { JianCloud } from '#gateway/platform/plugins/jian-cloud.js';
 import type { McpCatalog } from '#gateway/platform/runtime/mcp-catalog.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const sourceParams = z.object({ source: z.enum(localImportSources) });
 const selectable = z.object({

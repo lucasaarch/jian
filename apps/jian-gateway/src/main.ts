@@ -1,5 +1,4 @@
-import { createJianApp } from './app.js';
-import { readConfig } from './config.js';
+import type { createJianApp } from './app.js';
 import { error } from './logger.js';
 
 const desktop = (
@@ -32,7 +31,10 @@ desktop?.on('message', onMessage);
 
 let app: ReturnType<typeof createJianApp> | undefined;
 try {
-  app = createJianApp(readConfig());
+  // Import the process configuration inside the startup boundary so Electron also
+  // receives startup-error when environment validation fails.
+  const { createJianApp: createApp } = await import('./app.js');
+  app = createApp();
   const address = await app.start();
   if (desktop && !stopping) {
     desktop.postMessage({

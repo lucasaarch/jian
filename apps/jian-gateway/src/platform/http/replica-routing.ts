@@ -1,8 +1,8 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { errorResponseSchema, httpError } from '#gateway/http/contracts.js';
 import type { RedisShards } from '#gateway/platform/redis/shards.js';
 import { forwardReplicaRequest } from '#gateway/replicas/request-forwarding.js';
-import { errorResponseSchema, httpError } from '#gateway/routes.js';
 
 declare module 'fastify' {
   interface FastifyContextConfig {

@@ -3,9 +3,13 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AgentSkills } from '#gateway/core/skills/agent-skills.js';
 import { skillName } from '#gateway/core/skills/workspace-skills.js';
-import { AgentNotFoundError } from '#gateway/features/agents.js';
+import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/http/contracts.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const agentParams = z.object({ agentId: z.uuid() });
 const base = '/v1/agents/:agentId/skills';

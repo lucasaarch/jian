@@ -22,7 +22,12 @@ import { ProviderAccountSelectionError } from '#gateway/core/llm/ports.js';
 import type { ReadLlmConversations } from '#gateway/core/llm/read-llm-conversations.js';
 import type { ReadLlmUsage } from '#gateway/core/llm/read-llm-usage.js';
 import type { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
-import { AgentNotFoundError } from '#gateway/features/agents.js';
+import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/http/contracts.js';
 import { BrowserRequests } from '#gateway/platform/http/browser-requests.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
 import { limitLlmRequests } from '#gateway/platform/http/llm-admission.js';
@@ -35,7 +40,6 @@ import {
   modelResponse,
   providerKind,
 } from '#gateway/platform/http/schemas/llm.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const CHAT_BODY_LIMIT = 30_000_000;
 const conversationParams = z.object({ id: z.uuid(), conversationId: z.uuid() });

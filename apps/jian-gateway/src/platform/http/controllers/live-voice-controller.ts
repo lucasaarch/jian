@@ -8,11 +8,15 @@ import { ProviderAccountSelectionError } from '#gateway/core/llm/ports.js';
 import type { LiveConversation, LiveVoiceEvent } from '#gateway/core/media/live-conversation.js';
 import { liveLanguages, liveVoices } from '#gateway/core/media/live-voice-provider.js';
 import { speechLanguageName } from '#gateway/core/media/speech-selection.js';
-import { AgentNotFoundError } from '#gateway/features/agents.js';
+import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/http/contracts.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
 import { liveVoiceMessage, liveVoiceSelection } from '#gateway/platform/http/schemas/live-voice.js';
 import { providerKind } from '#gateway/platform/http/schemas/llm.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const liveSchema = { tags: ['Audio'], security: [{ bearerAuth: [] }] };
 const errors = {

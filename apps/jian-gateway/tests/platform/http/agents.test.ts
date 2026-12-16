@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Agents } from '#gateway/features/agents.js';
+import type { Agents } from '#gateway/features/agents/management.js';
 import { startTestHttpServer, testCreateAgent, trackHttpServer } from './helpers.js';
 
 describe('POST /v1/agents', () => {

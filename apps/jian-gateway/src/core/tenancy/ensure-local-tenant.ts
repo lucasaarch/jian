@@ -1,4 +1,4 @@
-import { defaultAgent } from '#gateway/features/agents.js';
+import { defaultAgent } from '#gateway/features/agents/profile.js';
 import type { TenantRepository } from './ports.js';
 
 export interface EnsureLocalTenantUseCase {

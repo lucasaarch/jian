@@ -1,4 +1,4 @@
-import type { Agents } from '#gateway/features/agents.js';
+import type { Agents } from '#gateway/features/agents/management.js';
 import type { LlmConversationChanges, LlmConversationRepository } from './conversation-ports.js';
 import { LlmConversationNotFoundError } from './conversation-ports.js';
 

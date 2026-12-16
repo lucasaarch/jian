@@ -4,8 +4,8 @@ import { z } from 'zod';
 import type { JianGatewayConfig } from '#gateway/config.js';
 import type { ProvisionTenantUseCase } from '#gateway/core/tenancy/provision-tenant.js';
 import { InvalidTenantIdError } from '#gateway/core/tenancy/tenant.js';
+import { httpError, tenantRouteErrorResponses } from '#gateway/http/contracts.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import { httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const requestSchema = z.object({ tenantId: z.string().min(1).max(48) });
 const responseSchema = z.object({ tenantId: z.string(), token: z.string() });

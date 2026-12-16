@@ -1,4 +1,4 @@
-import { defaultAgent } from '#gateway/features/agents.js';
+import { defaultAgent } from '#gateway/features/agents/profile.js';
 import * as log from '#gateway/logger.js';
 import type { TenantRepository, TenantTokenCodec } from './ports.js';
 import { parseTenantId } from './tenant.js';

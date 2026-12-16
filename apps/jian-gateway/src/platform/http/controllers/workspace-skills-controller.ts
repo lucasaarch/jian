@@ -6,8 +6,8 @@ import {
   type WorkspaceSkills,
   workspaceSkillAction,
 } from '#gateway/core/skills/workspace-skills.js';
+import { httpError, tenantRouteErrorResponses } from '#gateway/http/contracts.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import { httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const version = z.number().int().positive();
 const availability = z.object({ name: z.string(), available: z.boolean() });

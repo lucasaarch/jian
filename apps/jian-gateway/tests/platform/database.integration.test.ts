@@ -16,7 +16,8 @@ import { ProvisionTenant } from '#gateway/core/tenancy/provision-tenant.js';
 import { ResolveTenant } from '#gateway/core/tenancy/resolve-tenant.js';
 import { resolveMigrationsFolder } from '#gateway/database/migrations.js';
 import { createDatabase, type Database } from '#gateway/database.js';
-import { createAgents, InvalidAgentError } from '#gateway/features/agents.js';
+import { listAgents, removeAgent } from '#gateway/features/agents/management.js';
+import { InvalidAgentError } from '#gateway/features/agents/profile.js';
 import { createLegacyAgents } from '#gateway/platform/database/legacy-agents.js';
 import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
 import { PostgresTenantRepository } from '#gateway/platform/database/postgres-tenant-repository.js';
@@ -464,11 +465,10 @@ describe('PostgreSQL integration', () => {
           }),
         });
         expect(connected.status).toBe(201);
-        const profiles = createAgents(database.db);
-        const initial = await profiles.list('local');
+        const initial = await listAgents(database.db, 'local');
         const starter = initial[0];
         if (!starter) throw new Error('The starter agent was not created.');
-        await profiles.remove({ tenantId: 'local', id: starter.id });
+        await removeAgent(database.db, { tenantId: 'local', id: starter.id });
 
         const restarted = createJianApp(config, database);
         try {

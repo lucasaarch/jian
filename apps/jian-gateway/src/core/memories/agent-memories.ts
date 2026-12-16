@@ -1,5 +1,5 @@
 import type { ChatMessage } from '#gateway/core/llm/ports.js';
-import type { Agents } from '#gateway/features/agents.js';
+import type { Agents } from '#gateway/features/agents/management.js';
 import {
   type Memory,
   MemoryError,

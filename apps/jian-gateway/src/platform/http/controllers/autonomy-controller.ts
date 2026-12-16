@@ -7,8 +7,12 @@ import {
   controlActionSchema,
   conversationControlSchema,
 } from '#gateway/core/autonomy/store.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/http/contracts.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const path = '/v1/agents/:agentId/conversations/:conversationId/control';
 const schema = {

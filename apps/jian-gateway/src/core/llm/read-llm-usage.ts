@@ -1,4 +1,4 @@
-import type { Agents } from '#gateway/features/agents.js';
+import type { Agents } from '#gateway/features/agents/management.js';
 import type { LlmConversationRepository } from './conversation-ports.js';
 
 export class ReadLlmUsage {

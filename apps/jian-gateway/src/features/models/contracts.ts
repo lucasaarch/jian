@@ -22,3 +22,4 @@ export type ChatProvider = z.infer<typeof chatModelProviders>;
 export const imageProviders = z.enum(['openai', 'google', 'xai', 'openrouter', 'replicate']);
 export type ImageProvider = z.infer<typeof imageProviders>;
 export const imageModel = z.object({ id: z.string(), label: z.string() });
+export type ImageModel = z.infer<typeof imageModel>;

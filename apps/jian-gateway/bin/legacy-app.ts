@@ -8,8 +8,8 @@ import {
   type LegacyDatabase,
 } from '#gateway/platform/database/legacy-database.js';
 import type { JianGatewayConfig } from '../src/config.js';
-import { createAgentEndpoints } from '../src/features/agents.js';
 import { createGateway, type GatewayOverrides } from '../src/gateway.js';
+import { createAgentEndpoints } from '../src/http/handlers/agents.js';
 import { createLegacyAgents } from '../src/platform/database/legacy-agents.js';
 import { registerRoutes } from '../src/routes.js';
 

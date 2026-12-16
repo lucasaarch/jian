@@ -7,7 +7,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { link, mkdir, mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import type { JianGatewayConfig } from '#gateway/config.js';
+import { config, type JianGatewayConfig } from '#gateway/config.js';
 
 const version = 1;
 const keyBytes = 32;
@@ -64,6 +64,8 @@ export function createCredentials(
     },
   };
 }
+
+export const credentials = createCredentials(config);
 
 /** Publish a complete key atomically. Concurrent first writes all read the winner's key. */
 async function loadLocalKey(path: string): Promise<Buffer> {

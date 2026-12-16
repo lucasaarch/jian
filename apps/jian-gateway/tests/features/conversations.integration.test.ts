@@ -5,11 +5,19 @@ import { and, eq } from 'drizzle-orm';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase, type Database } from '#gateway/database.js';
-import { AgentNotFoundError, createAgents } from '#gateway/features/agents.js';
+import {
+  createAgent as createAgentProfile,
+  removeAgent,
+} from '#gateway/features/agents/management.js';
+import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
 import {
   ConversationBusyError,
   ConversationNotFoundError,
-  createConversations,
+  deleteConversation,
+  listConversations,
+  readConversation,
+  readConversationUsage,
+  updateConversation,
 } from '#gateway/features/conversations/history.js';
 import { conversationMessages, conversationRuns, conversations } from '#gateway/schema.js';
 
@@ -58,7 +66,6 @@ describe.skipIf(!externalDatabaseUrl)('conversation PostgreSQL integration', () 
   });
 
   it('returns saved history in bounded, exclusive cursor pages and enforces tenant scope', async () => {
-    const store = requireStore();
     const owner = await createAgent('historyowner');
     const other = await createAgent('historyother');
     const conversationId = randomUUID();
@@ -83,49 +90,57 @@ describe.skipIf(!externalDatabaseUrl)('conversation PostgreSQL integration', () 
       })),
     );
 
-    const latestPage = await store.read(owner.tenantId, owner.agentId, conversationId);
+    const latestPage = await readConversation(db, owner.tenantId, owner.agentId, conversationId);
     expect(latestPage?.map(({ id }) => id)).toEqual(ids.slice(5));
-    const olderPage = await store.read(owner.tenantId, owner.agentId, conversationId, ids[5]);
+    const olderPage = await readConversation(
+      db,
+      owner.tenantId,
+      owner.agentId,
+      conversationId,
+      ids[5],
+    );
     expect(olderPage?.map(({ id }) => id)).toEqual(ids.slice(0, 5));
     expect(olderPage?.[0]).toMatchObject({ role: 'user', content: 'Message 1' });
 
-    await expect(store.read(other.tenantId, other.agentId, conversationId)).resolves.toBeNull();
+    await expect(
+      readConversation(db, other.tenantId, other.agentId, conversationId),
+    ).resolves.toBeNull();
   });
 
   it('renames, archives, restores, and blocks archive/delete while a turn is running', async () => {
-    const store = requireStore();
+    const { db } = requireDatabase();
     const owner = await createAgent('archiveowner');
     const other = await createAgent('archiveother');
     const conversationId = await createConversation(owner, 'First title');
 
-    await store.update({
+    await updateConversation(db, {
       tenantId: owner.tenantId,
       agentId: owner.agentId,
       conversationId,
       changes: { title: 'Renamed conversation' },
     });
-    expect(await store.list(owner.tenantId, owner.agentId)).toMatchObject([
+    expect(await listConversations(db, owner.tenantId, owner.agentId)).toMatchObject([
       { id: conversationId, title: 'Renamed conversation', archived: false },
     ]);
 
-    await store.update({
+    await updateConversation(db, {
       tenantId: owner.tenantId,
       agentId: owner.agentId,
       conversationId,
       changes: { archived: true },
     });
-    expect(await store.list(owner.tenantId, owner.agentId)).toEqual([]);
-    expect(await store.list(owner.tenantId, owner.agentId, true)).toMatchObject([
+    expect(await listConversations(db, owner.tenantId, owner.agentId)).toEqual([]);
+    expect(await listConversations(db, owner.tenantId, owner.agentId, true)).toMatchObject([
       { id: conversationId, archived: true },
     ]);
 
-    await store.update({
+    await updateConversation(db, {
       tenantId: owner.tenantId,
       agentId: owner.agentId,
       conversationId,
       changes: { archived: false },
     });
-    expect(await store.list(owner.tenantId, owner.agentId)).toMatchObject([
+    expect(await listConversations(db, owner.tenantId, owner.agentId)).toMatchObject([
       { id: conversationId, archived: false },
     ]);
 
@@ -134,16 +149,16 @@ describe.skipIf(!externalDatabaseUrl)('conversation PostgreSQL integration', () 
       status: 'running',
       leaseUntil: new Date(Date.now() - 1_000),
     });
-    expect(await store.list(owner.tenantId, owner.agentId)).toContainEqual(
+    expect(await listConversations(db, owner.tenantId, owner.agentId)).toContainEqual(
       expect.objectContaining({ id: staleConversationId, status: 'idle' }),
     );
 
     await insertRun(owner, conversationId, { status: 'running' });
-    expect(await store.list(owner.tenantId, owner.agentId)).toContainEqual(
+    expect(await listConversations(db, owner.tenantId, owner.agentId)).toContainEqual(
       expect.objectContaining({ id: conversationId, status: 'running' }),
     );
     await expect(
-      store.update({
+      updateConversation(db, {
         tenantId: owner.tenantId,
         agentId: owner.agentId,
         conversationId,
@@ -151,11 +166,11 @@ describe.skipIf(!externalDatabaseUrl)('conversation PostgreSQL integration', () 
       }),
     ).rejects.toBeInstanceOf(ConversationBusyError);
     await expect(
-      store.remove({ tenantId: owner.tenantId, agentId: owner.agentId, conversationId }),
+      deleteConversation(db, { tenantId: owner.tenantId, agentId: owner.agentId, conversationId }),
     ).rejects.toBeInstanceOf(ConversationBusyError);
 
     await expect(
-      store.update({
+      updateConversation(db, {
         tenantId: other.tenantId,
         agentId: other.agentId,
         conversationId,
@@ -165,15 +180,12 @@ describe.skipIf(!externalDatabaseUrl)('conversation PostgreSQL integration', () 
   });
 
   it('serializes conversation deletion with an independent agent deletion', async () => {
-    const store = requireStore();
     const owner = await createAgent('cascadeowner');
     const conversationId = await createConversation(owner, 'Cascade race');
     const db = requireDatabase().db;
-    const agents = createAgents(db);
-
     const [conversationRemoval, agentRemoval] = await Promise.allSettled([
-      store.remove({ tenantId: owner.tenantId, agentId: owner.agentId, conversationId }),
-      agents.remove({ tenantId: owner.tenantId, id: owner.agentId }),
+      deleteConversation(db, { tenantId: owner.tenantId, agentId: owner.agentId, conversationId }),
+      removeAgent(db, { tenantId: owner.tenantId, id: owner.agentId }),
     ]);
 
     expect(agentRemoval.status).toBe('fulfilled');
@@ -198,7 +210,7 @@ describe.skipIf(!externalDatabaseUrl)('conversation PostgreSQL integration', () 
   });
 
   it('aggregates only completed runs for the requested tenant, agent, and date range', async () => {
-    const store = requireStore();
+    const { db } = requireDatabase();
     const owner = await createAgent('usageowner');
     const other = await createAgent('usageother');
     const firstConversation = await createConversation(owner, 'Usage one');
@@ -242,7 +254,7 @@ describe.skipIf(!externalDatabaseUrl)('conversation PostgreSQL integration', () 
       costUsd: 1,
     });
 
-    await expect(store.usage(owner.tenantId, 30, owner.agentId)).resolves.toEqual([
+    await expect(readConversationUsage(db, owner.tenantId, 30, owner.agentId)).resolves.toEqual([
       {
         provider: 'openai',
         modelId: 'fixture-model',
@@ -254,7 +266,7 @@ describe.skipIf(!externalDatabaseUrl)('conversation PostgreSQL integration', () 
         unpricedCalls: 1,
       },
     ]);
-    await expect(store.usage(other.tenantId, 30)).resolves.toMatchObject([
+    await expect(readConversationUsage(db, other.tenantId, 30)).resolves.toMatchObject([
       { calls: 1, inputTokens: 800, estimatedCostUsd: 1 },
     ]);
   });
@@ -265,13 +277,9 @@ function requireDatabase() {
   return database;
 }
 
-function requireStore() {
-  return createConversations(requireDatabase().db);
-}
-
 async function createAgent(prefix: string) {
   const tenantId = `${prefix}${randomBytes(4).toString('hex')}`;
-  const agent = await createAgents(requireDatabase().db).create({
+  const agent = await createAgentProfile(requireDatabase().db, {
     tenantId,
     name: 'Test agent',
     instructions: '',

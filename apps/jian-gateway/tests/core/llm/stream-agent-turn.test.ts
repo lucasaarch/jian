@@ -7,7 +7,7 @@ import type {
 import type { LlmEvent, ProviderModelGateway } from '#gateway/core/llm/ports.js';
 import { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
 import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
-import type { Agent } from '#gateway/features/agents.js';
+import type { Agent } from '#gateway/features/agents/profile.js';
 import * as log from '#gateway/logger.js';
 
 const agent: Agent = {

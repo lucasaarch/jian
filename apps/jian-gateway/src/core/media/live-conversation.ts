@@ -5,7 +5,7 @@ import type { LlmEvent, ModelSelection } from '#gateway/core/llm/ports.js';
 import type { ReadLlmConversations } from '#gateway/core/llm/read-llm-conversations.js';
 import type { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
 import type { GatewayDefaults } from '#gateway/core/settings/gateway-defaults.js';
-import type { Agents } from '#gateway/features/agents.js';
+import type { Agents } from '#gateway/features/agents/management.js';
 import * as log from '#gateway/logger.js';
 import {
   type LiveCallHistory,

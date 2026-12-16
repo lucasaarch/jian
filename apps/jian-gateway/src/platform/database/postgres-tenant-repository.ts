@@ -1,6 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { TenantRepository } from '#gateway/core/tenancy/ports.js';
-import type { NewAgent } from '#gateway/features/agents.js';
+import type { NewAgent } from '#gateway/features/agents/profile.js';
 import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
 import { tenantTokens } from '#gateway/platform/database/schema.js';
 import { initializeLegacyTenantAgent } from './legacy-agents.js';

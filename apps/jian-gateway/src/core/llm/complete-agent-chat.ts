@@ -1,6 +1,7 @@
 import type { AgentMemories } from '#gateway/core/memories/agent-memories.js';
 import type { ChatProviderKind as ProviderKind } from '#gateway/core/providers/provider.js';
-import type { Agent, Agents } from '#gateway/features/agents.js';
+import type { Agents } from '#gateway/features/agents/management.js';
+import type { Agent } from '#gateway/features/agents/profile.js';
 import type { CompleteChat } from './complete-chat.js';
 import type { ChatCompletion, ChatMessage, LlmEvent, LlmToolSpec } from './ports.js';
 

@@ -6,7 +6,7 @@
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { httpError } from '#gateway/routes.js';
+import { httpError } from '#gateway/http/contracts.js';
 
 export const REPLICA_HOP_HEADER = 'x-jian-replica-hop';
 export const REPLICA_TARGET_HEADER = 'x-jian-replica-target';

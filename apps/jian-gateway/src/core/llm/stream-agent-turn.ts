@@ -8,7 +8,7 @@ import type { AgentRuntime, ObserveInference } from '#gateway/core/runtime/agent
 import type { DesktopBrowser } from '#gateway/core/runtime/browser-tools.js';
 import type { RuntimeToolName } from '#gateway/core/runtime/runtime-tools.js';
 import type { GatewayDefaults } from '#gateway/core/settings/gateway-defaults.js';
-import type { Agents } from '#gateway/features/agents.js';
+import type { Agents } from '#gateway/features/agents/management.js';
 import * as log from '#gateway/logger.js';
 import type { ChatSources } from './chat-sources.js';
 import { ArchivedAgentError, agentBehavior } from './complete-agent-chat.js';

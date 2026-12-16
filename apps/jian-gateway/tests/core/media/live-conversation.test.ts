@@ -6,7 +6,7 @@ import { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
 import type { LiveMessageContent } from '#gateway/core/media/live-call-history.js';
 import { LiveConversation, type LiveVoiceInput } from '#gateway/core/media/live-conversation.js';
 import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
-import type { Agent } from '#gateway/features/agents.js';
+import type { Agent } from '#gateway/features/agents/profile.js';
 
 it('runs the agent’s skill and saves successive voice requests in the same conversation', async () => {
   const tenantId = 'voice-tenant';

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { JianGatewayConfig } from '#gateway/config.js';
 import { Schedules } from '#gateway/core/schedules/service.js';
 import { ScheduleWorker } from '#gateway/core/schedules/worker.js';
-import { defaultAgent } from '#gateway/features/agents.js';
+import { defaultAgent } from '#gateway/features/agents/profile.js';
 import { createLegacyAgents } from '#gateway/platform/database/legacy-agents.js';
 import {
   createLegacyDatabase,

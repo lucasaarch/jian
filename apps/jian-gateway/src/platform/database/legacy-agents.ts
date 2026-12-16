@@ -1,6 +1,6 @@
 /**
  * Agent storage for the retired Gateway's public tables. Keep its version snapshots compatible
- * with the archived fixtures. The running app uses src/features/agents.ts and the new Jian schema.
+ * with the archived fixtures. The running app uses src/features/agents/management.ts and the new Jian schema.
  */
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull } from 'drizzle-orm';
@@ -10,7 +10,7 @@ import {
   defaultAgent,
   type NewAgent,
   normalizeNewAgent,
-} from '#gateway/features/agents.js';
+} from '#gateway/features/agents/profile.js';
 import * as log from '#gateway/logger.js';
 import type { LegacyJianDatabase } from './legacy-database.js';
 import { agents, profileRevisions, tenants } from './schema.js';

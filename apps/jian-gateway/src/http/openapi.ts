@@ -7,7 +7,7 @@ import { jsonSchemaTransform } from '@fastify/type-provider-zod';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { turnEventSchema } from '../features/conversations/turn-protocol.js';
-import { gatewayEventSchema } from '../features/events.js';
+import { gatewayEventSchema } from '../features/events/feed.js';
 
 const turnStreamDescription = 'Server-sent events. Each data frame carries a LlmStreamEvent.';
 const streamDescriptions = new Map([

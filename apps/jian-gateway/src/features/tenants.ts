@@ -4,12 +4,10 @@
  * audience. The token identifies the tenant already authorized by Cloud.
  */
 import { timingSafeEqual } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { JianGatewayConfig } from '#gateway/config.js';
 import type { JianDatabase } from '#gateway/database.js';
-import { initializeTenantAgent } from '#gateway/features/agents.js';
-import { httpError } from '#gateway/routes.js';
+import { initializeTenantAgent } from '#gateway/features/agents/management.js';
 
 const localTenantId = 'local';
 const defaultIssuer = 'https://cloud.usejian.app';
@@ -18,22 +16,12 @@ export async function prepareLocalTenant(db: JianDatabase) {
   await db.transaction((transaction) => initializeTenantAgent(transaction, localTenantId));
 }
 
-export function registerTenantAccess(
-  http: FastifyInstance,
+export function createTenantResolver(
   config: Pick<JianGatewayConfig, 'TENANCY_MODE' | 'JIAN_CLOUD_URL' | 'JIAN_LOCAL_ACCESS_TOKEN'>,
 ) {
-  http.decorateRequest('tenantId', null);
-  const resolveTenant =
-    config.TENANCY_MODE === 'local'
-      ? localTenant(config.JIAN_LOCAL_ACCESS_TOKEN)
-      : cloudTenant(config.JIAN_CLOUD_URL ?? defaultIssuer);
-
-  http.addHook('onRequest', async (request, reply) => {
-    if (!request.routeOptions.url?.startsWith('/v1/')) return;
-    const tenantId = await resolveTenant(request.headers.authorization);
-    if (!tenantId) return reply.code(401).send(httpError.unauthorized);
-    request.tenantId = tenantId;
-  });
+  return config.TENANCY_MODE === 'local'
+    ? localTenant(config.JIAN_LOCAL_ACCESS_TOKEN)
+    : cloudTenant(config.JIAN_CLOUD_URL ?? defaultIssuer);
 }
 
 function localTenant(token: string | undefined) {

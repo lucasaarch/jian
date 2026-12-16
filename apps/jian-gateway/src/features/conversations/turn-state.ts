@@ -17,8 +17,8 @@ import type {
   TurnStartBody,
   TurnStreamEvent,
 } from '#gateway/features/conversations/turn-protocol.js';
-import { readDefaultConversationModel } from '#gateway/features/defaults.js';
-import { recordGatewayChange } from '#gateway/features/events.js';
+import { readDefaultConversationModel } from '#gateway/features/defaults/selections.js';
+import { recordGatewayChange } from '#gateway/features/events/changes.js';
 import type { InferenceInput } from '#gateway/features/inference/types.js';
 import {
   lockTenantForProviderWrites,

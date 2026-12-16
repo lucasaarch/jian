@@ -8,8 +8,12 @@ import {
   groupSchema,
   sendGroupInput,
 } from '#gateway/core/communications/groups.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/http/contracts.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const path = '/v1/groups';
 const resource = `${path}/:groupId`;

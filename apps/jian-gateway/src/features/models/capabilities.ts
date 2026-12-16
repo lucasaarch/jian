@@ -32,6 +32,20 @@ const metadataCatalog = z.record(
 );
 type MetadataCatalog = z.infer<typeof metadataCatalog>;
 
+export interface ModelCostInput {
+  provider: ChatProvider;
+  modelId: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cachedInputTokens: number | null;
+  cacheWriteInputTokens?: number | null;
+}
+
+export interface ModelCapabilities {
+  enrich(provider: ChatProvider, models: Model[]): Promise<Model[]>;
+  estimateCost(input: ModelCostInput): number | null;
+}
+
 const standardEfforts = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const fastModels: Partial<Record<ChatProvider, readonly string[]>> = {
   openai: [
@@ -111,7 +125,7 @@ function enrichModel(provider: ChatProvider, model: Model, entry: unknown): Mode
 }
 
 /** Cache optional public metadata without making provider catalogs depend on its availability. */
-export function createModelCapabilities() {
+export function createModelCapabilities(): ModelCapabilities {
   let metadata: { expiresAt: number; value: MetadataCatalog } | undefined;
   let loadingMetadata: Promise<MetadataCatalog> | undefined;
 
@@ -150,14 +164,7 @@ export function createModelCapabilities() {
     outputTokens,
     cachedInputTokens,
     cacheWriteInputTokens,
-  }: {
-    provider: ChatProvider;
-    modelId: string;
-    inputTokens: number | null;
-    outputTokens: number | null;
-    cachedInputTokens: number | null;
-    cacheWriteInputTokens?: number | null;
-  }) {
+  }: ModelCostInput): number | null {
     if (
       !metadata ||
       metadata.expiresAt <= Date.now() ||

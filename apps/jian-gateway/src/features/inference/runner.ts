@@ -4,8 +4,14 @@
  * Message conversion and provider SDK setup live in the adjacent inference modules.
  */
 import { streamText } from 'ai';
+import type { JianDatabase } from '#gateway/database.js';
 import type { ChatProvider } from '../models/contracts.js';
-import type { createProviders } from '../providers/accounts.js';
+import {
+  openProviderCredential,
+  type ProviderCredentials,
+  refreshCodexAccount,
+  selectActiveProvider,
+} from '../providers/accounts.js';
 import { refreshCodexCredential } from '../providers/codex-auth.js';
 import {
   instructionsFor,
@@ -33,15 +39,18 @@ const MAX_STREAM_EVENTS = 32_000;
 const MAX_STREAM_BYTES = 1_000_000;
 const MAX_TITLE_OUTPUT_BYTES = 4_096;
 
-type ProviderAccounts = ReturnType<typeof createProviders>;
-type ConnectedAccount = Awaited<ReturnType<ProviderAccounts['select']>>;
+type ConnectedAccount = Awaited<ReturnType<typeof selectActiveProvider>>;
 type ProviderStreamPart =
   Awaited<ReturnType<typeof streamText>>['fullStream'] extends ReadableStream<infer Part>
     ? Part
     : never;
 
 /** Resolves provider credentials and bounds stream and title generation requests. */
-export function createInference(accounts: ProviderAccounts, options: InferenceOptions) {
+export function createInference(
+  db: JianDatabase,
+  credentials: ProviderCredentials,
+  options: InferenceOptions,
+) {
   const modelFactory =
     options.createModel ??
     ((selection: InferenceModelSelection, modelId: string, credential: string) =>
@@ -57,7 +66,7 @@ export function createInference(accounts: ProviderAccounts, options: InferenceOp
     provider: ChatProvider,
     accountId?: string,
   ): Promise<InferenceAccountSelection> {
-    const account = await accounts.select(tenantId, provider, accountId);
+    const account = await selectActiveProvider(db, tenantId, provider, accountId);
     return { id: account.id, provider, mode: account.mode };
   }
 
@@ -74,9 +83,14 @@ export function createInference(accounts: ProviderAccounts, options: InferenceOp
 
     try {
       signal.throwIfAborted();
-      const account = await accounts.select(input.tenantId, input.provider, input.accountId);
+      const account = await selectActiveProvider(
+        db,
+        input.tenantId,
+        input.provider,
+        input.accountId,
+      );
       signal.throwIfAborted();
-      const credential = await credentialFor(account, accounts, signal);
+      const credential = await credentialFor(account, db, credentials, signal);
       signal.throwIfAborted();
       const selection: InferenceModelSelection = {
         id: account.id,
@@ -171,9 +185,14 @@ export function createInference(accounts: ProviderAccounts, options: InferenceOp
 
     try {
       signal.throwIfAborted();
-      const account = await accounts.select(input.tenantId, input.provider, input.accountId);
+      const account = await selectActiveProvider(
+        db,
+        input.tenantId,
+        input.provider,
+        input.accountId,
+      );
       signal.throwIfAborted();
-      const credential = await credentialFor(account, accounts, signal);
+      const credential = await credentialFor(account, db, credentials, signal);
       signal.throwIfAborted();
       const model = modelFactory(
         {
@@ -284,16 +303,17 @@ function readWithAbort<Value>(
 
 async function credentialFor(
   account: ConnectedAccount,
-  accounts: ProviderAccounts,
+  db: JianDatabase,
+  credentials: ProviderCredentials,
   signal: AbortSignal,
 ) {
   if (account.kind === 'openai' && account.mode === 'subscription') {
-    const { token } = await accounts.refreshCodex(account, (credential) =>
+    const { token } = await refreshCodexAccount(db, credentials, account, (credential) =>
       refreshCodexCredential(credential, signal),
     );
     return token;
   }
-  return accounts.openCredential(account);
+  return openProviderCredential(credentials, account);
 }
 
 function normalizeUsage(

@@ -1,5 +1,5 @@
 import type { ProviderAccountSummary } from '#gateway/core/providers/provider.js';
-import type { Agent } from '#gateway/features/agents.js';
+import type { Agent } from '#gateway/features/agents/profile.js';
 
 export const GATEWAY_CATALOG_LIMIT = 200;
 

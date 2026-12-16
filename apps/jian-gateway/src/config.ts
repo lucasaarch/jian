@@ -102,7 +102,7 @@ const configSchema = z
   });
 
 /**
- * Resolve all environment values at the entry point. Errors expose variable names and
+ * Resolve configuration from an explicit environment or from the current process. Errors expose variable names and
  * validation messages so startup can report a bad configuration without printing secrets.
  */
 export function readConfig(environment: NodeJS.ProcessEnv = process.env) {
@@ -119,6 +119,9 @@ export function readConfig(environment: NodeJS.ProcessEnv = process.env) {
     DATABASE_DIR: result.data.DATABASE_DIR ?? getDefaultDatabaseDirectory({ environment }),
   };
 }
+
+/** The process environment is loaded before the Gateway imports this module. */
+export const config = readConfig();
 
 // Archived callers can still supply their old fixture inputs directly. Environment
 // parsing only returns the fields declared in configSchema.

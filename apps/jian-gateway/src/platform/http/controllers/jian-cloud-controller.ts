@@ -1,5 +1,10 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/http/contracts.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
 import {
   cloudConnection,
@@ -13,7 +18,6 @@ import {
   type JianCloud,
   JianCloudError,
 } from '#gateway/platform/plugins/jian-cloud.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const params = z.object({ plugin: cloudPlugin });
 const scoped = params.extend({

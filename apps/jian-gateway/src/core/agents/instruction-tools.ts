@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { type RuntimeTool, toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
-import { AgentNotFoundError, InvalidAgentError } from '#gateway/features/agents.js';
+import { AgentNotFoundError, InvalidAgentError } from '#gateway/features/agents/profile.js';
 import type { LegacyAgents } from '#gateway/platform/database/legacy-agents.js';
 
 const read = z.strictObject({});

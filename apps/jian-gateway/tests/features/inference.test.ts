@@ -1,13 +1,32 @@
 import { type LanguageModel, simulateReadableStream } from 'ai';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { JianDatabase } from '#gateway/database.js';
 import { createInference } from '#gateway/features/inference/runner.js';
 import type {
   InferenceModelSelection,
   InferenceOptions,
 } from '#gateway/features/inference/types.js';
-import type { createProviders } from '#gateway/features/providers/accounts.js';
+import {
+  openProviderCredential,
+  type ProviderCredentials,
+  refreshCodexAccount,
+  selectActiveProvider,
+} from '#gateway/features/providers/accounts.js';
 
-type Accounts = ReturnType<typeof createProviders>;
+vi.mock('#gateway/features/providers/accounts.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#gateway/features/providers/accounts.js')>();
+  return {
+    ...actual,
+    openProviderCredential: vi.fn(),
+    refreshCodexAccount: vi.fn(),
+    selectActiveProvider: vi.fn(),
+  };
+});
+
+type ConnectedAccount = Awaited<ReturnType<typeof selectActiveProvider>>;
+
+const testDatabase = {} as JianDatabase;
+const testCredentials = {} as ProviderCredentials;
 
 const providerToken = jwtWithAccount('synthetic-chatgpt-account');
 
@@ -19,7 +38,7 @@ function jwtWithAccount(accountId: string) {
 }
 
 function accountFixture(
-  provider: string = 'openai',
+  provider: ConnectedAccount['kind'] = 'openai',
   mode: 'api' | 'subscription' = 'api',
   baseUrl: string | null = null,
 ) {
@@ -31,18 +50,25 @@ function accountFixture(
     label: `${provider} fixture`,
     active: true,
     baseUrl,
-    credential: 'encrypted-fixture',
+    credential: Buffer.from('encrypted-fixture'),
     credentialVersion: 'credential-version-1',
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
   };
 }
 
-function accountsFixture(account = accountFixture(), accessToken = providerToken): Accounts {
-  return {
-    select: vi.fn(async () => account),
-    openCredential: vi.fn(async () => 'synthetic-api-key'),
-    refreshCodex: vi.fn(async () => ({ token: accessToken, version: 'credential-version-2' })),
-  } as unknown as Accounts;
+function accountsFixture(account = accountFixture(), accessToken = providerToken) {
+  vi.clearAllMocks();
+  const select = vi.mocked(selectActiveProvider);
+  const openCredential = vi.mocked(openProviderCredential);
+  const refreshCodex = vi.mocked(refreshCodexAccount);
+  select.mockResolvedValue(account);
+  openCredential.mockResolvedValue('synthetic-api-key');
+  refreshCodex.mockResolvedValue({ token: accessToken, version: 'credential-version-2' });
+  return { select, openCredential, refreshCodex };
+}
+
+function createTestInference(options: InferenceOptions) {
+  return createInference(testDatabase, testCredentials, options);
 }
 
 function inferenceOptions(
@@ -86,6 +112,7 @@ function generatedParts(text: string) {
   ];
 }
 
+beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Gateway inference', () => {
@@ -95,8 +122,7 @@ describe('Gateway inference', () => {
     let credential: string | undefined;
     let prompt: unknown;
     const estimateCost = vi.fn(() => 0.012);
-    const inference = createInference(
-      accounts,
+    const inference = createTestInference(
       inferenceOptions(
         (selected, _modelId, secret) => {
           selection = selected;
@@ -128,7 +154,12 @@ describe('Gateway inference', () => {
 
     const selected = await inference.selectAccount('tenant-1', 'openai', 'provider-account-1');
     expect(selected).toEqual({ id: 'provider-account-1', provider: 'openai', mode: 'api' });
-    expect(accounts.select).toHaveBeenCalledWith('tenant-1', 'openai', 'provider-account-1');
+    expect(accounts.select).toHaveBeenCalledWith(
+      testDatabase,
+      'tenant-1',
+      'openai',
+      'provider-account-1',
+    );
 
     const events = [];
     for await (const event of inference.stream({
@@ -204,7 +235,7 @@ describe('Gateway inference', () => {
       expect(token).toBe(providerToken);
       return modelWithParts(generatedParts('Hello'));
     });
-    const inference = createInference(accounts, inferenceOptions(createModel));
+    const inference = createTestInference(inferenceOptions(createModel));
 
     const events = [];
     for await (const event of inference.stream({
@@ -233,10 +264,9 @@ describe('Gateway inference', () => {
   });
 
   it('omits estimated cost for fast mode and cancels upstream when the caller aborts', async () => {
-    const accounts = accountsFixture();
+    accountsFixture();
     const estimateCost = vi.fn(() => 1);
-    const inference = createInference(
-      accounts,
+    const inference = createTestInference(
       inferenceOptions(
         () =>
           modelWithParts([
@@ -272,8 +302,7 @@ describe('Gateway inference', () => {
     });
 
     const controller = new AbortController();
-    const aborting = createInference(
-      accounts,
+    const aborting = createTestInference(
       inferenceOptions(() =>
         modelWithParts([
           { type: 'stream-start', warnings: [] },
@@ -309,10 +338,9 @@ describe('Gateway inference', () => {
   });
 
   it('generates a short title from the first user message only', async () => {
-    const accounts = accountsFixture();
+    accountsFixture();
     let prompt: unknown;
-    const inference = createInference(
-      accounts,
+    const inference = createTestInference(
       inferenceOptions((selected, modelId, credential) => {
         expect(selected.id).toBe('provider-account-1');
         expect(modelId).toBe('gpt-6.2-sol');
@@ -354,7 +382,7 @@ describe('Gateway inference', () => {
   });
 
   it('bounds title generation and rejects Ultra before selecting an account', async () => {
-    const accounts = accountsFixture();
+    accountsFixture();
     const hangingModel = {
       specificationVersion: 'v3',
       provider: 'fixture',
@@ -367,8 +395,7 @@ describe('Gateway inference', () => {
         return { stream: new ReadableStream() };
       },
     } as unknown as LanguageModel;
-    const inference = createInference(
-      accounts,
+    const inference = createTestInference(
       inferenceOptions(() => hangingModel, { titleTimeoutMs: 25 }),
     );
 
@@ -382,10 +409,7 @@ describe('Gateway inference', () => {
     ).rejects.toThrow();
 
     const unsupportedAccounts = accountsFixture();
-    const unsupportedInference = createInference(
-      unsupportedAccounts,
-      inferenceOptions(() => hangingModel),
-    );
+    const unsupportedInference = createTestInference(inferenceOptions(() => hangingModel));
     await expect(async () => {
       for await (const _event of unsupportedInference.stream({
         tenantId: 'tenant-1',
@@ -440,9 +464,13 @@ describe('provider model wiring', () => {
     vi.stubGlobal('fetch', fetchStub);
 
     const accounts = accountsFixture(
-      accountFixture(testCase.provider, testCase.mode, testCase.baseUrl ?? null),
+      accountFixture(
+        testCase.provider as ConnectedAccount['kind'],
+        testCase.mode,
+        testCase.baseUrl ?? null,
+      ),
     );
-    const inference = createInference(accounts, { tenancyMode: 'local' });
+    const inference = createTestInference({ tenancyMode: 'local' });
     const stream = inference.stream({
       tenantId: 'tenant-1',
       provider: testCase.provider as never,

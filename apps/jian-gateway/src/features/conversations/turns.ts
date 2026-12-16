@@ -40,7 +40,7 @@ import {
   turnTopic,
   updateTurnControl,
 } from '#gateway/features/conversations/turn-state.js';
-import { recordGatewayChange } from '#gateway/features/events.js';
+import { recordGatewayChange } from '#gateway/features/events/changes.js';
 import type { createInference } from '#gateway/features/inference/runner.js';
 import type { InferenceInput } from '#gateway/features/inference/types.js';
 import { ProviderSelectionError } from '#gateway/features/providers/accounts.js';

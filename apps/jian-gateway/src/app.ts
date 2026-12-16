@@ -1,93 +1,44 @@
 /**
- * Composes the running Gateway. Tenant authentication precedes access to agents,
- * providers, conversations and model catalogs. Route metadata lives in routes.ts.
- *
- * Construction registers routes without connecting to other services. Startup prepares
- * PostgreSQL before listening, then advertises the listener if sharding is configured.
- * Shutdown drains HTTP before closing the database owned by this app.
+ * Opens the Gateway's HTTP listener and owns its shutdown sequence. The running
+ * process imports its configuration and PostgreSQL client from their modules.
+ * Test instances may use a separate database or borrow an already migrated one.
  */
-import type { JianGatewayConfig } from './config.js';
-import { createCredentials } from './credentials.js';
+import { config, type JianGatewayConfig } from './config.js';
+import { processDatabase } from './database/default.js';
 import { createDatabase, type Database } from './database.js';
-import { createAgentEndpoints, createAgents } from './features/agents.js';
-import { createCatalogEndpoint } from './features/catalog.js';
-import { createConversations } from './features/conversations/history.js';
-import { createConversationEndpoints } from './features/conversations/history-http.js';
-import { createTurnHttpEndpoints } from './features/conversations/turn-http.js';
-import { createTurns } from './features/conversations/turns.js';
-import { createDefaultsEndpoints } from './features/defaults.js';
-import { createEventEndpoint } from './features/events.js';
-import { createInference } from './features/inference/runner.js';
-import { createModelEndpoints, createModels } from './features/models/catalog.js';
-import {
-  chatModelProviders,
-  createProviderEndpoints,
-  createProviders,
-} from './features/providers/accounts.js';
-import {
-  createDeviceLoginEndpoints,
-  createDeviceLogins,
-} from './features/providers/device-login.js';
-import { prepareLocalTenant, registerTenantAccess } from './features/tenants.js';
+import { prepareLocalTenant } from './features/tenants.js';
+import { registerConversationRuntime } from './http/conversation-runtime.js';
+import { registerDeviceLogins } from './http/handlers/device-login.js';
+import { registerEventFeed } from './http/handlers/events.js';
+import { registerModels } from './http/handlers/models.js';
 import { registerGatewayOpenApi } from './http/openapi.js';
 import { createHttpServer } from './http/server.js';
+import { registerTenantAccess } from './http/tenant-access.js';
 import { info, warn } from './logger.js';
 import { registerReplicas } from './replicas/http-admission.js';
 import { registerRoutes } from './routes.js';
 
-/**
- * Tests can borrow an existing migrated database. Only the app that creates a database owns
- * its shutdown, so serving a fixture through a second HTTP listener cannot close its pool.
- */
-export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Database) {
-  const database = suppliedDatabase ?? createDatabase(config);
-  const http = createHttpServer();
+export function createJianApp(settings: JianGatewayConfig = config, suppliedDatabase?: Database) {
+  const scopedDatabase =
+    suppliedDatabase ?? (settings === config ? undefined : createDatabase(settings));
+  const database = scopedDatabase ?? processDatabase;
+  const http = createHttpServer(settings, scopedDatabase?.db);
 
-  registerTenantAccess(http, config);
-  const replicas = registerReplicas(http, config);
-  const credentials = createCredentials(config);
-  const providers = createProviders(database.db, credentials, config.TENANCY_MODE);
-  const deviceLogins = createDeviceLogins(database.db, credentials, config.TENANCY_MODE);
-  const models = createModels(providers, config.TENANCY_MODE);
-  const inference = createInference(providers, {
-    tenancyMode: config.TENANCY_MODE,
-    estimateCost: models.estimateCost,
-  });
-  const conversations = createConversations(database.db, {
-    suggestTitle: ({ tenantId, provider, accountId, modelId, prompt }) =>
-      inference.generateTitle({
-        tenantId,
-        provider: chatModelProviders.parse(provider),
-        accountId,
-        modelId,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-  });
-  const turns = createTurns(database, inference);
-  const turnHttp = createTurnHttpEndpoints(turns);
-  const events = createEventEndpoint(database);
+  registerTenantAccess(http, settings);
+  const replicas = registerReplicas(http, settings);
+  registerModels(http);
+  registerDeviceLogins(http);
+  registerConversationRuntime(http, database);
+  registerEventFeed(http, database);
 
   function stopStreams() {
-    events.stop();
-    turnHttp.stop();
+    http.eventFeed.stop();
+    http.turnStreams.stop();
   }
 
   http.addHook('preClose', async () => stopStreams());
   registerGatewayOpenApi(http);
-  http.after(() => {
-    registerRoutes(http, {
-      health: async () => ({ status: 'ok' as const }),
-      agents: createAgentEndpoints(createAgents(database.db)),
-      catalog: createCatalogEndpoint(database.db),
-      providers: createProviderEndpoints(providers),
-      deviceLogins: createDeviceLoginEndpoints(deviceLogins),
-      models: createModelEndpoints(models),
-      defaults: createDefaultsEndpoints(database.db),
-      events: events.endpoint,
-      conversations: createConversationEndpoints(conversations),
-      turns: turnHttp,
-    });
-  });
+  http.after(() => registerRoutes(http));
 
   let starting: Promise<string> | undefined;
   let stopping: Promise<void> | undefined;
@@ -95,17 +46,17 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
   async function start() {
     info('Starting Jian Gateway');
     await database.migrate();
-    if (config.TENANCY_MODE === 'local') await prepareLocalTenant(database.db);
+    if (settings.TENANCY_MODE === 'local') await prepareLocalTenant(http.db);
 
-    const address = await http.listen({ host: config.HOST, port: config.PORT });
+    const address = await http.listen({ host: settings.HOST, port: settings.PORT });
     try {
       await replicas?.start();
     } catch (error) {
       await http.close();
       throw error;
     }
-    deviceLogins.start(() => warn('Provider device login polling failed'));
-    turns.startWorker();
+    http.deviceLogins.start(() => warn('Provider device login polling failed'));
+    http.turns.startWorker();
     info('Jian Gateway started', { address });
     return address;
   }
@@ -117,8 +68,8 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
     stopStreams();
     try {
       await replicas?.drain();
-      await deviceLogins.stop();
-      await turns.stop();
+      await http.deviceLogins.stop();
+      await http.turns.stop();
       await http.close();
     } finally {
       if (!suppliedDatabase) await database.close();

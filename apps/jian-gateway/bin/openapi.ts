@@ -1,8 +1,7 @@
 import { createJianApp } from '#gateway/app.js';
-import { readConfig } from '#gateway/config.js';
+import { config } from '#gateway/config.js';
 
-const config = readConfig();
-const app = createJianApp(config);
+const app = createJianApp();
 
 try {
   const active = await app.openapi();

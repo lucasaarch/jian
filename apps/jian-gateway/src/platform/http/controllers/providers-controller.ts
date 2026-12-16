@@ -8,8 +8,8 @@ import {
 import type { ConnectProviderUseCase } from '#gateway/core/providers/connect-provider.js';
 import type { ManageProviders } from '#gateway/core/providers/manage-providers.js';
 import { InvalidProviderConnectionError, providerKinds } from '#gateway/core/providers/provider.js';
+import { httpError, tenantRouteErrorResponses } from '#gateway/http/contracts.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
-import { httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const providerResponse = z.object({
   id: z.uuid(),

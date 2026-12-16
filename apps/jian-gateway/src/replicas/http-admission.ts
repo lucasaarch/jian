@@ -12,7 +12,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { JianGatewayConfig } from '#gateway/config.js';
-import { errorResponseSchema, httpError } from '#gateway/routes.js';
+import { errorResponseSchema, httpError } from '#gateway/http/contracts.js';
 import {
   listenerOrigins,
   PEER_CHALLENGE_HEADER,

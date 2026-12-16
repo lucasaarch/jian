@@ -7,7 +7,7 @@ import {
   type StreamAgentTurnCommand,
 } from '#gateway/core/llm/stream-agent-turn.js';
 import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
-import type { Agents } from '#gateway/features/agents.js';
+import type { Agents } from '#gateway/features/agents/management.js';
 
 const command: StreamAgentTurnCommand = {
   tenantId: 'tenant-1',

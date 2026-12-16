@@ -7,10 +7,10 @@ import {
   InvalidGatewayDefaultError,
 } from '#gateway/core/settings/gateway-defaults.js';
 import { webSearchProviders } from '#gateway/core/web-search/web-search.js';
+import { httpError, tenantRouteErrorResponses } from '#gateway/http/contracts.js';
 import type { HttpController } from '#gateway/platform/http/http-controller.js';
 import { liveVoiceDefault } from '#gateway/platform/http/schemas/live-voice.js';
 import { providerKind } from '#gateway/platform/http/schemas/llm.js';
-import { httpError, tenantRouteErrorResponses } from '#gateway/routes.js';
 
 const path = '/v1/settings/defaults';
 const defaults = z.strictObject({
