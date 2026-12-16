@@ -111,6 +111,7 @@ export const ConcurrentAgentActivity: Story = {
             id: 'server-thread',
             title: 'Planning',
             status: 'running',
+            activeTool: { name: 'web_search', target: 'Pancakes' },
             createdAt: new Date().toISOString(),
           },
         ]),
@@ -124,10 +125,11 @@ export const ConcurrentAgentActivity: Story = {
   play: async ({ canvas }) => {
     const cloud = within(canvas.getByRole('region', { name: 'Jian Cloud' }));
     const local = within(canvas.getByRole('region', { name: 'This device' }));
-    const atlas = await cloud.findByRole('button', { name: /^Atlas .+/ });
-    const single = atlas.textContent;
-    const { begin, attachConversation, end } = useTurnActivityStore.getState();
-    begin('cloud', 'shared-id', 'server-thread', () => {});
+    const atlas = await cloud.findByRole('button', { name: /Atlas.*Pancakes/ });
+    const { begin, attachConversation, end, reportStatus } = useTurnActivityStore.getState();
+    const server = begin('cloud', 'shared-id', 'server-thread', () => {});
+    if (!server) throw new Error('Could not follow the running conversation');
+    reportStatus(server, 'Searching the web for “Pancakes”');
     const other = begin('cloud', 'shared-id', null, () => {});
     if (!other) throw new Error('Could not start a second conversation');
     begin('local', 'shared-id', 'server-thread', () => {});
@@ -138,7 +140,8 @@ export const ConcurrentAgentActivity: Story = {
     attachConversation(other, 'new-thread');
     await expect(within(atlas).getByText(/^2\b/)).toBeInTheDocument();
     end(other);
-    await waitFor(() => expect(atlas.textContent).toBe(single));
+    reportStatus(server, 'Reviewing tool results');
+    await cloud.findByRole('button', { name: /Atlas.*Reviewing tool results/ });
   },
 };
 

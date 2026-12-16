@@ -72,7 +72,7 @@ test('reuses the same request after a dropped stream and waits for the current t
   const received: LlmStreamEvent[] = [];
   const answers: string[] = [];
   const prompt = { id: 'live-prompt', role: 'user', text: 'Write a short poem.' } as const;
-  let live: LiveTurn = { messages: [prompt], answer: '', tools: [] };
+  let live: LiveTurn = { messages: [prompt], segmentId: 'live-answer', answer: '', tools: [] };
   let reconnectStatus: string | undefined;
   for await (const event of llmApi.streamConversation('local', agentId, turn, undefined, () => {
     reconnectStatus = live.tools.find((tool) => tool.id === delegate.toolCallId)?.name;
@@ -205,7 +205,7 @@ test('shows a consumed steering message once across a reconnected stream', async
     return response;
   });
 
-  let live: LiveTurn = { messages: [], answer: '', tools: [] };
+  let live: LiveTurn = { messages: [], segmentId: 'live-answer', answer: '', tools: [] };
   for await (const event of llmApi.streamConversation('local', agentId, turn, undefined, () => {
     live = { ...live, reconnecting: true };
   })) {
@@ -248,7 +248,7 @@ test('follows a saved run by cursor and keeps each answer with its prompt', asyn
     return response;
   });
 
-  let live: LiveTurn = { messages: [], answer: '', tools: [] };
+  let live: LiveTurn = { messages: [], segmentId: 'live-answer', answer: '', tools: [] };
   for await (const event of llmApi.followTurn(
     'local',
     agentId,

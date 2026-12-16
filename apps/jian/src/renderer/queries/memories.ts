@@ -73,12 +73,11 @@ export function memoryMutations(client: QueryClient, gatewayId: string, agentId:
       },
     },
     delete: {
-      mutationFn: async ({ key, version }: Pick<AgentMemory, 'key' | 'version'>) => {
+      mutationFn: async (key: string) => {
         ensureSuccess(
           await deleteAgentMemory({
             ...gatewayRequest(gatewayId),
             path: { agentId, key },
-            query: { expectedVersion: version },
           }),
         );
       },

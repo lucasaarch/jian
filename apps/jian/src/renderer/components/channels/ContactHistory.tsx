@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useConversationControl } from '../../hooks/chat/useConversationControl';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
 import { useChannelBrowser } from '../../hooks/chat/useTurnBrowser';
+import { thinkingStatus } from '../../lib/chat/activity';
 import { historyRows } from '../../lib/chat/messages';
 import { conversationMessagesQuery } from '../../queries/conversations';
 import { ConversationToolbar } from '../chat/ChatContextBar';
@@ -87,7 +88,7 @@ export function ContactHistory({
         inConversation
         loading={history.isPending}
         messages={rows}
-        activityStatus={working ? 'Typing…' : ''}
+        activityStatus={working ? thinkingStatus : ''}
         historyError={history.error}
         onRetry={() => void history.refetch()}
         setScroller={setScroller}

@@ -8,7 +8,6 @@ import { agents } from '#gateway/schema.js';
 import { InvalidAgentError, normalizeNewAgent } from './profile.js';
 
 const update = z.strictObject({
-  expectedVersion: z.number().int().positive(),
   action: z.enum(['append', 'edit', 'replace', 'clear']),
   match: z.string().max(20_000).nullish(),
   text: z.string().max(20_000).nullish(),
@@ -32,12 +31,12 @@ function applyChange(current: string, { action, match, text }: z.infer<typeof up
 export const instructionTools = [
   defineTool(
     'read_instructions',
-    'Read the Instructions saved in Edit Agent and their current version.',
+    'Read the current Instructions saved in Edit Agent.',
     z.strictObject({}),
     false,
     async ({ tenantId, agentId }) => {
       const [agent] = await db
-        .select({ instructions: agents.instructions, version: agents.instructionsVersion })
+        .select({ instructions: agents.instructions })
         .from(agents)
         .where(and(eq(agents.tenantId, tenantId), eq(agents.id, agentId)));
       return agent ?? { error: 'Agent not found.' };
@@ -45,7 +44,7 @@ export const instructionTools = [
   ),
   defineTool(
     'update_instructions',
-    'Update your own saved Instructions when the user requests a lasting behavior change. Read the version first. Changes apply on the next turn.',
+    'Update your saved Instructions when the user requests a lasting behavior change. Read the current Instructions before editing, and match the exact passage for an edit. Changes apply on the next turn.',
     update,
     true,
     async ({ tenantId, agentId, signal }, input) =>
@@ -54,8 +53,6 @@ export const instructionTools = [
         const [profile] = await tx.select().from(agents).where(scope).for('update');
         signal.throwIfAborted();
         if (!profile || profile.archivedAt) return { error: 'Agent unavailable.' };
-        if (profile.instructionsVersion !== input.expectedVersion)
-          return { error: 'The instructions changed. Read the current version and try again.' };
         let instructions: string;
         try {
           instructions = normalizeNewAgent({
@@ -66,17 +63,13 @@ export const instructionTools = [
           if (error instanceof InvalidAgentError) return { error: error.message };
           throw error;
         }
-        const version = profile.instructionsVersion + Number(instructions !== profile.instructions);
-        await tx
-          .update(agents)
-          .set({ instructions, instructionsVersion: version, updatedAt: new Date() })
-          .where(scope);
+        await tx.update(agents).set({ instructions, updatedAt: new Date() }).where(scope);
         await recordGatewayChange(tx, tenantId, {
           resource: 'agents',
           action: 'updated',
           id: agentId,
         });
-        return { saved: true, version, characters: Array.from(instructions).length };
+        return { saved: true, characters: Array.from(instructions).length };
       }),
   ),
 ];

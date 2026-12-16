@@ -13,12 +13,11 @@ import {
 } from './memories.js';
 
 const key = z.strictObject({ key: memoryKey });
-const version = z.number().int().min(1).max(2147483647);
 const relation = key.extend({ linkedKey: memoryKey });
 export const memoryTools = [
   defineTool(
     'read_memories',
-    'Search or list your saved memories, with their exact keys and versions.',
+    'Search or list your saved memories and their exact keys.',
     z.strictObject({
       query: memoryQuery.optional(),
       kind: memoryKind.optional(),
@@ -32,18 +31,28 @@ export const memoryTools = [
   ),
   defineTool(
     'remember',
-    'Save a fact the user wants remembered. Use version 0 for a new key, or the version returned by get_memory for an update.',
-    memoryWrite.extend({ key: memoryKey }),
+    'Save or update a memory by its exact key. Search first to reuse the right key for related facts. For permanent memory, use flash=false and omit expiresInHours or pass null. Use flash=true for explicitly temporary memory.',
+    memoryWrite.extend({
+      key: memoryKey,
+      flash: memoryWrite.shape.flash.nullable(),
+      expiresInHours: memoryWrite.shape.expiresInHours.nullable(),
+    }),
     true,
-    (scope, { key, ...input }) => writeMemory(scope, key, input),
+    (scope, { key, flash, expiresInHours, ...input }) =>
+      writeMemory(scope, key, {
+        ...input,
+        flash: flash ?? undefined,
+        // The explicit mode takes precedence when a model fills the optional expiry field.
+        expiresInHours: flash === false ? undefined : (expiresInHours ?? undefined),
+      }),
   ),
   defineTool(
     'forget_memory',
-    'Delete a saved memory using the current version.',
-    key.extend({ expectedVersion: version }),
+    'Delete a saved memory by its exact key.',
+    key,
     true,
-    async (scope, { key, expectedVersion }) => {
-      await deleteMemory(scope, key, expectedVersion);
+    async (scope, { key }) => {
+      await deleteMemory(scope, key);
       return { deleted: key };
     },
   ),

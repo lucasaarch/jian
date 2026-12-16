@@ -1,14 +1,32 @@
 import type { LlmStreamEvent } from '@jian/protocol';
-import { appendToolEvent, type ToolActivity } from '../../lib/chat/activity';
-import type { ConversationRow } from '../../lib/chat/turnRows';
+import {
+  appendToolEvent,
+  currentTool,
+  reconnectingStatus,
+  reviewingResultsStatus,
+  type ToolActivity,
+  thinkingStatus,
+  toolProgress,
+  writingReplyStatus,
+} from '../../lib/chat/activity';
+import { type ConversationRow, turnRows } from '../../lib/chat/turnRows';
 
 export interface LiveTurn {
   messages: ConversationRow[];
   answer: string;
   tools: readonly ToolActivity[];
+  segmentId: string;
   reconnecting?: boolean;
   responding?: boolean;
   replay?: string;
+}
+
+export function liveTurnStatus(turn: LiveTurn) {
+  if (turn.reconnecting) return reconnectingStatus;
+  const current = currentTool(turn.tools);
+  if (current) return toolProgress({ name: current.name, target: current.query ?? current.target });
+  if (turn.responding && turn.answer.trim()) return writingReplyStatus;
+  return turn.tools.some(({ result }) => result) ? reviewingResultsStatus : thinkingStatus;
 }
 
 export function updateLiveTurn(current: LiveTurn, event: LlmStreamEvent): LiveTurn {
@@ -31,14 +49,23 @@ export function updateLiveTurn(current: LiveTurn, event: LlmStreamEvent): LiveTu
   if (event.type === 'steering') {
     if (current.messages.some(({ id }) => id === event.id)) return current;
     const messages = [...current.messages];
-    if (event.newSegment && current.answer) {
-      messages.push({ id: `${event.id}:previous-answer`, role: 'assistant', text: current.answer });
+    if (event.newSegment) {
+      messages.push(
+        ...turnRows({
+          id: current.segmentId,
+          text: current.answer,
+          calls: current.tools,
+          saved: true,
+        }),
+      );
     }
     messages.push({ id: event.id, role: 'user', text: event.text });
     return {
       ...current,
       messages,
-      ...(event.newSegment ? { answer: '', responding: false, replay: undefined } : {}),
+      ...(event.newSegment
+        ? { segmentId: event.id, answer: '', tools: [], responding: false, replay: undefined }
+        : {}),
     };
   }
   if (event.type === 'tool-call' || event.type === 'tool-result') {

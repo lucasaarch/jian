@@ -18,7 +18,7 @@ export type ToolContext = ConversationScope & {
 
 export type RuntimeTool = {
   spec: InferenceTool;
-  prepare(input: unknown): PreparedTool | undefined;
+  prepare(input: unknown): PreparedTool | { invalidArguments: string };
 };
 
 type PreparedTool = { input: unknown; requiresAuthorization: boolean } & (
@@ -52,7 +52,13 @@ export function defineTool<S extends z.ZodType>(
     spec: { name, description, inputSchema },
     prepare(input) {
       const parsed = schema.safeParse(input);
-      if (!parsed.success) return undefined;
+      if (!parsed.success) {
+        const fields = parsed.error.issues.slice(0, 5).map((issue) => {
+          const path = issue.path.map(String).join('.').slice(0, 160) || 'arguments';
+          return `${path}: ${issue.message.slice(0, 240)}`;
+        });
+        return { invalidArguments: `Invalid tool arguments. ${fields.join('; ')}` };
+      }
 
       const requiresAuthorization =
         typeof protection === 'function' ? protection(parsed.data) : protection;

@@ -18,8 +18,8 @@ interface ShinyTextProps extends Partial<SweepOptions> {
 export function ShinyText({
   text,
   children,
-  color = '#b5b5b5',
-  shineColor = '#ffffff',
+  color = 'var(--muted)',
+  shineColor = 'var(--ink)',
   shineWidth = 40,
   softness = 0.8,
   bands = 1,

@@ -47,6 +47,30 @@ export const Thinking: StoryObj<typeof meta> = {
   },
 };
 
+const researchUpdate = 'I will compare a few pancake recipes.';
+export const ToolProgress: StoryObj<typeof meta> = {
+  tags: ['!test'],
+  args: {
+    messages: [
+      { id: 'prompt', role: 'user', text: 'Find a pancake recipe.' },
+      ...turnRows({
+        id: 'research',
+        text: researchUpdate,
+        live: true,
+        calls: [
+          {
+            id: 'search',
+            name: 'web_search',
+            phase: 'running',
+            offset: researchUpdate.length,
+            query: 'Fluffy pancakes',
+          },
+        ],
+      }),
+    ],
+  },
+};
+
 const saved: GetConversationResponse = [
   {
     id: 'prompt',
@@ -167,7 +191,7 @@ export const ActivityHandoff: StoryObj<typeof meta> = {
         ? historyRows(saved)
         : turnRows({
             id: 'live-search',
-            text: searchPreamble + searchAnswer,
+            text: searchPreamble,
             live: true,
             calls: [
               {
@@ -196,6 +220,7 @@ export const ActivityHandoff: StoryObj<typeof meta> = {
     const transcript = within(log);
     await expect(transcript.getByRole('status')).toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Finish tool' }));
+    await userEvent.click(transcript.getByRole('button', { name: 'Reviewing tool results' }));
     await userEvent.click(await transcript.findByRole('button', { name: /Spring gardening/ }));
     await userEvent.click(canvas.getByRole('button', { name: 'Save reply' }));
     await transcript.findByRole('link', { name: 'Spring guide' });
@@ -245,7 +270,8 @@ export const ActivityUpdates: StoryObj<typeof meta> = {
   play: async ({ canvas }) => {
     const transcript = within(canvas.getByRole('log'));
     const next = () => userEvent.click(canvas.getByRole('button', { name: 'Next event' }));
-    await userEvent.click(transcript.getByRole('button'));
+    await userEvent.click(transcript.getByRole('button', { name: 'Reviewing tool results' }));
+    await userEvent.click(transcript.getByRole('button', { name: 'Read agent instructions' }));
     await next();
     await expect(transcript.getByRole('status')).toBeInTheDocument();
     await expect(transcript.getByText('Prior rules')).toBeInTheDocument();
@@ -256,13 +282,12 @@ export const ActivityUpdates: StoryObj<typeof meta> = {
     await next();
     await expect(transcript.getByText('Prior rules')).toBeInTheDocument();
     await expect(transcript.getByText('Change 1')).toBeInTheDocument();
-    await userEvent.click(transcript.getByRole('button', { name: 'Tool activity' }));
+    await userEvent.click(transcript.getByRole('button', { name: 'Reviewing tool results' }));
     await next();
     await next();
-    await expect(transcript.getByRole('button', { name: 'Tool activity' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    await expect(
+      transcript.getByRole('button', { name: 'Reviewing tool results' }),
+    ).toHaveAttribute('aria-expanded', 'false');
   },
 };
 

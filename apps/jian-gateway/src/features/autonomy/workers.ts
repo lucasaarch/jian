@@ -20,6 +20,7 @@ import type {
   InferenceUsage,
 } from '#gateway/features/inference/types.js';
 import { chatModelProviders } from '#gateway/features/providers/accounts.js';
+import { captureToolOutcome, failed } from '#gateway/features/runtime/tool-results.js';
 import type { ToolContext, ToolExecutionContext } from '#gateway/features/runtime/tools.js';
 import { workspaceTools } from '#gateway/features/workspace/tools.js';
 import { conversationRuns as runs, conversationWorkers as workers } from '#gateway/schema.js';
@@ -271,15 +272,21 @@ async function analyze(
     const results: InferenceToolResult[] = [];
     for (const call of calls) {
       const invocation = tools.find(({ spec }) => spec.name === call.toolName)?.prepare(call.input);
-      const output =
-        invocation && !invocation.requiresAuthorization && 'execute' in invocation
-          ? await invocation.execute({ ...context, signal, toolId: worker.toolId })
-          : { error: 'This worker can only use workspace inspection tools.' };
+      const outcome =
+        invocation && 'execute' in invocation && !invocation.requiresAuthorization
+          ? await captureToolOutcome(signal, () =>
+              invocation.execute({ ...context, signal, toolId: worker.toolId }),
+            )
+          : failed(
+              invocation && 'invalidArguments' in invocation
+                ? invocation.invalidArguments
+                : 'This worker can only use workspace inspection tools.',
+            );
       results.push({
         type: 'tool-result',
         toolCallId: call.toolCallId,
         toolName: call.toolName,
-        output,
+        ...outcome,
       });
     }
     messages.push({ role: 'assistant', content: calls }, { role: 'tool', content: results });

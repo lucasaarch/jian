@@ -335,7 +335,7 @@ export const listAgentMemories = <ThrowOnError extends boolean = false>(options:
 });
 
 /**
- * Delete a memory at the expected version
+ * Delete a memory by its exact key
  */
 export const deleteAgentMemory = <ThrowOnError extends boolean = false>(options: Options<DeleteAgentMemoryData, ThrowOnError>): RequestResult<DeleteAgentMemoryResponses, DeleteAgentMemoryErrors, ThrowOnError> => (options.client ?? client).delete<DeleteAgentMemoryResponses, DeleteAgentMemoryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -353,7 +353,7 @@ export const getAgentMemory = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
- * Create or update a memory at the expected version
+ * Create or update a memory by its exact key
  */
 export const saveAgentMemory = <ThrowOnError extends boolean = false>(options: Options<SaveAgentMemoryData, ThrowOnError>): RequestResult<SaveAgentMemoryResponses, SaveAgentMemoryErrors, ThrowOnError> => (options.client ?? client).put<SaveAgentMemoryResponses, SaveAgentMemoryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

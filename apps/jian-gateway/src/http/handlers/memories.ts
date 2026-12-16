@@ -1,4 +1,4 @@
-/** Desktop memory management uses the same versioned operations as the agent's tools. */
+/** Desktop memory management uses the same key-based operations as the agent's tools. */
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
@@ -12,6 +12,7 @@ import {
   memoryKind,
   memoryQuery,
   memoryWrite,
+  memoryWriteMode,
   readMemory,
   writeMemory,
 } from '#gateway/features/memories/memories.js';
@@ -28,7 +29,6 @@ const link = item.extend({ linkedKey: memoryKey });
 const memory = z.object({
   key: memoryKey,
   content: z.string(),
-  version: z.number().int(),
   sourceConversationId: z.uuid().nullable(),
   updatedAt: z.iso.datetime(),
   expiresAt: z.iso.datetime().nullable(),
@@ -64,16 +64,15 @@ const readSchema = {
 };
 const saveSchema = {
   operationId: 'saveAgentMemory',
-  summary: 'Create or update a memory at the expected version',
+  summary: 'Create or update a memory by its exact key',
   params: item,
-  body: memoryWrite,
+  body: memoryWrite.extend({ mode: memoryWriteMode.optional() }),
   response: itemResponse,
 };
 const deleteSchema = {
   operationId: 'deleteAgentMemory',
-  summary: 'Delete a memory at the expected version',
+  summary: 'Delete a memory by its exact key',
   params: item,
-  querystring: z.object({ expectedVersion: z.coerce.number().int().min(1).max(2147483647) }),
   response: { ...errors, 204: z.null() },
 };
 const linkSchema = {
@@ -111,13 +110,15 @@ const read: RouteHandler<typeof readSchema> = (request, reply) =>
   withAgent(request, reply, request.params.agentId, (scope) =>
     readMemory(scope, request.params.key),
   );
-const save: RouteHandler<typeof saveSchema> = (request, reply) =>
-  withAgent(request, reply, request.params.agentId, (scope) =>
-    writeMemory(scope, request.params.key, request.body),
+const save: RouteHandler<typeof saveSchema> = (request, reply) => {
+  const { mode, ...input } = request.body;
+  return withAgent(request, reply, request.params.agentId, (scope) =>
+    writeMemory(scope, request.params.key, input, mode),
   );
+};
 const remove: RouteHandler<typeof deleteSchema> = (request, reply) =>
   withAgent(request, reply, request.params.agentId, async (scope) => {
-    await deleteMemory(scope, request.params.key, request.query.expectedVersion);
+    await deleteMemory(scope, request.params.key);
     return reply.code(204).send(null);
   });
 const addLink: RouteHandler<typeof linkSchema> = (request, reply) =>

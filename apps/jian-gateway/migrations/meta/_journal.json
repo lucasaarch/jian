@@ -85,6 +85,13 @@
       "when": 1797422592050,
       "tag": "0011_channels_and_background_work",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797426590162,
+      "tag": "0012_remove_memory_and_instruction_versions",
+      "breakpoints": true
     }
   ]
 }

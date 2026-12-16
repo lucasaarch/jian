@@ -27,7 +27,7 @@ Document exported functions and internal helpers when a caller needs information
 
 Place a local comment at the decision that enforces a tricky rule. Let the code express routine steps. Keep the detailed explanation in one place and point to it from other callers when they depend on it. Check explanations against the real caller, schema, and tests. Update comments with the contract whenever behavior changes.
 
-For example, when documenting the agent profile row lock, explain that an instruction tool edits a version it previously read. If two edits start from the same version, the first commit advances it and the second detects the conflict while holding the lock. Explain that profile and revision writes share the transaction so readers always have a snapshot for a committed version.
+For example, document that the instruction tool reads the profile under its row lock before appending or editing a passage. Two concurrent appends preserve both additions because the second append sees the first committed text. An exact edit checks that its passage occurs once in the current text while holding that same lock.
 
 ## Review the diff as a maintainer
 

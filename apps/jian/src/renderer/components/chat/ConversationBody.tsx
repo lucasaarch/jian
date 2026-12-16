@@ -174,7 +174,11 @@ export function ConversationBody({
           })}
         </div>
         {!liveActivity ? (
-          <ConversationStatus status={activityStatus} className={activityStatus ? 'mt-4' : ''} />
+          <ConversationStatus
+            status={activityStatus}
+            working
+            className={activityStatus ? 'mt-4' : ''}
+          />
         ) : null}
         <div aria-hidden="true" className="h-(--composer-gap) shrink-0" />
       </div>

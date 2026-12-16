@@ -59,6 +59,7 @@ export type LlmStreamEvent = {
     toolCallId: string;
     toolName: string;
     input: unknown;
+    phase?: 'queued' | 'running';
 } | {
     type: 'tool-result';
     toolCallId: string;
@@ -2569,7 +2570,6 @@ export type ListAgentMemoriesResponses = {
         items: Array<{
             key: string;
             content: string;
-            version: number;
             sourceConversationId: string | null;
             updatedAt: string;
             expiresAt: string | null;
@@ -2587,9 +2587,7 @@ export type DeleteAgentMemoryData = {
         agentId: string;
         key: string;
     };
-    query: {
-        expectedVersion: number;
-    };
+    query?: never;
     url: '/v1/agents/{agentId}/memories/{key}';
 };
 
@@ -2689,7 +2687,6 @@ export type GetAgentMemoryResponses = {
     200: {
         key: string;
         content: string;
-        version: number;
         sourceConversationId: string | null;
         updatedAt: string;
         expiresAt: string | null;
@@ -2702,9 +2699,9 @@ export type GetAgentMemoryResponse = GetAgentMemoryResponses[keyof GetAgentMemor
 export type SaveAgentMemoryData = {
     body: {
         content: string;
-        expectedVersion: number;
         flash?: boolean;
         expiresInHours?: number;
+        mode?: 'create' | 'update';
     };
     path: {
         agentId: string;
@@ -2756,7 +2753,6 @@ export type SaveAgentMemoryResponses = {
     200: {
         key: string;
         content: string;
-        version: number;
         sourceConversationId: string | null;
         updatedAt: string;
         expiresAt: string | null;
@@ -2819,7 +2815,6 @@ export type UnlinkAgentMemoriesResponses = {
     200: {
         key: string;
         content: string;
-        version: number;
         sourceConversationId: string | null;
         updatedAt: string;
         expiresAt: string | null;
@@ -2882,7 +2877,6 @@ export type LinkAgentMemoriesResponses = {
     200: {
         key: string;
         content: string;
-        version: number;
         sourceConversationId: string | null;
         updatedAt: string;
         expiresAt: string | null;
@@ -5860,6 +5854,10 @@ export type ListConversationsResponses = {
         };
         lastCompletedAt?: string;
         status: 'idle' | 'running' | 'done' | 'pending';
+        activeTool?: {
+            name: string;
+            target?: string;
+        };
     }>;
 };
 

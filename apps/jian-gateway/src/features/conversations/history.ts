@@ -122,6 +122,7 @@ export interface ConversationSummary {
   sources?: ConversationSources;
   lastCompletedAt?: string;
   status: 'idle' | 'running' | 'done' | 'pending';
+  activeTool?: { name: string; target?: string };
 }
 
 export interface ConversationMessage {
@@ -175,6 +176,7 @@ export async function listConversations(
   const latestRuns = conversationIds.length
     ? await db
         .selectDistinctOn([conversationRuns.conversationId], {
+          id: conversationRuns.id,
           conversationId: conversationRuns.conversationId,
           status: conversationRuns.status,
         })
@@ -192,12 +194,14 @@ export async function listConversations(
           desc(conversationRuns.id),
         )
     : [];
-  const statusByConversation = new Map(
-    latestRuns.map((run) => [run.conversationId, listStatus(run.status)]),
-  );
+  const runByConversation = new Map(latestRuns.map((run) => [run.conversationId, run]));
+  const runningIds = latestRuns.filter(({ status }) => status === 'running').map(({ id }) => id);
+  const activeTools = await runningTools(db, runningIds);
 
   return rows.map((row) => {
     const savedSources = conversationSources.safeParse(row.sources);
+    const run = runByConversation.get(row.id);
+    const activeTool = run && activeTools.get(run.id);
     return {
       id: row.id,
       title: row.title,
@@ -206,9 +210,33 @@ export async function listConversations(
       ...(row.channel ? { channel: row.channel } : {}),
       ...(savedSources.success ? { sources: savedSources.data } : {}),
       ...(row.lastCompletedAt ? { lastCompletedAt: row.lastCompletedAt.toISOString() } : {}),
-      status: statusByConversation.get(row.id) ?? 'idle',
+      status: run ? listStatus(run.status) : 'idle',
+      ...(activeTool ? { activeTool } : {}),
     };
   });
+}
+
+/** Return a bounded label from the caller's running jobs without reading their full tool inputs. */
+async function runningTools(db: JianDatabase, runIds: string[]) {
+  const calls = conversationToolCalls;
+  const rows = runIds.length
+    ? await db
+        .select({
+          runId: calls.runId,
+          name: calls.name,
+          target: sql<string | null>`left(case ${calls.name}
+            when 'web_search' then ${calls.input}->>'query'
+            when 'read_file' then ${calls.input}#>>'{paths,0}'
+            when 'write_file' then ${calls.input}->>'path'
+            when 'edit_file' then ${calls.input}#>>'{files,0,path}'
+          end, 240)`,
+        })
+        .from(calls)
+        .where(and(inArray(calls.runId, runIds), eq(calls.status, 'running')))
+    : [];
+  return new Map(
+    rows.map(({ runId, name, target }) => [runId, { name, target: target ?? undefined }]),
+  );
 }
 
 export async function readConversation(

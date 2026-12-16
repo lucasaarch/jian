@@ -102,8 +102,6 @@ export async function updateAgent(
       .set({
         name: input.name,
         instructions: input.instructions,
-        instructionsVersion:
-          current.instructionsVersion + Number(input.instructions !== current.instructions),
         avatar: input.avatar,
         updatedAt: new Date(),
       })

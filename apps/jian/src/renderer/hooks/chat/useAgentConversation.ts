@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { transcribeAttachment } from '../../api/audio';
 import { LocalGatewayUnavailableError } from '../../api/errors';
 import { llmApi } from '../../api/llm';
-import { thinkingStatus } from '../../lib/chat/activity';
+import { currentTool, thinkingStatus } from '../../lib/chat/activity';
 import {
   addAttachments,
   attachmentContent,
@@ -33,7 +33,7 @@ import {
 } from '../../stores/chatModelStore';
 import { rememberSources, useRecentSources } from '../../stores/recentSourcesStore';
 import { cancelActiveTurn, useIsTurnActive } from '../../stores/turnActivityStore';
-import { type LiveTurn, updateLiveTurn } from './liveTurn';
+import { type LiveTurn, liveTurnStatus, updateLiveTurn } from './liveTurn';
 import { createReplyWriter } from './replyWriter';
 import { useConversationControl } from './useConversationControl';
 import { useConversationTurn } from './useConversationTurn';
@@ -220,6 +220,7 @@ export function useAgentConversation(
         };
         let current: LiveTurn = {
           messages: [...savedMessages, userMessage],
+          segmentId: 'live-answer',
           answer: '',
           tools: [],
         };
@@ -268,6 +269,7 @@ export function useAgentConversation(
             reply.update(current.answer);
             if (event.type === 'tool-call') reply.reveal();
             publish();
+            return liveTurnStatus(current);
           },
           () => {
             current = { ...current, reconnecting: true };
@@ -306,18 +308,18 @@ export function useAgentConversation(
     onError: () => setLive(null),
   });
 
-  const usingTool = live?.streaming && live.turn.tools.some((tool) => !tool.result);
+  const usingTool = live?.streaming && currentTool(live.turn.tools);
   const reconnecting = live?.turn.reconnecting === true;
   const talking =
     !reconnecting &&
     !usingTool &&
     Boolean(live?.turn.answer && (live.turn.responding || !live.streaming));
   const activityStatus =
-    turn.isPending || active
-      ? reconnecting
-        ? 'Reconnecting…'
-        : talking || usingTool || live?.streaming === false
-          ? ''
+    turn.isPending || active || status === 'running' || remoteRunId
+      ? (talking || usingTool || live?.streaming === false) && !reconnecting
+        ? ''
+        : live
+          ? liveTurnStatus(live.turn)
           : thinkingStatus
       : '';
   const working = turn.isPending || active || status === 'running' || Boolean(control.data?.runId);
@@ -337,13 +339,13 @@ export function useAgentConversation(
       ? [
           ...live.turn.messages,
           ...turnRows({
-            id: 'live-answer',
+            id: live.turn.segmentId,
             text: live.turn.answer,
             calls: live.turn.tools,
             visible: live.visible,
             live: live.streaming,
             writing: !reducedMotion,
-            status: reconnecting || !live.turn.tools.length ? activityStatus : undefined,
+            status: activityStatus || undefined,
           }),
         ]
       : savedMessages,

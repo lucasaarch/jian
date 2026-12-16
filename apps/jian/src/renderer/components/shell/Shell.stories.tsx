@@ -395,22 +395,25 @@ export const ComposerClearsOnSend: Story = {
       await expect(await log.findByRole('status')).not.toBeEmptyDOMElement();
       await emit({ type: 'text-delta', text: 'I will look that up.' });
       await waitFor(() => expect(log.queryByRole('status')).not.toBeInTheDocument());
-      await emit({
+      const firstSearch = {
         type: 'tool-call',
         toolName: 'call_mcp_tool',
         toolCallId: 'search-one',
         input: { id: 'research:web_search', arguments: { query: 'Spring flowers' } },
-      });
-      await log.findByRole('status');
+      } as const;
+      await emit({ ...firstSearch, phase: 'queued' });
       await expect(
         screen.queryByRole('region', { name: 'Conversation agent' }),
       ).not.toBeInTheDocument();
-      await emit({
+      const secondSearch = {
         type: 'tool-call',
         toolName: 'call_mcp_tool',
         toolCallId: 'search-two',
         input: { id: 'research:web_search', arguments: { query: 'Garden guides' } },
-      });
+      } as const;
+      await emit({ ...secondSearch, phase: 'queued' });
+      await emit({ ...firstSearch, phase: 'running' });
+      await waitFor(() => expect(log.getByRole('status')).toHaveTextContent('Spring flowers'));
       await emit({
         type: 'tool-result',
         toolName: 'call_mcp_tool',
@@ -419,12 +422,16 @@ export const ComposerClearsOnSend: Story = {
           data: { results: [{ title: 'Spring gardening', url: 'https://example.com/garden' }] },
         },
       });
+      await emit({ ...secondSearch, phase: 'running' });
+      await waitFor(() => expect(log.getByRole('status')).toHaveTextContent('Garden guides'));
       await emit({
         type: 'tool-result',
         toolName: 'call_mcp_tool',
         toolCallId: 'search-two',
         output: { data: { results: [] } },
       });
+      await waitFor(() => expect(log.getByRole('status')).not.toHaveTextContent('Garden guides'));
+      await userEvent.click(log.getByRole('button', { name: 'Reviewing tool results' }));
       const group = await log.findByRole('button', { name: 'Searched the web · 2' });
       await userEvent.click(group);
       await userEvent.click(
@@ -434,6 +441,33 @@ export const ComposerClearsOnSend: Story = {
       await expect(source).toHaveAttribute('href', 'https://example.com/garden');
       await userEvent.click(group);
       await waitFor(() => expect(source).not.toBeInTheDocument());
+      const update = 'I found a guide. I will save it.';
+      await emit({ type: 'text-delta', text: update });
+      await log.findByText(
+        (_text, node) => node?.tagName === 'P' && node.textContent?.startsWith('I found a guide.'),
+      );
+      const save = {
+        type: 'tool-call',
+        toolName: 'remember',
+        toolCallId: 'memory',
+        input: { key: 'fixture' },
+      } as const;
+      await emit({ ...save, phase: 'queued' });
+      await emit({ ...save, phase: 'running' });
+      const progressMessage = await log.findByText(
+        (_text, node) => node?.tagName === 'P' && node.textContent === update,
+      );
+      await waitFor(() => expect(log.getByRole('status')).toHaveTextContent('Saving a memory'));
+      const progress = log.getByRole('status');
+      await expect(
+        progressMessage.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await emit({
+        type: 'tool-result',
+        toolName: 'remember',
+        toolCallId: 'memory',
+        output: { key: 'fixture' },
+      });
       await emit({ type: 'text-delta', text: 'A **helpful** reply' });
       await waitFor(() => expect(screen.getByRole('button', { name: 'Stop Nova' })).toBeEnabled());
       await emit({ type: 'finish', reason: 'stop' });

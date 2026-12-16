@@ -6,8 +6,6 @@
  */
 import { setTimeout as delay } from 'node:timers/promises';
 import { recoverWorkerCall } from '#gateway/features/autonomy/workers.js';
-import { ChannelError } from '#gateway/features/channels/protocol.js';
-import { JianCloudError } from '#gateway/features/cloud/cloud.js';
 import {
   beginTool,
   finishTool,
@@ -19,15 +17,8 @@ import { type OwnedTurn, readTurnControl } from '#gateway/features/conversations
 import type { InferenceInput, InferenceMessage } from '#gateway/features/inference/types.js';
 import { previewByteLimit, previewTools } from '#gateway/features/media/inspection.js';
 import { recoverGeneratedFile } from '#gateway/features/media/storage.js';
-import { MediaConfigurationError } from '#gateway/features/media/types.js';
-import { MemoryError } from '#gateway/features/memories/memories.js';
-import {
-  ScheduleLimitError,
-  ScheduleNotFoundError,
-  ScheduleValidationError,
-} from '#gateway/features/schedules/protocol.js';
-import { WorkspaceError } from '#gateway/features/workspace/files.js';
 import { authorizeTool } from './guardrail.js';
+import { captureToolOutcome, checkedOutput, failed } from './tool-results.js';
 import type { RuntimeTool, ToolContext } from './tools.js';
 
 type Model = Pick<InferenceInput, 'tenantId' | 'provider' | 'accountId' | 'modelId'>;
@@ -39,17 +30,6 @@ type AuthorizationContext = {
   reference: string | null;
 };
 type ResolvedTool = { outcome: ToolOutcome; recorded?: boolean };
-
-const failed = (error: string): ToolOutcome => ({ output: { error }, isError: true });
-
-function checkedOutput(value: unknown): ToolOutcome {
-  const json = JSON.stringify(value ?? null);
-  if (Buffer.byteLength(json) > 64_000) return failed('The tool result exceeded the output limit.');
-
-  const output: unknown = JSON.parse(json);
-  const isError = typeof output === 'object' && output !== null && 'error' in output;
-  return { output, isError };
-}
 
 async function waitForBrowser(id: string, signal: AbortSignal): Promise<ResolvedTool> {
   for (;;) {
@@ -73,7 +53,8 @@ async function startPendingTool(
   authorization: AuthorizationContext,
   remainingPreviewBytes: number,
 ): Promise<ResolvedTool | null> {
-  const invocation = tool?.prepare(call.input);
+  const prepared = tool?.prepare(call.input);
+  const invocation = prepared && !('invalidArguments' in prepared) ? prepared : undefined;
   const allowed =
     !tool ||
     !invocation?.requiresAuthorization ||
@@ -92,11 +73,13 @@ async function startPendingTool(
 
   // The worker can lose its lease while evaluating authorization. Check the
   // lease and persist the start before doing anything that could have an effect.
-  if (!(await beginTool(context, call, command))) return null;
+  if (!(await beginTool(context, call, Boolean(invocation && allowed), command))) return null;
   context.signal.throwIfAborted();
 
   if (!tool) return { outcome: failed('This tool is unavailable in the current conversation.') };
-  if (!invocation) return { outcome: failed('The tool arguments do not match its schema.') };
+  if (prepared && 'invalidArguments' in prepared)
+    return { outcome: failed(prepared.invalidArguments) };
+  if (!invocation) return { outcome: failed('The tool could not prepare the call.') };
   if (!allowed) {
     return {
       outcome: failed('GuardRail rejected this action. User authorization could not be verified.'),
@@ -104,31 +87,11 @@ async function startPendingTool(
   }
   if ('browserCommand' in invocation) return waitForBrowser(call.id, context.signal);
 
-  try {
-    return {
-      outcome: checkedOutput(
-        await invocation.execute({ ...context, toolId: call.id, remainingPreviewBytes }),
-      ),
-    };
-  } catch (error) {
-    context.signal.throwIfAborted();
-    const known =
-      error instanceof MemoryError ||
-      error instanceof WorkspaceError ||
-      error instanceof MediaConfigurationError ||
-      error instanceof ChannelError ||
-      error instanceof ScheduleLimitError ||
-      error instanceof ScheduleNotFoundError ||
-      error instanceof ScheduleValidationError ||
-      error instanceof JianCloudError;
-    return {
-      outcome: failed(
-        known
-          ? error.message
-          : 'The tool could not complete the action. Verify its state before retrying.',
-      ),
-    };
-  }
+  return {
+    outcome: await captureToolOutcome(context.signal, () =>
+      invocation.execute({ ...context, toolId: call.id, remainingPreviewBytes }),
+    ),
+  };
 }
 
 async function recoverStartedTool(
@@ -147,8 +110,12 @@ async function recoverStartedTool(
   }
   if (call.name === 'wait_subagent') {
     const read = tool?.prepare(call.input);
-    if (read && !read.requiresAuthorization && 'execute' in read)
-      return { outcome: checkedOutput(await read.execute({ ...context, toolId: call.id })) };
+    if (read && 'execute' in read && !read.requiresAuthorization)
+      return {
+        outcome: await captureToolOutcome(context.signal, () =>
+          read.execute({ ...context, toolId: call.id }),
+        ),
+      };
   }
   return {
     outcome: failed(

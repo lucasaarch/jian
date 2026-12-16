@@ -55,7 +55,7 @@ export function turnRows({
     offset = end;
   };
 
-  // Only a visible attachment ends a block. Searches, edits and failed attempts stay grouped.
+  // Group consecutive tools until the agent speaks again or produces visible media.
   // The saved timestamps measure the entire turn, never each individual block.
   const shownMedia = new Set<string>();
   let start = 0;
@@ -77,8 +77,14 @@ export function turnRows({
     start = end;
   }
 
+  let visibleCalls = 0;
   for (const [index, call] of calls.entries()) {
     if (call.offset > visible.length) break;
+    visibleCalls = index + 1;
+    const previous = calls[index - 1];
+    if (index > start && previous && visible.slice(previous.offset, call.offset).trim()) {
+      activity(index, true);
+    }
     const mediaId = call.imageId ?? call.audioId ?? call.fileId;
     if (!mediaId || shownMedia.has(mediaId)) continue;
     shownMedia.add(mediaId);
@@ -102,7 +108,11 @@ export function turnRows({
       });
     }
   }
-  if (start < calls.length || (!saved && status)) activity(calls.length, saved);
+  const lastCall = calls[visibleCalls - 1];
+  const hasTextAfterTools = lastCall && Boolean(visible.slice(lastCall.offset).trim());
+  const hasOpenActivity = start < visibleCalls && !saved && !hasTextAfterTools;
+  if (start < visibleCalls) activity(visibleCalls, !hasOpenActivity);
   addText(visible.length);
+  if (!saved && !hasOpenActivity && status) activity(visibleCalls, false);
   return rows;
 }

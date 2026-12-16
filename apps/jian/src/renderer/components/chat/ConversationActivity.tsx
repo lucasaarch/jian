@@ -11,14 +11,18 @@ import {
 import { type ReactNode, useId, useState } from 'react';
 import {
   activitySources,
+  currentTool,
   generatedMediaError,
   isWebSearch,
+  reviewingResultsStatus,
   type ToolActivity,
+  thinkingStatus,
   toolCaption,
+  toolProgress,
 } from '../../lib/chat/activity';
 import type { ConversationRow } from '../../lib/chat/turnRows';
 import { Disclosure } from '../ui/Disclosure';
-import { ConversationStatusLabel } from './ConversationStatus';
+import { ShinyText } from '../ui/ShinyText';
 
 const MAX_RESULT_LENGTH = 12_000;
 const activityLine =
@@ -50,7 +54,7 @@ export function ConversationTurnActivity({
 
   const live = row.role === 'activity' && row.live;
   const status = row.role === 'activity' ? row.status : undefined;
-  const pending = live ? row.calls.findLast(({ result }) => !result) : undefined;
+  const pending = live ? currentTool(row.calls) : undefined;
   const groups: [ToolActivity, ...ToolActivity[]][] = [];
   for (const call of row.calls) {
     if (live && !call.result) continue;
@@ -62,9 +66,9 @@ export function ConversationTurnActivity({
 
   const progress =
     status ||
-    (pending
-      ? `${toolCaption(pending.name).active}${pending.query ? ` for ${pending.query}` : ''}…`
-      : fallbackStatus);
+    (pending && toolProgress({ name: pending.name, target: pending.query ?? pending.target })) ||
+    (fallbackStatus !== thinkingStatus ? fallbackStatus : undefined) ||
+    (live ? (groups.length ? reviewingResultsStatus : thinkingStatus) : fallbackStatus);
   const showSummary = row.role === 'duration' || groups.length > 1 || Boolean(progress);
   function disclosure(key: string, initiallyOpen = false, parent?: string): DisclosureState {
     const open = expanded.get(key) ?? initiallyOpen;
@@ -107,14 +111,19 @@ export function ConversationTurnActivity({
       {pending && !status ? (
         <LoaderCircle size={14} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" />
       ) : null}
-      <span role="status" className="truncate" title={pending?.query}>
-        <ConversationStatusLabel status={progress} />
+      <span aria-hidden="true" className="truncate" title={progress}>
+        <ShinyText text={progress} direction="right" className="max-w-full truncate align-bottom" />
       </span>
     </>
   ) : null;
   if (!activity)
     return indicator ? (
-      <p className={`${activityLine} text-[13px] text-muted`}>{indicator}</p>
+      <p className={`${activityLine} text-[13px] text-muted`}>
+        <span role="status" className="sr-only">
+          {progress}
+        </span>
+        {indicator}
+      </p>
     ) : null;
   if (!showSummary) return activity;
   return (
@@ -146,6 +155,11 @@ function WorkSummary({
   const id = useId();
   return (
     <div className="grid min-w-0 text-[13px] text-muted">
+      {progress ? (
+        <span role="status" className="sr-only">
+          {progress}
+        </span>
+      ) : null}
       <button
         type="button"
         aria-label={progress || undefined}

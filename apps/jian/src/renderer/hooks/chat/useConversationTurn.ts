@@ -6,6 +6,7 @@ import type {
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { llmApi } from '../../api/llm';
+import { reconnectingStatus } from '../../lib/chat/activity';
 import { conversationsQuery, refreshConversation } from '../../queries/conversations';
 import { markConversationRead } from '../../stores/conversationReadStore';
 import { useTurnActivityStore } from '../../stores/turnActivityStore';
@@ -29,7 +30,7 @@ export function useConversationTurn(composerFocus: number) {
     gatewayId: string,
     agentId: string,
     input: StreamConversationData['body'],
-    onEvent: (event: LlmStreamEvent) => void,
+    onEvent: (event: LlmStreamEvent) => string,
     onReconnect?: () => void,
     onStopFailure?: () => void,
   ) {
@@ -77,7 +78,10 @@ export function useConversationTurn(composerFocus: number) {
         agentId,
         { ...input, requestId, ...(answerBrowser ? { inspectorBrowser: true } : {}) },
         abort.signal,
-        onReconnect,
+        () => {
+          activity.reportStatus(key, reconnectingStatus);
+          onReconnect?.();
+        },
       )) {
         abort.signal.throwIfAborted();
         if (event.type === 'conversation') {
@@ -88,7 +92,7 @@ export function useConversationTurn(composerFocus: number) {
           await answerBrowser?.(event, conversationId);
           continue;
         }
-        onEvent(event);
+        activity.reportStatus(key, onEvent(event));
         if (event.type === 'error') throw new Error(event.error);
       }
     } finally {

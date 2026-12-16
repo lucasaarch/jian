@@ -52,8 +52,6 @@ export const agents = jian.table(
     tenantId: tenantId(),
     name: text('name').notNull(),
     instructions: text('instructions').notNull().default(''),
-    instructionsVersion: integer('instructions_version').notNull().default(1),
-    memoryVersion: integer('memory_version').notNull().default(0),
     avatar: text('avatar'),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: createdAt(),
@@ -606,7 +604,6 @@ export const agentMemories = jian.table(
     agentId: uuid('agent_id').notNull(),
     key: text('key').notNull(),
     content: text('content').notNull(),
-    version: integer('version').notNull().default(1),
     sourceConversationId: uuid('source_conversation_id').references(() => conversations.id, {
       onDelete: 'set null',
     }),

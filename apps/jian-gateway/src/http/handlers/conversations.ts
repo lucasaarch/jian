@@ -42,6 +42,7 @@ const summaryResponse = z.object({
   sources: conversationSources.optional(),
   lastCompletedAt: z.iso.datetime().optional(),
   status: z.enum(['idle', 'running', 'done', 'pending']),
+  activeTool: z.object({ name: z.string(), target: z.string().optional() }).optional(),
 });
 const messageResponse = z.object({
   id: z.uuid(),

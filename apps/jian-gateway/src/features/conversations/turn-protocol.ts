@@ -167,6 +167,7 @@ export const turnEventSchema = z.discriminatedUnion('type', [
     toolCallId: z.string(),
     toolName: z.string(),
     input: z.unknown(),
+    phase: z.enum(['queued', 'running']).optional(),
   }),
   z.object({
     type: z.literal('tool-result'),

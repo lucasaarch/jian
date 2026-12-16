@@ -63,13 +63,26 @@ export async function saveToolBatch(
     }));
     await tx.insert(calls).values(entries);
     await tx.update(runs).set(addUsage(run, usage)).where(eq(runs.id, turn.runId));
-    await appendFrames(tx, turn.runId, entries.map(callFrame));
+    await appendFrames(
+      tx,
+      turn.runId,
+      entries.map((call) => progressFrame(call, 'queued')),
+    );
     return true;
   });
 }
 
 function callFrame(call: Pick<SavedToolCall, 'callId' | 'name' | 'input'>): InferenceToolCall {
   return { type: 'tool-call', toolCallId: call.callId, toolName: call.name, input: call.input };
+}
+
+// The same call ID updates older clients' existing activity row and lets new
+// clients distinguish the queued proposal from the operation actually running.
+function progressFrame(
+  call: Pick<SavedToolCall, 'callId' | 'name' | 'input'>,
+  phase: 'queued' | 'running',
+): Extract<TurnStreamEvent, { type: 'tool-call' }> {
+  return { ...callFrame(call), phase };
 }
 
 function resultFrame(
@@ -84,7 +97,12 @@ function resultFrame(
   };
 }
 
-export async function beginTool(turn: OwnedTurn, call: SavedToolCall, command?: BrowserCommand) {
+export async function beginTool(
+  turn: OwnedTurn,
+  call: SavedToolCall,
+  reportProgress: boolean,
+  command?: BrowserCommand,
+) {
   return db.transaction(async (tx) => {
     if (!(await lockWritableTurn(tx, turn))) return false;
 
@@ -98,16 +116,15 @@ export async function beginTool(turn: OwnedTurn, call: SavedToolCall, command?: 
       .returning({ id: calls.id });
     if (!started) return false;
 
-    if (command) {
-      await appendFrames(tx, turn.runId, [
-        {
-          type: 'browser-request',
-          requestId: call.id,
-          conversationId: turn.conversationId,
-          command,
-        },
-      ]);
-    }
+    const frames: TurnStreamEvent[] = reportProgress ? [progressFrame(call, 'running')] : [];
+    if (command)
+      frames.push({
+        type: 'browser-request',
+        requestId: call.id,
+        conversationId: turn.conversationId,
+        command,
+      });
+    if (frames.length) await appendFrames(tx, turn.runId, frames);
     return true;
   });
 }
@@ -233,13 +250,21 @@ function groupByStep(steps: SavedToolCall[]) {
 }
 
 export function toolHistoryParts(draft: string, calls: SavedToolCall[]) {
-  const parts: NonNullable<Exclude<InferenceMessage['content'], string>> = [];
+  const parts: (
+    | ReturnType<typeof progressFrame>
+    | InferenceToolResult
+    | { type: 'text'; text: string }
+  )[] = [];
   let offset = 0;
   for (const batch of groupByStep(calls)) {
     const at = batch[0]?.textOffset ?? offset;
     if (at > offset) parts.push({ type: 'text', text: draft.slice(offset, at) });
     parts.push(
-      ...batch.map(callFrame),
+      ...batch.map((call) =>
+        call.status === 'done'
+          ? callFrame(call)
+          : progressFrame(call, call.status === 'running' ? 'running' : 'queued'),
+      ),
       ...batch.filter(({ status }) => status === 'done').map(resultFrame),
     );
     offset = at;

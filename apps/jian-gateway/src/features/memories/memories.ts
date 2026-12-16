@@ -1,7 +1,7 @@
 /**
  * Read and write the memories used by the Desktop and the agent's runtime
  * tools. Reads omit expired entries. Mutations lock the owning agent row to
- * serialize version checks, link limits, and changes across Gateway replicas.
+ * serialize expiration handling, link limits, and changes across Gateway replicas.
  */
 import { and, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import { agents, agentMemoryLinks as links, agentMemories as memories } from '#g
 
 export const memoryKey = z.string().regex(/^[a-z0-9_-]{1,100}$/);
 export const memoryKind = z.enum(['permanent', 'flash']);
+export const memoryWriteMode = z.enum(['create', 'update']);
 export const memoryQuery = z
   .string()
   .trim()
@@ -23,7 +24,6 @@ export const memoryWrite = z.strictObject({
     .max(4000)
     .regex(/\S/u)
     .refine((value) => !value.includes('\0')),
-  expectedVersion: z.number().int().min(0).max(2147483647),
   flash: z.boolean().optional(),
   expiresInHours: z.number().int().min(1).max(24).optional(),
 });
@@ -79,10 +79,9 @@ async function present(query: Query, scope: MemoryScope, rows: Memory[]) {
       : [],
   );
 
-  return rows.map(({ key, content, version, sourceConversationId, updatedAt, expiresAt }) => ({
+  return rows.map(({ key, content, sourceConversationId, updatedAt, expiresAt }) => ({
     key,
     content,
-    version,
     sourceConversationId,
     updatedAt: updatedAt.toISOString(),
     expiresAt: expiresAt?.toISOString() ?? null,
@@ -220,12 +219,19 @@ export async function readMemory(scope: MemoryScope, key: string) {
   return view(db, scope, await find(db, scope, key));
 }
 
-export function writeMemory(scope: MemoryScope, key: string, input: z.infer<typeof memoryWrite>) {
+export function writeMemory(
+  scope: MemoryScope,
+  key: string,
+  input: z.infer<typeof memoryWrite>,
+  mode?: z.infer<typeof memoryWriteMode>,
+) {
   return db.transaction(async (tx) => {
     await requireAgent(tx, scope, true);
     const current = await find(tx, scope, key);
-    if ((current?.version ?? 0) !== input.expectedVersion)
-      throw new MemoryError(409, 'The memory changed. Read its current version.');
+    // Desktop create and edit operate on different states. The tool can upsert by key.
+    if (mode === 'create' && current)
+      throw new MemoryError(409, 'A memory with this key already exists.');
+    if (mode === 'update' && !current) throw new MemoryError(404, 'Memory not found.');
     if (input.flash === false && input.expiresInHours !== undefined)
       throw new MemoryError(400, 'A permanent memory cannot expire.');
     const expiresAt =
@@ -234,18 +240,9 @@ export function writeMemory(scope: MemoryScope, key: string, input: z.infer<type
         : input.flash || input.expiresInHours !== undefined
           ? new Date(Date.now() + (input.expiresInHours ?? 24) * 3_600_000)
           : (current?.expiresAt ?? null);
-    // Allocate from the agent, so a refreshed key cannot reuse a version from
-    // before expiration or deletion. An old writer then always gets a conflict.
-    const [agent] = await tx
-      .update(agents)
-      .set({ memoryVersion: sql`${agents.memoryVersion} + 1` })
-      .where(and(eq(agents.id, scope.agentId), eq(agents.tenantId, scope.tenantId)))
-      .returning({ version: agents.memoryVersion });
-    if (!agent) throw new AgentNotFoundError();
     const values = {
       content: input.content.trim(),
       expiresAt,
-      version: agent.version,
       sourceConversationId: scope.conversationId ?? current?.sourceConversationId ?? null,
       updatedAt: new Date(),
     };
@@ -262,14 +259,14 @@ export function writeMemory(scope: MemoryScope, key: string, input: z.infer<type
   });
 }
 
-export function deleteMemory(scope: MemoryScope, key: string, version: number) {
+export function deleteMemory(scope: MemoryScope, key: string) {
   return db.transaction(async (tx) => {
     await requireAgent(tx, scope, true);
-    const row = await find(tx, scope, key);
-    if (!row) throw new MemoryError(404, 'Memory not found.');
-    if (row.version !== version)
-      throw new MemoryError(409, 'The memory changed. Read its current version.');
-    await tx.delete(memories).where(and(memoryScope(scope), eq(memories.key, key)));
+    const [deleted] = await tx
+      .delete(memories)
+      .where(and(memoryScope(scope), active(), eq(memories.key, key)))
+      .returning({ key: memories.key });
+    if (!deleted) throw new MemoryError(404, 'Memory not found.');
   });
 }
 

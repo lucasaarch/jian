@@ -332,7 +332,7 @@ test('the proxy forwards agent memory requests with their query and gateway cred
     ['GET', `${base}?offset=0&query=green+tea&kind=flash`],
     ['GET', `${base}/tea`],
     ['PUT', `${base}/tea/links/preferences`],
-    ['DELETE', `${base}/tea?expectedVersion=2`],
+    ['DELETE', `${base}/tea`],
   ]) {
     const response = await proxyGatewayRequest(
       new Request(`jian://app/gateways/local${path}`, { method }),
