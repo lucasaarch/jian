@@ -13,6 +13,7 @@ import { cloudTools } from '#gateway/features/cloud/tools.js';
 import { contextHistoryTools } from '#gateway/features/conversations/tool-history.js';
 import type { InferenceMessage } from '#gateway/features/inference/types.js';
 import { recentCallContext } from '#gateway/features/live-voice/history.js';
+import { liveVoiceTools } from '#gateway/features/live-voice/tools.js';
 import { listMcpConnections } from '#gateway/features/mcp/connections.js';
 import { mcpTools } from '#gateway/features/mcp/tools.js';
 import { mediaTools } from '#gateway/features/media/tools.js';
@@ -61,6 +62,7 @@ export async function toolsForTurn(
     ...media,
     ...utilityTools,
     ...contextHistoryTools,
+    ...liveVoiceTools(context),
     ...(thread && !thread.channel ? scheduleTools : []),
     ...(personalAccount ? personalWhatsAppTools : []),
     ...workspaceTools(context),

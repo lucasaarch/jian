@@ -17,7 +17,8 @@ import {
   liveVoices,
   startLiveVoice,
 } from '#gateway/features/live-voice/protocol.js';
-import { findLiveSession, startLiveSession } from '#gateway/features/live-voice/sessions.js';
+import { findLiveSession } from '#gateway/features/live-voice/registry.js';
+import { startLiveSession } from '#gateway/features/live-voice/sessions.js';
 import { MediaConfigurationError } from '#gateway/features/media/types.js';
 import { speechLanguageName } from '#gateway/features/media/voices.js';
 import { ProviderSelectionError } from '#gateway/features/providers/accounts.js';

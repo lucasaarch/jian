@@ -26,32 +26,21 @@ import {
   supportsLiveVoice,
 } from './protocol.js';
 import { connectVoiceProvider } from './providers/connection.js';
+import {
+  activeLiveSessions,
+  type LiveSession,
+  registerLiveSession,
+  removeLiveSession,
+} from './registry.js';
 import { createTranscript, type LiveMessageContent, liveMessageText } from './transcript.js';
 
-const active = new Map<string, Session>();
 const connecting = new Map<string, AbortController>();
 let closing = false;
-
-type Session = {
-  tenantId: string;
-  signal: AbortSignal;
-  audio(data: string): void;
-  message(
-    id: string,
-    content: LiveMessageContent,
-  ): Promise<{ conversationId: string; delegated: boolean }>;
-  finish(): Promise<{ conversationId: string }>;
-};
-
-export function findLiveSession(tenantId: string, callId: string) {
-  const session = active.get(callId);
-  return session?.tenantId === tenantId ? session : undefined;
-}
 
 export function stopLiveSessions() {
   closing = true;
   for (const controller of connecting.values()) controller.abort();
-  for (const session of active.values()) void session.finish().catch(() => {});
+  for (const session of activeLiveSessions()) void session.finish().catch(() => {});
 }
 
 export async function startLiveSession(
@@ -65,7 +54,7 @@ export async function startLiveSession(
   if (closing) throw new LiveVoiceError(503, 'The Gateway is shutting down.');
   if (
     connecting.has(tenantId) ||
-    [...active.values()].some((session) => session.tenantId === tenantId)
+    [...activeLiveSessions()].some((session) => session.tenantId === tenantId)
   )
     throw new LiveVoiceError(409, 'End the current live session before starting another.');
 
@@ -86,7 +75,7 @@ export async function startLiveSession(
       emit,
       cloudAccess,
     });
-    active.set(callId, session);
+    registerLiveSession(callId, session);
     signal.addEventListener('abort', () => void session.finish().catch(() => {}), { once: true });
     if (signal.aborted) void session.finish().catch(() => {});
     return session;
@@ -116,7 +105,7 @@ async function connect({
   controller,
   emit,
   cloudAccess,
-}: Connection): Promise<Session> {
+}: Connection): Promise<LiveSession> {
   const { agentId, conversationId, voiceId, provider, language } = input;
   const agent = await readTurnAgent({ tenantId, agentId });
   const defaults = (await readAgentDefaults(db, tenantId, agentId))?.effective;
@@ -260,6 +249,8 @@ async function connect({
   let finished: Promise<{ conversationId: string }> | undefined;
   return {
     tenantId,
+    agentId,
+    conversationId: history.conversationId,
     signal,
     audio: socket.audio,
     async message(id, content) {
@@ -321,7 +312,7 @@ async function connect({
             .catch(() => warn('Could not update the live call summary status'));
         }
         return { conversationId: history.conversationId };
-      })().finally(() => active.delete(callId));
+      })().finally(() => removeLiveSession(callId));
       return finished;
     },
   };
