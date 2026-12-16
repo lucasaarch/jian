@@ -6,6 +6,7 @@
  */
 import { setTimeout as delay } from 'node:timers/promises';
 import { recoverWorkerCall } from '#gateway/features/autonomy/workers.js';
+import { ChannelError } from '#gateway/features/channels/protocol.js';
 import { JianCloudError } from '#gateway/features/cloud/cloud.js';
 import {
   beginTool,
@@ -16,10 +17,15 @@ import {
 } from '#gateway/features/conversations/tool-steps.js';
 import { type OwnedTurn, readTurnControl } from '#gateway/features/conversations/turn-state.js';
 import type { InferenceInput, InferenceMessage } from '#gateway/features/inference/types.js';
-import { previewByteLimit } from '#gateway/features/media/inspection.js';
+import { previewByteLimit, previewTools } from '#gateway/features/media/inspection.js';
 import { recoverGeneratedFile } from '#gateway/features/media/storage.js';
 import { MediaConfigurationError } from '#gateway/features/media/types.js';
 import { MemoryError } from '#gateway/features/memories/memories.js';
+import {
+  ScheduleLimitError,
+  ScheduleNotFoundError,
+  ScheduleValidationError,
+} from '#gateway/features/schedules/protocol.js';
 import { WorkspaceError } from '#gateway/features/workspace/files.js';
 import { authorizeTool } from './guardrail.js';
 import type { RuntimeTool, ToolContext } from './tools.js';
@@ -110,6 +116,10 @@ async function startPendingTool(
       error instanceof MemoryError ||
       error instanceof WorkspaceError ||
       error instanceof MediaConfigurationError ||
+      error instanceof ChannelError ||
+      error instanceof ScheduleLimitError ||
+      error instanceof ScheduleNotFoundError ||
+      error instanceof ScheduleValidationError ||
       error instanceof JianCloudError;
     return {
       outcome: failed(
@@ -161,7 +171,7 @@ export async function executePendingTools(
   const previewBytesByStep = new Map<number, number>();
   function countPreview(call: SavedToolCall, output: unknown) {
     if (
-      call.name !== 'read_conversation_file' ||
+      !previewTools.has(call.name) ||
       !output ||
       typeof output !== 'object' ||
       !('previewBytes' in output) ||

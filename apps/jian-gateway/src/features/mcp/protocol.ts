@@ -22,6 +22,42 @@ const mcpOptions = z.object({
   tools: z.array(z.string().min(1).max(120)).max(512).optional(),
 });
 
+const reservedHeaders = new Set([
+  'accept',
+  'connection',
+  'content-length',
+  'content-type',
+  'cookie',
+  'forwarded',
+  'host',
+  'mcp-protocol-version',
+  'mcp-session-id',
+  'proxy-authorization',
+  'transfer-encoding',
+]);
+const header = z
+  .string()
+  .max(128)
+  .regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/)
+  .refine(
+    (value) =>
+      !reservedHeaders.has(value.toLowerCase()) && !value.toLowerCase().startsWith('x-forwarded-'),
+  );
+const headers = z
+  .record(
+    header,
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(4096)
+      .regex(/^[\t\x20-\x7e]+$/),
+  )
+  .refine((value) => {
+    const keys = Object.keys(value).map((name) => name.toLowerCase());
+    return keys.length > 0 && keys.length <= 16 && keys.length === new Set(keys).size;
+  }, 'Provide up to 16 distinct credential headers.');
+
 export const mcpServerSpec = mcpOptions
   .extend({
     url: httpUrl,
@@ -31,6 +67,7 @@ export const mcpServerSpec = mcpOptions
       .min(8)
       .max(4_096)
       .optional(),
+    headers: headers.optional(),
   })
   .strict();
 
@@ -55,3 +92,21 @@ export const stdioMcpServerSpec = mcpOptions
 
 export const mcpConnectionSchema = z.union([mcpServerSpec, stdioMcpServerSpec]);
 export type McpConnection = z.infer<typeof mcpConnectionSchema>;
+
+export const storedMcpConnection = z.union([
+  mcpServerSpec.extend({ oauthId: z.uuid() }),
+  stdioMcpServerSpec,
+  mcpServerSpec,
+]);
+export type StoredMcpConnection = z.infer<typeof storedMcpConnection>;
+export const startMcpOAuthSchema = mcpServerSpec.pick({ name: true, url: true }).extend({
+  redirectUri: z
+    .string()
+    .max(256)
+    .regex(/^http:\/\/127\.0\.0\.1:\d{1,5}\/oauth\/[a-f0-9]{32}$/),
+});
+export const completeMcpOAuthSchema = z.strictObject({
+  code: z.string().min(1).max(8192),
+  state: z.string().regex(/^[a-f0-9]{64}$/),
+  issuer: z.url().max(2048).optional(),
+});

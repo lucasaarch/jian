@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback } from 'react';
+import { useCallback } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
 import { type RequestAgentAction, useAgentActions } from '../../hooks/agents/useAgentActions';
 import type { WorkspaceAgent, WorkspaceGateway } from '../../hooks/workspace/useWorkspaceAgents';
@@ -17,7 +17,6 @@ interface AgentListProps {
   onSelect: (agent: WorkspaceAgent) => void;
   onNewChat: (agent: WorkspaceAgent) => void;
   onCreate: (gateway: GatewayConnection) => void;
-  groups?: ReactNode;
 }
 
 export function AgentList({
@@ -29,7 +28,6 @@ export function AgentList({
   onSelect,
   onNewChat,
   onCreate,
-  groups,
 }: AgentListProps) {
   const { active, open, close, finishClosing } = useAgentActions(gateways);
   const onAction = useCallback<RequestAgentAction>(
@@ -59,7 +57,6 @@ export function AgentList({
           ))}
         </div>
       </SidebarGroup>
-      {groups}
       {active ? (
         <AgentActionDialog
           key={JSON.stringify([active.action, active.agent.gatewayId, active.agent.id])}

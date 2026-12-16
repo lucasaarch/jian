@@ -17,13 +17,14 @@ export const previewFormats = new Set([
   'application/pdf',
 ]);
 export const previewByteLimit = 10_000_000;
+export const previewTools = new Set(['read_conversation_file', 'read_personal_whatsapp_media']);
 
 export async function inspectRecentFiles(scope: ConversationScope, steps: SavedToolCall[]) {
   const latest = steps.at(-1)?.step;
   const parts: InferenceContentPart[] = [];
   let bytes = 0;
   for (const call of steps) {
-    if (call.step !== latest || call.name !== 'read_conversation_file' || call.isError) continue;
+    if (call.step !== latest || !previewTools.has(call.name) || call.isError) continue;
     const output = call.output;
     if (
       !output ||

@@ -9,8 +9,7 @@
     "skipLibCheck": true,
     "types": ["node"],
     "paths": {
-      "#gateway/*": ["./src/*"],
-      "@bench/*": ["./bench/*"]
+      "#gateway/*": ["./src/*"]
     },
     "rootDir": ".",
     "outDir": "dist"

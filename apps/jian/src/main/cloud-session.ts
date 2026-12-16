@@ -2,11 +2,11 @@
  * The main process is the OAuth client and owns the encrypted session. The renderer can
  * start or end sign-in and query public state. Cloud and Gateway bearer tokens stay here.
  */
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import type { CloudAccountState, GatewayConnection } from '../shared/desktop';
 import type { GatewayTarget, GatewayVault } from './gateway-registry';
+import { listenForOAuthCallback } from './oauth-loopback';
 
 const clientId = 'jian-desktop';
 const callbackPath = '/oauth/callback';
@@ -132,7 +132,13 @@ export function createCloudSession({
       const state = randomBytes(32).toString('base64url');
       const verifier = randomBytes(32).toString('base64url');
       const timeout = AbortSignal.any([flow.signal, AbortSignal.timeout(10 * 60_000)]);
-      const callback = await listenForCode(state, timeout);
+      const callback = await listenForOAuthCallback({
+        pathname: callbackPath,
+        signal: timeout,
+        state: () => state,
+        interrupted: 'Jian Cloud sign-in did not finish in time.',
+        rejected: 'Jian Cloud sign-in was cancelled.',
+      });
       const url = new URL('/oauth/authorize', issuer);
       url.search = new URLSearchParams({
         client_id: clientId,
@@ -143,7 +149,7 @@ export function createCloudSession({
         code_challenge_method: 'S256',
       }).toString();
       await openBrowser(url.href);
-      const code = await callback.code;
+      const { code } = await callback.result;
       const next = await tokenRequest(
         {
           grant_type: 'authorization_code',
@@ -248,71 +254,6 @@ export function createCloudSession({
 }
 
 export type CloudSession = ReturnType<typeof createCloudSession>;
-
-/** Bind only IPv4 loopback. Check the exact path, Host, and state before consuming the callback. */
-async function listenForCode(state: string, signal: AbortSignal) {
-  signal.throwIfAborted();
-  let redirectUri = '';
-  let settle!: (value: string) => void;
-  let reject!: (error: unknown) => void;
-  const code = new Promise<string>((resolve, fail) => {
-    settle = resolve;
-    reject = fail;
-  });
-  // A browser may complete or the signal may abort before the caller awaits openBrowser.
-  void code.catch(() => {});
-  const server = createServer((request, response) => {
-    const expected = new URL(redirectUri);
-    const received = URL.parse(request.url ?? '/', expected.origin);
-    const returnedState = Buffer.from(received?.searchParams.get('state') ?? '');
-    const expectedState = Buffer.from(state);
-    if (
-      request.method !== 'GET' ||
-      request.headers.host !== expected.host ||
-      received?.origin !== expected.origin ||
-      received.pathname !== callbackPath ||
-      returnedState.length !== expectedState.length ||
-      !timingSafeEqual(returnedState, expectedState)
-    ) {
-      response.writeHead(404).end();
-      return;
-    }
-
-    const authorizationCode = received.searchParams.get('code');
-    response
-      .writeHead(authorizationCode ? 200 : 400, {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'Referrer-Policy': 'no-referrer',
-        Connection: 'close',
-      })
-      .end(
-        authorizationCode ? 'Sign-in complete. Return to Jian.' : 'Sign-in failed. Return to Jian.',
-      );
-    if (authorizationCode) settle(authorizationCode);
-    else reject(new Error('Jian Cloud sign-in was cancelled.'));
-    server.close();
-  });
-  await new Promise<void>((resolve, fail) => {
-    server.once('error', fail);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') {
-    server.close();
-    throw new Error('Could not start the Jian Cloud sign-in callback.');
-  }
-  redirectUri = `http://127.0.0.1:${address.port}${callbackPath}`;
-  const abort = () => {
-    server.close();
-    server.closeAllConnections();
-    reject(new Error('Jian Cloud sign-in did not finish in time.'));
-  };
-  signal.addEventListener('abort', abort, { once: true });
-  if (signal.aborted) abort();
-  server.once('close', () => signal.removeEventListener('abort', abort));
-  return { redirectUri, code };
-}
 
 function parseSession(value: unknown): Session {
   if (

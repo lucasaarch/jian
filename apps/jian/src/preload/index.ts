@@ -9,6 +9,11 @@ import type {
 } from '../shared/desktop';
 
 const bridge: DesktopBridge = {
+  mcpOAuth: {
+    prepare: () => ipcRenderer.invoke('mcp-oauth:prepare'),
+    authorize: (id, url) => ipcRenderer.invoke('mcp-oauth:authorize', id, url),
+    cancel: (id) => ipcRenderer.invoke('mcp-oauth:cancel', id),
+  },
   browser: {
     control: (key, requestId, command) =>
       ipcRenderer.invoke('inspector-browser:control', key, requestId, command),

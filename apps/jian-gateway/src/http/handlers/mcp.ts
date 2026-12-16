@@ -12,10 +12,18 @@ import {
   connectMcp,
   disconnectMcp,
   listMcpConnections,
+  localProcessesAllowed,
+  McpConnectionError,
   readMcpConnection,
 } from '#gateway/features/mcp/connections.js';
+import { completeMcpOAuth, McpOAuthError, startMcpOAuth } from '#gateway/features/mcp/oauth.js';
 import { officialPlugins } from '#gateway/features/mcp/official-plugins.js';
-import { mcpServerSpec } from '#gateway/features/mcp/protocol.js';
+import {
+  completeMcpOAuthSchema,
+  mcpConnectionSchema,
+  mcpServerSpec,
+  startMcpOAuthSchema,
+} from '#gateway/features/mcp/protocol.js';
 import {
   errorResponseSchema,
   httpError,
@@ -53,7 +61,7 @@ const listSchema = {
 const connectSchema = {
   ...local,
   operationId: 'connectLocalMcpServer',
-  body: mcpServerSpec,
+  body: mcpConnectionSchema,
   response: { ...errors, 201: named },
 };
 const disconnectSchema = {
@@ -121,6 +129,35 @@ const tenantDisconnectSchema = {
   'x-jian-desktop': 'gateway',
   operationId: 'disconnectTenantMcpServer',
 };
+const capabilitiesSchema = {
+  operationId: 'readMcpCapabilities',
+  response: {
+    ...errors,
+    200: z.object({ stdio: z.boolean(), httpAuthenticationRequired: z.boolean() }),
+  },
+};
+const startOAuthSchema = {
+  operationId: 'startMcpOAuth',
+  body: startMcpOAuthSchema,
+  response: { ...errors, 200: z.object({ id: z.uuid(), authorizationUrl: z.url() }) },
+};
+const completeOAuthSchema = {
+  operationId: 'completeMcpOAuth',
+  params: z.object({ id: z.uuid() }),
+  body: completeMcpOAuthSchema,
+  response: { ...errors, 200: named },
+};
+
+async function connectionResult<T>(reply: FastifyReply, action: () => Promise<T>) {
+  try {
+    return await action();
+  } catch (error) {
+    if (error instanceof McpConnectionError) return reply.code(400).send({ error: error.message });
+    if (error instanceof McpOAuthError)
+      return reply.code(error.status).send({ error: error.message });
+    throw error;
+  }
+}
 
 function requireLocal(request: FastifyRequest, reply: FastifyReply) {
   if (!request.tenantId) {
@@ -148,11 +185,13 @@ const list: RouteHandler<typeof listSchema> = async (request, reply) => {
 };
 const connect: RouteHandler<typeof connectSchema> = async (request, reply) => {
   if (!requireLocal(request, reply)) return;
-  if (!(await connectMcp('local', request.body)))
-    return reply
-      .code(409)
-      .send({ error: 'This name is already used or the connection limit was reached.' });
-  return reply.code(201).send({ name: request.body.name });
+  return connectionResult(reply, async () => {
+    if (!(await connectMcp('local', request.body)))
+      return reply
+        .code(409)
+        .send({ error: 'This name is already used or the connection limit was reached.' });
+    return reply.code(201).send({ name: request.body.name });
+  });
 };
 const remove: RouteHandler<typeof disconnectSchema> = async (request, reply) => {
   if (!requireLocal(request, reply)) return;
@@ -205,18 +244,41 @@ const tenantList: RouteHandler<typeof tenantListSchema> = async (request, reply)
   return listForTenant(request.tenantId);
 };
 const tenantConnect: RouteHandler<typeof tenantConnectSchema> = async (request, reply) => {
-  if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
-  if (!(await connectMcp(request.tenantId, request.body)))
-    return reply
-      .code(409)
-      .send({ error: 'This name is already used or the connection limit was reached.' });
-  return reply.code(201).send({ name: request.body.name });
+  const { tenantId, body } = request;
+  if (!tenantId) return reply.code(401).send(httpError.unauthorized);
+  return connectionResult(reply, async () => {
+    if (!(await connectMcp(tenantId, body)))
+      return reply
+        .code(409)
+        .send({ error: 'This name is already used or the connection limit was reached.' });
+    return reply.code(201).send({ name: body.name });
+  });
 };
 const tenantDisconnect: RouteHandler<typeof tenantDisconnectSchema> = async (request, reply) => {
   if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
   if (!(await disconnectMcp(request.tenantId, request.params.name)))
     return reply.code(404).send(httpError.notFound);
   return { removed: true as const };
+};
+const capabilities: RouteHandler<typeof capabilitiesSchema> = async ({ tenantId }, reply) => {
+  if (!tenantId) return reply.code(401).send(httpError.unauthorized);
+  return {
+    stdio: localProcessesAllowed(tenantId),
+    httpAuthenticationRequired: config.TENANCY_MODE === 'cloud',
+  };
+};
+const startOAuth: RouteHandler<typeof startOAuthSchema> = async ({ tenantId, body }, reply) => {
+  if (!tenantId) return reply.code(401).send(httpError.unauthorized);
+  reply.header('Cache-Control', 'no-store');
+  return connectionResult(reply, () => startMcpOAuth(tenantId, body));
+};
+const completeOAuth: RouteHandler<typeof completeOAuthSchema> = async (
+  { tenantId, params, body },
+  reply,
+) => {
+  if (!tenantId) return reply.code(401).send(httpError.unauthorized);
+  reply.header('Cache-Control', 'no-store');
+  return connectionResult(reply, () => completeMcpOAuth({ tenantId, id: params.id }, body));
 };
 export const mcpEndpoints = {
   list: { schema: listSchema, handler: list },
@@ -230,4 +292,7 @@ export const mcpEndpoints = {
   tenantList: { schema: tenantListSchema, handler: tenantList },
   tenantConnect: { schema: tenantConnectSchema, handler: tenantConnect },
   tenantDisconnect: { schema: tenantDisconnectSchema, handler: tenantDisconnect },
+  capabilities: { schema: capabilitiesSchema, handler: capabilities },
+  startOAuth: { schema: startOAuthSchema, handler: startOAuth },
+  completeOAuth: { schema: completeOAuthSchema, handler: completeOAuth },
 };

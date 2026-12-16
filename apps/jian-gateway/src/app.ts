@@ -4,6 +4,7 @@
  */
 import { config } from './config.js';
 import { processDatabase } from './database/default.js';
+import { startBackgroundWorkers, stopBackgroundWorkers } from './features/background/worker.js';
 import { startTurnWorker, stopTurnWorker } from './features/conversations/turns.js';
 import { stopLiveSessions } from './features/live-voice/sessions.js';
 import { prepareLocalTenant } from './features/tenants.js';
@@ -53,6 +54,7 @@ export function createJianApp() {
     }
     http.deviceLogins.start(() => warn('Provider device login polling failed'));
     startTurnWorker(replicas?.admitWork);
+    startBackgroundWorkers(replicas?.admitWork);
     info('Jian Gateway started', { address });
     return address;
   }
@@ -63,6 +65,7 @@ export function createJianApp() {
 
     stopStreams();
     try {
+      await stopBackgroundWorkers();
       await replicas?.drain();
       await http.deviceLogins.stop();
       await stopTurnWorker();

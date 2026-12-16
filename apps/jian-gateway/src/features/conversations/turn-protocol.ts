@@ -48,15 +48,14 @@ const toolResultPart = z.object({
   output: z.unknown(),
   isError: z.boolean().optional(),
 });
+export const conversationContentPart = z.discriminatedUnion('type', [
+  textPart,
+  imagePart,
+  filePart,
+]);
 const userMessage = z.object({
   role: z.literal('user'),
-  content: z.union([
-    z.string().max(200_000),
-    z
-      .array(z.discriminatedUnion('type', [textPart, imagePart, filePart]))
-      .min(1)
-      .max(100),
-  ]),
+  content: z.union([z.string().max(200_000), z.array(conversationContentPart).min(1).max(100)]),
 });
 const assistantMessage = z.object({
   role: z.literal('assistant'),

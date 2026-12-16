@@ -77,6 +77,7 @@ import {
 } from '#gateway/features/providers/accounts.js';
 import { runtimeInstructions, toolsForTurn } from '#gateway/features/runtime/catalog.js';
 import { executePendingTools } from '#gateway/features/runtime/execute-tools.js';
+import { gatewayTenant } from '#gateway/features/tenants.js';
 import { info, warn } from '#gateway/logger.js';
 import { conversations } from '#gateway/schema.js';
 import { conversationSources } from './protocol.js';
@@ -228,7 +229,7 @@ export async function startTurn(
 }
 
 async function reserve(tenantId: string) {
-  if (!maintenanceTimer || stopping.signal.aborted) return;
+  if (!maintenanceTimer || stopping.signal.aborted || !gatewayTenant(tenantId)) return;
   if (!admitWork) return { signal: stopping.signal, release() {} };
 
   try {

@@ -4,14 +4,25 @@
  * audience. The token identifies the tenant already authorized by Cloud.
  */
 import { timingSafeEqual } from 'node:crypto';
+import { eq, ne } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import type { JianGatewayConfig } from '#gateway/config.js';
+import { config, type JianGatewayConfig } from '#gateway/config.js';
 import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
 import { initializeTenantAgent } from '#gateway/features/agents/management.js';
 import { tenants } from '#gateway/schema.js';
 
 const localTenantId = 'local';
 const defaultIssuer = 'https://cloud.usejian.app';
+
+/** Background workers must follow the same tenancy boundary as HTTP authentication. */
+export function gatewayTenant(tenantId: string) {
+  return config.TENANCY_MODE === 'local' ? tenantId === localTenantId : tenantId !== localTenantId;
+}
+
+export function gatewayTenantScope(column: AnyPgColumn) {
+  return config.TENANCY_MODE === 'local' ? eq(column, localTenantId) : ne(column, localTenantId);
+}
 
 /** Persist an already authenticated tenant before its first tenant-scoped write. */
 export async function ensureTenantRow(tx: JianTransaction, tenantId: string) {

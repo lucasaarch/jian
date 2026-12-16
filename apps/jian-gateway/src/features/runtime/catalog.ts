@@ -3,6 +3,8 @@
  * capabilities it can actually use. The conversation worker builds this catalog
  * again on recovery and checks each saved call against the current connections.
  */
+import { and, eq } from 'drizzle-orm';
+import { db } from '#gateway/database/default.js';
 import { instructionTools } from '#gateway/features/agents/tools.js';
 import { autonomyTools } from '#gateway/features/autonomy/tools.js';
 import { browserTools } from '#gateway/features/browser/tools.js';
@@ -15,11 +17,15 @@ import { mcpTools } from '#gateway/features/mcp/tools.js';
 import { mediaTools } from '#gateway/features/media/tools.js';
 import { recallMemories } from '#gateway/features/memories/memories.js';
 import { memoryTools } from '#gateway/features/memories/tools.js';
+import { linkedPersonalAccount } from '#gateway/features/plugins/whatsapp/conversations.js';
+import { personalWhatsAppTools } from '#gateway/features/plugins/whatsapp/tools.js';
+import { scheduleTools } from '#gateway/features/schedules/tools.js';
 import { hasWebSearch } from '#gateway/features/search/search.js';
 import { webSearchTools } from '#gateway/features/search/tools.js';
 import { availableBuiltinSkills } from '#gateway/features/skills/builtins.js';
 import { skillTools } from '#gateway/features/skills/tools.js';
 import { workspaceTools } from '#gateway/features/workspace/tools.js';
+import { conversations } from '#gateway/schema.js';
 import { type RuntimeTool, type ToolContext, utilityTools } from './tools.js';
 
 export async function toolsForTurn(
@@ -27,12 +33,23 @@ export async function toolsForTurn(
   inspectorBrowser: boolean,
 ): Promise<RuntimeTool[]> {
   const { tenantId, agentId } = context;
-  const [connections, search, cloud, media] = await Promise.all([
+  const [connections, search, cloud, media, personalAccount, [thread]] = await Promise.all([
     listMcpConnections(tenantId),
     hasWebSearch(tenantId, agentId),
     context.cloudAccess?.().then((token) => cloudConfigured(tenantId, token)) ??
       cloudConfigured(tenantId),
     mediaTools(context),
+    linkedPersonalAccount(context),
+    db
+      .select({ channel: conversations.channel })
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.tenantId, tenantId),
+          eq(conversations.agentId, agentId),
+          eq(conversations.id, context.conversationId),
+        ),
+      ),
   ]);
   const tools = [
     ...instructionTools,
@@ -40,6 +57,8 @@ export async function toolsForTurn(
     ...memoryTools,
     ...media,
     ...utilityTools,
+    ...(thread && !thread.channel ? scheduleTools : []),
+    ...(personalAccount ? personalWhatsAppTools : []),
     ...workspaceTools(context),
     ...(inspectorBrowser ? browserTools : []),
     ...(connections.length ? mcpTools : []),

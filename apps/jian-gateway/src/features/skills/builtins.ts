@@ -1,5 +1,21 @@
 /** Built-ins describe tools active in Gateway V2. Optional skills require the matching tool. */
+import { personalWhatsAppSkill } from '#gateway/features/plugins/whatsapp/skill.js';
+
 export const builtinSkills = [
+  {
+    ...personalWhatsAppSkill({ media: true, sendFiles: true }),
+    tool: 'list_personal_whatsapp',
+  },
+  {
+    name: 'scheduling',
+    tool: 'manage_schedules',
+    description: 'Schedule the agent to do work in a new or existing conversation.',
+    instructions: [
+      'Use manage_schedules for requested deferred or recurring work. Translate relative times and dates using the caller’s timezone.',
+      'Use at for one occurrence or a five-field cron expression for recurrence. Select an existing conversation when the work depends on its context.',
+      'Use history to check execution results. A queued job means the Gateway accepted the task, not that it completed.',
+    ].join('\n'),
+  },
   {
     name: 'autonomous-work',
     tool: 'set_session_objective',

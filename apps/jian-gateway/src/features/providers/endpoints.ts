@@ -1,7 +1,7 @@
-import type { ChatProviderKind } from '#gateway/core/providers/provider.js';
+import type { ChatProvider } from '#gateway/features/models/contracts.js';
 
 /** Fixed API bases shared by model discovery and chat inference adapters. */
-export const providerApiBases: Record<Exclude<ChatProviderKind, 'openai-compatible'>, string> = {
+export const providerApiBases: Record<Exclude<ChatProvider, 'openai-compatible'>, string> = {
   openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com/v1',
   google: 'https://generativelanguage.googleapis.com/v1beta',

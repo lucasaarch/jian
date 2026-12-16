@@ -46,8 +46,19 @@ export interface ConversationNotice extends NotificationTarget {
   viewing: boolean;
 }
 
+export interface McpOAuthResult {
+  code: string;
+  state: string;
+  issuer?: string;
+}
+
 export interface DesktopBridge {
   browser?: InspectorBrowserBridge;
+  mcpOAuth?: {
+    prepare(): Promise<{ id: string; redirectUri: string }>;
+    authorize(id: string, authorizationUrl: string): Promise<McpOAuthResult>;
+    cancel(id: string): Promise<void>;
+  };
   appVersion(): Promise<string>;
   preferences(): Promise<DesktopPreferences>;
   setPreference(key: DesktopPreference, checked: boolean): Promise<DesktopPreferences>;

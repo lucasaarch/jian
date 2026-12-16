@@ -152,6 +152,7 @@ export async function listConversations(
       createdAt: conversations.createdAt,
       archivedAt: conversations.archivedAt,
       sources: conversations.sources,
+      channel: conversations.channel,
       lastCompletedAt: conversations.lastCompletedAt,
     })
     .from(conversations)
@@ -202,6 +203,7 @@ export async function listConversations(
       title: row.title,
       createdAt: row.createdAt.toISOString(),
       archived: row.archivedAt !== null,
+      ...(row.channel ? { channel: row.channel } : {}),
       ...(savedSources.success ? { sources: savedSources.data } : {}),
       ...(row.lastCompletedAt ? { lastCompletedAt: row.lastCompletedAt.toISOString() } : {}),
       status: statusByConversation.get(row.id) ?? 'idle',

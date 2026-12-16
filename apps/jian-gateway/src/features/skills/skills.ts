@@ -8,6 +8,8 @@ import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { db } from '#gateway/database/default.js';
 import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
+import { pairedPersonalAccount } from '#gateway/features/plugins/whatsapp/account.js';
+import { personalWhatsAppSkillName } from '#gateway/features/plugins/whatsapp/skill.js';
 import { ensureTenantRow } from '#gateway/features/tenants.js';
 import {
   agents,
@@ -146,12 +148,14 @@ async function disabledNames({ tenantId, agentId }: Scope) {
   return new Set(rows.map(({ name }) => name));
 }
 function builtinSummaries() {
-  return builtinSkills.map(({ name, description }) => ({
-    name,
-    description,
-    available: true,
-    source: 'built-in' as const,
-  }));
+  return builtinSkills
+    .filter(({ name }) => name !== personalWhatsAppSkillName)
+    .map(({ name, description }) => ({
+      name,
+      description,
+      available: true,
+      source: 'built-in' as const,
+    }));
 }
 
 export async function listAgentSkills(tenantId: string, agentId: string, offset: number) {
@@ -160,7 +164,7 @@ export async function listAgentSkills(tenantId: string, agentId: string, offset:
     .from(agents)
     .where(and(eq(agents.tenantId, tenantId), eq(agents.id, agentId)));
   if (!agent) throw new AgentNotFoundError();
-  const [rows, hidden] = await Promise.all([
+  const [rows, hidden, personalWhatsApp] = await Promise.all([
     db
       .select()
       .from(skills)
@@ -169,6 +173,7 @@ export async function listAgentSkills(tenantId: string, agentId: string, offset:
       .limit(31)
       .offset(offset),
     disabledNames({ tenantId, agentId }),
+    offset === 0 ? pairedPersonalAccount({ tenantId, agentId }) : undefined,
   ]);
   return {
     skills: rows.slice(0, 30).map(({ name, description, available }) => ({
@@ -178,7 +183,11 @@ export async function listAgentSkills(tenantId: string, agentId: string, offset:
       enabled: !hidden.has(name),
     })),
     builtins:
-      offset === 0 ? builtinSkills.map(({ name, description }) => ({ name, description })) : [],
+      offset === 0
+        ? builtinSkills
+            .filter(({ name }) => name !== personalWhatsAppSkillName || Boolean(personalWhatsApp))
+            .map(({ name, description }) => ({ name, description }))
+        : [],
     nextOffset: rows.length > 30 ? offset + 30 : null,
   };
 }

@@ -223,6 +223,17 @@ export const turnStatus = jian.enum('turn_status', [
   'interrupted',
 ]);
 
+export const turnReasoningEffort = jian.enum('turn_reasoning_effort', [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+]);
+
 /** Sources are selected by the Desktop when it creates a conversation. */
 export type ConversationSources =
   | { kind: 'folders'; folders: string[] }
@@ -242,6 +253,12 @@ export const conversations = jian.table(
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     lastCompletedAt: timestamp('last_completed_at', { withTimezone: true }),
     mediaIndexed: boolean('media_indexed').notNull().default(false),
+    channel: text('channel').$type<'whatsapp' | 'telegram'>(),
+    channelProvider: providerKind('channel_provider'),
+    channelAccountId: uuid('channel_account_id'),
+    channelModelId: text('channel_model_id'),
+    channelEffort: turnReasoningEffort('channel_effort'),
+    channelFast: boolean('channel_fast'),
   },
   (table) => [
     unique('conversations_tenant_id_unique').on(table.tenantId, table.id),
@@ -308,17 +325,6 @@ export const conversationRuns = jian.table(
     }).onDelete('cascade'),
   ],
 );
-
-export const turnReasoningEffort = jian.enum('turn_reasoning_effort', [
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-  'ultra',
-]);
 
 /** The admitted inference settings needed to finish an open run, including after a takeover. */
 export const conversationRunSettings = jian.table('conversation_run_settings', {
@@ -408,6 +414,7 @@ export const conversationMessages = jian.table(
     createdAt: createdAt(),
     inProgress: boolean('in_progress').notNull().default(false),
     liveDelegated: boolean('live_delegated').notNull().default(false),
+    referenceOnly: boolean('reference_only').notNull().default(false),
   },
   (table) => [
     unique('conversation_messages_sequence').on(
@@ -720,4 +727,283 @@ export const mcpConnections = jian.table(
     options: binaryBytes('options').notNull(),
   },
   (table) => [primaryKey({ columns: [table.tenantId, table.name] })],
+);
+
+/** The authorization code verifier, registration and tokens are sealed as one document. */
+export const mcpOAuthSessions = jian.table(
+  'mcp_oauth_sessions',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    data: binaryBytes('data').notNull(),
+    connected: boolean('connected').notNull().default(false),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique('mcp_oauth_sessions_name').on(table.tenantId, table.name),
+    index('mcp_oauth_sessions_expiry').on(table.expiresAt).where(sql`NOT ${table.connected}`),
+  ],
+);
+
+export const backgroundJobState = jian.enum('background_job_state', [
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+]);
+export const backgroundJobKind = jian.enum('background_job_kind', ['schedule', 'channel']);
+
+/**
+ * A job ID is also the request ID of its durable conversation turn. Lease claims
+ * bind subsequent writes to one attempt. The typed columns snapshot admission
+ * so a retried job can still use the same conversation and model after edits.
+ */
+export const backgroundJobs = jian.table(
+  'background_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    kind: backgroundJobKind('kind').notNull(),
+    subjectId: uuid('subject_id').notNull(),
+    dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+    manual: boolean('manual').notNull().default(false),
+    state: backgroundJobState('state').notNull().default('queued'),
+    nextCheckAt: timestamp('next_check_at', { withTimezone: true }).notNull().defaultNow(),
+    leaseId: uuid('lease_id'),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    conversationId: uuid('conversation_id'),
+    conversationRunId: uuid('conversation_run_id'),
+    prompt: text('prompt').notNull(),
+    referenceContext: text('reference_context'),
+    provider: providerKind('provider'),
+    accountId: uuid('account_id'),
+    modelId: text('model_id'),
+    jobError: text('job_error'),
+    resultText: text('result_text'),
+    reasoningEffort: turnReasoningEffort('reasoning_effort'),
+    fast: boolean('fast'),
+    createdAt: createdAt(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+    }).onDelete('cascade'),
+    unique('background_jobs_tenant_id').on(table.tenantId, table.id),
+    index('background_jobs_due')
+      .on(table.nextCheckAt, table.leaseUntil)
+      .where(sql`${table.state} IN ('queued', 'running')`),
+    index('background_jobs_subject').on(
+      table.tenantId,
+      table.kind,
+      table.subjectId,
+      table.createdAt,
+    ),
+    uniqueIndex('background_jobs_schedule_due')
+      .on(table.tenantId, table.subjectId, table.dueAt)
+      .where(sql`${table.kind} = 'schedule' AND NOT ${table.manual}`),
+  ],
+);
+
+export const agentSchedules = jian.table(
+  'agent_schedules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    name: text('name').notNull(),
+    instruction: text('instruction').notNull(),
+    conversationId: uuid('conversation_id'),
+    provider: providerKind('provider'),
+    accountId: uuid('account_id'),
+    modelId: text('model_id'),
+    at: timestamp('scheduled_at', { withTimezone: true }),
+    cron: text('cron'),
+    timeZone: text('time_zone').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    nextRunAt: timestamp('next_run_at', { withTimezone: true }),
+    createdBy: text('created_by').$type<'owner' | 'agent'>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+    }).onDelete('cascade'),
+    index('agent_schedules_agent').on(table.tenantId, table.agentId),
+    index('agent_schedules_due').on(table.nextRunAt).where(sql`${table.enabled}`),
+    check('agent_schedules_timing', sql`(${table.at} IS NULL) <> (${table.cron} IS NULL)`),
+  ],
+);
+
+export const channelKind = jian.enum('channel_kind', ['whatsapp', 'telegram']);
+export const channelConnectionState = jian.enum('channel_connection_state', [
+  'disconnected',
+  'connecting',
+  'qr',
+  'connected',
+  'error',
+]);
+
+/** Personal links share WhatsApp transport only. Their credentials, history and inbox never mix. */
+export const communicationConnections = jian.table(
+  'communication_connections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    type: channelKind('type').notNull(),
+    personal: boolean('personal').notNull().default(false),
+    label: text('label'),
+    address: text('address'),
+    enabled: boolean('enabled').notNull().default(true),
+    allowAllContacts: boolean('allow_all_contacts').notNull().default(false),
+    desired: boolean('desired').notNull().default(true),
+    connection: channelConnectionState('connection').notNull().default('connecting'),
+    error: text('error'),
+    qr: binaryBytes('qr'),
+    secret: binaryBytes('secret'),
+    generation: uuid('generation').notNull().defaultRandom(),
+    leaseId: uuid('lease_id'),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    nextConnectAt: timestamp('next_connect_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+    }).onDelete('cascade'),
+    unique('agent_channels_kind').on(table.tenantId, table.agentId, table.type, table.personal),
+    uniqueIndex('agent_channels_telegram_bot')
+      .on(table.address)
+      .where(sql`${table.type} = 'telegram'`),
+    unique('agent_channels_tenant_agent_id').on(table.tenantId, table.agentId, table.id),
+    index('agent_channels_connect').on(table.nextConnectAt).where(sql`${table.desired}`),
+    check(
+      'agent_channels_personal_whatsapp',
+      sql`NOT ${table.personal} OR ${table.type} = 'whatsapp'`,
+    ),
+  ],
+);
+
+export const linkedWhatsAppKeys = jian.table(
+  'linked_whatsapp_keys',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => communicationConnections.id, { onDelete: 'cascade' }),
+    category: text('category').notNull(),
+    key: text('key_id').notNull(),
+    value: binaryBytes('value').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.channelId, table.category, table.key] })],
+);
+
+export const contactStatus = jian.enum('contact_status', ['pending', 'approved', 'blocked']);
+export const channelContacts = jian.table(
+  'channel_contacts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    channelId: uuid('channel_id').notNull(),
+    chatId: text('chat_id').notNull(),
+    displayName: text('display_name'),
+    handle: text('handle'),
+    scope: text('scope').$type<'direct' | 'group'>().notNull(),
+    status: contactStatus('status').notNull().default('pending'),
+    aiReplies: boolean('ai_replies').notNull().default(true),
+    owner: boolean('owner').notNull().default(false),
+    personId: uuid('person_id'),
+    conversationId: uuid('conversation_id'),
+    avatar: text('avatar'),
+    avatarCheckedAt: timestamp('avatar_checked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.tenantId, table.agentId, table.channelId],
+      foreignColumns: [
+        communicationConnections.tenantId,
+        communicationConnections.agentId,
+        communicationConnections.id,
+      ],
+    }).onDelete('cascade'),
+    unique('channel_contacts_chat').on(table.channelId, table.chatId),
+    index('channel_contacts_agent').on(table.tenantId, table.agentId, table.status),
+    uniqueIndex('channel_contacts_owner')
+      .on(table.tenantId, table.agentId)
+      .where(sql`${table.owner}`),
+  ],
+);
+
+/** The external ID is accepted once. A delivery stays linked to the same job even after retries. */
+export const channelInbox = jian.table(
+  'channel_inbox',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => communicationConnections.id, { onDelete: 'cascade' }),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => channelContacts.id, { onDelete: 'cascade' }),
+    externalId: text('external_id').notNull(),
+    body: text('body').notNull(),
+    attachment: binaryBytes('attachment'),
+    preparedContent: binaryBytes('prepared_content'),
+    replyRequested: boolean('reply_requested').notNull(),
+    deliveryState: text('delivery_state').$type<'ready' | 'sending' | 'sent' | 'uncertain'>(),
+    deliveryStartedAt: timestamp('delivery_started_at', { withTimezone: true }),
+    jobId: uuid('job_id').references(() => backgroundJobs.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('channel_inbox_external_id').on(table.channelId, table.externalId),
+    index('channel_inbox_contact_order').on(table.contactId, table.createdAt),
+    unique('channel_inbox_job').on(table.jobId),
+  ],
+);
+
+export const personalChats = jian.table(
+  'personal_chats',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => communicationConnections.id, { onDelete: 'cascade' }),
+    chatId: text('chat_id').notNull(),
+    name: text('name'),
+    namePriority: integer('name_priority').notNull().default(0),
+    archived: boolean('archived'),
+    unread: integer('unread'),
+    updatedAt: updatedAt(),
+  },
+  (table) => [primaryKey({ columns: [table.channelId, table.chatId] })],
+);
+
+export const personalMessages = jian.table(
+  'personal_messages',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => communicationConnections.id, { onDelete: 'cascade' }),
+    chatId: text('chat_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    fromMe: boolean('from_me').notNull(),
+    content: binaryBytes('content').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.channelId, table.chatId, table.providerId] }),
+    index('personal_messages_recent').on(table.channelId, table.occurredAt),
+    index('personal_messages_chat_recent').on(table.channelId, table.chatId, table.occurredAt),
+  ],
 );

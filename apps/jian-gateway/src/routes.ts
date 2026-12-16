@@ -2,7 +2,7 @@
  * Registers the Gateway's HTTP methods, paths, and shared route metadata.
  *
  * HTTP handlers and schemas are imported directly. The OpenAPI exporter uses the same
- * registration. The archived composition mounts only the Agents routes.
+ * registration used by the running Gateway.
  *
  * The HTTP server sets up Zod validation, serialization, Swagger, and tenant authentication.
  * The `bearerAuth` entry documents the credential in OpenAPI. The server resolves that
@@ -20,9 +20,14 @@ import type {
   RouteGenericInterface,
 } from 'fastify';
 import type { ZodRoute } from './http/contracts.js';
-import { agentEndpoints, type createAgentEndpoints } from './http/handlers/agents.js';
-import { answerBrowserEndpoint, claimBrowserEndpoint } from './http/handlers/browser.js';
+import { agentEndpoints } from './http/handlers/agents.js';
+import {
+  answerBrowserEndpoint,
+  channelBrowserEndpoints,
+  claimBrowserEndpoint,
+} from './http/handlers/browser.js';
 import { catalogEndpoint } from './http/handlers/catalog.js';
+import { channelEndpoints } from './http/handlers/channels.js';
 import { cloudEndpoints } from './http/handlers/cloud.js';
 import { conversationEndpoints } from './http/handlers/conversations.js';
 import { defaultsEndpoints } from './http/handlers/defaults.js';
@@ -34,7 +39,9 @@ import { mcpEndpoints } from './http/handlers/mcp.js';
 import { mediaEndpoints } from './http/handlers/media.js';
 import { memoryEndpoints } from './http/handlers/memories.js';
 import { modelEndpoints } from './http/handlers/models.js';
+import { personalWhatsAppEndpoints } from './http/handlers/plugins-whatsapp.js';
 import { providerEndpoints } from './http/handlers/providers.js';
+import { scheduleEndpoints } from './http/handlers/schedules.js';
 import { searchEndpoints } from './http/handlers/search.js';
 import { skillEndpoints } from './http/handlers/skills.js';
 import { turnEndpoints } from './http/handlers/turns.js';
@@ -42,26 +49,67 @@ import { turnEndpoints } from './http/handlers/turns.js';
 const tenantRoute = { security: [{ bearerAuth: [] }], 'x-jian-desktop': 'gateway' };
 const chatBodyLimit = 30_000_000;
 
-type LegacyRoutes = { agents: ReturnType<typeof createAgentEndpoints> };
-
-/** Mount the full Gateway or the Agents routes needed by the archived protocol. */
-export function registerRoutes(app: FastifyInstance, legacy?: LegacyRoutes) {
+export function registerRoutes(app: FastifyInstance) {
   const tenantGroup = (tag: string) => defineRoute(app, { ...tenantRoute, tags: [tag] });
 
-  if (!legacy) {
-    const system = defineRoute(app, {});
-    system({ method: 'GET', url: '/health', ...healthEndpoint });
-  }
+  const system = defineRoute(app, {});
+  system({ method: 'GET', url: '/health', ...healthEndpoint });
 
   const agents = tenantGroup('Agents');
-  const mountedAgents = legacy?.agents ?? agentEndpoints;
-  agents({ method: 'GET', url: '/v1/agents', ...mountedAgents.listAgents });
-  agents({ method: 'GET', url: '/v1/agents/:id', ...mountedAgents.getAgent });
-  agents({ method: 'PATCH', url: '/v1/agents/:id', ...mountedAgents.updateAgent });
-  agents({ method: 'DELETE', url: '/v1/agents/:id', ...mountedAgents.deleteAgent });
-  agents({ method: 'POST', url: '/v1/agents', ...mountedAgents.createAgent });
+  agents({ method: 'GET', url: '/v1/agents', ...agentEndpoints.listAgents });
+  agents({ method: 'GET', url: '/v1/agents/:id', ...agentEndpoints.getAgent });
+  agents({ method: 'PATCH', url: '/v1/agents/:id', ...agentEndpoints.updateAgent });
+  agents({ method: 'DELETE', url: '/v1/agents/:id', ...agentEndpoints.deleteAgent });
+  agents({ method: 'POST', url: '/v1/agents', ...agentEndpoints.createAgent });
 
-  if (legacy) return;
+  const channels = tenantGroup('Channels');
+  const channel = '/v1/agents/:agentId/channels/:channelId';
+  const communicationConnections = '/v1/agents/:agentId/channels';
+  const connection = `${channel}/connection`;
+  const contacts = '/v1/agents/:agentId/contacts';
+  channels({ method: 'GET', url: communicationConnections, ...channelEndpoints.list });
+  channels({ method: 'POST', url: communicationConnections, ...channelEndpoints.connect });
+  channels({ method: 'PATCH', url: channel, ...channelEndpoints.patch });
+  channels({ method: 'DELETE', url: channel, ...channelEndpoints.remove });
+  channels({ method: 'GET', url: connection, ...channelEndpoints.get });
+  channels({ method: 'POST', url: connection, ...channelEndpoints.restart });
+  channels({ method: 'DELETE', url: connection, ...channelEndpoints.stop });
+  channels({ method: 'GET', url: contacts, ...channelEndpoints.contacts });
+  channels({ method: 'PATCH', url: `${contacts}/:contactId`, ...channelEndpoints.changeContact });
+  channels({ method: 'GET', url: `${contacts}/:contactId/avatar`, ...channelEndpoints.avatar });
+  const channelBrowser = '/v1/agents/:agentId/conversations/:conversationId/channel-browser';
+  channels({
+    method: 'POST',
+    url: channelBrowser,
+    config: { useReplicaLease: false },
+    ...channelBrowserEndpoints.claim,
+  });
+  channels({
+    method: 'POST',
+    url: `${channelBrowser}/results`,
+    config: { useReplicaLease: false },
+    ...channelBrowserEndpoints.answer,
+  });
+  defineRoute(
+    app,
+    {},
+  )({
+    method: 'POST',
+    url: '/hooks/telegram/:channelId',
+    bodyLimit: 256_000,
+    ...channelEndpoints.telegram,
+  });
+
+  const schedules = tenantGroup('Schedules');
+  const agentSchedules = '/v1/agents/:agentId/schedules';
+  const schedule = `${agentSchedules}/:scheduleId`;
+  schedules({ method: 'GET', url: agentSchedules, ...scheduleEndpoints.list });
+  schedules({ method: 'POST', url: agentSchedules, ...scheduleEndpoints.create });
+  schedules({ method: 'GET', url: schedule, ...scheduleEndpoints.get });
+  schedules({ method: 'PATCH', url: schedule, ...scheduleEndpoints.update });
+  schedules({ method: 'DELETE', url: schedule, ...scheduleEndpoints.remove });
+  schedules({ method: 'GET', url: `${schedule}/history`, ...scheduleEndpoints.history });
+  schedules({ method: 'POST', url: `${schedule}/run`, ...scheduleEndpoints.run });
 
   const media = tenantGroup('Media');
   media({ method: 'GET', url: '/v1/media/images/:id', ...mediaEndpoints.image });
@@ -156,8 +204,20 @@ export function registerRoutes(app: FastifyInstance, legacy?: LegacyRoutes) {
   mcp({ method: 'GET', url: '/v1/mcp/servers', ...mcpEndpoints.tenantList });
   mcp({ method: 'POST', url: '/v1/mcp/servers', ...mcpEndpoints.tenantConnect });
   mcp({ method: 'DELETE', url: '/v1/mcp/servers/:name', ...mcpEndpoints.tenantDisconnect });
+  mcp({ method: 'GET', url: '/v1/mcp/capabilities', ...mcpEndpoints.capabilities });
+  mcp({ method: 'POST', url: '/v1/mcp/oauth', bodyLimit: 4096, ...mcpEndpoints.startOAuth });
+  mcp({
+    method: 'POST',
+    url: '/v1/mcp/oauth/:id/complete',
+    bodyLimit: 12000,
+    ...mcpEndpoints.completeOAuth,
+  });
 
   const plugins = tenantGroup('Plugins');
+  const personalWhatsApp = '/v1/agents/:agentId/plugins/personal-whatsapp';
+  plugins({ method: 'GET', url: personalWhatsApp, ...personalWhatsAppEndpoints.get });
+  plugins({ method: 'POST', url: personalWhatsApp, ...personalWhatsAppEndpoints.connect });
+  plugins({ method: 'DELETE', url: personalWhatsApp, ...personalWhatsAppEndpoints.disconnect });
   plugins({ method: 'GET', url: '/v1/local/plugins', ...mcpEndpoints.official });
   plugins({ method: 'POST', url: '/v1/local/plugins/:plugin', ...mcpEndpoints.connectOfficial });
   plugins({

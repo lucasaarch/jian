@@ -7,7 +7,6 @@ import {
   House,
   MessagesSquare,
   SlidersHorizontal,
-  UsersRound,
 } from 'lucide-react';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import type { AgentSection, WorkspacePlace } from '../../lib/workspace/places';
@@ -41,13 +40,6 @@ export function pageEntries(
       group: 'Pages',
       icon: <FolderOpen size={15} aria-hidden="true" />,
       run: () => go({ kind: 'artifacts' }),
-    },
-    {
-      id: 'groups',
-      title: 'Groups',
-      group: 'Pages',
-      icon: <UsersRound size={15} aria-hidden="true" />,
-      run: () => go({ kind: 'groups', gatewayId: agent?.gatewayId }),
     },
     ...(agent
       ? agentPages.map(({ section, title, icon: Icon }) => ({

@@ -78,6 +78,13 @@
       "when": 1797419385826,
       "tag": "0010_autonomy_and_media",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797422592050,
+      "tag": "0011_channels_and_background_work",
+      "breakpoints": true
     }
   ]
 }

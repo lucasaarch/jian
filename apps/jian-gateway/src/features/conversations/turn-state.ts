@@ -39,6 +39,7 @@ import {
   ProviderSelectionError,
   selectActiveProvider,
 } from '#gateway/features/providers/accounts.js';
+import { gatewayTenantScope } from '#gateway/features/tenants.js';
 import {
   agents,
   conversationTurnCancellations as cancellations,
@@ -446,6 +447,7 @@ export async function readTurnHistory(
     WITH recent AS (
       SELECT role, text, parts, sequence FROM ${messages}
       WHERE tenant_id = ${turn.tenantId} AND conversation_id = ${turn.conversationId} AND NOT in_progress
+        AND NOT reference_only
         ${deliveredHistory}
         AND NOT EXISTS (SELECT 1 FROM ${liveCalls} WHERE ${liveCalls.messageId} = ${messages.id})
       ORDER BY sequence DESC LIMIT ${historyMessageLimit}
@@ -809,37 +811,40 @@ export async function requireReadableRun(scope: AgentScope & { runId: string }) 
   if (!run) throw new TurnError(404, 'Turn not found.');
 }
 
-export async function requestCancellation(scope: AgentScope, requestId: string) {
-  return db.transaction(async (tx) => {
-    await lockRequest(tx, scope, requestId);
-    const [agent] = await tx
-      .select({ id: agents.id })
-      .from(agents)
-      .where(agentScope(scope))
-      .for('key share');
-    if (!agent) throw new TurnError(404, 'Agent not found.');
+export async function requestCancellation(
+  scope: AgentScope,
+  requestId: string,
+  tx?: JianTransaction,
+): Promise<string | null> {
+  if (!tx) return db.transaction((query) => requestCancellation(scope, requestId, query));
+  await lockRequest(tx, scope, requestId);
+  const [agent] = await tx
+    .select({ id: agents.id })
+    .from(agents)
+    .where(agentScope(scope))
+    .for('key share');
+  if (!agent) throw new TurnError(404, 'Agent not found.');
 
-    const [run] = await tx
-      .select({ id: runs.id, status: runs.status })
-      .from(runs)
-      .where(requestScope(scope, requestId))
-      .for('update');
-    if (!run) {
-      await tx
-        .insert(cancellations)
-        .values({ ...scope, requestId })
-        .onConflictDoNothing();
-      return null;
-    }
-    if (run.status !== 'running') return null;
-
+  const [run] = await tx
+    .select({ id: runs.id, status: runs.status })
+    .from(runs)
+    .where(requestScope(scope, requestId))
+    .for('update');
+  if (!run) {
     await tx
-      .update(runs)
-      .set({ cancelRequestedAt: new Date(), retryAt: null })
-      .where(eq(runs.id, run.id));
-    await notifyGatewayReaders(tx, turnTopic(run.id));
-    return run.id;
-  });
+      .insert(cancellations)
+      .values({ ...scope, requestId })
+      .onConflictDoNothing();
+    return null;
+  }
+  if (run.status !== 'running') return null;
+
+  await tx
+    .update(runs)
+    .set({ cancelRequestedAt: new Date(), retryAt: null })
+    .where(eq(runs.id, run.id));
+  await notifyGatewayReaders(tx, turnTopic(run.id));
+  return run.id;
 }
 
 async function projectControl(db: Query, scope: ConversationScope, conversation: Conversation) {
@@ -849,6 +854,20 @@ async function projectControl(db: Query, scope: ConversationScope, conversation:
   const workers = run ? await readWorkers(db, run.id) : [];
   return {
     protection: conversation.protection,
+    ...(conversation.channelProvider &&
+    conversation.channelProvider !== 'replicate' &&
+    conversation.channelAccountId &&
+    conversation.channelModelId
+      ? {
+          channelModel: {
+            provider: conversation.channelProvider,
+            accountId: conversation.channelAccountId,
+            modelId: conversation.channelModelId,
+            reasoningEffort: conversation.channelEffort ?? undefined,
+            fast: conversation.channelFast ?? undefined,
+          },
+        }
+      : {}),
     runId: run?.id ?? null,
     requestId: run?.requestId,
     steering: steering.map(({ id, text }) => ({ id, text })),
@@ -883,6 +902,21 @@ export async function updateTurnControl(
     if (action.action === 'protection') {
       await tx.update(conversations).set({ protection: action.mode }).where(threadScope(scope));
       return projectControl(tx, scope, { ...conversation, protection: action.mode });
+    }
+    if (action.action === 'channel-model') {
+      if (!conversation.channel) throw new TurnError(400, 'Choose a channel conversation.');
+      if (await activeRun(tx, scope)) throw busy();
+      const { model } = action;
+      if (model) await resolveModel(tx, { ...scope, ...model, messages: [] });
+      const settings = {
+        channelProvider: model?.provider ?? null,
+        channelAccountId: model?.accountId ?? null,
+        channelModelId: model?.modelId ?? null,
+        channelEffort: model?.reasoningEffort ?? null,
+        channelFast: model?.fast ?? null,
+      };
+      await tx.update(conversations).set(settings).where(threadScope(scope));
+      return projectControl(tx, scope, { ...conversation, ...settings });
     }
     if (action.action === 'cancel-worker') {
       const run = await activeRun(tx, scope);
@@ -964,6 +998,7 @@ export async function renewTurnLeases(ownerId: string, activeRunIds: string[]) {
 
 function availableForRecovery() {
   return and(
+    gatewayTenantScope(runs.tenantId),
     eq(runs.status, 'running'),
     lte(runs.leaseUntil, sql`clock_timestamp()`),
     or(isNull(runs.retryAt), lte(runs.retryAt, sql`clock_timestamp()`)),

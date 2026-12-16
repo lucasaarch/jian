@@ -1,13 +1,11 @@
 import { Plug } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { type GatewayConnection, LOCAL_GATEWAY_ID } from '../../../shared/desktop';
-import type { MarketplaceCatalog } from '../../api/marketplace';
 import type { WorkspaceAgent } from '../../hooks/workspace/useWorkspaceAgents';
 import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 import { Select } from '../ui/Select';
 import { JianCloudAccount } from './JianCloudAccount';
-import { MarketplacePage } from './MarketplacePage';
 import { OfficialPlugins } from './OfficialPlugins';
 import {
   PluginCatalogToolbar,
@@ -33,20 +31,14 @@ export function PluginsWorkspace({
   const [officialGatewayId, setOfficialGatewayId] = useState(LOCAL_GATEWAY_ID);
   const officialGateway = gateways.find(({ id }) => id === officialGatewayId) ?? gateways[0];
   const [section, setSection] = useState<PluginSection>('official');
-  const [addingMarketplace, setAddingMarketplace] = useState(false);
   const [addingMcp, setAddingMcp] = useState(false);
   const [query, setQuery] = useState('');
-  const [marketplace, setMarketplace] = useState<{
-    gatewayId: string;
-    catalog: MarketplaceCatalog;
-  }>();
   const focusTab = useRef(false);
   const local = gateways.some(({ id }) => id === LOCAL_GATEWAY_ID);
   const browse = (next: PluginSection, keyboard = false) => {
     focusTab.current = keyboard;
     setSection(next);
     setAddingMcp(false);
-    setAddingMarketplace(false);
   };
   const toolbar: PluginToolbar = (props) => (
     <PluginCatalogToolbar
@@ -59,12 +51,8 @@ export function PluginsWorkspace({
           node.focus();
         }
       }}
-      onAddMarketplace={() => {
-        browse('marketplace');
-        setAddingMarketplace(true);
-      }}
       onAddMcp={
-        local
+        officialGateway
           ? () => {
               browse('mcp');
               setAddingMcp(true);
@@ -74,27 +62,26 @@ export function PluginsWorkspace({
       onImport={local ? onImport : undefined}
     />
   );
-  if (section === 'marketplace') {
-    return (
-      <MarketplacePage
-        gateways={gateways}
-        query={query}
-        onQueryChange={setQuery}
-        storedMarketplace={marketplace}
-        onMarketplaceChange={setMarketplace}
-        toolbar={toolbar}
-        adding={addingMarketplace}
-        onAddingChange={setAddingMarketplace}
+  const gatewaySelector =
+    officialGateway && gateways.length > 1 ? (
+      <Select
+        label="Gateway"
+        options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
+        value={officialGateway.id}
+        onChange={(id) => {
+          setAddingMcp(false);
+          setOfficialGatewayId(id);
+        }}
       />
-    );
-  }
+    ) : undefined;
   if (section === 'mcp') {
     return (
       <PluginsPage
-        local={local}
+        key={officialGateway?.id}
+        gatewayId={officialGateway?.id}
+        gatewaySelector={gatewaySelector}
         query={query}
         onQueryChange={setQuery}
-        onImport={onImport}
         toolbar={toolbar}
         adding={addingMcp}
         onAddingChange={setAddingMcp}
@@ -107,14 +94,7 @@ export function PluginsWorkspace({
       gatewayId={officialGateway.id}
       accountControls={
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {gateways.length > 1 ? (
-            <Select
-              label="Gateway"
-              options={gateways.map(({ id, name }) => ({ value: id, label: name }))}
-              value={officialGateway.id}
-              onChange={setOfficialGatewayId}
-            />
-          ) : null}
+          {gatewaySelector}
           <JianCloudAccount key={officialGateway.id} gatewayId={officialGateway.id} />
         </div>
       }
