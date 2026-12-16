@@ -3,9 +3,15 @@
  * serializes message order, admission, steering, and terminal transitions. The run
  * row fences its writer by owner and lease. Every SSE frame commits with its history
  * update, so replay and an independently opened conversation agree.
+ *
+ * Admission, steering, cancellation, and recovery serialize through these rows. Keep
+ * ownership checks in the same transaction as journal writes: a worker whose lease was
+ * transferred must never append output after the new owner takes over. Follow-up input
+ * is consumed at a segment boundary so the active provider request remains immutable.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, count, eq, gt, inArray, isNull, lt, lte, max, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNull, lt, lte, max, ne, or, sql } from 'drizzle-orm';
+import { credentials } from '#gateway/credentials.js';
 import { db, type JianDatabase, type JianTransaction } from '#gateway/database/default.js';
 import { notifyGatewayReaders } from '#gateway/database/notifications.js';
 import {
@@ -29,6 +35,7 @@ import {
   agents,
   conversationTurnCancellations as cancellations,
   conversations,
+  conversationToolCalls,
   conversationRunInputs as followUps,
   conversationRunEvents as frames,
   conversationMessages as messages,
@@ -128,7 +135,12 @@ async function activeRun(db: Query, scope: ConversationScope) {
   return run;
 }
 
-async function appendFrames(tx: JianTransaction, runId: string, events: TurnStreamEvent[]) {
+/**
+ * Allocate consecutive SSE cursors and schedule delivery after commit. The
+ * caller must already own the run row lock or have inserted the run in this
+ * transaction. This also applies to browser replies received by another replica.
+ */
+export async function appendFrames(tx: JianTransaction, runId: string, events: TurnStreamEvent[]) {
   const [last] = await tx
     .select({ sequence: max(frames.sequence) })
     .from(frames)
@@ -233,7 +245,12 @@ async function resolveModel(
 }
 
 /** Existing run admission is resolved before model lookup, including after a provider reconnect. */
-export async function admitTurn(ownerId: string, input: TurnAdmission, entries: Message[]) {
+export async function admitTurn(
+  ownerId: string,
+  input: TurnAdmission,
+  entries: Message[],
+  cloudAccess?: string,
+) {
   const { tenantId, agentId, conversationId: existingId, requestId = randomUUID() } = input;
   const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -243,6 +260,14 @@ export async function admitTurn(ownerId: string, input: TurnAdmission, entries: 
     if (existing) {
       if (existing.requestFingerprint !== fingerprint) {
         throw new TurnError(409, 'The turn cannot be resumed with this request.');
+      }
+      if (existing.status === 'running' && cloudAccess) {
+        await tx
+          .update(settings)
+          .set({
+            cloudCredential: await credentials.seal(turnCloudScope(existing.id), cloudAccess),
+          })
+          .where(eq(settings.runId, existing.id));
       }
       return { run: existing, work: null };
     }
@@ -321,6 +346,10 @@ export async function admitTurn(ownerId: string, input: TurnAdmission, entries: 
       temperature: input.temperature ?? null,
       reasoningEffort: input.reasoningEffort ?? null,
       fast: input.fast ?? null,
+      inspectorBrowser: input.inspectorBrowser ?? false,
+      cloudCredential: cloudAccess
+        ? await credentials.seal(turnCloudScope(runId), cloudAccess)
+        : null,
       titlePrompt: prompt || null,
     };
     await tx.insert(settings).values(execution);
@@ -337,6 +366,19 @@ export async function admitTurn(ownerId: string, input: TurnAdmission, entries: 
     });
     return { run, work: execution };
   });
+}
+
+function turnCloudScope(runId: string) {
+  return `turn-cloud:${runId}`;
+}
+
+/** A resumed Desktop request may have refreshed the delegated Cloud session. */
+export async function readTurnCloudAccess(runId: string) {
+  const [row] = await db
+    .select({ value: settings.cloudCredential })
+    .from(settings)
+    .where(eq(settings.runId, runId));
+  return row?.value ? credentials.open(turnCloudScope(runId), row.value) : undefined;
 }
 
 /** Only complete messages enter inference. Keep the newest contiguous history within the request budget. */
@@ -382,11 +424,7 @@ export async function readTurnDraft(turn: OwnedTurn) {
 /** Commit a text frame with the draft shown by GET conversation. */
 export async function saveTurnText(turn: OwnedTurn, draftId: string, text: string) {
   return db.transaction(async (tx) => {
-    const [run] = await tx
-      .select({ id: runs.id })
-      .from(runs)
-      .where(and(liveOwnedRun(turn), isNull(runs.cancelRequestedAt)))
-      .for('update');
+    const run = await lockWritableTurn(tx, turn);
     if (!run) return false;
 
     const [draft] = await tx
@@ -407,9 +445,27 @@ export async function saveTurnText(turn: OwnedTurn, draftId: string, text: strin
   });
 }
 
+/** Serialize all changes to the journal with lease transfer and explicit Stop. */
+export async function lockWritableTurn(tx: JianTransaction, turn: OwnedTurn) {
+  const [run] = await tx
+    .select()
+    .from(runs)
+    .where(and(liveOwnedRun(turn), isNull(runs.cancelRequestedAt)))
+    .for('update');
+  return run;
+}
+
 async function closeDraft(tx: JianTransaction, runId: string) {
   const draft = and(eq(messages.runId, runId), eq(messages.inProgress, true));
-  await tx.delete(messages).where(and(draft, eq(messages.text, '')));
+  await tx.delete(messages).where(
+    and(
+      draft,
+      eq(messages.text, ''),
+      sql`NOT EXISTS (
+    SELECT 1 FROM ${conversationToolCalls} WHERE ${conversationToolCalls.draftId} = ${messages.id}
+  )`,
+    ),
+  );
   await tx.update(messages).set({ inProgress: false }).where(draft);
 }
 
@@ -441,7 +497,7 @@ export type SegmentResult =
   | { reason: string; usage?: Usage }
   | { error: string; status: 'failed' | 'interrupted'; usage?: Usage };
 
-function addUsage(run: Run, usage: Usage | undefined) {
+export function addUsage(run: Run, usage: Usage | undefined) {
   const add = (prior: number | null, current: number | null | undefined) => {
     if (current == null) return prior;
     return Math.min((prior ?? 0) + current, 2_147_483_647);
@@ -508,6 +564,26 @@ export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
       .where(threadScope(turn));
 
     const events: TurnStreamEvent[] = [];
+    const unconfirmed = await tx
+      .update(conversationToolCalls)
+      .set({
+        status: 'done',
+        output: { error: 'The turn ended before the tool outcome could be confirmed.' },
+        isError: true,
+      })
+      .where(
+        and(eq(conversationToolCalls.runId, turn.runId), ne(conversationToolCalls.status, 'done')),
+      )
+      .returning();
+    for (const call of unconfirmed) {
+      events.push({
+        type: 'tool-result',
+        toolCallId: call.callId,
+        toolName: call.name,
+        output: call.output,
+        isError: true,
+      });
+    }
     if (Object.values(usage).some((value) => value !== null)) events.push({ type: 'usage', usage });
     if (stopped) events.push({ type: 'finish', reason: 'cancelled' });
     else if ('error' in result) events.push({ type: 'error', error: result.error });
@@ -697,6 +773,8 @@ export async function updateTurnControl(
 }
 
 // Worker leases and interrupted execution recovery
+// Claiming a checkpoint advances the ownership fence before provider work resumes.
+// Late frames from the previous attempt then fail the same predicate as normal writes.
 
 /** Only running workers may renew. Failed finalizations must expire even if this process lives. */
 export async function renewTurnLeases(ownerId: string, activeRunIds: string[]) {

@@ -4,6 +4,7 @@ import {
   type CompleteAgentChatData,
   type CompleteChatData,
   cancelConversationTurn,
+  claimBrowserRequest,
   completeAgentChat,
   completeChat,
   deleteConversation,
@@ -102,6 +103,22 @@ export const llmApi = {
         signal,
       ),
     ),
+  async claimBrowser(
+    gatewayId: string,
+    path: AnswerBrowserRequestData['path'],
+    requestId: string,
+    signal: AbortSignal,
+    replay: boolean,
+  ) {
+    const result = await claimBrowserRequest({
+      ...gatewayRequest(gatewayId, AbortSignal.any([signal, AbortSignal.timeout(5_000)])),
+      path,
+      body: { requestId },
+    });
+    if (result.response?.status === 404 || result.response?.status === 405) return !replay;
+    ensureSuccess(result);
+    return result.data?.claimed ?? false;
+  },
   answerBrowser: async (
     gatewayId: string,
     path: AnswerBrowserRequestData['path'],

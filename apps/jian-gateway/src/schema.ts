@@ -27,6 +27,7 @@ import {
 
 export const jian = pgSchema('jian');
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
 
 export const tenants = jian.table(
   'tenants',
@@ -51,6 +52,8 @@ export const agents = jian.table(
     tenantId: tenantId(),
     name: text('name').notNull(),
     instructions: text('instructions').notNull().default(''),
+    instructionsVersion: integer('instructions_version').notNull().default(1),
+    memoryVersion: integer('memory_version').notNull().default(0),
     avatar: text('avatar'),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: createdAt(),
@@ -327,6 +330,8 @@ export const conversationRunSettings = jian.table('conversation_run_settings', {
   temperature: doublePrecision('temperature'),
   reasoningEffort: turnReasoningEffort('reasoning_effort'),
   fast: boolean('fast'),
+  inspectorBrowser: boolean('inspector_browser').notNull().default(false),
+  cloudCredential: encryptedBytes('cloud_credential'),
   titlePrompt: text('title_prompt'),
 });
 
@@ -357,6 +362,41 @@ export const conversationMessages = jian.table(
       foreignColumns: [conversations.tenantId, conversations.id],
     }).onDelete('cascade'),
     check('conversation_messages_content', sql`num_nonnulls(${table.text}, ${table.parts}) = 1`),
+  ],
+);
+
+export const conversationToolStatus = jian.enum('conversation_tool_status', [
+  'pending',
+  'running',
+  'done',
+]);
+
+/** A proposed call survives inference retries. A started call cannot be assumed safe to repeat. */
+export const conversationToolCalls = jian.table(
+  'conversation_tool_calls',
+  {
+    id: uuid('id').primaryKey(),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => conversationRuns.id, { onDelete: 'cascade' }),
+    draftId: uuid('draft_id')
+      .notNull()
+      .references(() => conversationMessages.id, { onDelete: 'cascade' }),
+    step: integer('step').notNull(),
+    position: integer('position').notNull(),
+    textOffset: integer('text_offset').notNull(),
+    callId: text('call_id').notNull(),
+    name: text('name').notNull(),
+    input: jsonb('input').notNull(),
+    status: conversationToolStatus('status').notNull().default('pending'),
+    browserDeadline: timestamp('browser_deadline', { withTimezone: true }),
+    browserClaimedAt: timestamp('browser_claimed_at', { withTimezone: true }),
+    output: jsonb('output'),
+    isError: boolean('is_error').notNull().default(false),
+  },
+  (table) => [
+    unique('conversation_tool_calls_position').on(table.draftId, table.step, table.position),
+    index('conversation_tool_calls_run').on(table.runId),
   ],
 );
 
@@ -408,4 +448,135 @@ export const conversationTurnCancellations = jian.table(
       foreignColumns: [agents.tenantId, agents.id],
     }).onDelete('cascade'),
   ],
+);
+
+/** Agent memories and their undirected links are confined to a single tenant and agent. */
+export const agentMemories = jian.table(
+  'agent_memories',
+  {
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    key: text('key').notNull(),
+    content: text('content').notNull(),
+    version: integer('version').notNull().default(1),
+    sourceConversationId: uuid('source_conversation_id').references(() => conversations.id, {
+      onDelete: 'set null',
+    }),
+    updatedAt: updatedAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.agentId, table.key] }),
+    index('agent_memories_recent').on(table.tenantId, table.agentId, table.updatedAt),
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const agentMemoryLinks = jian.table(
+  'agent_memory_links',
+  {
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    firstKey: text('first_key').notNull(),
+    secondKey: text('second_key').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.agentId, table.firstKey, table.secondKey] }),
+    foreignKey({
+      columns: [table.tenantId, table.agentId, table.firstKey],
+      foreignColumns: [agentMemories.tenantId, agentMemories.agentId, agentMemories.key],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.tenantId, table.agentId, table.secondKey],
+      foreignColumns: [agentMemories.tenantId, agentMemories.agentId, agentMemories.key],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const webSearchConnections = jian.table(
+  'web_search_connections',
+  {
+    tenantId: tenantId(),
+    provider: defaultSearchProvider('provider').notNull(),
+    credential: encryptedBytes('credential').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.provider] })],
+);
+
+export const skillSource = jian.enum('skill_source', ['imported', 'agent', 'owner']);
+export const workspaceSkills = jian.table(
+  'workspace_skills',
+  {
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    instructions: text('instructions').notNull(),
+    version: integer('version').notNull().default(1),
+    available: boolean('available').notNull().default(true),
+    source: skillSource('source').notNull(),
+    authorAgentId: uuid('author_agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    updatedAt: updatedAt(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.name] })],
+);
+
+export const workspaceSkillRevisions = jian.table(
+  'workspace_skill_revisions',
+  {
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    version: integer('version').notNull(),
+    description: text('description').notNull(),
+    instructions: text('instructions').notNull(),
+    available: boolean('available').notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.name, table.version] }),
+    foreignKey({
+      columns: [table.tenantId, table.name],
+      foreignColumns: [workspaceSkills.tenantId, workspaceSkills.name],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const disabledAgentSkills = jian.table(
+  'disabled_agent_skills',
+  {
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    name: text('name').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.agentId, table.name] }),
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.tenantId, table.name],
+      foreignColumns: [workspaceSkills.tenantId, workspaceSkills.name],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const cloudGatewayLinks = jian.table('cloud_gateway_links', {
+  tenantId: tenantId().primaryKey(),
+  credential: encryptedBytes('credential').notNull(),
+});
+
+/** Transport options are sealed together because imported process arguments may contain secrets. */
+export const mcpConnections = jian.table(
+  'mcp_connections',
+  {
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    transport: text('transport').$type<'http' | 'stdio'>().notNull(),
+    officialPlugin: text('official_plugin'),
+    options: encryptedBytes('options').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.name] })],
 );

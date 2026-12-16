@@ -1,5 +1,5 @@
 /** Converts Gateway messages and model options to the provider SDK's request contract. */
-import type { streamText } from 'ai';
+import type { JSONValue, ModelMessage, streamText } from 'ai';
 import { allowedReasoningEfforts, supportsFastModel } from '../models/capabilities.js';
 import { chatModelProviders } from '../providers/accounts.js';
 import { anthropicIdentity } from './provider-models.js';
@@ -68,12 +68,23 @@ export function toModelMessages(messages: InferenceMessage[]): ModelMessages {
   for (const message of messages) {
     if (message.role === 'system') continue;
     if (typeof message.content === 'string') {
-      converted.push({ role: message.role, content: message.content });
+      if (message.role !== 'tool') converted.push({ role: message.role, content: message.content });
       continue;
     }
 
     const content = message.content.map((part) => {
       if (part.type === 'text') return part;
+      if (part.type === 'tool-call') return part;
+      if (part.type === 'tool-result') {
+        return {
+          type: part.type,
+          toolCallId: part.toolCallId,
+          toolName: part.toolName,
+          output: part.isError
+            ? { type: 'error-json' as const, value: part.output as JSONValue }
+            : { type: 'json' as const, value: part.output as JSONValue },
+        };
+      }
       const data = Buffer.from(part.data, 'base64');
       if (message.role === 'user' && part.type === 'file' && part.mediaType.startsWith('text/')) {
         const label = part.filename || 'Text attachment';
@@ -86,7 +97,7 @@ export function toModelMessages(messages: InferenceMessage[]): ModelMessages {
         ...(part.filename ? { filename: part.filename } : {}),
       };
     });
-    converted.push({ role: message.role, content });
+    converted.push({ role: message.role, content } as ModelMessage);
   }
   return converted;
 }
@@ -147,7 +158,9 @@ export function titleSource(messages: InferenceMessage[]) {
       : firstUserMessage.content
           .flatMap((part) => {
             if (part.type === 'text') return [part.text];
-            return [part.filename || `Attached ${part.mediaType || 'file'}`];
+            if (part.type === 'file' || part.type === 'image')
+              return [part.filename || `Attached ${part.mediaType || 'file'}`];
+            return [];
           })
           .join('\n');
   return text.slice(0, MAX_TITLE_INPUT_CHARS);

@@ -6,7 +6,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { JianTransaction } from '#gateway/database/default.js';
 import { supportsImageModel } from '#gateway/features/models/provider-catalog.js';
-import { providers } from '#gateway/schema.js';
+import { providers, webSearchConnections } from '#gateway/schema.js';
 import { type Defaults, speechProviders } from './settings.js';
 
 export class InvalidDefaultError extends Error {}
@@ -52,8 +52,18 @@ export async function validateSelections(
   ].filter((id): id is string => Boolean(id));
 
   if (webSearchProvider) {
-    // This Gateway has no web search connections yet. The API also accepts clearing the setting.
-    throw new InvalidDefaultError('Connect this web search provider before selecting it.');
+    const [connection] = await tx
+      .select({ provider: webSearchConnections.provider })
+      .from(webSearchConnections)
+      .where(
+        and(
+          eq(webSearchConnections.tenantId, tenantId),
+          eq(webSearchConnections.provider, webSearchProvider),
+        ),
+      )
+      .for('share');
+    if (!connection)
+      throw new InvalidDefaultError('Connect this web search provider before selecting it.');
   }
   if (!ids.length) return;
 

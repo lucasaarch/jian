@@ -1,9 +1,9 @@
 /**
- * Resolves active provider accounts and runs tools-free provider streams. Callers pin
+ * Resolves active provider accounts and streams model text and tool proposals. Callers pin
  * the account selected before run admission by passing the returned ID as `accountId`.
  * Message conversion and provider SDK setup live in the adjacent inference modules.
  */
-import { streamText } from 'ai';
+import { type JSONSchema7, jsonSchema, streamText, tool } from 'ai';
 import { config } from '#gateway/config.js';
 import { credentials } from '#gateway/credentials.js';
 import { db } from '#gateway/database/default.js';
@@ -87,11 +87,23 @@ export async function* streamInference(input: InferenceInput): AsyncIterable<Inf
       mode: account.mode,
     });
     const messages = toModelMessages(input.messages);
+    const tools = input.tools?.length
+      ? Object.fromEntries(
+          input.tools.map((definition) => [
+            definition.name,
+            tool({
+              description: definition.description,
+              inputSchema: jsonSchema(definition.inputSchema as JSONSchema7),
+            }),
+          ]),
+        )
+      : undefined;
     const result = streamText({
       model,
       ...(instructions ? { instructions } : {}),
       messages,
       providerOptions,
+      ...(tools && { tools }),
       maxRetries: input.maxRetries ?? 2,
       maxOutputTokens: input.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS,
       ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
@@ -119,7 +131,14 @@ export async function* streamInference(input: InferenceInput): AsyncIterable<Inf
       if (part.type === 'error') throw part.error;
       if (part.type === 'abort') throw new InferenceStreamInterrupted();
       if (part.type === 'tool-call') {
-        throw new Error('Tool calls are not supported in plain chat.');
+        if (part.providerExecuted) continue;
+        yield {
+          type: part.type,
+          toolCallId: part.toolCallId,
+          toolName: part.toolName,
+          input: part.input,
+        };
+        continue;
       }
 
       if (part.type === 'text-delta' || part.type === 'reasoning-delta') {

@@ -21,14 +21,20 @@ import type {
 } from 'fastify';
 import type { ZodRoute } from './http/contracts.js';
 import { agentEndpoints, type createAgentEndpoints } from './http/handlers/agents.js';
+import { answerBrowserEndpoint, claimBrowserEndpoint } from './http/handlers/browser.js';
 import { catalogEndpoint } from './http/handlers/catalog.js';
+import { cloudEndpoints } from './http/handlers/cloud.js';
 import { conversationEndpoints } from './http/handlers/conversations.js';
 import { defaultsEndpoints } from './http/handlers/defaults.js';
 import { deviceLoginEndpoints } from './http/handlers/device-login.js';
 import { eventEndpoint } from './http/handlers/events.js';
 import { healthEndpoint } from './http/handlers/health.js';
+import { mcpEndpoints } from './http/handlers/mcp.js';
+import { memoryEndpoints } from './http/handlers/memories.js';
 import { modelEndpoints } from './http/handlers/models.js';
 import { providerEndpoints } from './http/handlers/providers.js';
+import { searchEndpoints } from './http/handlers/search.js';
+import { skillEndpoints } from './http/handlers/skills.js';
 import { turnEndpoints } from './http/handlers/turns.js';
 
 const tenantRoute = { security: [{ bearerAuth: [] }], 'x-jian-desktop': 'gateway' };
@@ -54,6 +60,82 @@ export function registerRoutes(app: FastifyInstance, legacy?: LegacyRoutes) {
   agents({ method: 'POST', url: '/v1/agents', ...mountedAgents.createAgent });
 
   if (legacy) return;
+
+  const memories = tenantGroup('Memories');
+  const memoryPath = '/v1/agents/:agentId/memories';
+  const memoryItemPath = `${memoryPath}/:key`;
+  const memoryLinkPath = `${memoryItemPath}/links/:linkedKey`;
+  memories({ method: 'GET', url: memoryPath, ...memoryEndpoints.list });
+  memories({ method: 'GET', url: memoryItemPath, ...memoryEndpoints.read });
+  memories({ method: 'PUT', url: memoryItemPath, bodyLimit: 32_768, ...memoryEndpoints.save });
+  memories({ method: 'DELETE', url: memoryItemPath, ...memoryEndpoints.delete });
+  memories({ method: 'PUT', url: memoryLinkPath, ...memoryEndpoints.link });
+  memories({ method: 'DELETE', url: memoryLinkPath, ...memoryEndpoints.unlink });
+
+  const skills = tenantGroup('Skills');
+  skills({ method: 'GET', url: '/v1/agents/:agentId/skills', ...skillEndpoints.list });
+  skills({ method: 'PUT', url: '/v1/agents/:agentId/skills/:name', ...skillEndpoints.set });
+  skills({
+    method: 'POST',
+    url: '/v1/workspace/skills',
+    bodyLimit: 70_000,
+    ...skillEndpoints.manage,
+  });
+
+  const search = tenantGroup('Web Search');
+  search({ method: 'GET', url: '/v1/web-search', ...searchEndpoints.get });
+  search({ method: 'PUT', url: '/v1/web-search', bodyLimit: 2048, ...searchEndpoints.connect });
+  search({ method: 'DELETE', url: '/v1/web-search/:provider', ...searchEndpoints.disconnect });
+
+  const cloud = tenantGroup('Jian Cloud');
+  cloud({ method: 'GET', url: '/v1/cloud/account', ...cloudEndpoints.account });
+  cloud({ method: 'POST', url: '/v1/cloud/account', ...cloudEndpoints.link });
+  cloud({ method: 'DELETE', url: '/v1/cloud/account', ...cloudEndpoints.unlink });
+  cloud({ method: 'POST', url: '/v1/cloud/plugins/:plugin/flows', ...cloudEndpoints.start });
+  cloud({ method: 'GET', url: '/v1/cloud/plugins/:plugin/flows/:id', ...cloudEndpoints.flow });
+  cloud({
+    method: 'POST',
+    url: '/v1/cloud/plugins/:plugin/flows/:id/complete',
+    ...cloudEndpoints.complete,
+  });
+  cloud({ method: 'GET', url: '/v1/cloud/plugins/:plugin/connections', ...cloudEndpoints.list });
+  cloud({
+    method: 'DELETE',
+    url: '/v1/cloud/plugins/:plugin/connections/:id',
+    ...cloudEndpoints.disconnect,
+  });
+  cloud({
+    method: 'GET',
+    url: '/v1/cloud/plugins/github/connections/:id/repositories',
+    ...cloudEndpoints.repos,
+  });
+  cloud({
+    method: 'GET',
+    url: '/v1/cloud/plugins/notion/connections/:id/pages',
+    ...cloudEndpoints.pages,
+  });
+  cloud({ method: 'GET', url: '/v1/projects/github/repositories', ...cloudEndpoints.projects });
+
+  const mcp = tenantGroup('MCP');
+  mcp({ method: 'GET', url: '/v1/local/mcp/servers', ...mcpEndpoints.list });
+  mcp({ method: 'POST', url: '/v1/local/mcp/servers', ...mcpEndpoints.connect });
+  mcp({ method: 'DELETE', url: '/v1/local/mcp/servers/:name', ...mcpEndpoints.disconnect });
+  mcp({ method: 'GET', url: '/v1/mcp/servers', ...mcpEndpoints.tenantList });
+  mcp({ method: 'POST', url: '/v1/mcp/servers', ...mcpEndpoints.tenantConnect });
+  mcp({ method: 'DELETE', url: '/v1/mcp/servers/:name', ...mcpEndpoints.tenantDisconnect });
+
+  const plugins = tenantGroup('Plugins');
+  plugins({ method: 'GET', url: '/v1/local/plugins', ...mcpEndpoints.official });
+  plugins({ method: 'POST', url: '/v1/local/plugins/:plugin', ...mcpEndpoints.connectOfficial });
+  plugins({
+    method: 'GET',
+    url: '/v1/local/plugins/:plugin/accounts/:name/tools',
+    ...mcpEndpoints.tools,
+  });
+
+  const imports = tenantGroup('Local Imports');
+  imports({ method: 'GET', url: '/v1/local/imports/:source', ...mcpEndpoints.preview });
+  imports({ method: 'POST', url: '/v1/local/imports/:source', ...mcpEndpoints.apply });
 
   const catalog = tenantGroup('Catalog');
   catalog({ method: 'GET', url: '/v1/catalog', ...catalogEndpoint });
@@ -85,6 +167,19 @@ export function registerRoutes(app: FastifyInstance, legacy?: LegacyRoutes) {
   });
 
   const llm = tenantGroup('LLM');
+  llm({
+    method: 'POST',
+    url: '/v1/agents/:id/conversations/:conversationId/browser-claims',
+    config: { useReplicaLease: false },
+    ...claimBrowserEndpoint,
+  });
+  llm({
+    method: 'POST',
+    url: '/v1/agents/:id/conversations/:conversationId/browser-results',
+    bodyLimit: 128_000,
+    config: { useReplicaLease: false },
+    ...answerBrowserEndpoint,
+  });
   llm({ method: 'GET', url: '/v1/llm/models', ...modelEndpoints.listLlmModels });
   llm({ method: 'GET', url: '/v1/llm/usage', ...conversationEndpoints.getLlmUsage });
   llm({

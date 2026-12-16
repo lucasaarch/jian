@@ -31,6 +31,7 @@ const logger = pino(
       '*.connectionString',
       'authorization',
       'headers.authorization',
+      'headers["x-jian-cloud-access"]',
       '*.authorization',
     ],
   },

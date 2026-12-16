@@ -1,5 +1,5 @@
 /**
- * Executes plain chat turns for the Gateway. The HTTP connection only follows the
+ * Executes saved chat turns for the Gateway. The HTTP connection only follows the
  * persisted journal. A client disconnect leaves the worker running. After a Gateway
  * restart, a lost lease, or a temporary provider failure, a worker reads the saved
  * draft and settings to continue the same segment. Explicit Stop ends the turn.
@@ -7,14 +7,24 @@
  * A turn may contain multiple provider calls. A follow-up accepted during one call
  * enters the next segment in the same run, after the current answer and before the
  * next provider request. Turn state coordinates the transaction at that boundary.
- * This worker executes plain inference. It can continue from a visible draft because
- * every conversation effect is committed in PostgreSQL and no tools run in the stream.
+ * Tool proposals and results commit before the following provider request. An operation
+ * already started by a lost worker must use its saved result or report an unknown outcome.
+ *
+ * The worker loop owns provider calls and checkpoints; HTTP handlers only replay
+ * committed events. A disconnected client can reconnect without restarting inference,
+ * and another replica can resume a run after lease expiry. Keep database write failures
+ * distinct from provider failures so a durable checkpoint is not closed as a failed call.
  */
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { db, processDatabase } from '#gateway/database/default.js';
 import { createGatewayWakeup } from '#gateway/database/notifications.js';
 import { initialConversationTitle } from '#gateway/features/conversations/titles.js';
+import {
+  readToolSteps,
+  replayToolSteps,
+  saveToolBatch,
+} from '#gateway/features/conversations/tool-steps.js';
 import {
   continueDraft,
   skipRepeatedDraft,
@@ -34,6 +44,7 @@ import {
   pruneTurnCancellations,
   readRunFrames,
   readTurnAgent,
+  readTurnCloudAccess,
   readTurnDraft,
   readTurnHistory,
   releaseTurnLease,
@@ -54,17 +65,21 @@ import {
   selectInferenceAccount,
   streamInference,
 } from '#gateway/features/inference/runner.js';
-import type { InferenceInput } from '#gateway/features/inference/types.js';
+import type { InferenceInput, InferenceToolCall } from '#gateway/features/inference/types.js';
 import {
   chatModelProviders,
   ProviderSelectionError,
 } from '#gateway/features/providers/accounts.js';
+import { runtimeInstructions, toolsForTurn } from '#gateway/features/runtime/catalog.js';
+import { executePendingTools } from '#gateway/features/runtime/execute-tools.js';
 import { info, warn } from '#gateway/logger.js';
 import { conversations } from '#gateway/schema.js';
+import { conversationSources } from './protocol.js';
 
 type Message = InferenceInput['messages'][number];
 type Usage = Extract<TurnStreamEvent, { type: 'usage' }>['usage'];
 type SegmentAttempt = SegmentResult | { retryAfterMs: number };
+type InferenceStep = SegmentAttempt | { calls: InferenceToolCall[]; offset: number; usage?: Usage };
 type Run = Awaited<ReturnType<typeof admitTurn>>['run'];
 type WorkerAdmission = { signal: AbortSignal; release(): void };
 type AdmitWork = (
@@ -85,6 +100,7 @@ const maxRecoveryBackoffMs = 60_000;
 const callMessageByteLimit = 19_900_000;
 const responseByteLimit = 4_000_000;
 const maxStatelessCalls = 8;
+const maxToolSteps = 24;
 const noUsage: Usage = {
   inputTokens: null,
   outputTokens: null,
@@ -93,8 +109,8 @@ const noUsage: Usage = {
   costUsd: null,
 };
 
-function plainMessages(input: TurnStartBody | TurnChatBody): Message[] {
-  if (input.tools?.length || ('runtimeTools' in input && input.runtimeTools?.length)) {
+function plainMessages(input: TurnStartBody | TurnChatBody, saved = false): Message[] {
+  if (input.tools?.length || (!saved && input.runtimeTools?.length)) {
     throw new TurnError(400, 'Tools are unavailable for this chat endpoint.');
   }
   if (input.reasoningEffort === 'ultra') {
@@ -178,9 +194,9 @@ let statelessCalls = 0;
 
 // Durable chat execution
 
-export async function startTurn(input: TurnAdmission) {
+export async function startTurn(input: TurnAdmission, cloudAccess?: string) {
   if (stopping.signal.aborted) throw new TurnError(503, 'The Gateway is shutting down.');
-  const entries = plainMessages(input);
+  const entries = plainMessages(input, true);
   if (entries.at(-1)?.role !== 'user')
     throw new TurnError(400, 'End a conversation turn with a user message.');
   const last = entries.at(-1)?.content;
@@ -191,7 +207,7 @@ export async function startTurn(input: TurnAdmission) {
   if (!admission) throw new TurnError(503, 'The Gateway replica is unavailable.');
 
   try {
-    const { run, work } = await admitTurn(ownerId, input, entries);
+    const { run, work } = await admitTurn(ownerId, input, entries, cloudAccess);
     if (work) launch(run, work, admission);
     else admission.release();
 
@@ -302,32 +318,90 @@ async function runSegment(
   work: TurnSettings,
   signal: AbortSignal,
 ): Promise<SegmentAttempt> {
-  if (signal.aborted) return interrupted();
-  const draft = await readTurnDraft(turn);
-  if (!draft || draft.text === null) {
-    return { status: 'failed', error: 'The conversation draft could not be recovered.' };
-  }
-
-  const history = await readTurnHistory(turn);
-  const messages = withAgentInstructions(
-    continueDraft(history, draft.text),
-    work.agentName,
-    work.instructions,
-  );
-  const command = {
-    tenantId: turn.tenantId,
-    ...modelSelection(run),
-    maxOutputTokens: work.maxOutputTokens ?? undefined,
-    temperature: work.temperature ?? undefined,
-    reasoningEffort: work.reasoningEffort ?? undefined,
-    fast: work.fast ?? undefined,
-    messages,
-    abortSignal: signal,
-    maxRetries: 0,
+  const [thread] = await db
+    .select({ sources: conversations.sources })
+    .from(conversations)
+    .where(
+      and(eq(conversations.tenantId, turn.tenantId), eq(conversations.id, turn.conversationId)),
+    );
+  const sources = conversationSources.safeParse(thread?.sources);
+  const context = {
+    ...turn,
+    signal,
+    sources: sources.data,
+    cloudAccess: () => readTurnCloudAccess(turn.runId),
   };
-  const continuation = skipRepeatedDraft(draft.text);
-  let size = Buffer.byteLength(draft.text);
+  const [tools, history] = await Promise.all([
+    toolsForTurn(context, work.inspectorBrowser),
+    readTurnHistory(turn),
+  ]);
+  const instructions = await runtimeInstructions(context, work.instructions, tools, history);
+  const model = { tenantId: turn.tenantId, ...modelSelection(run) };
+
+  while (!signal.aborted) {
+    const draft = await readTurnDraft(turn);
+    if (!draft || draft.text === null) return interrupted();
+
+    let steps = await readToolSteps(draft.id);
+    if (steps.some(({ status }) => status !== 'done')) {
+      try {
+        if (!(await executePendingTools(context, steps, tools, history, model)))
+          return interrupted();
+      } catch (error) {
+        if (signal.aborted) return interrupted();
+        throw error;
+      }
+      steps = await readToolSteps(draft.id);
+    }
+
+    const replay = replayToolSteps(draft.text, steps);
+    const toolBudgetExhausted = (steps.at(-1)?.step ?? 0) >= maxToolSteps;
+    const messages = withAgentInstructions(
+      continueDraft([...history, ...replay.messages], replay.suffix),
+      work.agentName,
+      instructions,
+    );
+    const command = {
+      ...model,
+      maxOutputTokens: work.maxOutputTokens ?? undefined,
+      temperature: work.temperature ?? undefined,
+      reasoningEffort: work.reasoningEffort ?? undefined,
+      fast: work.fast ?? undefined,
+      messages,
+      tools: toolBudgetExhausted ? undefined : tools.map(({ spec }) => spec),
+      abortSignal: signal,
+      maxRetries: 0,
+    };
+    const result = await runInferenceStep(
+      turn,
+      draft.id,
+      draft.text,
+      replay.suffix,
+      command,
+      signal,
+    );
+    if (!('calls' in result)) return result;
+    if (toolBudgetExhausted)
+      return { status: 'failed', error: 'The turn exceeded its tool step limit.' };
+    if (!(await saveToolBatch(turn, draft.id, result.offset, result.calls, result.usage)))
+      return interrupted();
+  }
+  return interrupted();
+}
+
+async function runInferenceStep(
+  turn: OwnedTurn,
+  draftId: string,
+  draft: string,
+  draftSuffix: string,
+  command: InferenceInput,
+  signal: AbortSignal,
+): Promise<InferenceStep> {
+  const continuation = skipRepeatedDraft(draftSuffix);
+  let size = Buffer.byteLength(draft);
+  let offset = draft.length;
   let usage: Usage | undefined;
+  const calls: InferenceToolCall[] = [];
 
   for await (const event of readProviderEvents(turn.runId, command)) {
     if (signal.aborted) return interrupted(usage);
@@ -339,6 +413,13 @@ async function runSegment(
         usage,
       };
     }
+    if (event.type === 'tool-call') {
+      if (calls.length >= 8 || Buffer.byteLength(JSON.stringify(event.input ?? {})) > 64_000) {
+        return { status: 'failed', error: 'The provider exceeded the tool request limit.', usage };
+      }
+      if (!calls.some(({ toolCallId }) => toolCallId === event.toolCallId)) calls.push(event);
+      continue;
+    }
     if (event.type === 'usage') usage = event.usage;
     let text = '';
     if (event.type === 'text-delta' && event.text) text = continuation.push(event.text);
@@ -346,12 +427,14 @@ async function runSegment(
 
     if (text) {
       size += Buffer.byteLength(text);
+      offset += text.length;
       if (size > responseByteLimit) return { reason: 'length', usage };
-      if (!(await saveTurnText(turn, draft.id, text))) {
+      if (!(await saveTurnText(turn, draftId, text))) {
         return interrupted(usage);
       }
     }
-    if (event.type === 'finish') return { reason: event.reason, usage };
+    if (event.type === 'finish')
+      return calls.length ? { calls, offset, usage } : { reason: event.reason, usage };
   }
   return {
     status: 'failed',
@@ -525,6 +608,8 @@ export async function completeChat(input: ChatCommand) {
 }
 
 // Lifecycle
+// Startup waits for listener and shard readiness. Shutdown aborts provider requests and
+// waits for workers to release checkpoints before the process closes its database pool.
 
 async function recoverTurn({ id, tenantId }: { id: string; tenantId: string }) {
   if (active.has(id)) return;

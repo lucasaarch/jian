@@ -8,6 +8,7 @@
 import { once } from 'node:events';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { verifyCloudDelegation } from '#gateway/features/cloud/cloud.js';
 import type {
   TurnChatBody,
   TurnStreamEvent,
@@ -275,15 +276,22 @@ async function streamSavedTurn(
 const streamConversation: RouteHandler<typeof savedStreamSchema> = async (request, reply) => {
   if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
   if (request.server.turnStreams.closing) return reply.code(503).send(httpError.replicaUnavailable);
-  if (hasRequestedTools(request.body)) return unsupportedTools(reply);
+  if (request.body.tools?.length) return unsupportedTools(reply);
 
   let started: { runId: string; conversationId: string };
   try {
-    started = await startTurn({
-      tenantId: request.tenantId,
-      agentId: request.params.id,
-      ...request.body,
-    });
+    const cloudAccess = await verifyCloudDelegation(
+      request.tenantId,
+      request.raw.headers['x-jian-cloud-access'],
+    );
+    started = await startTurn(
+      {
+        tenantId: request.tenantId,
+        agentId: request.params.id,
+        ...request.body,
+      },
+      cloudAccess,
+    );
   } catch (error) {
     if (error instanceof TurnError) return sendTurnError(reply, error);
     throw error;

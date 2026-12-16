@@ -4,6 +4,10 @@
  * authenticated tenant before it opens a credential. ChatGPT device sign-in uses the
  * same account writes as setup by API key.
  *
+ * Credential material is encrypted and stored separately from public provider fields;
+ * listing and selection must not open it. Replacement advances a persisted version so
+ * dependent model caches can invalidate without exposing secrets.
+ *
  * The tenant row serializes account writes. Creating or activating an account changes
  * the active account for one provider and mode in a single transaction. The partial
  * unique index enforces that invariant if another writer bypasses the service. User
@@ -265,7 +269,8 @@ async function prepareActiveAccount(
 }
 
 async function insertActiveAccount(tx: JianTransaction, account: NewProviderAccount) {
-  // The partial unique index requires deactivating the former account first.
+  // The partial unique index requires deactivating the former account first. Keep both
+  // changes in one transaction so readers never observe a provider with no active row.
   await tx
     .update(providers)
     .set({ active: false })

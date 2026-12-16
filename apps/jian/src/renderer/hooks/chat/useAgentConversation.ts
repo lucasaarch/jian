@@ -101,7 +101,7 @@ export function useAgentConversation(
   const [handoffId, setHandoffId] = useState<string>();
   // A run started in this Desktop can outlive its original view when the user navigates away.
   const remoteRunId = !live && control.data?.requestId ? control.data.runId : null;
-  useRemoteTurn(gatewayId, agentId, conversationId, remoteRunId);
+  useRemoteTurn(gatewayId, agentId, conversationId, remoteRunId, composerFocus);
   useEffect(() => {
     if (handoffId !== conversationId || (history.data === undefined && !history.isError)) return;
     setLive(null);

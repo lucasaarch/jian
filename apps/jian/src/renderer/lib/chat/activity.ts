@@ -144,15 +144,21 @@ export function toolCaption(name: string): { active: string; complete: string } 
     case 'call_memory_tool':
     case 'run_memory_program':
       return { active: 'Working with memories', complete: 'Used memory tools' };
+    case 'read_memories':
+    case 'get_memory':
     case 'memory.read_memories':
     case 'memory.get_memory':
       return { active: 'Reading memories', complete: 'Read memories' };
+    case 'remember':
     case 'memory.remember':
       return { active: 'Saving a memory', complete: 'Saved a memory' };
+    case 'forget_memory':
     case 'memory.forget_memory':
       return { active: 'Deleting a memory', complete: 'Deleted a memory' };
+    case 'link_memories':
     case 'memory.link_memories':
       return { active: 'Linking memories', complete: 'Linked memories' };
+    case 'unlink_memories':
     case 'memory.unlink_memories':
       return { active: 'Removing a memory link', complete: 'Removed a memory link' };
     case 'load_skill':

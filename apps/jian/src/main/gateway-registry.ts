@@ -13,6 +13,7 @@ export interface GatewayTarget {
   address?: string;
   token?: string;
   getToken?(): Promise<string | undefined>;
+  getCloudToken?(): Promise<string | undefined>;
   signal?: AbortSignal;
 }
 
@@ -51,7 +52,8 @@ export class GatewayRegistry {
     private readonly file: string,
     private readonly vault: GatewayVault,
     private readonly onChange: (connections: GatewayConnection[]) => void,
-    private readonly cloud?: Pick<CloudSession, 'connection' | 'target' | 'signOut'>,
+    private readonly cloud?: Pick<CloudSession, 'connection' | 'target' | 'signOut'> &
+      Partial<Pick<CloudSession, 'cloudAccess'>>,
   ) {
     this.ready = this.load();
     void this.ready.catch(() => console.error('Could not read the saved gateway connections.'));
@@ -67,7 +69,13 @@ export class GatewayRegistry {
   }
 
   target(id: string): GatewayTarget | undefined {
-    if (id === LOCAL_GATEWAY_ID) return this.local;
+    if (id === LOCAL_GATEWAY_ID) {
+      if (!this.cloud?.cloudAccess) return this.local;
+      return {
+        ...this.local,
+        getCloudToken: async () => (await this.cloud?.cloudAccess?.())?.token,
+      };
+    }
     const cloud = this.cloud?.target(id);
     if (cloud) return cloud;
     const remote = this.remote.find(({ stored }) => stored.id === id);

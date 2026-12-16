@@ -159,6 +159,60 @@ test('forwards import previews and submissions only to the built-in local gatewa
   }
 });
 
+test('delegates the Cloud account only to the local and managed Gateway runtime routes', async (t) => {
+  const received: (string | string[] | undefined)[] = [];
+  const url = await serve(t, (request, response) => {
+    received.push(request.headers['x-jian-cloud-access']);
+    sendAgents(request, response);
+  });
+  const registry = new GatewayRegistry(
+    { address: url, token: 'local-gateway-token' },
+    await profile(t),
+    testVault,
+    () => {},
+    {
+      connection: () => undefined,
+      target: (id) =>
+        id === 'managed'
+          ? {
+              address: url,
+              token: 'managed-gateway-token',
+              getCloudToken: async () => 'managed-cloud-session',
+            }
+          : undefined,
+      signOut: async () => {},
+      cloudAccess: async () => ({
+        token: 'desktop-cloud-session',
+        signal: new AbortController().signal,
+      }),
+    },
+  );
+  const remote = await registry.connect({ url, token: 'self-hosted-gateway-token' });
+  received.length = 0;
+
+  for (const [id, path, method] of [
+    ['local', '/v1/projects/github/repositories', 'GET'],
+    ['local', '/v1/agents', 'GET'],
+    ['managed', '/v1/llm/agents/c7fdba40-a455-4014-8c83-347c06f4e0b5/conversations/stream', 'POST'],
+    [remote.id, '/v1/projects/github/repositories', 'GET'],
+  ] as const) {
+    const response = await proxyGatewayRequest(
+      new Request(`jian://app/gateways/${id}${path}`, {
+        method,
+        headers: { 'x-jian-cloud-access': 'renderer-supplied-token' },
+      }),
+      registry,
+    );
+    assert.equal(response?.status, 200);
+  }
+  assert.deepEqual(received, [
+    'desktop-cloud-session',
+    undefined,
+    'managed-cloud-session',
+    undefined,
+  ]);
+});
+
 test('streams an event through the matching gateway and closes it when disconnected', async (t) => {
   let close = () => {};
   const closed = new Promise<void>((resolve) => {

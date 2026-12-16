@@ -6,11 +6,17 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { JianGatewayConfig } from '#gateway/config.js';
-import type { JianDatabase } from '#gateway/database/default.js';
+import type { JianDatabase, JianTransaction } from '#gateway/database/default.js';
 import { initializeTenantAgent } from '#gateway/features/agents/management.js';
+import { tenants } from '#gateway/schema.js';
 
 const localTenantId = 'local';
 const defaultIssuer = 'https://cloud.usejian.app';
+
+/** Persist an already authenticated tenant before its first tenant-scoped write. */
+export async function ensureTenantRow(tx: JianTransaction, tenantId: string) {
+  await tx.insert(tenants).values({ id: tenantId }).onConflictDoNothing();
+}
 
 export async function prepareLocalTenant(db: JianDatabase) {
   await db.transaction((transaction) => initializeTenantAgent(transaction, localTenantId));

@@ -85,8 +85,8 @@ const modelOptions = {
 };
 
 /**
- * Saved-turn payload shared with the Desktop. Tool definitions remain a typed part of the wire
- * contract, but nonempty tool requests are rejected until the runtime/tool phase is available.
+ * Saved-turn payload shared with the Desktop. The Gateway builds its own tool catalog;
+ * clients cannot install executable tool definitions by submitting a prompt.
  */
 export const turnStartBodySchema = z.strictObject({
   ...modelOptions,

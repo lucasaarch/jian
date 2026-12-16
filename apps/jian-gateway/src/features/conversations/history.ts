@@ -5,6 +5,10 @@
  * same conversation, message, and run rows. Every read and mutation includes tenant and
  * agent scope. Conversation-row locks serialize archive/delete with turn admission, so
  * an owner cannot remove a conversation after a run has started.
+ *
+ * Reads enforce row-count and serialized-size limits. Mutations that conflict with an
+ * active turn check run state under the conversation lock, preventing a concurrent turn
+ * from slipping between the check and the write.
  */
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db, type JianDatabase, type JianTransaction } from '#gateway/database/default.js';
@@ -17,6 +21,10 @@ import {
   conversationTitlePrompt,
   MAX_CONVERSATION_TITLE_LENGTH,
 } from '#gateway/features/conversations/titles.js';
+import {
+  type SavedToolCall,
+  toolHistoryParts,
+} from '#gateway/features/conversations/tool-steps.js';
 import { recordGatewayChange } from '#gateway/features/events/changes.js';
 import { generateTitle } from '#gateway/features/inference/runner.js';
 import { chatModelProviders } from '#gateway/features/providers/accounts.js';
@@ -27,11 +35,58 @@ import {
   conversationMessages,
   conversationRuns,
   conversations,
+  conversationToolCalls,
 } from '#gateway/schema.js';
 
 const maxConversationCount = 100;
 const maxConversationMessages = 100;
 const maxHistoryBytes = 25_000_000;
+
+/**
+ * Choose the page before reading large JSON payloads into the Gateway. Postgres
+ * estimates the serialized content and tool frames. Keep one row even when its
+ * estimate exceeds the budget so the caller can always paginate further.
+ */
+async function historyPageIds(
+  db: JianDatabase,
+  tenantId: string,
+  conversationId: string,
+  beforeSequence: number | undefined,
+) {
+  const messages = conversationMessages;
+  const tools = conversationToolCalls;
+  const rows = await db
+    .select({
+      id: messages.id,
+      bytes: sql<number>`
+        octet_length(coalesce(${messages.parts}::text, to_json(${messages.text})::text, ''))
+        + coalesce((
+          select sum(octet_length(${tools.input}::text)
+            + coalesce(octet_length(${tools.output}::text), 0) + 512)
+          from ${tools} where ${tools.draftId} = ${messages.id}
+        ), 0)
+      `.mapWith(Number),
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.tenantId, tenantId),
+        eq(messages.conversationId, conversationId),
+        beforeSequence === undefined ? undefined : lt(messages.sequence, beforeSequence),
+      ),
+    )
+    .orderBy(desc(messages.sequence))
+    .limit(maxConversationMessages);
+
+  const ids: string[] = [];
+  let bytes = 0;
+  for (const row of rows) {
+    if (ids.length && bytes + row.bytes > maxHistoryBytes) break;
+    bytes += row.bytes;
+    ids.push(row.id);
+  }
+  return ids;
+}
 
 export class ConversationNotFoundError extends Error {
   constructor() {
@@ -115,7 +170,6 @@ export async function listConversations(
         .selectDistinctOn([conversationRuns.conversationId], {
           conversationId: conversationRuns.conversationId,
           status: conversationRuns.status,
-          leaseUntil: conversationRuns.leaseUntil,
         })
         .from(conversationRuns)
         .where(
@@ -132,7 +186,7 @@ export async function listConversations(
         )
     : [];
   const statusByConversation = new Map(
-    latestRuns.map((run) => [run.conversationId, listStatus(run.status, run.leaseUntil)]),
+    latestRuns.map((run) => [run.conversationId, listStatus(run.status)]),
   );
 
   return rows.map((row) => {
@@ -183,6 +237,9 @@ export async function readConversation(
     beforeSequence = cursor.sequence;
   }
 
+  const pageIds = await historyPageIds(db, tenantId, conversationId, beforeSequence);
+  if (!pageIds.length) return [];
+
   const rows = await db
     .select({
       id: conversationMessages.id,
@@ -198,23 +255,38 @@ export async function readConversation(
       and(
         eq(conversationMessages.tenantId, tenantId),
         eq(conversationMessages.conversationId, conversationId),
-        beforeSequence === undefined
-          ? undefined
-          : lt(conversationMessages.sequence, beforeSequence),
+        inArray(conversationMessages.id, pageIds),
       ),
     )
-    .orderBy(desc(conversationMessages.sequence))
-    .limit(maxConversationMessages);
+    .orderBy(desc(conversationMessages.sequence));
+
+  const drafts = rows
+    .filter(({ role, text }) => role === 'assistant' && text !== null)
+    .map(({ id }) => id);
+  const toolCalls = drafts.length
+    ? await db
+        .select()
+        .from(conversationToolCalls)
+        .where(inArray(conversationToolCalls.draftId, drafts))
+        .orderBy(asc(conversationToolCalls.step), asc(conversationToolCalls.position))
+    : [];
+  const callsByDraft = new Map<string, SavedToolCall[]>();
+  for (const call of toolCalls) {
+    const group = callsByDraft.get(call.draftId);
+    if (group) group.push(call);
+    else callsByDraft.set(call.draftId, [call]);
+  }
 
   const page: ConversationMessage[] = [];
   let bytes = 0;
   for (const row of rows) {
-    const content = row.parts ?? row.text ?? '';
+    const calls = callsByDraft.get(row.id);
+    const content = calls ? toolHistoryParts(row.text ?? '', calls) : (row.parts ?? row.text ?? '');
     const contentBytes = Buffer.byteLength(
       typeof content === 'string' ? content : (JSON.stringify(content) ?? ''),
       'utf8',
     );
-    if (bytes + contentBytes > maxHistoryBytes) break;
+    if (page.length && bytes + contentBytes > maxHistoryBytes) break;
     bytes += contentBytes;
     page.push({
       id: row.id,
@@ -437,9 +509,8 @@ function validateTitle(title: string): void {
 
 function listStatus(
   status: (typeof conversationRuns.$inferSelect)['status'],
-  leaseUntil: Date,
 ): ConversationSummary['status'] {
-  if (status === 'running' && leaseUntil.getTime() >= Date.now()) return 'running';
+  if (status === 'running') return 'running';
   if (status === 'completed') return 'done';
   return 'idle';
 }

@@ -20,6 +20,7 @@ const FORWARDED_REQUEST_HEADERS = [
   'content-type',
   'content-length',
   'last-event-id',
+  'x-jian-cloud-access',
   'accept',
 ];
 const FORWARDED_RESPONSE_HEADERS = [

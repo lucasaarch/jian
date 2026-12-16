@@ -195,6 +195,12 @@ export function createCloudSession({
             ? current?.gatewayToken
             : undefined;
         },
+        async getCloudToken() {
+          const current = await tokens();
+          return connection()?.id === id && current?.gatewayUrl === access.url
+            ? current?.accessToken
+            : undefined;
+        },
       };
     },
     async status(): Promise<CloudAccountState> {

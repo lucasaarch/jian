@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, AnswerBrowserRequestData, AnswerBrowserRequestErrors, AnswerBrowserRequestResponses, AnswerChannelBrowserData, AnswerChannelBrowserErrors, AnswerChannelBrowserResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CancelConversationTurnData, CancelConversationTurnErrors, CancelConversationTurnResponses, CheckGatewayHealthData, CheckGatewayHealthErrors, CheckGatewayHealthResponses, ClaimChannelBrowserData, ClaimChannelBrowserErrors, ClaimChannelBrowserResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, CompleteJianCloudPluginFlowData, CompleteJianCloudPluginFlowErrors, CompleteJianCloudPluginFlowResponses, ConnectChannelData, ConnectChannelErrors, ConnectChannelResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectLocalOfficialPluginData, ConnectLocalOfficialPluginErrors, ConnectLocalOfficialPluginResponses, ConnectPersonalWhatsAppData, ConnectPersonalWhatsAppErrors, ConnectPersonalWhatsAppResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, CreateGroupData, CreateGroupErrors, CreateGroupResponses, CreateScheduleData, CreateScheduleErrors, CreateScheduleResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentMemoryData, DeleteAgentMemoryErrors, DeleteAgentMemoryResponses, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DeleteGroupData, DeleteGroupErrors, DeleteGroupResponses, DeleteScheduleData, DeleteScheduleErrors, DeleteScheduleResponses, DisconnectChannelData, DisconnectChannelErrors, DisconnectChannelResponses, DisconnectJianCloudPluginData, DisconnectJianCloudPluginErrors, DisconnectJianCloudPluginResponses, DisconnectLocalMcpServerData, DisconnectLocalMcpServerErrors, DisconnectLocalMcpServerResponses, DisconnectPersonalWhatsAppData, DisconnectPersonalWhatsAppErrors, DisconnectPersonalWhatsAppResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, DownloadConversationFileData, DownloadConversationFileErrors, DownloadConversationFileResponses, EndLiveVoiceData, EndLiveVoiceErrors, EndLiveVoiceResponses, FollowConversationTurnData, FollowConversationTurnErrors, FollowConversationTurnResponse, FollowConversationTurnResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentMemoryData, GetAgentMemoryErrors, GetAgentMemoryResponses, GetAgentResponses, GetChannelConnectionData, GetChannelConnectionErrors, GetChannelConnectionResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetContactAvatarData, GetContactAvatarErrors, GetContactAvatarResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetHooksApiByChannelIdData, GetHooksApiByChannelIdErrors, GetHooksApiByChannelIdResponses, GetJianCloudAccountData, GetJianCloudAccountErrors, GetJianCloudAccountResponses, GetJianCloudPluginFlowData, GetJianCloudPluginFlowErrors, GetJianCloudPluginFlowResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetOpenaiV1ModelsData, GetOpenaiV1ModelsResponses, GetPersonalWhatsAppData, GetPersonalWhatsAppErrors, GetPersonalWhatsAppResponses, GetScheduleData, GetScheduleErrors, GetScheduleResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, LinkAgentMemoriesData, LinkAgentMemoriesErrors, LinkAgentMemoriesResponses, ListAgentMemoriesData, ListAgentMemoriesErrors, ListAgentMemoriesResponses, ListAgentsData, ListAgentsErrors, ListAgentSkillsData, ListAgentSkillsErrors, ListAgentSkillsResponses, ListAgentsResponses, ListChannelsData, ListChannelsErrors, ListChannelsResponses, ListContactsData, ListContactsErrors, ListContactsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListGroupsData, ListGroupsErrors, ListGroupsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListJianCloudGitHubRepositoriesData, ListJianCloudGitHubRepositoriesErrors, ListJianCloudGitHubRepositoriesResponses, ListJianCloudNotionPagesData, ListJianCloudNotionPagesErrors, ListJianCloudNotionPagesResponses, ListJianCloudPluginConnectionsData, ListJianCloudPluginConnectionsErrors, ListJianCloudPluginConnectionsResponses, ListLiveVoiceOptionsData, ListLiveVoiceOptionsErrors, ListLiveVoiceOptionsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListLocalMcpServersData, ListLocalMcpServersErrors, ListLocalMcpServersResponses, ListLocalOfficialPluginsData, ListLocalOfficialPluginsErrors, ListLocalOfficialPluginsResponses, ListLocalOfficialPluginToolsData, ListLocalOfficialPluginToolsErrors, ListLocalOfficialPluginToolsResponses, ListProjectRepositoriesData, ListProjectRepositoriesErrors, ListProjectRepositoriesResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, ManageWorkspaceSkillData, ManageWorkspaceSkillErrors, ManageWorkspaceSkillResponses, MarketplaceCatalogData, MarketplaceCatalogErrors, MarketplaceCatalogResponses, MarketplaceInstallData, MarketplaceInstallErrors, MarketplaceInstallResponses, MarketplacePreviewData, MarketplacePreviewErrors, MarketplacePreviewResponses, PostHooksApiByChannelIdData, PostHooksApiByChannelIdErrors, PostHooksApiByChannelIdResponses, PostHooksEmailByChannelIdData, PostHooksEmailByChannelIdErrors, PostHooksEmailByChannelIdResponses, PostHooksTelegramByChannelIdData, PostHooksTelegramByChannelIdErrors, PostHooksTelegramByChannelIdResponses, PostOpenaiV1ChatCompletionsData, PostOpenaiV1ChatCompletionsResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReadConversationControlData, ReadConversationControlErrors, ReadConversationControlResponses, ReadScheduleHistoryData, ReadScheduleHistoryErrors, ReadScheduleHistoryResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RestartChannelConnectionData, RestartChannelConnectionErrors, RestartChannelConnectionResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, RunScheduleNowData, RunScheduleNowErrors, RunScheduleNowResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, SaveAgentMemoryData, SaveAgentMemoryErrors, SaveAgentMemoryResponses, SendGroupMessageData, SendGroupMessageErrors, SendGroupMessageResponses, SendLiveVoiceAudioData, SendLiveVoiceAudioErrors, SendLiveVoiceAudioResponses, SendLiveVoiceMessageData, SendLiveVoiceMessageErrors, SendLiveVoiceMessageResponses, SetAgentSkillData, SetAgentSkillErrors, SetAgentSkillResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StartJianCloudAccountLinkData, StartJianCloudAccountLinkErrors, StartJianCloudAccountLinkResponses, StartJianCloudPluginFlowData, StartJianCloudPluginFlowErrors, StartJianCloudPluginFlowResponses, StartLiveVoiceData, StartLiveVoiceErrors, StartLiveVoiceResponse, StartLiveVoiceResponses, StopChannelConnectionData, StopChannelConnectionErrors, StopChannelConnectionResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UnlinkAgentMemoriesData, UnlinkAgentMemoriesErrors, UnlinkAgentMemoriesResponses, UnlinkJianCloudAccountData, UnlinkJianCloudAccountErrors, UnlinkJianCloudAccountResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateChannelData, UpdateChannelErrors, UpdateChannelResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateConversationControlData, UpdateConversationControlErrors, UpdateConversationControlResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateGroupData, UpdateGroupErrors, UpdateGroupResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
+import type { ActivateProviderData, ActivateProviderErrors, ActivateProviderResponses, AnswerBrowserRequestData, AnswerBrowserRequestErrors, AnswerBrowserRequestResponses, AnswerChannelBrowserData, AnswerChannelBrowserErrors, AnswerChannelBrowserResponses, ApplyLocalImportData, ApplyLocalImportErrors, ApplyLocalImportResponses, CancelConversationTurnData, CancelConversationTurnErrors, CancelConversationTurnResponses, CheckGatewayHealthData, CheckGatewayHealthErrors, CheckGatewayHealthResponses, ClaimBrowserRequestData, ClaimBrowserRequestErrors, ClaimBrowserRequestResponses, ClaimChannelBrowserData, ClaimChannelBrowserErrors, ClaimChannelBrowserResponses, CompleteAgentChatData, CompleteAgentChatErrors, CompleteAgentChatResponses, CompleteChatData, CompleteChatErrors, CompleteChatResponses, CompleteJianCloudPluginFlowData, CompleteJianCloudPluginFlowErrors, CompleteJianCloudPluginFlowResponses, ConnectChannelData, ConnectChannelErrors, ConnectChannelResponses, ConnectLocalMcpServerData, ConnectLocalMcpServerErrors, ConnectLocalMcpServerResponses, ConnectLocalOfficialPluginData, ConnectLocalOfficialPluginErrors, ConnectLocalOfficialPluginResponses, ConnectPersonalWhatsAppData, ConnectPersonalWhatsAppErrors, ConnectPersonalWhatsAppResponses, ConnectProviderData, ConnectProviderErrors, ConnectProviderResponses, ConnectTenantMcpServerData, ConnectTenantMcpServerErrors, ConnectTenantMcpServerResponses, ConnectWebSearchData, ConnectWebSearchErrors, ConnectWebSearchResponses, CreateAgentData, CreateAgentErrors, CreateAgentResponses, CreateGroupData, CreateGroupErrors, CreateGroupResponses, CreateScheduleData, CreateScheduleErrors, CreateScheduleResponses, DeleteAgentData, DeleteAgentErrors, DeleteAgentMemoryData, DeleteAgentMemoryErrors, DeleteAgentMemoryResponses, DeleteAgentResponses, DeleteConversationData, DeleteConversationErrors, DeleteConversationResponses, DeleteGroupData, DeleteGroupErrors, DeleteGroupResponses, DeleteScheduleData, DeleteScheduleErrors, DeleteScheduleResponses, DisconnectChannelData, DisconnectChannelErrors, DisconnectChannelResponses, DisconnectJianCloudPluginData, DisconnectJianCloudPluginErrors, DisconnectJianCloudPluginResponses, DisconnectLocalMcpServerData, DisconnectLocalMcpServerErrors, DisconnectLocalMcpServerResponses, DisconnectPersonalWhatsAppData, DisconnectPersonalWhatsAppErrors, DisconnectPersonalWhatsAppResponses, DisconnectTenantMcpServerData, DisconnectTenantMcpServerErrors, DisconnectTenantMcpServerResponses, DisconnectWebSearchData, DisconnectWebSearchErrors, DisconnectWebSearchResponses, DownloadConversationFileData, DownloadConversationFileErrors, DownloadConversationFileResponses, EndLiveVoiceData, EndLiveVoiceErrors, EndLiveVoiceResponses, FollowConversationTurnData, FollowConversationTurnErrors, FollowConversationTurnResponse, FollowConversationTurnResponses, FollowGatewayEventsData, FollowGatewayEventsErrors, FollowGatewayEventsResponse, FollowGatewayEventsResponses, GetAgentData, GetAgentDefaultsData, GetAgentDefaultsErrors, GetAgentDefaultsResponses, GetAgentErrors, GetAgentMemoryData, GetAgentMemoryErrors, GetAgentMemoryResponses, GetAgentResponses, GetChannelConnectionData, GetChannelConnectionErrors, GetChannelConnectionResponses, GetCodexLoginData, GetCodexLoginErrors, GetCodexLoginResponses, GetContactAvatarData, GetContactAvatarErrors, GetContactAvatarResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetGatewayCatalogData, GetGatewayCatalogErrors, GetGatewayCatalogResponses, GetGatewayDefaultsData, GetGatewayDefaultsErrors, GetGatewayDefaultsResponses, GetGeneratedAudioData, GetGeneratedAudioErrors, GetGeneratedAudioResponses, GetGeneratedImageData, GetGeneratedImageErrors, GetGeneratedImageResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetHooksApiByChannelIdData, GetHooksApiByChannelIdErrors, GetHooksApiByChannelIdResponses, GetJianCloudAccountData, GetJianCloudAccountErrors, GetJianCloudAccountResponses, GetJianCloudPluginFlowData, GetJianCloudPluginFlowErrors, GetJianCloudPluginFlowResponses, GetLlmUsageData, GetLlmUsageErrors, GetLlmUsageResponses, GetOpenaiV1ModelsData, GetOpenaiV1ModelsResponses, GetPersonalWhatsAppData, GetPersonalWhatsAppErrors, GetPersonalWhatsAppResponses, GetScheduleData, GetScheduleErrors, GetScheduleResponses, GetWebSearchData, GetWebSearchErrors, GetWebSearchResponses, LinkAgentMemoriesData, LinkAgentMemoriesErrors, LinkAgentMemoriesResponses, ListAgentMemoriesData, ListAgentMemoriesErrors, ListAgentMemoriesResponses, ListAgentsData, ListAgentsErrors, ListAgentSkillsData, ListAgentSkillsErrors, ListAgentSkillsResponses, ListAgentsResponses, ListChannelsData, ListChannelsErrors, ListChannelsResponses, ListContactsData, ListContactsErrors, ListContactsResponses, ListConversationsData, ListConversationsErrors, ListConversationsResponses, ListGroupsData, ListGroupsErrors, ListGroupsResponses, ListImageModelsData, ListImageModelsErrors, ListImageModelsResponses, ListJianCloudGitHubRepositoriesData, ListJianCloudGitHubRepositoriesErrors, ListJianCloudGitHubRepositoriesResponses, ListJianCloudNotionPagesData, ListJianCloudNotionPagesErrors, ListJianCloudNotionPagesResponses, ListJianCloudPluginConnectionsData, ListJianCloudPluginConnectionsErrors, ListJianCloudPluginConnectionsResponses, ListLiveVoiceOptionsData, ListLiveVoiceOptionsErrors, ListLiveVoiceOptionsResponses, ListLlmModelsData, ListLlmModelsErrors, ListLlmModelsResponses, ListLocalMcpServersData, ListLocalMcpServersErrors, ListLocalMcpServersResponses, ListLocalOfficialPluginsData, ListLocalOfficialPluginsErrors, ListLocalOfficialPluginsResponses, ListLocalOfficialPluginToolsData, ListLocalOfficialPluginToolsErrors, ListLocalOfficialPluginToolsResponses, ListProjectRepositoriesData, ListProjectRepositoriesErrors, ListProjectRepositoriesResponses, ListProvidersData, ListProvidersErrors, ListProvidersResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListSpeechVoicesData, ListSpeechVoicesErrors, ListSpeechVoicesResponses, ListTenantMcpServersData, ListTenantMcpServersErrors, ListTenantMcpServersResponses, ManageWorkspaceSkillData, ManageWorkspaceSkillErrors, ManageWorkspaceSkillResponses, MarketplaceCatalogData, MarketplaceCatalogErrors, MarketplaceCatalogResponses, MarketplaceInstallData, MarketplaceInstallErrors, MarketplaceInstallResponses, MarketplacePreviewData, MarketplacePreviewErrors, MarketplacePreviewResponses, PostHooksApiByChannelIdData, PostHooksApiByChannelIdErrors, PostHooksApiByChannelIdResponses, PostHooksEmailByChannelIdData, PostHooksEmailByChannelIdErrors, PostHooksEmailByChannelIdResponses, PostHooksTelegramByChannelIdData, PostHooksTelegramByChannelIdErrors, PostHooksTelegramByChannelIdResponses, PostOpenaiV1ChatCompletionsData, PostOpenaiV1ChatCompletionsResponses, PreviewLocalImportData, PreviewLocalImportErrors, PreviewLocalImportResponses, ReadConversationControlData, ReadConversationControlErrors, ReadConversationControlResponses, ReadScheduleHistoryData, ReadScheduleHistoryErrors, ReadScheduleHistoryResponses, ReconnectProviderData, ReconnectProviderErrors, ReconnectProviderResponses, RestartChannelConnectionData, RestartChannelConnectionErrors, RestartChannelConnectionResponses, RevokeProviderData, RevokeProviderErrors, RevokeProviderResponses, RunScheduleNowData, RunScheduleNowErrors, RunScheduleNowResponses, SaveAgentDefaultsData, SaveAgentDefaultsErrors, SaveAgentDefaultsResponses, SaveAgentMemoryData, SaveAgentMemoryErrors, SaveAgentMemoryResponses, SendGroupMessageData, SendGroupMessageErrors, SendGroupMessageResponses, SendLiveVoiceAudioData, SendLiveVoiceAudioErrors, SendLiveVoiceAudioResponses, SendLiveVoiceMessageData, SendLiveVoiceMessageErrors, SendLiveVoiceMessageResponses, SetAgentSkillData, SetAgentSkillErrors, SetAgentSkillResponses, StartCodexLoginData, StartCodexLoginErrors, StartCodexLoginResponses, StartJianCloudAccountLinkData, StartJianCloudAccountLinkErrors, StartJianCloudAccountLinkResponses, StartJianCloudPluginFlowData, StartJianCloudPluginFlowErrors, StartJianCloudPluginFlowResponses, StartLiveVoiceData, StartLiveVoiceErrors, StartLiveVoiceResponse, StartLiveVoiceResponses, StopChannelConnectionData, StopChannelConnectionErrors, StopChannelConnectionResponses, StreamAgentChatData, StreamAgentChatErrors, StreamAgentChatResponse, StreamAgentChatResponses, StreamConversationData, StreamConversationErrors, StreamConversationResponse, StreamConversationResponses, SuggestConversationTitleData, SuggestConversationTitleErrors, SuggestConversationTitleResponses, TranscribeAudioData, TranscribeAudioErrors, TranscribeAudioResponses, UnlinkAgentMemoriesData, UnlinkAgentMemoriesErrors, UnlinkAgentMemoriesResponses, UnlinkJianCloudAccountData, UnlinkJianCloudAccountErrors, UnlinkJianCloudAccountResponses, UpdateAgentData, UpdateAgentErrors, UpdateAgentResponses, UpdateChannelData, UpdateChannelErrors, UpdateChannelResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateConversationControlData, UpdateConversationControlErrors, UpdateConversationControlResponses, UpdateConversationData, UpdateConversationErrors, UpdateConversationResponses, UpdateGatewayDefaultsData, UpdateGatewayDefaultsErrors, UpdateGatewayDefaultsResponses, UpdateGroupData, UpdateGroupErrors, UpdateGroupResponses, UpdateProviderData, UpdateProviderErrors, UpdateProviderResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -645,54 +645,36 @@ export const completeChat = <ThrowOnError extends boolean = false>(options: Opti
     }
 });
 
-/**
- * Revoke this gateway’s link to the Jian Cloud account
- */
 export const unlinkJianCloudAccount = <ThrowOnError extends boolean = false>(options?: Options<UnlinkJianCloudAccountData, ThrowOnError>): RequestResult<UnlinkJianCloudAccountResponses, UnlinkJianCloudAccountErrors, ThrowOnError> => (options?.client ?? client).delete<UnlinkJianCloudAccountResponses, UnlinkJianCloudAccountErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/account',
     ...options
 });
 
-/**
- * Read the account linked to this gateway
- */
 export const getJianCloudAccount = <ThrowOnError extends boolean = false>(options?: Options<GetJianCloudAccountData, ThrowOnError>): RequestResult<GetJianCloudAccountResponses, GetJianCloudAccountErrors, ThrowOnError> => (options?.client ?? client).get<GetJianCloudAccountResponses, GetJianCloudAccountErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/account',
     ...options
 });
 
-/**
- * Start signing in to Jian Cloud with GitHub
- */
 export const startJianCloudAccountLink = <ThrowOnError extends boolean = false>(options?: Options<StartJianCloudAccountLinkData, ThrowOnError>): RequestResult<StartJianCloudAccountLinkResponses, StartJianCloudAccountLinkErrors, ThrowOnError> => (options?.client ?? client).post<StartJianCloudAccountLinkResponses, StartJianCloudAccountLinkErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/account',
     ...options
 });
 
-/**
- * Start a Jian Cloud OAuth connection
- */
 export const startJianCloudPluginFlow = <ThrowOnError extends boolean = false>(options: Options<StartJianCloudPluginFlowData, ThrowOnError>): RequestResult<StartJianCloudPluginFlowResponses, StartJianCloudPluginFlowErrors, ThrowOnError> => (options.client ?? client).post<StartJianCloudPluginFlowResponses, StartJianCloudPluginFlowErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/plugins/{plugin}/flows',
     ...options
 });
 
-/**
- * Read a Jian Cloud OAuth flow
- */
 export const getJianCloudPluginFlow = <ThrowOnError extends boolean = false>(options: Options<GetJianCloudPluginFlowData, ThrowOnError>): RequestResult<GetJianCloudPluginFlowResponses, GetJianCloudPluginFlowErrors, ThrowOnError> => (options.client ?? client).get<GetJianCloudPluginFlowResponses, GetJianCloudPluginFlowErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/plugins/{plugin}/flows/{id}',
     ...options
 });
 
-/**
- * Confirm a Jian Cloud OAuth connection
- */
 export const completeJianCloudPluginFlow = <ThrowOnError extends boolean = false>(options: Options<CompleteJianCloudPluginFlowData, ThrowOnError>): RequestResult<CompleteJianCloudPluginFlowResponses, CompleteJianCloudPluginFlowErrors, ThrowOnError> => (options.client ?? client).post<CompleteJianCloudPluginFlowResponses, CompleteJianCloudPluginFlowErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/plugins/{plugin}/flows/{id}/complete',
@@ -703,36 +685,24 @@ export const completeJianCloudPluginFlow = <ThrowOnError extends boolean = false
     }
 });
 
-/**
- * List the tenant’s linked accounts
- */
 export const listJianCloudPluginConnections = <ThrowOnError extends boolean = false>(options: Options<ListJianCloudPluginConnectionsData, ThrowOnError>): RequestResult<ListJianCloudPluginConnectionsResponses, ListJianCloudPluginConnectionsErrors, ThrowOnError> => (options.client ?? client).get<ListJianCloudPluginConnectionsResponses, ListJianCloudPluginConnectionsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/plugins/{plugin}/connections',
     ...options
 });
 
-/**
- * Unlink a Jian Cloud account from this tenant
- */
 export const disconnectJianCloudPlugin = <ThrowOnError extends boolean = false>(options: Options<DisconnectJianCloudPluginData, ThrowOnError>): RequestResult<DisconnectJianCloudPluginResponses, DisconnectJianCloudPluginErrors, ThrowOnError> => (options.client ?? client).delete<DisconnectJianCloudPluginResponses, DisconnectJianCloudPluginErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/plugins/{plugin}/connections/{id}',
     ...options
 });
 
-/**
- * List repositories for a linked GitHub installation
- */
 export const listJianCloudGitHubRepositories = <ThrowOnError extends boolean = false>(options: Options<ListJianCloudGitHubRepositoriesData, ThrowOnError>): RequestResult<ListJianCloudGitHubRepositoriesResponses, ListJianCloudGitHubRepositoriesErrors, ThrowOnError> => (options.client ?? client).get<ListJianCloudGitHubRepositoriesResponses, ListJianCloudGitHubRepositoriesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/plugins/github/connections/{id}/repositories',
     ...options
 });
 
-/**
- * Search pages shared with a linked Notion integration
- */
 export const listJianCloudNotionPages = <ThrowOnError extends boolean = false>(options: Options<ListJianCloudNotionPagesData, ThrowOnError>): RequestResult<ListJianCloudNotionPagesResponses, ListJianCloudNotionPagesErrors, ThrowOnError> => (options.client ?? client).get<ListJianCloudNotionPagesResponses, ListJianCloudNotionPagesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/cloud/plugins/notion/connections/{id}/pages',
@@ -748,18 +718,12 @@ export const listProjectRepositories = <ThrowOnError extends boolean = false>(op
     ...options
 });
 
-/**
- * Preview MCP servers and skills from a local installation
- */
 export const previewLocalImport = <ThrowOnError extends boolean = false>(options: Options<PreviewLocalImportData, ThrowOnError>): RequestResult<PreviewLocalImportResponses, PreviewLocalImportErrors, ThrowOnError> => (options.client ?? client).get<PreviewLocalImportResponses, PreviewLocalImportErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/local/imports/{source}',
     ...options
 });
 
-/**
- * Copy selected MCP servers and skills into Jian
- */
 export const applyLocalImport = <ThrowOnError extends boolean = false>(options: Options<ApplyLocalImportData, ThrowOnError>): RequestResult<ApplyLocalImportResponses, ApplyLocalImportErrors, ThrowOnError> => (options.client ?? client).post<ApplyLocalImportResponses, ApplyLocalImportErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/local/imports/{source}',
@@ -770,18 +734,12 @@ export const applyLocalImport = <ThrowOnError extends boolean = false>(options: 
     }
 });
 
-/**
- * List supported first-party connectors
- */
 export const listLocalOfficialPlugins = <ThrowOnError extends boolean = false>(options?: Options<ListLocalOfficialPluginsData, ThrowOnError>): RequestResult<ListLocalOfficialPluginsResponses, ListLocalOfficialPluginsErrors, ThrowOnError> => (options?.client ?? client).get<ListLocalOfficialPluginsResponses, ListLocalOfficialPluginsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/local/plugins',
     ...options
 });
 
-/**
- * Configure a first-party MCP connector
- */
 export const connectLocalOfficialPlugin = <ThrowOnError extends boolean = false>(options: Options<ConnectLocalOfficialPluginData, ThrowOnError>): RequestResult<ConnectLocalOfficialPluginResponses, ConnectLocalOfficialPluginErrors, ThrowOnError> => (options.client ?? client).post<ConnectLocalOfficialPluginResponses, ConnectLocalOfficialPluginErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/local/plugins/{plugin}',
@@ -792,18 +750,12 @@ export const connectLocalOfficialPlugin = <ThrowOnError extends boolean = false>
     }
 });
 
-/**
- * List registered MCP servers without connection credentials
- */
 export const listLocalMcpServers = <ThrowOnError extends boolean = false>(options?: Options<ListLocalMcpServersData, ThrowOnError>): RequestResult<ListLocalMcpServersResponses, ListLocalMcpServersErrors, ThrowOnError> => (options?.client ?? client).get<ListLocalMcpServersResponses, ListLocalMcpServersErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/local/mcp/servers',
     ...options
 });
 
-/**
- * Register a Streamable HTTP MCP server in the local gateway
- */
 export const connectLocalMcpServer = <ThrowOnError extends boolean = false>(options: Options<ConnectLocalMcpServerData, ThrowOnError>): RequestResult<ConnectLocalMcpServerResponses, ConnectLocalMcpServerErrors, ThrowOnError> => (options.client ?? client).post<ConnectLocalMcpServerResponses, ConnectLocalMcpServerErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/local/mcp/servers',
@@ -814,18 +766,12 @@ export const connectLocalMcpServer = <ThrowOnError extends boolean = false>(opti
     }
 });
 
-/**
- * List tools from a selected official plugin account without calling them
- */
 export const listLocalOfficialPluginTools = <ThrowOnError extends boolean = false>(options: Options<ListLocalOfficialPluginToolsData, ThrowOnError>): RequestResult<ListLocalOfficialPluginToolsResponses, ListLocalOfficialPluginToolsErrors, ThrowOnError> => (options.client ?? client).get<ListLocalOfficialPluginToolsResponses, ListLocalOfficialPluginToolsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/local/plugins/{plugin}/accounts/{name}/tools',
     ...options
 });
 
-/**
- * Remove a registered MCP server and its saved credential
- */
 export const disconnectLocalMcpServer = <ThrowOnError extends boolean = false>(options: Options<DisconnectLocalMcpServerData, ThrowOnError>): RequestResult<DisconnectLocalMcpServerResponses, DisconnectLocalMcpServerErrors, ThrowOnError> => (options.client ?? client).delete<DisconnectLocalMcpServerResponses, DisconnectLocalMcpServerErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/local/mcp/servers/{name}',
@@ -1093,6 +1039,41 @@ export const postHooksEmailByChannelId = <ThrowOnError extends boolean = false>(
 export const getOpenaiV1Models = <ThrowOnError extends boolean = false>(options?: Options<GetOpenaiV1ModelsData, ThrowOnError>): RequestResult<GetOpenaiV1ModelsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetOpenaiV1ModelsResponses, unknown, ThrowOnError>({ url: '/openai/v1/models', ...options });
 
 export const postOpenaiV1ChatCompletions = <ThrowOnError extends boolean = false>(options?: Options<PostOpenaiV1ChatCompletionsData, ThrowOnError>): RequestResult<PostOpenaiV1ChatCompletionsResponses, unknown, ThrowOnError> => (options?.client ?? client).post<PostOpenaiV1ChatCompletionsResponses, unknown, ThrowOnError>({ url: '/openai/v1/chat/completions', ...options });
+
+export const listTenantMcpServers = <ThrowOnError extends boolean = false>(options?: Options<ListTenantMcpServersData, ThrowOnError>): RequestResult<ListTenantMcpServersResponses, ListTenantMcpServersErrors, ThrowOnError> => (options?.client ?? client).get<ListTenantMcpServersResponses, ListTenantMcpServersErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/mcp/servers',
+    ...options
+});
+
+export const connectTenantMcpServer = <ThrowOnError extends boolean = false>(options: Options<ConnectTenantMcpServerData, ThrowOnError>): RequestResult<ConnectTenantMcpServerResponses, ConnectTenantMcpServerErrors, ThrowOnError> => (options.client ?? client).post<ConnectTenantMcpServerResponses, ConnectTenantMcpServerErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/mcp/servers',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const disconnectTenantMcpServer = <ThrowOnError extends boolean = false>(options: Options<DisconnectTenantMcpServerData, ThrowOnError>): RequestResult<DisconnectTenantMcpServerResponses, DisconnectTenantMcpServerErrors, ThrowOnError> => (options.client ?? client).delete<DisconnectTenantMcpServerResponses, DisconnectTenantMcpServerErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/mcp/servers/{name}',
+    ...options
+});
+
+/**
+ * Reserve a pending Inspector command before executing it in the Desktop
+ */
+export const claimBrowserRequest = <ThrowOnError extends boolean = false>(options: Options<ClaimBrowserRequestData, ThrowOnError>): RequestResult<ClaimBrowserRequestResponses, ClaimBrowserRequestErrors, ThrowOnError> => (options.client ?? client).post<ClaimBrowserRequestResponses, ClaimBrowserRequestErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v1/agents/{id}/conversations/{conversationId}/browser-claims',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Cancel a saved turn by its request ID

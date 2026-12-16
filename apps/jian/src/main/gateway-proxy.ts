@@ -96,6 +96,14 @@ export async function proxyGatewayRequest(
     const token = target.getToken ? await target.getToken() : target.token;
     if (!token) return Response.json({ error: 'Sign in to Jian Cloud.' }, { status: 401 });
     const headers = new Headers({ authorization: `Bearer ${token}` });
+    if (
+      (request.method === 'POST' &&
+        /^\/v1\/llm\/agents\/[^/]+\/conversations\/stream$/.test(path)) ||
+      path === '/v1/projects/github/repositories'
+    ) {
+      const cloudAccess = await target.getCloudToken?.();
+      if (cloudAccess) headers.set('x-jian-cloud-access', cloudAccess);
+    }
     for (const name of forwardedHeaders) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);

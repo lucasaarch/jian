@@ -5578,6 +5578,24 @@ export type ListProjectRepositoriesErrors = {
     /**
      * Default Response
      */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     503: {
         error: string;
     };
@@ -5630,6 +5648,24 @@ export type PreviewLocalImportErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type PreviewLocalImportError = PreviewLocalImportErrors[keyof PreviewLocalImportErrors];
@@ -5678,6 +5714,24 @@ export type ApplyLocalImportErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ApplyLocalImportError = ApplyLocalImportErrors[keyof ApplyLocalImportErrors];
@@ -5718,6 +5772,24 @@ export type ListLocalOfficialPluginsErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -5777,6 +5849,18 @@ export type ConnectLocalOfficialPluginErrors = {
     409: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ConnectLocalOfficialPluginError = ConnectLocalOfficialPluginErrors[keyof ConnectLocalOfficialPluginErrors];
@@ -5816,6 +5900,24 @@ export type ListLocalMcpServersErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -5872,6 +5974,18 @@ export type ConnectLocalMcpServerErrors = {
     409: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type ConnectLocalMcpServerError = ConnectLocalMcpServerErrors[keyof ConnectLocalMcpServerErrors];
@@ -5914,6 +6028,24 @@ export type ListLocalOfficialPluginToolsErrors = {
      * Default Response
      */
     404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
         error: string;
     };
 };
@@ -5960,6 +6092,24 @@ export type DisconnectLocalMcpServerErrors = {
     404: {
         error: string;
     };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
 };
 
 export type DisconnectLocalMcpServerError = DisconnectLocalMcpServerErrors[keyof DisconnectLocalMcpServerErrors];
@@ -5978,37 +6128,13 @@ export type DisconnectLocalMcpServerResponse = DisconnectLocalMcpServerResponses
 export type ManageWorkspaceSkillData = {
     body: {
         action: 'list' | 'read' | 'create' | 'edit' | 'delete' | 'set_available' | 'history' | 'restore' | 'validate';
-        /**
-         * Exact skill name for operations on an existing skill.
-         */
         name?: string;
-        /**
-         * Complete SKILL.md for validate, create or edit.
-         */
         markdown?: string;
-        /**
-         * Current version from read, required to edit, delete, restore or change availability.
-         */
         expectedVersion?: number;
-        /**
-         * Version to read or restore.
-         */
         version?: number;
-        /**
-         * New availability for set_available.
-         */
         available?: boolean;
-        /**
-         * Select a stored skill if its name overlaps a built-in skill.
-         */
         workspaceCopy?: boolean;
-        /**
-         * Entries to skip when listing.
-         */
         offset?: number;
-        /**
-         * Maximum entries when listing, defaults to 20.
-         */
         limit?: number;
     };
     path?: never;
@@ -7480,6 +7606,238 @@ export type PostOpenaiV1ChatCompletionsResponses = {
      */
     200: unknown;
 };
+
+export type ListTenantMcpServersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/mcp/servers';
+};
+
+export type ListTenantMcpServersErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListTenantMcpServersError = ListTenantMcpServersErrors[keyof ListTenantMcpServersErrors];
+
+export type ListTenantMcpServersResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        name: string;
+        transport: 'http' | 'stdio';
+        officialPlugin?: 'github' | 'linear' | 'atlassian';
+    }>;
+};
+
+export type ListTenantMcpServersResponse = ListTenantMcpServersResponses[keyof ListTenantMcpServersResponses];
+
+export type ConnectTenantMcpServerData = {
+    body: {
+        name: string;
+        tools?: Array<string>;
+        url: string;
+        bearerToken?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/mcp/servers';
+};
+
+export type ConnectTenantMcpServerErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ConnectTenantMcpServerError = ConnectTenantMcpServerErrors[keyof ConnectTenantMcpServerErrors];
+
+export type ConnectTenantMcpServerResponses = {
+    /**
+     * Default Response
+     */
+    201: {
+        name: string;
+    };
+};
+
+export type ConnectTenantMcpServerResponse = ConnectTenantMcpServerResponses[keyof ConnectTenantMcpServerResponses];
+
+export type DisconnectTenantMcpServerData = {
+    body?: never;
+    path: {
+        name: string;
+    };
+    query?: never;
+    url: '/v1/mcp/servers/{name}';
+};
+
+export type DisconnectTenantMcpServerErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type DisconnectTenantMcpServerError = DisconnectTenantMcpServerErrors[keyof DisconnectTenantMcpServerErrors];
+
+export type DisconnectTenantMcpServerResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        removed: true;
+    };
+};
+
+export type DisconnectTenantMcpServerResponse = DisconnectTenantMcpServerResponses[keyof DisconnectTenantMcpServerResponses];
+
+export type ClaimBrowserRequestData = {
+    body: {
+        requestId: string;
+    };
+    path: {
+        id: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{id}/conversations/{conversationId}/browser-claims';
+};
+
+export type ClaimBrowserRequestErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ClaimBrowserRequestError = ClaimBrowserRequestErrors[keyof ClaimBrowserRequestErrors];
+
+export type ClaimBrowserRequestResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        claimed: boolean;
+    };
+};
+
+export type ClaimBrowserRequestResponse = ClaimBrowserRequestResponses[keyof ClaimBrowserRequestResponses];
 
 export type CancelConversationTurnData = {
     body?: never;

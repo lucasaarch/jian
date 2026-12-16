@@ -7,10 +7,31 @@ export const reasoningEffortSchema = z.enum(turnReasoningEffort.enumValues);
 
 export type InferenceContentPart =
   | { type: 'text'; text: string }
-  | { type: 'image' | 'file'; data: string; mediaType: string; filename?: string };
+  | { type: 'image' | 'file'; data: string; mediaType: string; filename?: string }
+  | InferenceToolCall
+  | InferenceToolResult;
+
+export type InferenceToolCall = {
+  type: 'tool-call';
+  toolCallId: string;
+  toolName: string;
+  input: unknown;
+};
+export type InferenceToolResult = {
+  type: 'tool-result';
+  toolCallId: string;
+  toolName: string;
+  output: unknown;
+  isError?: boolean;
+};
+export type InferenceTool = {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+};
 
 export interface InferenceMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string | InferenceContentPart[];
 }
 
@@ -27,6 +48,7 @@ export interface InferenceInput {
   fast?: boolean;
   maxOutputTokens?: number;
   temperature?: number;
+  tools?: InferenceTool[];
 }
 
 export type InferenceTitleInput = Pick<
@@ -45,6 +67,7 @@ export interface InferenceUsage {
 }
 
 export type InferenceEvent =
+  | InferenceToolCall
   | { type: 'text-delta'; text: string }
   | { type: 'reasoning-delta'; text: string }
   | { type: 'usage'; usage: InferenceUsage }
