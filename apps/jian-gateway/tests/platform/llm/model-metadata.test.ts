@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { ModelMetadata } from '../../../src/platform/llm/model-metadata.js';
+import { ModelMetadata } from '#gateway/platform/llm/model-metadata.js';
 import { claudeCatalog } from './provider-fixture.js';
 
 const usage = {

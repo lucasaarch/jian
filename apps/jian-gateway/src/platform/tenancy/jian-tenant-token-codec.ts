@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { TenantTokenCodec } from '../../core/tenancy/ports.js';
+import type { TenantTokenCodec } from '#gateway/core/tenancy/ports.js';
 
 const tokenPrefix = 'jo_';
 

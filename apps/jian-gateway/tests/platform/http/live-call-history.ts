@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { expect } from 'vitest';
-import { InvalidChatRequestError } from '../../../src/core/llm/complete-chat.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import { PostgresGatewayEventRepository } from '../../../src/platform/database/postgres-gateway-event-repository.js';
-import { PostgresLiveCallHistory } from '../../../src/platform/database/postgres-live-call-history.js';
-import { PostgresLlmConversationRepository } from '../../../src/platform/database/postgres-llm-conversation-repository.js';
-import { agents } from '../../../src/platform/database/schema.js';
+import { InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { PostgresGatewayEventRepository } from '#gateway/platform/database/postgres-gateway-event-repository.js';
+import { PostgresLiveCallHistory } from '#gateway/platform/database/postgres-live-call-history.js';
+import { PostgresLlmConversationRepository } from '#gateway/platform/database/postgres-llm-conversation-repository.js';
+import { agents } from '#gateway/platform/database/schema.js';
 
-export async function expectLiveCallHistory(database: PostgresDatabase) {
+export async function expectLiveCallHistory(database: LegacyDatabase) {
   const tenantId = 'local';
   const [agent] = await database.db
     .select({ id: agents.id })

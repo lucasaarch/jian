@@ -19,7 +19,6 @@ const gateways: WorkspaceGateway[] = [
         gatewayId: 'local',
         gatewayName: 'Local',
         name: 'Jian',
-        role: null,
         avatar: null,
       },
     ],
@@ -35,7 +34,6 @@ const gateways: WorkspaceGateway[] = [
         gatewayId: 'cloud',
         gatewayName: 'Jian Cloud',
         name: 'Atlas',
-        role: null,
         avatar: null,
       },
     ],
@@ -52,7 +50,6 @@ const gateways: WorkspaceGateway[] = [
         gatewayId: 'studio',
         gatewayName: 'Studio',
         name: 'Sage',
-        role: null,
         avatar: null,
       },
     ],
@@ -191,10 +188,10 @@ export const AgentDialogExit: Story = {
   },
 };
 
-export const EditRole: Story = {
+export const EditInstructions: Story = {
   beforeEach: () => {
     const fetch = window.fetch;
-    const original = { ...gateways[1]?.agents[0], role: 'developer', instructions: '' };
+    const original = { ...gateways[1]?.agents[0], instructions: '' };
     window.fetch = async (input, options) => {
       const request = input instanceof Request ? input : new Request(input, options);
       if (new URL(request.url).pathname !== '/gateways/cloud/v1/agents/shared-id') {
@@ -202,8 +199,7 @@ export const EditRole: Story = {
       }
       if (request.method !== 'PATCH') return Response.json(original);
       const changes = await request.json();
-      expect(changes.role).toBe('research-partner');
-      expect(changes).not.toHaveProperty('instructions');
+      expect(changes.instructions).toBe('Include source links.');
       return Response.json({ ...original, ...changes });
     };
     return () => {
@@ -214,12 +210,8 @@ export const EditRole: Story = {
     fireEvent.click(canvas.getByLabelText('Actions for Atlas'));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit...' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit agent' });
-    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Role: Developer' }));
-    await userEvent.type(await screen.findByRole('combobox', { name: 'Search roles' }), 'research');
-    await userEvent.click(await screen.findByRole('option', { name: 'Research partner' }));
-    await expect(
-      within(dialog).getByRole('combobox', { name: 'Role: Research partner' }),
-    ).toBeVisible();
+    const instructions = await within(dialog).findByRole('textbox', { name: 'Instructions' });
+    await userEvent.type(instructions, 'Include source links.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
   },

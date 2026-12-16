@@ -8,10 +8,14 @@ import {
   schedulePatchSchema,
   scheduleResponseSchema,
   scheduleRunResponseSchema,
-} from '../../../core/schedules/schedule.js';
-import { ScheduleConflictError, type Schedules } from '../../../core/schedules/service.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+} from '#gateway/core/schedules/schedule.js';
+import { ScheduleConflictError, type Schedules } from '#gateway/core/schedules/service.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
 
 const agentParams = z.object({ agentId: z.uuid() });
 const scheduleParams = agentParams.extend({ scheduleId: z.uuid() });

@@ -1,82 +1,72 @@
-import { asValue } from 'awilix';
 import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import type { AudioGateway } from '../../../src/core/media/audio.js';
-import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
 const recording = Buffer.from('synthetic-audio');
 const speech = 'This is a fixture voice reply.';
 
-export async function expectConversationAudio(
-  database: PostgresDatabase,
-  config: JianGatewayConfig,
-) {
-  const container = createJianContainer({
-    ...config,
-    TENANCY_MODE: 'cloud',
-    CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-token',
-  });
-  container.register('database', asValue(database));
-  container.register(
-    'audioGateway',
-    asValue<AudioGateway>({
-      async transcribe(tenantId, accountId, input) {
-        expect(tenantId).toBe('audioowner');
-        expect(accountId).toMatch(/^[0-9a-f-]+$/);
-        expect(input).toEqual({ mediaType: 'audio/wav', data: recording.toString('base64') });
-        return 'A transcript in the original language.';
+export async function expectConversationAudio(database: LegacyDatabase, config: JianGatewayConfig) {
+  const app = createLegacyApp(
+    {
+      ...config,
+      TENANCY_MODE: 'cloud',
+      CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-token',
+    },
+    {
+      database,
+      audioGateway: {
+        async transcribe(tenantId, accountId, input) {
+          expect(tenantId).toBe('audioowner');
+          expect(accountId).toMatch(/^[0-9a-f-]+$/);
+          expect(input).toEqual({ mediaType: 'audio/wav', data: recording.toString('base64') });
+          return 'A transcript in the original language.';
+        },
+        async listVoices() {
+          return [{ id: 'Aoede', label: 'Aoede' }];
+        },
+        async speak(tenantId, selection, text) {
+          expect(selection).toMatchObject({
+            provider: 'google',
+            voiceId: 'Kore',
+            language: 'pt-BR',
+          });
+          expect(tenantId).toBe('audioowner');
+          expect(text).toBe(speech);
+          return { bytes: recording, mimeType: 'audio/wav' };
+        },
       },
-      async listVoices() {
-        return [{ id: 'Aoede', label: 'Aoede' }];
+      providerModelGateway: {
+        listModels: async () => [],
+        async complete() {
+          throw new Error('This fixture uses streaming.');
+        },
+        async *stream({ provider, modelId, messages, tools }) {
+          expect(provider).toBe('google');
+          expect(modelId).toBe('fixture-agent-model');
+          if (
+            messages.at(-1)?.role === 'user' &&
+            tools?.some(({ name }) => name === 'generate_speech')
+          ) {
+            yield {
+              type: 'tool-call',
+              toolCallId: 'speech-1',
+              toolName: 'generate_speech',
+              input: { text: speech },
+            };
+            yield { type: 'finish', reason: 'tool-calls' };
+          } else {
+            yield { type: 'text-delta', text: 'Done.' };
+            yield { type: 'finish', reason: 'stop' };
+          }
+        },
       },
-      async speak(tenantId, selection, text) {
-        expect(selection).toMatchObject({
-          provider: 'google',
-          voiceId: 'Kore',
-          language: 'pt-BR',
-        });
-        expect(tenantId).toBe('audioowner');
-        expect(text).toBe(speech);
-        return { bytes: recording, mimeType: 'audio/wav' };
-      },
-    }),
+    },
   );
-  container.register(
-    'providerModelGateway',
-    asValue<ProviderModelGateway>({
-      listModels: async () => [],
-      async complete() {
-        throw new Error('This fixture uses streaming.');
-      },
-      async *stream({ provider, modelId, messages, tools }) {
-        expect(provider).toBe('google');
-        expect(modelId).toBe('fixture-agent-model');
-        if (
-          messages.at(-1)?.role === 'user' &&
-          tools?.some(({ name }) => name === 'generate_speech')
-        ) {
-          yield {
-            type: 'tool-call',
-            toolCallId: 'speech-1',
-            toolName: 'generate_speech',
-            input: { text: speech },
-          };
-          yield { type: 'finish', reason: 'tool-calls' };
-        } else {
-          yield { type: 'text-delta', text: 'Done.' };
-          yield { type: 'finish', reason: 'stop' };
-        }
-      },
-    }),
-  );
-  const provision = container.resolve<ProvisionTenantUseCase>('provisionTenant');
+  const provision = app.provisionTenant;
   const owner = await provision.execute('audioowner');
   const other = await provision.execute('audioother');
-  const http = container.resolve<JianHttpServer>('httpServer');
+  const http = app.httpServer;
   const send = (path: string, token?: string, method = 'GET', body?: unknown) =>
     fetch(`http://127.0.0.1:${config.PORT}/v1${path}`, {
       method,
@@ -278,6 +268,6 @@ export async function expectConversationAudio(
     expect((await send(`${path}/${thread}`, owner.token, 'DELETE')).status).toBe(204);
     expect((await send(playable, owner.token)).status).toBe(404);
   } finally {
-    await http.stop('SIGTERM');
+    await app.gateway.stop('SIGTERM');
   }
 }

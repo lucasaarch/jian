@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { serializerCompiler, validatorCompiler } from '@fastify/type-provider-zod';
 import Fastify from 'fastify';
 import { expect, it } from 'vitest';
-import type { LiveVoiceEvent } from '../../../src/core/media/live-conversation.js';
-import { liveProviders } from '../../../src/core/media/live-voice-provider.js';
-import { LiveVoiceController } from '../../../src/platform/http/controllers/live-voice-controller.js';
+import type { LiveVoiceEvent } from '#gateway/core/media/live-conversation.js';
+import { liveProviders } from '#gateway/core/media/live-voice-provider.js';
+import { LiveVoiceController } from '#gateway/platform/http/controllers/live-voice-controller.js';
 
 it('isolates live audio and session termination by tenant, and releases the voice connection', async () => {
   const app = Fastify();

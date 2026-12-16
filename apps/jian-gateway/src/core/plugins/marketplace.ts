@@ -1,9 +1,9 @@
-import { builtinSkillNames } from '../skills/builtin-skills.js';
+import { builtinSkillNames } from '#gateway/core/skills/builtin-skills.js';
 import {
   type SkillDefinition,
   type SkillDocument,
   skillDefinition,
-} from '../skills/workspace-skills.js';
+} from '#gateway/core/skills/workspace-skills.js';
 
 export class MarketplaceError extends Error {}
 

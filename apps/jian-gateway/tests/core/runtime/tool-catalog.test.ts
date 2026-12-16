@@ -1,12 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
-import type {
-  ChatMessage,
-  LlmToolSpec,
-  ProviderModelGateway,
-} from '../../../src/core/llm/ports.js';
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
-import type { RuntimeToolCatalog } from '../../../src/core/runtime/tool-catalog.js';
+import { CompleteChat } from '#gateway/core/llm/complete-chat.js';
+import type { ChatMessage, LlmToolSpec, ProviderModelGateway } from '#gateway/core/llm/ports.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
+import type { RuntimeToolCatalog } from '#gateway/core/runtime/tool-catalog.js';
 
 it('discovers schema on demand, uses the tenant catalog, and keeps the provider tool list stable', async () => {
   const scope: string[] = [];

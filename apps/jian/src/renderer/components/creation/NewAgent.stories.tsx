@@ -38,7 +38,6 @@ export const CapitalizedName: StoryObj<typeof meta> = {
   },
   play: async ({ args, canvas, userEvent }) => {
     const name = await canvas.findByRole('textbox', { name: 'Agent name' });
-    await userEvent.click(canvas.getByRole('button', { name: 'Developer' }));
     const create = canvas.getByRole('button', { name: 'Create agent' });
     for (const [index, typed] of ['JIAN', 'jian', 'JIAN nova'].entries()) {
       await userEvent.clear(name);

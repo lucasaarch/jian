@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { AudioInput, GeneratedAudio } from '../../core/media/audio.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+import type { AudioInput, GeneratedAudio } from '#gateway/core/media/audio.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const base = 'https://api.x.ai/v1';
 

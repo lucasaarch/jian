@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { type RuntimeTool, toolInputSchema } from '../../core/runtime/runtime-tools.js';
+import { type RuntimeTool, toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
 import { cloudConnection, cloudPages, type JianCloud, JianCloudError } from './jian-cloud.js';
 
 const githubInput = z.strictObject({ page: z.number().int().min(1).max(100).optional() });

@@ -1,6 +1,6 @@
-import type { CompleteChat, CompleteChatCommand } from '../llm/complete-chat.js';
-import type { ContextCheckpoint } from '../llm/conversation-ports.js';
-import type { ChatMessage, ChatUsage } from '../llm/ports.js';
+import type { CompleteChat, CompleteChatCommand } from '#gateway/core/llm/complete-chat.js';
+import type { ContextCheckpoint } from '#gateway/core/llm/conversation-ports.js';
+import type { ChatMessage, ChatUsage } from '#gateway/core/llm/ports.js';
 
 const MIN_COMPACTION_BYTES = 2_048;
 export const MAX_CHECKPOINT_BYTES = 2_048;

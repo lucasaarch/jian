@@ -1,5 +1,5 @@
-import type { CommunicationSource } from '../communications/runner.js';
-import type { ChatSources } from '../llm/chat-sources.js';
+import type { CommunicationSource } from '#gateway/core/communications/runner.js';
+import type { ChatSources } from '#gateway/core/llm/chat-sources.js';
 
 export interface MediaTurnScope {
   tenantId: string;

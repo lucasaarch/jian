@@ -1,13 +1,13 @@
 import { expect, it, vi } from 'vitest';
-import type { ReadAgentsUseCase } from '../../../src/core/agents/read-agents.js';
-import { CompleteChat, InvalidChatRequestError } from '../../../src/core/llm/complete-chat.js';
-import type { LlmConversationRepository } from '../../../src/core/llm/conversation-ports.js';
-import type { LlmEvent, ProviderModelGateway } from '../../../src/core/llm/ports.js';
+import { CompleteChat, InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
+import type { LlmConversationRepository } from '#gateway/core/llm/conversation-ports.js';
+import type { LlmEvent, ProviderModelGateway } from '#gateway/core/llm/ports.js';
 import {
   StreamAgentTurn,
   type StreamAgentTurnCommand,
-} from '../../../src/core/llm/stream-agent-turn.js';
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
+} from '#gateway/core/llm/stream-agent-turn.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
+import type { Agents } from '#gateway/features/agents.js';
 
 const command: StreamAgentTurnCommand = {
   tenantId: 'tenant-1',
@@ -42,14 +42,13 @@ function turnWith(providerModelGateway: ProviderModelGateway) {
       find: vi.fn(async () => ({
         id: command.agentId,
         name: 'Ada',
-        role: null,
         instructions: '',
         avatar: null,
         archived: false,
         updatedAt: '2026-12-11',
         createdAt: '2026-12-11',
       })),
-    } as unknown as ReadAgentsUseCase,
+    } as unknown as Pick<Agents, 'find' | 'list'>,
     conversationRepository: {
       startTurn,
       completeTurn,

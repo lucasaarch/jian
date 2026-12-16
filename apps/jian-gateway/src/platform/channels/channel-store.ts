@@ -12,8 +12,8 @@ import {
   type ContactPatch,
   type Incoming,
   incomingSchema,
-} from '../../core/channels/channel.js';
-import type { JianDatabase } from '../database/postgres-database.js';
+} from '#gateway/core/channels/channel.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
 import {
   agents,
   channelAuth,
@@ -26,8 +26,8 @@ import {
   personalWhatsAppMessages,
   personalWhatsAppNames,
   secrets,
-} from '../database/schema.js';
-import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
+} from '#gateway/platform/database/schema.js';
+import type { CipherEnvelope, MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 import type { ChannelCredentials } from './web-transports.js';
 
 export type ChannelRow = typeof channels.$inferSelect;
@@ -89,13 +89,13 @@ export function publicContact(row: Omit<ContactRow, 'avatar'>): Contact {
     createdAt: row.createdAt.toISOString(),
   };
 }
-export type ChannelTransaction = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
+export type ChannelTransaction = Parameters<Parameters<LegacyJianDatabase['transaction']>[0]>[0];
 
 export class ChannelStore {
-  readonly db: JianDatabase;
+  readonly db: LegacyJianDatabase;
 
   constructor(
-    { database }: { database: { db: JianDatabase } },
+    { database }: { database: { db: LegacyJianDatabase } },
     private readonly keyring: MasterKeyring,
   ) {
     this.db = database.db;

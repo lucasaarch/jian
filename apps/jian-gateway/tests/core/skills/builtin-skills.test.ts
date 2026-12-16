@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { skillSession } from '../../../src/core/runtime/skill-library.js';
-import {
-  availableBuiltinSkills,
-  withBuiltinSkills,
-} from '../../../src/core/skills/builtin-skills.js';
+import { skillSession } from '#gateway/core/runtime/skill-library.js';
+import { availableBuiltinSkills, withBuiltinSkills } from '#gateway/core/skills/builtin-skills.js';
 
 const capabilities = {
   memories: true,

@@ -1,10 +1,10 @@
 import type { ZodTypeProvider } from '@fastify/type-provider-zod';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { FollowGatewayEvents } from '../../../core/events/follow-gateway-events.js';
-import { sendGatewayEvents } from '../gateway-event-stream.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError } from '../schemas/common.js';
+import type { FollowGatewayEvents } from '#gateway/core/events/follow-gateway-events.js';
+import { sendGatewayEvents } from '#gateway/platform/http/gateway-event-stream.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import { errorResponseSchema, httpError } from '#gateway/platform/http/schemas/common.js';
 
 export class GatewayEventsController implements HttpController {
   private readonly followGatewayEvents: FollowGatewayEvents;

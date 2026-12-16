@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
-import { savedChatSources } from '../../core/llm/chat-sources.js';
+import { savedChatSources } from '#gateway/core/llm/chat-sources.js';
 import type {
   ContextCheckpoint,
   ConversationScope,
@@ -10,20 +10,28 @@ import type {
   LlmConversationMessage,
   LlmConversationRepository,
   LlmConversationSummary,
-} from '../../core/llm/conversation-ports.js';
+} from '#gateway/core/llm/conversation-ports.js';
 import {
   LlmConversationArchivedError,
   LlmConversationBusyError,
   LlmRunResumeConflictError,
   NEW_THREAD_TITLE,
-} from '../../core/llm/conversation-ports.js';
-import { pendingTitle } from '../../core/llm/generate-conversation-title.js';
-import type { ChatMessage, ChatUsage } from '../../core/llm/ports.js';
-import { chatProviderKinds } from '../../core/providers/provider.js';
-import { MAX_CHECKPOINT_BYTES } from '../../core/runtime/context-checkpoint.js';
-import type { RuntimeProgress } from '../../core/runtime/run-progress.js';
-import type { JianDatabase } from './postgres-database.js';
-import { agents, channels, contacts, mediaAssets, messages, runs, sessions } from './schema.js';
+} from '#gateway/core/llm/conversation-ports.js';
+import { pendingTitle } from '#gateway/core/llm/generate-conversation-title.js';
+import type { ChatMessage, ChatUsage } from '#gateway/core/llm/ports.js';
+import { chatProviderKinds } from '#gateway/core/providers/provider.js';
+import { MAX_CHECKPOINT_BYTES } from '#gateway/core/runtime/context-checkpoint.js';
+import type { RuntimeProgress } from '#gateway/core/runtime/run-progress.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import {
+  agents,
+  channels,
+  contacts,
+  mediaAssets,
+  messages,
+  runs,
+  sessions,
+} from '#gateway/platform/database/schema.js';
 
 function storedMessage(message: ChatMessage): string {
   return JSON.stringify({ version: 1, message });
@@ -116,12 +124,15 @@ type ReplicaOwnership = { replicaId: string; owns(tenant: string): Promise<boole
 export class PostgresLlmConversationRepository
   implements LlmConversationRepository, ConversationTitleRepository
 {
-  constructor({ database, shards }: { database: { db: JianDatabase }; shards?: ReplicaOwnership }) {
+  constructor({
+    database,
+    shards,
+  }: { database: { db: LegacyJianDatabase }; shards?: ReplicaOwnership }) {
     this.shards = shards;
     this.db = database.db;
   }
 
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
   private readonly shards?: ReplicaOwnership;
 
   async startTurn(input: Parameters<LlmConversationRepository['startTurn']>[0]) {
@@ -1024,7 +1035,7 @@ export class PostgresLlmConversationRepository
 }
 
 async function lockInactiveConversation(
-  tx: Parameters<Parameters<JianDatabase['transaction']>[0]>[0],
+  tx: Parameters<Parameters<LegacyJianDatabase['transaction']>[0]>[0],
   tenantId: string,
   conversationId: string,
   scope: ReturnType<typeof conversationScope>,

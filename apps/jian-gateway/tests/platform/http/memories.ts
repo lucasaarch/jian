@@ -1,84 +1,82 @@
 import { randomUUID } from 'node:crypto';
-import { asValue } from 'awilix';
 import { and, eq, sql } from 'drizzle-orm';
 import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { ChatMessage, ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import type { Memory } from '../../../src/core/memories/memory.js';
-import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import { memories } from '../../../src/platform/database/schema.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { ChatMessage } from '#gateway/core/llm/ports.js';
+import type { Memory } from '#gateway/core/memories/memory.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { memories } from '#gateway/platform/database/schema.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
-export async function expectMemories(database: PostgresDatabase, config: JianGatewayConfig) {
-  const container = createJianContainer({
-    ...config,
-    TENANCY_MODE: 'cloud',
-    CLOUD_PROVISIONING_TOKEN: 'synthetic-memory-provisioning-token',
-  });
+export async function expectMemories(database: LegacyDatabase, config: JianGatewayConfig) {
   const recalled = new Map<string, string>();
-  container.register('database', asValue(database));
-  container.register(
-    'providerModelGateway',
-    asValue<ProviderModelGateway>({
-      listModels: async () => [],
-      async complete() {
-        throw new Error('The fixture uses streaming.');
-      },
-      async *stream(input) {
-        if (
-          input.messages.some(
-            ({ role, content }) =>
-              role === 'system' &&
-              typeof content === 'string' &&
-              content.startsWith('Write a short title'),
-          )
-        ) {
-          yield { type: 'text-delta', text: 'Workshop notes' };
-          yield { type: 'finish', reason: 'stop' };
-          return;
-        }
-        const systems = input.messages.filter(({ role }) => role === 'system');
-        const prefix = systems.map(({ content }) => content).join('\n');
-        recalled.set(input.modelId, prefix);
-        const completedTools = input.messages.filter(({ role }) => role === 'tool');
-        if (input.modelId === 'memory-tools' && completedTools.length < 3) {
-          const tool = [
-            { name: 'search_memory_tools', input: { query: 'all' } },
-            { name: 'load_skill', input: { name: 'memory-keeping' } },
-            {
-              name: 'run_memory_program',
-              input: {
-                tools: ['memory.get_memory', 'memory.remember'],
-                code: `const old = mcp.call('memory.get_memory', { key: 'greenhouse' });
+  const app = createLegacyApp(
+    {
+      ...config,
+      TENANCY_MODE: 'cloud',
+      CLOUD_PROVISIONING_TOKEN: 'synthetic-memory-provisioning-token',
+    },
+    {
+      database,
+      providerModelGateway: {
+        listModels: async () => [],
+        async complete() {
+          throw new Error('The fixture uses streaming.');
+        },
+        async *stream(input) {
+          if (
+            input.messages.some(
+              ({ role, content }) =>
+                role === 'system' &&
+                typeof content === 'string' &&
+                content.startsWith('Write a short title'),
+            )
+          ) {
+            yield { type: 'text-delta', text: 'Workshop notes' };
+            yield { type: 'finish', reason: 'stop' };
+            return;
+          }
+          const systems = input.messages.filter(({ role }) => role === 'system');
+          const prefix = systems.map(({ content }) => content).join('\n');
+          recalled.set(input.modelId, prefix);
+          const completedTools = input.messages.filter(({ role }) => role === 'tool');
+          if (input.modelId === 'memory-tools' && completedTools.length < 3) {
+            const tool = [
+              { name: 'search_memory_tools', input: { query: 'all' } },
+              { name: 'load_skill', input: { name: 'memory-keeping' } },
+              {
+                name: 'run_memory_program',
+                input: {
+                  tools: ['memory.get_memory', 'memory.remember'],
+                  code: `const old = mcp.call('memory.get_memory', { key: 'greenhouse' });
               const saved = mcp.call('memory.remember', { key: 'water-schedule',
                 expectedVersion: 0, content: 'Inspect the greenhouse at dawn.', flash: true });
               return { read: old.key, saved: saved.key };`,
+                },
               },
-            },
-          ][completedTools.length];
-          if (!tool) throw new Error('Expected a memory tool.');
-          expect(input.tools?.map(({ name }) => name)).toContain(tool.name);
-          yield {
-            type: 'tool-call',
-            toolName: tool.name,
-            toolCallId: `memory-${completedTools.length}`,
-            input: tool.input,
-          };
-          yield { type: 'finish', reason: 'tool-calls' };
-        } else {
-          yield { type: 'text-delta', text: 'Ready.' };
-          yield { type: 'finish', reason: 'stop' };
-        }
+            ][completedTools.length];
+            if (!tool) throw new Error('Expected a memory tool.');
+            expect(input.tools?.map(({ name }) => name)).toContain(tool.name);
+            yield {
+              type: 'tool-call',
+              toolName: tool.name,
+              toolCallId: `memory-${completedTools.length}`,
+              input: tool.input,
+            };
+            yield { type: 'finish', reason: 'tool-calls' };
+          } else {
+            yield { type: 'text-delta', text: 'Ready.' };
+            yield { type: 'finish', reason: 'stop' };
+          }
+        },
       },
-    }),
+    },
   );
 
-  const provision = container.resolve<ProvisionTenantUseCase>('provisionTenant');
+  const provision = app.provisionTenant;
   const owner = await provision.execute(`memory${randomUUID().slice(0, 8)}`);
   const otherTenant = await provision.execute(`memory${randomUUID().slice(0, 8)}`);
-  const server = container.resolve<JianHttpServer>('httpServer');
+  const server = app.httpServer;
   const request = (path: string, token?: string, method = 'GET', body?: unknown) =>
     fetch(`http://127.0.0.1:${config.PORT}/v1${path}`, {
       method,
@@ -315,7 +313,6 @@ export async function expectMemories(database: PostgresDatabase, config: JianGat
     expect(await feed(true)).toContain('"resource":"memories"');
     expect(await feed(false)).not.toContain('"resource":"memories"');
   } finally {
-    await server.stop('SIGTERM');
-    await container.dispose();
+    await app.gateway.stop('SIGTERM');
   }
 }

@@ -275,7 +275,7 @@ export const AgentArrivalFocus: Story = {
         <Rail>Places</Rail>
         <Sidebar>Agents</Sidebar>
         <AgentPage
-          agent={{ id: 'new-agent', name: 'Nova', avatar: null, role: 'developer' }}
+          agent={{ id: 'new-agent', name: 'Nova', avatar: null }}
           gatewayId="arrival"
           conversationId={null}
           composerFocus={1}
@@ -321,7 +321,7 @@ export const ComposerClearsOnSend: Story = {
     contentVeil: false,
     children: (
       <AgentPage
-        agent={{ id: 'draft-agent', name: 'Nova', avatar: null, role: 'developer' }}
+        agent={{ id: 'draft-agent', name: 'Nova', avatar: null }}
         gatewayId="draft-send"
         conversationId={null}
         composerFocus={1}

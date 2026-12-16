@@ -1,13 +1,13 @@
 import { z } from 'zod';
-import type { LlmToolSpec } from '../llm/ports.js';
-import { mcpProgramTool } from '../runtime/mcp-program.js';
-import type { RuntimeToolCall } from '../runtime/run-progress.js';
-import { toolInputSchema } from '../runtime/runtime-tools.js';
+import type { LlmToolSpec } from '#gateway/core/llm/ports.js';
+import { mcpProgramTool } from '#gateway/core/runtime/mcp-program.js';
+import type { RuntimeToolCall } from '#gateway/core/runtime/run-progress.js';
+import { toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
 import {
   type CatalogEntry,
   findCatalogEntries,
   type ToolCatalogSession,
-} from '../runtime/tool-catalog.js';
+} from '#gateway/core/runtime/tool-catalog.js';
 import type { AgentMemories } from './agent-memories.js';
 import { type Memory, MemoryError, type MemoryScope } from './memory.js';
 import {

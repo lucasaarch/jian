@@ -1,4 +1,4 @@
-import type { ChatMessage, LlmEvent } from '../src/core/llm/ports.js';
+import type { ChatMessage, LlmEvent } from '#gateway/core/llm/ports.js';
 
 export const runtimeScenarios = ['long-chat', 'multi-tool', 'large-tool-result'] as const;
 export type RuntimeScenario = (typeof runtimeScenarios)[number];

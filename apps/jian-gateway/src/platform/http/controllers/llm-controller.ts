@@ -1,33 +1,37 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { AgentNotFoundError } from '../../../core/agents/read-agents.js';
-import { chatSources } from '../../../core/llm/chat-sources.js';
-import type { CompleteAgentChat } from '../../../core/llm/complete-agent-chat.js';
-import { ArchivedAgentError } from '../../../core/llm/complete-agent-chat.js';
-import type { CompleteChat } from '../../../core/llm/complete-chat.js';
-import { InvalidChatRequestError } from '../../../core/llm/complete-chat.js';
+import { chatSources } from '#gateway/core/llm/chat-sources.js';
+import type { CompleteAgentChat } from '#gateway/core/llm/complete-agent-chat.js';
+import { ArchivedAgentError } from '#gateway/core/llm/complete-agent-chat.js';
+import type { CompleteChat } from '#gateway/core/llm/complete-chat.js';
+import { InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
 import {
   LlmConversationArchivedError,
   LlmConversationBusyError,
   LlmConversationNotFoundError,
   LlmRunResumeConflictError,
   MAX_CONVERSATION_TITLE_LENGTH,
-} from '../../../core/llm/conversation-ports.js';
+} from '#gateway/core/llm/conversation-ports.js';
 import {
   ConversationTitleGenerationError,
   ConversationTitleUnavailableError,
   type GenerateConversationTitle,
-} from '../../../core/llm/generate-conversation-title.js';
-import type { ListProviderModels } from '../../../core/llm/list-provider-models.js';
-import { ProviderAccountSelectionError } from '../../../core/llm/ports.js';
-import type { ReadLlmConversations } from '../../../core/llm/read-llm-conversations.js';
-import type { ReadLlmUsage } from '../../../core/llm/read-llm-usage.js';
-import type { StreamAgentTurn } from '../../../core/llm/stream-agent-turn.js';
-import { BrowserRequests } from '../browser-requests.js';
-import type { HttpController } from '../http-controller.js';
-import { limitLlmRequests } from '../llm-admission.js';
-import { sendLlmStream } from '../llm-stream.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+} from '#gateway/core/llm/generate-conversation-title.js';
+import type { ListProviderModels } from '#gateway/core/llm/list-provider-models.js';
+import { ProviderAccountSelectionError } from '#gateway/core/llm/ports.js';
+import type { ReadLlmConversations } from '#gateway/core/llm/read-llm-conversations.js';
+import type { ReadLlmUsage } from '#gateway/core/llm/read-llm-usage.js';
+import type { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
+import { AgentNotFoundError } from '#gateway/features/agents.js';
+import { BrowserRequests } from '#gateway/platform/http/browser-requests.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import { limitLlmRequests } from '#gateway/platform/http/llm-admission.js';
+import { sendLlmStream } from '#gateway/platform/http/llm-stream.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
 import {
   agentChatBody,
   agentTurnBody,
@@ -35,7 +39,7 @@ import {
   completionResponse,
   modelResponse,
   providerKind,
-} from '../schemas/llm.js';
+} from '#gateway/platform/http/schemas/llm.js';
 
 const CHAT_BODY_LIMIT = 30_000_000;
 const conversationParams = z.object({ id: z.uuid(), conversationId: z.uuid() });

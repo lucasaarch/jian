@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
-import { channels, contacts } from '../database/schema.js';
+import { channels, contacts } from '#gateway/platform/database/schema.js';
 import { agentScope, type ChannelStore, channelScope } from './channel-store.js';
 import type { WebChannelTransports } from './web-transports.js';
 import type { WhatsAppChannels } from './whatsapp.js';

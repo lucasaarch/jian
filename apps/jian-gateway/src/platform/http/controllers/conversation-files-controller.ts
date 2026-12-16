@@ -1,8 +1,12 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import type { ConversationFiles } from '../../../core/media/conversation-files.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+import type { ConversationFiles } from '#gateway/core/media/conversation-files.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
 
 export class ConversationFilesController implements HttpController {
   constructor(private readonly deps: { conversationFiles: ConversationFiles }) {}

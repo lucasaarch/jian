@@ -3,7 +3,7 @@ import {
   liveLanguages,
   liveProviders,
   liveVoiceIdPattern,
-} from '../../../core/media/live-voice-provider.js';
+} from '#gateway/core/media/live-voice-provider.js';
 
 const language = z.enum(liveLanguages);
 export const liveVoicePreferences = {

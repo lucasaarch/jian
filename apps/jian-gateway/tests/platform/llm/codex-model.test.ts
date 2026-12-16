@@ -1,10 +1,7 @@
 import { jsonSchema, streamText, tool } from 'ai';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createCodexModel, listCodexModels } from '../../../src/platform/llm/codex-model.js';
-import {
-  toProviderOptions,
-  withTurnCapabilities,
-} from '../../../src/platform/llm/model-options.js';
+import { createCodexModel, listCodexModels } from '#gateway/platform/llm/codex-model.js';
+import { toProviderOptions, withTurnCapabilities } from '#gateway/platform/llm/model-options.js';
 
 const claims = Buffer.from(
   JSON.stringify({

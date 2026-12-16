@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { CodexDeviceAuthenticator } from '../../core/providers/ports.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+import type { CodexDeviceAuthenticator } from '#gateway/core/providers/ports.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const AUTH_ORIGIN = 'https://auth.openai.com';
 const CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';

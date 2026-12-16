@@ -1,6 +1,6 @@
-import { InvalidChatRequestError } from '../../../core/llm/complete-chat.js';
-import { liveMessageText } from '../../../core/media/live-call-history.js';
-import type { LiveVoiceInput } from '../../../core/media/live-conversation.js';
+import { InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
+import { liveMessageText } from '#gateway/core/media/live-call-history.js';
+import type { LiveVoiceInput } from '#gateway/core/media/live-conversation.js';
 import {
   analysisContext,
   functionDescription,

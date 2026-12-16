@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
-import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
+import { CompleteChat } from '#gateway/core/llm/complete-chat.js';
+import type { ProviderModelGateway } from '#gateway/core/llm/ports.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
 
 it('loads the chosen tenant skill on demand without sending the library body upfront', async () => {
   const instructions = 'Use the approved report template.';

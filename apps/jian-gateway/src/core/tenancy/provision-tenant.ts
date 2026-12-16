@@ -1,5 +1,5 @@
-import { defaultAgent } from '../agents/agent.js';
-import type { Logger } from '../ports/index.js';
+import { defaultAgent } from '#gateway/features/agents.js';
+import * as log from '#gateway/logger.js';
 import type { TenantRepository, TenantTokenCodec } from './ports.js';
 import { parseTenantId } from './tenant.js';
 
@@ -16,26 +16,22 @@ export class ProvisionTenant implements ProvisionTenantUseCase {
   constructor({
     tenantRepository,
     tenantTokenCodec,
-    logger,
   }: {
     tenantRepository: TenantRepository;
     tenantTokenCodec: TenantTokenCodec;
-    logger: Logger;
   }) {
     this.repository = tenantRepository;
     this.tokens = tenantTokenCodec;
-    this.logger = logger;
   }
 
   private readonly repository: TenantRepository;
   private readonly tokens: TenantTokenCodec;
-  private readonly logger: Logger;
 
   async execute(id: string): Promise<ProvisionTenantResult> {
     const tenantId = parseTenantId(id);
     const { token, hash } = this.tokens.generate();
     await this.repository.provision(tenantId, hash, defaultAgent);
-    this.logger.info('Tenant provisioned', { tenantId });
+    log.info('Tenant provisioned', { tenantId });
     return { tenantId, token };
   }
 }

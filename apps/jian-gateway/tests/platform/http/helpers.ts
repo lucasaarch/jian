@@ -1,20 +1,19 @@
 import { createServer } from 'node:net';
 import { afterEach } from 'vitest';
-import type { CreateAgentUseCase } from '../../../src/core/agents/create-agent.js';
-import { AgentNotFoundError } from '../../../src/core/agents/read-agents.js';
-import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
-import type { ResolveTenantUseCase } from '../../../src/core/tenancy/resolve-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import { AgentsController } from '../../../src/platform/http/controllers/agents-controller.js';
-import { HealthController } from '../../../src/platform/http/controllers/health-controller.js';
-import { TenantProvisioningController } from '../../../src/platform/http/controllers/tenant-provisioning-controller.js';
-import { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { ProvisionTenantUseCase } from '#gateway/core/tenancy/provision-tenant.js';
+import type { ResolveTenantUseCase } from '#gateway/core/tenancy/resolve-tenant.js';
+import { AgentNotFoundError, type Agents, createAgentEndpoints } from '#gateway/features/agents.js';
+import { HealthController } from '#gateway/platform/http/controllers/health-controller.js';
+import { TenantProvisioningController } from '#gateway/platform/http/controllers/tenant-provisioning-controller.js';
+import { JianHttpServer } from '#gateway/platform/http/jian-http-server.js';
+import { registerRoutes } from '#gateway/routes.js';
 
 // A cold Windows runner can spend over 30 seconds creating PostgreSQL before the first request.
 export const embeddedDatabaseTimeout = process.platform === 'win32' ? 90_000 : 60_000;
 
-export function trackHttpServer(): (server: JianHttpServer) => void {
-  let server: JianHttpServer | undefined;
+export function trackHttpServer(): (server: Pick<JianHttpServer, 'stop'>) => void {
+  let server: Pick<JianHttpServer, 'stop'> | undefined;
   afterEach(async () => {
     await server?.stop('SIGTERM');
     server = undefined;
@@ -39,17 +38,17 @@ export async function reservePort(): Promise<number> {
   return address.port;
 }
 
-export const testCreateAgent: CreateAgentUseCase = {
-  async execute({ tenantId: _tenantId, ...input }) {
-    return {
-      id: '2d4ab9e6-ade9-4d67-a03c-08a270f71072',
-      ...input,
-      archived: false,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    };
-  },
-};
+export const testCreateAgent: Agents['create'] = async ({ tenantId: _tenantId, ...input }) => ({
+  id: '2d4ab9e6-ade9-4d67-a03c-08a270f71072',
+  ...input,
+  archived: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+});
+
+async function missingAgent(): Promise<never> {
+  throw new AgentNotFoundError();
+}
 
 const defaultResolveTenant: ResolveTenantUseCase = { execute: async () => null };
 const defaultProvisionTenant: ProvisionTenantUseCase = {
@@ -59,7 +58,7 @@ const defaultProvisionTenant: ProvisionTenantUseCase = {
 export async function startTestHttpServer(
   options: {
     mode?: 'local' | 'cloud';
-    createAgent?: CreateAgentUseCase;
+    createAgent?: Agents['create'];
     resolveTenant?: ResolveTenantUseCase;
     provisionTenant?: ProvisionTenantUseCase;
   } = {},
@@ -76,31 +75,23 @@ export async function startTestHttpServer(
     DATABASE_URL: undefined,
     DATABASE_DIR: './data/postgres',
     DATABASE_PORT: 54321,
-    LOG_LEVEL: 'silent',
   };
   const server = new JianHttpServer({
     config,
     controllers: [
       new HealthController(),
-      new AgentsController({
-        createAgent: options.createAgent ?? testCreateAgent,
-        readAgents: {
-          list: async () => [],
-          find: async () => {
-            throw new AgentNotFoundError();
-          },
-        },
-        updateAgent: {
-          execute: async () => {
-            throw new AgentNotFoundError();
-          },
-        },
-        deleteAgent: {
-          execute: async () => {
-            throw new AgentNotFoundError();
-          },
-        },
-      }),
+      {
+        register: (app) =>
+          registerRoutes(app, {
+            agents: createAgentEndpoints({
+              create: options.createAgent ?? testCreateAgent,
+              list: async () => [],
+              find: missingAgent,
+              update: missingAgent,
+              remove: missingAgent,
+            }),
+          }),
+      },
       new TenantProvisioningController({
         config,
         provisionTenant: options.provisionTenant ?? defaultProvisionTenant,

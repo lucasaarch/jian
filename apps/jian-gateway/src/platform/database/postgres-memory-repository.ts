@@ -8,8 +8,8 @@ import {
   type MemoryScope,
   type MemorySearch,
   type MemoryWrite,
-} from '../../core/memories/memory.js';
-import type { JianDatabase } from './postgres-database.js';
+} from '#gateway/core/memories/memory.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
 import {
   agents,
   memories,
@@ -17,10 +17,10 @@ import {
   memoryProjects,
   memoryVersions,
   sessions,
-} from './schema.js';
+} from '#gateway/platform/database/schema.js';
 
-type Transaction = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
-type Queryable = JianDatabase | Transaction;
+type Transaction = Parameters<Parameters<LegacyJianDatabase['transaction']>[0]>[0];
+type Queryable = LegacyJianDatabase | Transaction;
 type Row = typeof memories.$inferSelect;
 
 const live = or(isNull(memories.expiresAt), gt(memories.expiresAt, sql`statement_timestamp()`));
@@ -100,9 +100,9 @@ function searchTerms(text: string, keywordsOnly: boolean) {
 }
 
 export class PostgresMemoryRepository implements MemoryRepository {
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
 
-  constructor({ database }: { database: { db: JianDatabase } }) {
+  constructor({ database }: { database: { db: LegacyJianDatabase } }) {
     this.db = database.db;
   }
 

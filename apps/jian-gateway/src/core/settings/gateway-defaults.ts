@@ -1,14 +1,20 @@
-import { type ImageGenerationSelection, supportsImageSelection } from '../images/image-models.js';
-import { InvalidChatRequestError } from '../llm/complete-chat.js';
-import type { ModelSelection } from '../llm/ports.js';
-import { type LiveVoiceDefault, supportsLiveVoice } from '../media/live-voice-provider.js';
+import {
+  type ImageGenerationSelection,
+  supportsImageSelection,
+} from '#gateway/core/images/image-models.js';
+import { InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
+import type { ModelSelection } from '#gateway/core/llm/ports.js';
+import {
+  type LiveVoiceDefault,
+  supportsLiveVoice,
+} from '#gateway/core/media/live-voice-provider.js';
 import {
   groqSpeechVoices,
   type SpeechSelection,
   transcriptionProviders,
-} from '../media/speech-selection.js';
-import type { ProviderRepository } from '../providers/ports.js';
-import type { WebSearch, WebSearchProvider } from '../web-search/web-search.js';
+} from '#gateway/core/media/speech-selection.js';
+import type { ProviderRepository } from '#gateway/core/providers/ports.js';
+import type { WebSearch, WebSearchProvider } from '#gateway/core/web-search/web-search.js';
 
 export type DefaultConversationModel = Omit<ModelSelection, 'tenantId' | 'accountId'> & {
   accountId: string;

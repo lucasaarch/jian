@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { type WebSearch, webSearchProviders } from '../../../core/web-search/web-search.js';
-import type { HttpController } from '../http-controller.js';
-import { httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+import { type WebSearch, webSearchProviders } from '#gateway/core/web-search/web-search.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import { httpError, tenantRouteErrorResponses } from '#gateway/platform/http/schemas/common.js';
 
 const path = '/v1/web-search';
 const provider = z.enum(webSearchProviders);

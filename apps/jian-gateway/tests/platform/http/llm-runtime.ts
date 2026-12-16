@@ -1,28 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { asValue } from 'awilix';
 import { desc, eq } from 'drizzle-orm';
-import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { LocalImportSourceReader } from '../../../src/core/imports/local-imports.js';
+import { expect, vi } from 'vitest';
+import type { JianGatewayConfig } from '#gateway/config.js';
 import {
   LlmConversationBusyError,
-  type LlmConversationRepository,
   LlmRunResumeConflictError,
-} from '../../../src/core/llm/conversation-ports.js';
-import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import { PostgresLlmConversationRepository } from '../../../src/platform/database/postgres-llm-conversation-repository.js';
-import type { PostgresLocalImportStore } from '../../../src/platform/database/postgres-local-import-store.js';
-import {
-  gatewaySecrets,
-  mcpServers,
-  runs,
-  sessions,
-} from '../../../src/platform/database/schema.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+} from '#gateway/core/llm/conversation-ports.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { PostgresLlmConversationRepository } from '#gateway/platform/database/postgres-llm-conversation-repository.js';
+import { gatewaySecrets, mcpServers, runs, sessions } from '#gateway/platform/database/schema.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
 function signal() {
   let notify!: () => void;
@@ -41,7 +30,7 @@ async function waitForProvider(response: Response, ready: Promise<void>) {
   return { body };
 }
 
-export async function expectLlmRuntime(database: PostgresDatabase, config: JianGatewayConfig) {
+export async function expectLlmRuntime(database: LegacyDatabase, config: JianGatewayConfig) {
   let receivedToolOutput: string | undefined;
   let receivedAuthorization: string | undefined;
   let receivedEffort: string | undefined;
@@ -206,11 +195,9 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
   const address = provider.address();
   if (!address || typeof address === 'string') throw new Error('Expected a TCP address.');
 
-  const container = createJianContainer(config);
-  container.register('database', asValue(database));
-  container.register(
-    'localImportSourceReader',
-    asValue<LocalImportSourceReader>({
+  const app = createLegacyApp(config, {
+    database,
+    localImportSourceReader: {
       async read(source) {
         return source === 'codex'
           ? [
@@ -248,24 +235,13 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
             ]
           : [];
       },
-    }),
-  );
-  const gateway = container.resolve<ProviderModelGateway>('providerModelGateway');
-  container.register(
-    'providerModelGateway',
-    asValue<ProviderModelGateway>({
-      listModels: gateway.listModels.bind(gateway),
-      complete: gateway.complete.bind(gateway),
-      stream: gateway.stream.bind(gateway),
-      knownModelLimits: (_kind, model) =>
-        model === 'test-limited'
-          ? { contextWindow: 256 }
-          : model === 'test-checkpoint'
-            ? { contextWindow: 480 }
-            : undefined,
-    }),
-  );
-  const http = container.resolve<JianHttpServer>('httpServer');
+    },
+  });
+  vi.spyOn(app.modelAdapter, 'knownModelLimits').mockImplementation((_kind, model) => {
+    if (model === 'test-limited') return { contextWindow: 256 };
+    if (model === 'test-checkpoint') return { contextWindow: 480 };
+  });
+  const http = app.httpServer;
   const url = `http://127.0.0.1:${config.PORT}/v1`;
   const post = (path: string, body: unknown) =>
     fetch(url + path, {
@@ -374,7 +350,7 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     expect(await older.json()).toHaveLength(3);
     const firstCompletion = (await listThreads())[0]?.lastCompletedAt;
     expect(firstCompletion).toEqual(expect.any(String));
-    const repository = container.resolve<LlmConversationRepository>('conversationRepository');
+    const repository = app.conversationRepository;
     const newerThread = await repository.startTurn({
       tenantId: 'local',
       agentId: id,
@@ -763,7 +739,7 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     });
     const repeated = await post('/local/imports/codex', { ids: ['fixture:mcp'] });
     expect(await repeated.json()).toEqual({ imported: [], skipped: ['fixture:mcp'] });
-    const store = container.resolve<PostgresLocalImportStore>('localImportStore');
+    const store = app.localImportStore;
     expect(await store.listConnections('local')).toMatchObject([
       {
         name: 'local-notes',
@@ -818,7 +794,6 @@ export async function expectLlmRuntime(database: PostgresDatabase, config: JianG
     provider.closeAllConnections();
     provider.close();
     await once(provider, 'close');
-    await http.stop('SIGTERM');
-    await container.dispose();
+    await app.gateway.stop('SIGTERM');
   }
 }

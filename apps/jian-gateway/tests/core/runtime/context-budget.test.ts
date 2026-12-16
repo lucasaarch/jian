@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
-import type { ChatMessage, ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
-import { ContextBudgetError, fitAgentContext } from '../../../src/core/runtime/context-budget.js';
+import { CompleteChat } from '#gateway/core/llm/complete-chat.js';
+import type { ChatMessage, ProviderModelGateway } from '#gateway/core/llm/ports.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
+import { ContextBudgetError, fitAgentContext } from '#gateway/core/runtime/context-budget.js';
 
 const instructions: ChatMessage[] = [
   { role: 'system', content: 'You are Ada. Keep the owner’s decisions.' },

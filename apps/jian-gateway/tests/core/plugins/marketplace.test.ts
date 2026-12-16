@@ -4,8 +4,8 @@ import {
   MarketplaceError,
   type MarketplaceReader,
   marketplaceRepository,
-} from '../../../src/core/plugins/marketplace.js';
-import { skillDocument } from '../../../src/platform/runtime/skill-document.js';
+} from '#gateway/core/plugins/marketplace.js';
+import { skillDocument } from '#gateway/platform/runtime/skill-document.js';
 
 const commit = 'a'.repeat(40);
 const skill = (name: string) =>

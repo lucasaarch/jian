@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { cloudPluginsApi } from '../../api/jian-cloud';
 import jianLogo from '../../assets/jian.svg?no-inline';
@@ -9,60 +8,42 @@ import { resetProjectRepositories } from '../../queries/project-repositories';
 import { Button } from '../ui/Button';
 import { Overlay } from '../ui/Overlay';
 
-export function JianCloudAccount({
-  gatewayId,
-  gatewayName,
-}: {
-  gatewayId: string;
-  gatewayName: string;
-}) {
+export function JianCloudAccount({ gatewayId }: { gatewayId: string }) {
   const client = useQueryClient();
-  const query = cloudStatusQuery(gatewayId);
+  const query = cloudStatusQuery();
   const [open, setOpen] = useState(false);
-  const [browserError, setBrowserError] = useState(false);
   const account = useQuery({
     ...query,
     refetchIntervalInBackground: true,
     refetchInterval: ({ state }) => (open && state.data?.status === 'authorizing' ? 1_500 : false),
   });
   const start = useMutation({
-    mutationFn: () => cloudPluginsApi.startAccount(gatewayId),
-    onSuccess: async (flow) => {
+    mutationFn: cloudPluginsApi.startAccount,
+    onSuccess: async () => {
       await client.cancelQueries({ queryKey: query.queryKey });
-      client.setQueryData(query.queryKey, { status: 'authorizing', ...flow });
+      client.setQueryData(query.queryKey, { status: 'authorizing' });
     },
   });
   const unlink = useMutation({
-    mutationFn: () => cloudPluginsApi.unlinkAccount(gatewayId),
+    mutationFn: cloudPluginsApi.unlinkAccount,
     onSuccess: async () => {
       await client.cancelQueries({ queryKey: query.queryKey });
       client.setQueryData(query.queryKey, { status: 'disconnected' });
       await resetProjectRepositories(client, gatewayId);
-      client.removeQueries({ queryKey: ['jian-cloud', gatewayId, 'github'] });
-      client.removeQueries({ queryKey: ['jian-cloud', gatewayId, 'notion'] });
+      client.removeQueries({
+        queryKey: ['jian-cloud'],
+        predicate: ({ queryKey }) => queryKey.length > 2,
+      });
       setOpen(false);
     },
   });
 
-  async function openGitHub(value: string) {
-    setBrowserError(false);
-    try {
-      const url = new URL(value);
-      if (
-        url.origin !== 'https://github.com' ||
-        url.pathname !== '/login/oauth/authorize' ||
-        url.username ||
-        url.password
-      )
-        throw new Error('Unexpected GitHub authorization URL.');
-      await window.jian.openLink(url.href);
-    } catch {
-      setBrowserError(true);
-    }
-  }
-
   const current = account.data;
-  const error = start.error ?? unlink.error ?? account.error;
+  const error =
+    start.error?.message ??
+    unlink.error?.message ??
+    account.error?.message ??
+    (current?.status === 'disconnected' ? current.error : undefined);
   return (
     <>
       <Button
@@ -70,7 +51,6 @@ export function JianCloudAccount({
         variant="outline"
         size="field"
         onClick={() => {
-          setBrowserError(false);
           start.reset();
           unlink.reset();
           setOpen(true);
@@ -89,32 +69,20 @@ export function JianCloudAccount({
                   {current?.status === 'connected'
                     ? 'Jian Cloud'
                     : current?.status === 'authorizing'
-                      ? 'Link your gateway'
+                      ? 'Waiting for GitHub'
                       : 'Sign in to Jian Cloud'}
                 </h2>
                 <p className="text-sm leading-relaxed text-muted">
-                  {current?.status === 'connected' ? (
-                    gatewayName
-                  ) : current?.status === 'authorizing' ? (
-                    'Match this code on the Jian Cloud page before approving the link.'
-                  ) : (
-                    <>
-                      Connect <span className="font-medium text-ink">{gatewayName}</span> to access
-                      your plugins.
-                    </>
-                  )}
+                  {current?.status === 'authorizing'
+                    ? 'Finish signing in in your browser.'
+                    : 'Access your Jian Cloud account and connected plugins.'}
                 </p>
               </div>
             </header>
             <div className="grid w-full gap-3">
               {error ? (
                 <p role="alert" className="text-sm text-bad-ink">
-                  {error.message}
-                </p>
-              ) : null}
-              {browserError ? (
-                <p role="alert" className="text-sm text-bad-ink">
-                  Could not open GitHub in your browser.
+                  {error}
                 </p>
               ) : null}
               {current?.status === 'connected' ? (
@@ -122,35 +90,19 @@ export function JianCloudAccount({
                   <p role="status" className="text-sm">
                     Signed in as <span className="font-medium">{current.login}</span>
                   </p>
-                  <p className="text-sm leading-relaxed text-muted">
-                    Disconnecting revokes access for this gateway. Your other gateways keep their
-                    access to your Cloud account and plugins.
-                  </p>
                   <Button type="button" disabled={unlink.isPending} onClick={() => unlink.mutate()}>
-                    Disconnect gateway
+                    Sign out
                   </Button>
                 </>
               ) : current?.status === 'authorizing' ? (
-                <>
-                  <p className="select-all rounded-control border border-glass-edge bg-panel px-3 py-2.5 font-mono text-xl tracking-[0.2em]">
-                    {current.code}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    onClick={() => void openGitHub(current.authorizeUrl)}
-                  >
-                    Open GitHub <ExternalLink size={14} aria-hidden="true" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={unlink.isPending}
-                    onClick={() => unlink.mutate()}
-                  >
-                    Cancel sign-in
-                  </Button>
-                </>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={unlink.isPending}
+                  onClick={() => unlink.mutate()}
+                >
+                  Cancel sign-in
+                </Button>
               ) : (
                 <Button
                   type="button"

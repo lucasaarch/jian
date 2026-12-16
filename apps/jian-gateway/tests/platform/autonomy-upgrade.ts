@@ -2,12 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { expect } from 'vitest';
-import { resolveMigrationsFolder } from '../../src/platform/database/migration-folder.js';
-import type { PostgresDatabase } from '../../src/platform/database/postgres-database.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { resolveLegacyMigrationsFolder } from '#gateway/platform/database/legacy-database.js';
 
-export async function expectAutonomyUpgrade(database: PostgresDatabase) {
+export async function expectAutonomyUpgrade(database: LegacyDatabase) {
   const upgrade = await readFile(
-    join(resolveMigrationsFolder(import.meta.url), '0134_autonomy-control.sql'),
+    join(resolveLegacyMigrationsFolder(), '0134_autonomy-control.sql'),
     'utf8',
   );
   const rollback = new Error('Roll back the upgrade fixture');

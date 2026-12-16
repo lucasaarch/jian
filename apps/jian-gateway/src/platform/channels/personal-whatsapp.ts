@@ -2,20 +2,19 @@ import { randomUUID } from 'node:crypto';
 import type { AnyMessageContent, ChatModification } from 'baileys';
 import { and, desc, eq, gte, inArray, isNull, lt, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { AgentScope } from '../../core/channels/channel.js';
-import type { ChatContentPart } from '../../core/llm/ports.js';
-import { type ConversationAudio, maxAudioBytes } from '../../core/media/audio.js';
-import type { ConversationFiles } from '../../core/media/conversation-files.js';
-import type { Logger } from '../../core/ports/index.js';
-import { type RuntimeTool, toolInputSchema } from '../../core/runtime/runtime-tools.js';
+import type { AgentScope } from '#gateway/core/channels/channel.js';
+import type { ChatContentPart } from '#gateway/core/llm/ports.js';
+import { type ConversationAudio, maxAudioBytes } from '#gateway/core/media/audio.js';
+import type { ConversationFiles } from '#gateway/core/media/conversation-files.js';
+import { type RuntimeTool, toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
 import {
   channelConnections,
   channels,
   personalWhatsAppChats as chatStates,
   personalWhatsAppMessages as history,
   personalWhatsAppNames as names,
-} from '../database/schema.js';
-import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
+} from '#gateway/platform/database/schema.js';
+import type { CipherEnvelope, MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 import {
   type ChannelRow,
   type ChannelStore,
@@ -96,7 +95,6 @@ export class PersonalWhatsApp {
     private store: ChannelStore,
     private keyring: MasterKeyring,
     private audio: Pick<ConversationAudio, 'transcribe'>,
-    private logger: Logger,
   ) {}
 
   private async connection(scope: AgentScope) {
@@ -692,7 +690,6 @@ export class PersonalWhatsApp {
                   },
                   this.keyring,
                   this.audio,
-                  this.logger,
                   signal ?? AbortSignal.timeout(30000),
                 );
                 if (!resolved.attachment)

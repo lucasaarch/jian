@@ -1,13 +1,17 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { type LocalImports, localImportSources } from '../../../core/imports/local-imports.js';
-import { officialPlugins } from '../../../core/plugins/official-plugins.js';
-import { LOCAL_TENANT_ID } from '../../../core/tenancy/tenant.js';
-import { mcpServerSpec } from '../../config/mcp-config.js';
-import type { JianCloud } from '../../plugins/jian-cloud.js';
-import type { McpCatalog } from '../../runtime/mcp-catalog.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+import { type LocalImports, localImportSources } from '#gateway/core/imports/local-imports.js';
+import { officialPlugins } from '#gateway/core/plugins/official-plugins.js';
+import { LOCAL_TENANT_ID } from '#gateway/core/tenancy/tenant.js';
+import { mcpServerSpec } from '#gateway/platform/config/mcp-config.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
+import type { JianCloud } from '#gateway/platform/plugins/jian-cloud.js';
+import type { McpCatalog } from '#gateway/platform/runtime/mcp-catalog.js';
 
 const sourceParams = z.object({ source: z.enum(localImportSources) });
 const selectable = z.object({

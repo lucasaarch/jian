@@ -4,8 +4,8 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { jsonSchema, type ModelMessage, streamText, tool } from 'ai';
 import { and, eq, isNull } from 'drizzle-orm';
-import type { ImageGenerationGateway } from '../../core/images/generate-image.js';
-import type { ImageProvider } from '../../core/images/image-models.js';
+import type { ImageGenerationGateway } from '#gateway/core/images/generate-image.js';
+import type { ImageProvider } from '#gateway/core/images/image-models.js';
 import {
   type ChatCompletion,
   type ChatMessage,
@@ -19,29 +19,32 @@ import {
   ProviderAccountSelectionError,
   type ProviderModelGateway,
   type RuntimeModelLimits,
-} from '../../core/llm/ports.js';
-import type { AudioGateway, AudioInput } from '../../core/media/audio.js';
+} from '#gateway/core/llm/ports.js';
+import type { AudioGateway, AudioInput } from '#gateway/core/media/audio.js';
 import {
   type SpeechProvider,
   type SpeechSelection,
   transcriptionProviders,
-} from '../../core/media/speech-selection.js';
-import type { ChatProviderKind, ProviderKind } from '../../core/providers/provider.js';
-import { DEFAULT_OUTPUT_TOKENS } from '../../core/runtime/context-budget.js';
-import type { JianDatabase } from '../database/postgres-database.js';
-import { gatewaySecrets, providers } from '../database/schema.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
-import { generateProviderImage, listImageModels } from '../images/provider-images.js';
+} from '#gateway/core/media/speech-selection.js';
+import type { ChatProviderKind, ProviderKind } from '#gateway/core/providers/provider.js';
+import { DEFAULT_OUTPUT_TOKENS } from '#gateway/core/runtime/context-budget.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { gatewaySecrets, providers } from '#gateway/platform/database/schema.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
+import {
+  generateProviderImage,
+  listImageModels,
+} from '#gateway/platform/images/provider-images.js';
 import {
   listDocumentedVoices,
   listOpenRouterVoices,
   speakFromCatalog,
-} from '../media/catalog-speech.js';
-import { listGeminiVoices, speakGemini } from '../media/gemini-speech.js';
-import { speakOpenAi } from '../media/openai-speech.js';
-import { transcribeFile, transcribeGemini } from '../media/transcription.js';
-import { listXaiVoices, speakXai, transcribeXai } from '../media/xai-audio.js';
-import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
+} from '#gateway/platform/media/catalog-speech.js';
+import { listGeminiVoices, speakGemini } from '#gateway/platform/media/gemini-speech.js';
+import { speakOpenAi } from '#gateway/platform/media/openai-speech.js';
+import { transcribeFile, transcribeGemini } from '#gateway/platform/media/transcription.js';
+import { listXaiVoices, speakXai, transcribeXai } from '#gateway/platform/media/xai-audio.js';
+import type { CipherEnvelope, MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 import { createCodexModel, listCodexModels } from './codex-model.js';
 import { ModelMetadata } from './model-metadata.js';
 import { toProviderOptions, withTurnCapabilities } from './model-options.js';
@@ -255,14 +258,14 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway, AudioG
     database,
     masterKeyring,
   }: {
-    database: { db: JianDatabase };
+    database: { db: LegacyJianDatabase };
     masterKeyring: MasterKeyring;
   }) {
     this.db = database.db;
     this.masterKeyring = masterKeyring;
   }
 
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
   private readonly masterKeyring: MasterKeyring;
   private readonly modelCache = new Map<string, { expiresAt: number; models: ModelSummary[] }>();
   private readonly metadata = new ModelMetadata();
@@ -341,7 +344,7 @@ export class ProviderModelGatewayAdapter implements ProviderModelGateway, AudioG
     accountId?: string;
     modelId: string;
     messages: ChatMessage[];
-    tools?: import('../../core/llm/ports.js').LlmToolSpec[];
+    tools?: import('#gateway/core/llm/ports.js').LlmToolSpec[];
     maxOutputTokens?: number;
     temperature?: number;
   }): Promise<ChatCompletion> {

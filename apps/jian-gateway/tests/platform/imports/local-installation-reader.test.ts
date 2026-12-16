@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { LocalInstallationReader } from '../../../src/platform/imports/local-installation-reader.js';
+import { LocalInstallationReader } from '#gateway/platform/imports/local-installation-reader.js';
 
 it('reads personal Codex and Claude configuration without resolving source secret variables', async () => {
   const home = await mkdtemp(join(tmpdir(), 'jian-import-'));

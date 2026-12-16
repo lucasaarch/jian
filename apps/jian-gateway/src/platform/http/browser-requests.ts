@@ -3,7 +3,7 @@ import type {
   BrowserCommand,
   BrowserReply,
   DesktopBrowser,
-} from '../../core/runtime/browser-tools.js';
+} from '#gateway/core/runtime/browser-tools.js';
 
 export type BrowserRequest = {
   type: 'browser-request';

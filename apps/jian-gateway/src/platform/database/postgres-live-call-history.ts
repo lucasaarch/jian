@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { InvalidChatRequestError } from '../../core/llm/complete-chat.js';
-import type { ConversationScope } from '../../core/llm/conversation-ports.js';
-import { LlmConversationNotFoundError } from '../../core/llm/conversation-ports.js';
-import type { LiveCallHistory, LiveMessageContent } from '../../core/media/live-call-history.js';
-import type { JianDatabase } from './postgres-database.js';
-import { agents, messages, sessions } from './schema.js';
+import { InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
+import type { ConversationScope } from '#gateway/core/llm/conversation-ports.js';
+import { LlmConversationNotFoundError } from '#gateway/core/llm/conversation-ports.js';
+import type { LiveCallHistory, LiveMessageContent } from '#gateway/core/media/live-call-history.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { agents, messages, sessions } from '#gateway/platform/database/schema.js';
 
 export class PostgresLiveCallHistory implements LiveCallHistory {
-  constructor(private readonly deps: { database: { db: JianDatabase } }) {}
+  constructor(private readonly deps: { database: { db: LegacyJianDatabase } }) {}
 
   async open(tenantId: string, agentId: string) {
     return this.deps.database.db.transaction(async (tx) => {

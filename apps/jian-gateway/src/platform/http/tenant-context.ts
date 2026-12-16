@@ -1,18 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, onRequestAsyncHookHandler } from 'fastify';
-import type { ResolveTenantUseCase } from '../../core/tenancy/resolve-tenant.js';
-import { LOCAL_TENANT_ID } from '../../core/tenancy/tenant.js';
+import type { ResolveTenantUseCase } from '#gateway/core/tenancy/resolve-tenant.js';
+import { LOCAL_TENANT_ID } from '#gateway/core/tenancy/tenant.js';
 import { httpError } from './schemas/common.js';
-
-declare module 'fastify' {
-  interface FastifyRequest {
-    tenantId: string | null;
-  }
-
-  interface FastifyContextConfig {
-    tenantProvisioning?: boolean;
-  }
-}
 
 export function registerTenantContext(
   app: FastifyInstance,

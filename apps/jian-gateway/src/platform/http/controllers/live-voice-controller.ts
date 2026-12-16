@@ -1,18 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { AgentNotFoundError } from '../../../core/agents/read-agents.js';
-import { ArchivedAgentError } from '../../../core/llm/complete-agent-chat.js';
-import { InvalidChatRequestError } from '../../../core/llm/complete-chat.js';
-import { LlmConversationNotFoundError } from '../../../core/llm/conversation-ports.js';
-import { ProviderAccountSelectionError } from '../../../core/llm/ports.js';
-import type { LiveConversation, LiveVoiceEvent } from '../../../core/media/live-conversation.js';
-import { liveLanguages, liveVoices } from '../../../core/media/live-voice-provider.js';
-import { speechLanguageName } from '../../../core/media/speech-selection.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
-import { liveVoiceMessage, liveVoiceSelection } from '../schemas/live-voice.js';
-import { providerKind } from '../schemas/llm.js';
+import { ArchivedAgentError } from '#gateway/core/llm/complete-agent-chat.js';
+import { InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
+import { LlmConversationNotFoundError } from '#gateway/core/llm/conversation-ports.js';
+import { ProviderAccountSelectionError } from '#gateway/core/llm/ports.js';
+import type { LiveConversation, LiveVoiceEvent } from '#gateway/core/media/live-conversation.js';
+import { liveLanguages, liveVoices } from '#gateway/core/media/live-voice-provider.js';
+import { speechLanguageName } from '#gateway/core/media/speech-selection.js';
+import { AgentNotFoundError } from '#gateway/features/agents.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
+import { liveVoiceMessage, liveVoiceSelection } from '#gateway/platform/http/schemas/live-voice.js';
+import { providerKind } from '#gateway/platform/http/schemas/llm.js';
 
 const liveSchema = { tags: ['Audio'], security: [{ bearerAuth: [] }] };
 const errors = {

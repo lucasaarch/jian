@@ -1,13 +1,13 @@
 import { serializerCompiler, validatorCompiler } from '@fastify/type-provider-zod';
 import Fastify from 'fastify';
 import { afterEach, expect, it, vi } from 'vitest';
-import { JianCloudController } from '../../../src/platform/http/controllers/jian-cloud-controller.js';
-import { registerTenantContext } from '../../../src/platform/http/tenant-context.js';
+import { JianCloudController } from '#gateway/platform/http/controllers/jian-cloud-controller.js';
+import { registerTenantContext } from '#gateway/platform/http/tenant-context.js';
 import {
   type CloudGatewayLink,
   type CloudLinkStore,
   JianCloud,
-} from '../../../src/platform/plugins/jian-cloud.js';
+} from '#gateway/platform/plugins/jian-cloud.js';
 
 afterEach(() => vi.unstubAllGlobals());
 

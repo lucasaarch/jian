@@ -103,33 +103,25 @@ const meta = {
           error: retrying ? 'WhatsApp did not respond in time. Retrying automatically.' : null,
         });
       }
-      if (path === '/gateways/local/v1/cloud/account') {
-        const draft = {
-          id: cloudFlowId,
-          code: 'F091B8EF',
-          expiresAt: '2030-01-01T12:00:00Z',
-          authorizeUrl: 'https://github.com/login/oauth/authorize?state=cloud-account',
-        };
+      if (path === '/cloud/v1/cloud/account') {
         if (request.method === 'POST' && cloud) {
           accountStarted = true;
-          return Response.json(draft, { status: 201 });
+          return new Response(null, { status: 202 });
         }
         if (request.method === 'DELETE' && cloud) {
           signedIn = false;
           accountStarted = false;
           return new Response(null, { status: 204 });
         }
-        if (accountStarted && openCloudLink.mock.calls.some(([url]) => url === draft.authorizeUrl))
+        if (accountStarted && !signedIn) {
           signedIn = true;
+          return Response.json({ status: 'authorizing' });
+        }
         return Response.json(
-          signedIn
-            ? { status: 'connected', login: 'cloud-owner' }
-            : accountStarted
-              ? { status: 'authorizing', ...draft }
-              : { status: 'disconnected' },
+          signedIn ? { status: 'connected', login: 'cloud-owner' } : { status: 'disconnected' },
         );
       }
-      const cloudPrefix = '/gateways/local/v1/cloud/plugins';
+      const cloudPrefix = '/cloud/v1/cloud/plugins';
       if (signedIn && path.startsWith(`${cloudPrefix}/`)) {
         const plugin = path.includes('/github/') ? 'github' : 'notion';
         const connection =
@@ -189,8 +181,8 @@ const meta = {
         }
         if (path === '/gateways/local/v1/agents') {
           return Response.json([
-            { id: 'mira', name: 'Mira', role: 'Research', avatar: null, archived: false },
-            { id: 'sam', name: 'Sam', role: 'Engineering', avatar: null, archived: false },
+            { id: 'mira', name: 'Mira', avatar: null, archived: false },
+            { id: 'sam', name: 'Sam', avatar: null, archived: false },
           ]);
         }
         if (path === '/gateways/local/v1/local/plugins/github/accounts/github-work/tools') {
@@ -360,7 +352,6 @@ export const PairPersonalWhatsApp: StoryObj<typeof meta> = {
             {
               id: 'mira',
               name: 'Mira',
-              role: 'research-partner',
               avatar: null,
               gatewayId: 'local',
               gatewayName: 'Local',
@@ -431,12 +422,10 @@ export const ConnectJianCloudAccounts: StoryObj<typeof meta> = {
     const account = await screen.findByRole('dialog', { name: 'Jian Cloud account' });
     const login = within(account);
     await userEvent.click(await login.findByRole('button', { name: 'Continue with GitHub' }));
-    await expect(await login.findByText('F091B8EF')).toBeInTheDocument();
-    await userEvent.click(login.getByRole('button', { name: 'Open GitHub' }));
-    await waitFor(
-      () => expect(login.getByRole('button', { name: 'Disconnect gateway' })).toBeEnabled(),
-      { timeout: 5000 },
-    );
+    await expect(await login.findByText('Finish signing in in your browser.')).toBeInTheDocument();
+    await waitFor(() => expect(login.getByRole('button', { name: 'Sign out' })).toBeEnabled(), {
+      timeout: 5000,
+    });
     await userEvent.click(login.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(account).not.toBeInTheDocument());
     const providers = [
@@ -466,7 +455,7 @@ export const ConnectJianCloudAccounts: StoryObj<typeof meta> = {
     }
     await userEvent.click(canvas.getByRole('button', { name: 'cloud-owner' }));
     const unlink = await screen.findByRole('dialog', { name: 'Jian Cloud account' });
-    await userEvent.click(within(unlink).getByRole('button', { name: 'Disconnect gateway' }));
+    await userEvent.click(within(unlink).getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(unlink).not.toBeInTheDocument());
     await expect(canvas.getByRole('button', { name: 'Sign in to Jian Cloud' })).toBeVisible();
   },

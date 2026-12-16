@@ -1,18 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { asValue } from 'awilix';
 import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { Control, ControlAction, ControlRequest } from '../../../src/core/autonomy/store.js';
-import type {
-  ChatContentPart,
-  ChatMessage,
-  LlmEvent,
-  ProviderModelGateway,
-} from '../../../src/core/llm/ports.js';
-import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { Control, ControlAction, ControlRequest } from '#gateway/core/autonomy/store.js';
+import type { ChatContentPart, ChatMessage, LlmEvent } from '#gateway/core/llm/ports.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
 const rule = 'Include the growing season in planting plans.';
 const goal = 'Verify a two-bed layout for the greenhouse.';
@@ -137,35 +129,36 @@ async function* readSse(response: Response): AsyncGenerator<LlmEvent> {
   }
 }
 
-export async function expectAutonomyTurn(database: PostgresDatabase, config: JianGatewayConfig) {
-  const container = createJianContainer({
-    ...config,
-    TENANCY_MODE: 'cloud',
-    CLOUD_PROVISIONING_TOKEN: 'synthetic-autonomy-provisioning-token',
-  });
-  container.register('database', asValue(database));
-  container.register(
-    'providerModelGateway',
-    asValue<ProviderModelGateway>({
-      listModels: async () => [],
-      async complete() {
-        throw new Error('The fixture expects streaming.');
+export async function expectAutonomyTurn(database: LegacyDatabase, config: JianGatewayConfig) {
+  const app = createLegacyApp(
+    {
+      ...config,
+      TENANCY_MODE: 'cloud',
+      CLOUD_PROVISIONING_TOKEN: 'synthetic-autonomy-provisioning-token',
+    },
+    {
+      database,
+      providerModelGateway: {
+        listModels: async () => [],
+        async complete() {
+          throw new Error('The fixture expects streaming.');
+        },
+        async *stream(input) {
+          const response = modelResponse(input.messages);
+          for (const event of response) {
+            if (event.type === 'tool-call')
+              expect(input.tools?.map(({ name }) => name)).toContain(event.toolName);
+            yield event;
+          }
+        },
       },
-      async *stream(input) {
-        const response = modelResponse(input.messages);
-        for (const event of response) {
-          if (event.type === 'tool-call')
-            expect(input.tools?.map(({ name }) => name)).toContain(event.toolName);
-          yield event;
-        }
-      },
-    }),
+    },
   );
 
-  const provision = container.resolve<ProvisionTenantUseCase>('provisionTenant');
+  const provision = app.provisionTenant;
   const owner = await provision.execute(`autonomy${randomUUID().slice(0, 8)}`);
   const other = await provision.execute(`autonomy${randomUUID().slice(0, 8)}`);
-  const server = container.resolve<JianHttpServer>('httpServer');
+  const server = app.httpServer;
   const request = (path: string, token?: string, body?: unknown) =>
     fetch(`${server.address}/v1${path}`, {
       method: body === undefined ? 'GET' : 'POST',
@@ -304,7 +297,6 @@ export async function expectAutonomyTurn(database: PostgresDatabase, config: Jia
     expect(library.skills.map(({ name }) => name)).not.toContain(deniedName);
   } finally {
     await stream?.return(undefined);
-    await server.stop('SIGTERM');
-    await container.dispose();
+    await app.gateway.stop('SIGTERM');
   }
 }

@@ -1,9 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { officialMcpConnection } from '../../../src/core/plugins/official-plugins.js';
-import { mcpServerSpec } from '../../../src/platform/config/mcp-config.js';
-import { McpCatalog } from '../../../src/platform/runtime/mcp-catalog.js';
+import { officialMcpConnection } from '#gateway/core/plugins/official-plugins.js';
+import { mcpServerSpec } from '#gateway/platform/config/mcp-config.js';
+import { McpCatalog } from '#gateway/platform/runtime/mcp-catalog.js';
 
-const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), flush: vi.fn() };
 const token = 'fixture-bearer-token';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -49,9 +48,9 @@ it('runs a local STDIO tool in a subprocess and closes it with the catalog', asy
       ];
     },
   };
-  const catalog = new McpCatalog(connections, logger, 'local');
+  const catalog = new McpCatalog(connections, 'local');
   expect(await catalog.forTenant('other-tenant')).toBeUndefined();
-  expect(await new McpCatalog(connections, logger, 'cloud').forTenant('local')).toBeUndefined();
+  expect(await new McpCatalog(connections, 'cloud').forTenant('local')).toBeUndefined();
   const session = await catalog.forTenant('local');
   if (!session) throw new Error('Expected a local catalog session.');
   let pid: number;
@@ -172,7 +171,6 @@ it('loads MCP tools lazily by tenant, follows pages, and passes only allowed cal
             : [];
       },
     },
-    logger,
     'local',
   );
   const session = await catalog.forTenant('tenant-a');

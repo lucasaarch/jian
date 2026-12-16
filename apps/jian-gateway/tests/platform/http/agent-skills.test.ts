@@ -1,16 +1,16 @@
 import { serializerCompiler, validatorCompiler } from '@fastify/type-provider-zod';
 import Fastify from 'fastify';
 import { expect, it } from 'vitest';
-import { skillSession } from '../../../src/core/runtime/skill-library.js';
-import { AgentSkills } from '../../../src/core/skills/agent-skills.js';
+import { skillSession } from '#gateway/core/runtime/skill-library.js';
+import { AgentSkills } from '#gateway/core/skills/agent-skills.js';
 import {
   type WorkspaceSkillStore,
   WorkspaceSkills,
-} from '../../../src/core/skills/workspace-skills.js';
-import type { ResolveTenantUseCase } from '../../../src/core/tenancy/resolve-tenant.js';
-import { AgentSkillsController } from '../../../src/platform/http/controllers/agent-skills-controller.js';
-import { registerTenantContext } from '../../../src/platform/http/tenant-context.js';
-import { skillDocument } from '../../../src/platform/runtime/skill-document.js';
+} from '#gateway/core/skills/workspace-skills.js';
+import type { ResolveTenantUseCase } from '#gateway/core/tenancy/resolve-tenant.js';
+import { AgentSkillsController } from '#gateway/platform/http/controllers/agent-skills-controller.js';
+import { registerTenantContext } from '#gateway/platform/http/tenant-context.js';
+import { skillDocument } from '#gateway/platform/runtime/skill-document.js';
 
 it('preserves defaults and observes an owner toggle in the next run of only that agent', async () => {
   const first = 'c1a12709-6d82-4d84-aec2-5d6e1f1f3cef';

@@ -115,11 +115,7 @@ export function PluginsWorkspace({
               onChange={setOfficialGatewayId}
             />
           ) : null}
-          <JianCloudAccount
-            key={officialGateway.id}
-            gatewayId={officialGateway.id}
-            gatewayName={officialGateway.name}
-          />
+          <JianCloudAccount key={officialGateway.id} gatewayId={officialGateway.id} />
         </div>
       }
       toolbar={toolbar}

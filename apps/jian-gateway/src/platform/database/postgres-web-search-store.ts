@@ -5,10 +5,10 @@ import {
   type WebSearchProvider,
   type WebSearchStore,
   webSearchProviders,
-} from '../../core/web-search/web-search.js';
-import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
-import type { JianDatabase } from './postgres-database.js';
-import { gatewaySecrets } from './schema.js';
+} from '#gateway/core/web-search/web-search.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { gatewaySecrets } from '#gateway/platform/database/schema.js';
+import type { CipherEnvelope, MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 
 // Secret names are unique across the database, even when their owner is a tenant.
 const secretName = (tenantId: string) => `web-search:${tenantId}`;
@@ -18,14 +18,14 @@ const scope = (tenantId: string) =>
   and(eq(gatewaySecrets.tenantId, tenantId), eq(gatewaySecrets.name, secretName(tenantId)));
 
 export class PostgresWebSearchStore implements WebSearchStore {
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
   private readonly keys: MasterKeyring;
 
   constructor({
     database,
     masterKeyring,
   }: {
-    database: { db: JianDatabase };
+    database: { db: LegacyJianDatabase };
     masterKeyring: MasterKeyring;
   }) {
     this.db = database.db;
@@ -34,7 +34,7 @@ export class PostgresWebSearchStore implements WebSearchStore {
 
   async read(
     tenantId: string,
-    db: Pick<JianDatabase, 'select'> = this.db,
+    db: Pick<LegacyJianDatabase, 'select'> = this.db,
   ): Promise<WebSearchConnection[]> {
     const [saved] = await db
       .select({ envelope: gatewaySecrets.envelope })

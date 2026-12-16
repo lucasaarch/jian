@@ -1,9 +1,9 @@
-import type { Agent } from '../agents/agent.js';
-import type { ProviderAccountSummary } from '../providers/provider.js';
+import type { ProviderAccountSummary } from '#gateway/core/providers/provider.js';
+import type { Agent } from '#gateway/features/agents.js';
 
 export const GATEWAY_CATALOG_LIMIT = 200;
 
-export type AgentCatalogItem = Pick<Agent, 'id' | 'name' | 'role' | 'archived'>;
+export type AgentCatalogItem = Pick<Agent, 'id' | 'name' | 'archived'>;
 
 export interface GatewayCatalog {
   agents: { items: AgentCatalogItem[]; total: number };

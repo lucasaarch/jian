@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
-import type { LiveVoiceInput } from '../../src/core/media/live-conversation.js';
-import { geminiWire } from '../../src/platform/media/live/gemini.js';
-import { openAiWire } from '../../src/platform/media/live/openai.js';
-import type { Message } from '../../src/platform/media/live/wire.js';
-import { xaiWire } from '../../src/platform/media/live/xai.js';
+import type { LiveVoiceInput } from '#gateway/core/media/live-conversation.js';
+import { geminiWire } from '#gateway/platform/media/live/gemini.js';
+import { openAiWire } from '#gateway/platform/media/live/openai.js';
+import type { Message } from '#gateway/platform/media/live/wire.js';
+import { xaiWire } from '#gateway/platform/media/live/xai.js';
 
 const request = 'Check the calendar for Friday.';
 const result = 'Friday at 10 a.m. is free.';
@@ -170,7 +170,7 @@ it('requests one greeting for the selected agent on connect before sending micro
 
   vi.stubGlobal('WebSocket', Socket);
   try {
-    const { LiveVoiceGatewayAdapter } = await import('../../src/platform/media/live/gateway.js');
+    const { LiveVoiceGatewayAdapter } = await import('#gateway/platform/media/live/gateway.js');
     const gateway = new LiveVoiceGatewayAdapter({
       providerModelGateway: { audioCredential: async () => 'synthetic-key' },
     });

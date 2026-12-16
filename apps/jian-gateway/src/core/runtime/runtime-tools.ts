@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LlmToolSpec } from '../llm/ports.js';
+import type { LlmToolSpec } from '#gateway/core/llm/ports.js';
 
 export function toolInputSchema(schema: z.ZodType) {
   const { $schema: _, ...inputSchema } = z.toJSONSchema(schema, { target: 'draft-7' });

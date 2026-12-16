@@ -1,5 +1,5 @@
-import type { CompleteChat, CompleteChatCommand } from '../llm/complete-chat.js';
-import type { ChatMessage, ChatUsage, LlmToolSpec } from '../llm/ports.js';
+import type { CompleteChat, CompleteChatCommand } from '#gateway/core/llm/complete-chat.js';
+import type { ChatMessage, ChatUsage, LlmToolSpec } from '#gateway/core/llm/ports.js';
 
 const MAX_TASKS = 3;
 const MAX_TASK_CHARS = 4_000;

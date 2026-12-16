@@ -2,8 +2,8 @@ import { sql } from 'drizzle-orm';
 import type {
   GatewayChangeEvent,
   GatewayEventRepository,
-} from '../../core/events/gateway-events.js';
-import type { PostgresDatabase } from './postgres-database.js';
+} from '#gateway/core/events/gateway-events.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
 
 const REPLAY_PAGE_SIZE = 64;
 
@@ -19,9 +19,9 @@ interface GatewayEventRow extends Record<string, unknown> {
 }
 
 export class PostgresGatewayEventRepository implements GatewayEventRepository {
-  private readonly database: PostgresDatabase;
+  private readonly database: LegacyDatabase;
 
-  constructor({ database }: { database: PostgresDatabase }) {
+  constructor({ database }: { database: LegacyDatabase }) {
     this.database = database;
   }
 

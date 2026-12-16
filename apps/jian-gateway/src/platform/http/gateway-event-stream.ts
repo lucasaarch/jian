@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { FollowGatewayEvents } from '../../core/events/follow-gateway-events.js';
+import type { FollowGatewayEvents } from '#gateway/core/events/follow-gateway-events.js';
 
 const MAX_BACKPRESSURE_MS = 15_000;
 

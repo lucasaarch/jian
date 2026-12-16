@@ -1,54 +1,36 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { JianLogger } from '../../src/platform/logging/jian-logger.js';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { expect, it } from 'vitest';
 
-describe('JianLogger', () => {
-  let temporaryDirectory: string | undefined;
+it('redacts credentials in application and HTTP logs and keeps stdout available for CLI output', async () => {
+  const module = new URL('../../src/logger.ts', import.meta.url);
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, [
+    '--import',
+    'tsx',
+    '--input-type=module',
+    '-e',
+    `
+      import { info, httpLogger } from ${JSON.stringify(module.href)};
+      info('Connected to database', {
+        databaseUrl: 'postgres://agent:secret@db.example/jian',
+        databaseMode: 'external',
+      });
+      httpLogger.child({ reqId: 'request-1' }).warn(
+        { headers: { authorization: 'Bearer fixture-secret' } },
+        'Request failed',
+      );
+    `,
+  ]);
 
-  afterEach(async () => {
-    if (temporaryDirectory) {
-      await rm(temporaryDirectory, { recursive: true, force: true });
-      temporaryDirectory = undefined;
-    }
-  });
-
-  it('redacts credential fields while keeping useful structured context', async () => {
-    temporaryDirectory = await mkdtemp(join(tmpdir(), 'jian-logger-'));
-    const outputPath = join(temporaryDirectory, 'gateway.log');
-    const logger = new JianLogger({
-      config: {
-        HOST: '127.0.0.1',
-        PORT: 4311,
-        TENANCY_MODE: 'local',
-        CLOUD_PROVISIONING_TOKEN: undefined,
-        JIAN_MASTER_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-        DATABASE_URL: undefined,
-        DATABASE_DIR: './data/postgres',
-        DATABASE_PORT: 54321,
-        LOG_LEVEL: 'info',
-      },
-      destination: outputPath,
-    });
-
-    logger.info('Connected to database', {
-      databaseUrl: 'postgres://agent:secret@db.example/jian',
-      password: 'secret',
-      databaseMode: 'external',
-    });
-    logger.instance.info({ details: { value: 'kept', msg: 'Nested value' } });
-    logger.flush();
-
-    const output = await readFile(outputPath, 'utf8');
-    expect(output).toContain('Connected to database');
-    expect(output).toContain('external');
-    expect(output).not.toContain('secret');
-    expect(output).not.toContain('db.example');
-    const entries = output
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line));
-    expect(entries[1]).toMatchObject({ details: { value: 'kept', msg: 'Nested value' } });
-  });
+  expect(stdout).toBe('');
+  expect(stderr).not.toContain('secret');
+  expect(stderr).not.toContain('db.example');
+  const entries = stderr
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  expect(entries).toEqual([
+    expect.objectContaining({ databaseMode: 'external' }),
+    expect.objectContaining({ reqId: 'request-1' }),
+  ]);
 });

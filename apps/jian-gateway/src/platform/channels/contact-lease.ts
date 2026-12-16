@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
-import { ChannelError, type ChannelScope } from '../../core/channels/channel.js';
-import { channelInbox, channels, contacts } from '../database/schema.js';
+import { ChannelError, type ChannelScope } from '#gateway/core/channels/channel.js';
+import { channelInbox, channels, contacts } from '#gateway/platform/database/schema.js';
 import {
   agentScope,
   type ChannelStore,

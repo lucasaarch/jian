@@ -1,16 +1,20 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { AgentNotFoundError } from '../../../core/agents/read-agents.js';
-import type { AgentMemories } from '../../../core/memories/agent-memories.js';
-import { MemoryError, type MemoryScope } from '../../../core/memories/memory.js';
+import type { AgentMemories } from '#gateway/core/memories/agent-memories.js';
+import { MemoryError, type MemoryScope } from '#gateway/core/memories/memory.js';
 import {
   memoryKey,
   memoryKind,
   memoryQueryText,
   memoryWrite,
-} from '../../../core/memories/memory-input.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+} from '#gateway/core/memories/memory-input.js';
+import { AgentNotFoundError } from '#gateway/features/agents.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
 
 const base = '/v1/agents/:agentId/memories';
 const item = `${base}/:key`;

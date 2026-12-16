@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { ChatContentPart } from '../llm/ports.js';
-import type { ChatProviderKind } from '../providers/provider.js';
+import type { ChatContentPart } from '#gateway/core/llm/ports.js';
+import type { ChatProviderKind } from '#gateway/core/providers/provider.js';
 
 export type CommunicationSource = 'channel' | 'schedule' | 'group' | 'agent';
 export type SenderIdentity = {

@@ -2488,7 +2488,6 @@ export type ListAgentsResponses = {
     200: Array<{
         id: string;
         name: string;
-        role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
         instructions: string;
         avatar: string | null;
         archived: boolean;
@@ -2502,7 +2501,6 @@ export type ListAgentsResponse = ListAgentsResponses[keyof ListAgentsResponses];
 export type CreateAgentData = {
     body: {
         name: string;
-        role?: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
         instructions?: string | null;
         avatar?: string | null;
     };
@@ -2541,7 +2539,6 @@ export type CreateAgentResponses = {
     201: {
         id: string;
         name: string;
-        role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
         instructions: string;
         avatar: string | null;
         archived: boolean;
@@ -2632,7 +2629,6 @@ export type GetAgentResponses = {
     200: {
         id: string;
         name: string;
-        role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
         instructions: string;
         avatar: string | null;
         archived: boolean;
@@ -2646,7 +2642,6 @@ export type GetAgentResponse = GetAgentResponses[keyof GetAgentResponses];
 export type UpdateAgentData = {
     body: {
         name?: string;
-        role?: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
         instructions?: string | null;
         avatar?: string | null;
     };
@@ -2693,7 +2688,6 @@ export type UpdateAgentResponses = {
     200: {
         id: string;
         name: string;
-        role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
         instructions: string;
         avatar: string | null;
         archived: boolean;
@@ -2850,7 +2844,6 @@ export type GetGatewayCatalogResponses = {
             items: Array<{
                 id: string;
                 name: string;
-                role: 'personal-assistant' | 'developer' | 'research-partner' | 'creative-partner' | 'writing-partner' | 'project-planner' | 'learning-companion' | null;
                 archived: boolean;
             }>;
             total: number;

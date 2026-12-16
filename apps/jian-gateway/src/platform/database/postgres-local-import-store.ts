@@ -5,14 +5,14 @@ import type {
   LocalImportStore,
   McpConnection,
   McpServerSummary,
-} from '../../core/imports/local-imports.js';
-import { officialPlugins } from '../../core/plugins/official-plugins.js';
-import { mcpServerSpec, stdioMcpServerSpec } from '../config/mcp-config.js';
-import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
-import type { JianDatabase } from './postgres-database.js';
-import { gatewaySecrets, mcpServers, skills } from './schema.js';
+} from '#gateway/core/imports/local-imports.js';
+import { officialPlugins } from '#gateway/core/plugins/official-plugins.js';
+import { mcpServerSpec, stdioMcpServerSpec } from '#gateway/platform/config/mcp-config.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { gatewaySecrets, mcpServers, skills } from '#gateway/platform/database/schema.js';
+import type { CipherEnvelope, MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 
-type Transaction = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
+type Transaction = Parameters<Parameters<LegacyJianDatabase['transaction']>[0]>[0];
 
 const credentialKey = (name: string) => `mcp:${name}`;
 const officialPluginFor = (settings: { officialPlugin?: unknown; url?: unknown }) =>
@@ -24,12 +24,12 @@ export class PostgresLocalImportStore implements LocalImportStore {
   constructor({
     database,
     masterKeyring,
-  }: { database: { db: JianDatabase }; masterKeyring: MasterKeyring }) {
+  }: { database: { db: LegacyJianDatabase }; masterKeyring: MasterKeyring }) {
     this.db = database.db;
     this.keys = masterKeyring;
   }
 
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
   private readonly keys: MasterKeyring;
 
   async add(tenantId: string, source: LocalImportSource, candidates: ImportCandidate[]) {

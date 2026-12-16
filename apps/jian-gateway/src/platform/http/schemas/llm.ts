@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { chatSources } from '../../../core/llm/chat-sources.js';
-import { reasoningEfforts } from '../../../core/llm/ports.js';
-import { chatProviderKinds } from '../../../core/providers/provider.js';
-import { browserCommand } from '../../../core/runtime/browser-tools.js';
-import { runtimeToolNames } from '../../../core/runtime/runtime-tools.js';
+import { chatSources } from '#gateway/core/llm/chat-sources.js';
+import { reasoningEfforts } from '#gateway/core/llm/ports.js';
+import { chatProviderKinds } from '#gateway/core/providers/provider.js';
+import { browserCommand } from '#gateway/core/runtime/browser-tools.js';
+import { runtimeToolNames } from '#gateway/core/runtime/runtime-tools.js';
 
 export const providerKind = z.enum(chatProviderKinds);
 export const modelResponse = z.object({

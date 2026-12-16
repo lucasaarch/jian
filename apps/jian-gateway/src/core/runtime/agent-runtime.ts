@@ -1,12 +1,12 @@
-import type { AutonomyStore } from '../autonomy/store.js';
-import { autonomySpecs, ControlledTurn } from '../autonomy/turn.js';
-import type { GenerateImage } from '../images/generate-image.js';
+import type { AutonomyStore } from '#gateway/core/autonomy/store.js';
+import { autonomySpecs, ControlledTurn } from '#gateway/core/autonomy/turn.js';
+import type { GenerateImage } from '#gateway/core/images/generate-image.js';
 import {
   type CompleteChat,
   type CompleteChatCommand,
   InvalidChatRequestError,
-} from '../llm/complete-chat.js';
-import type { CheckpointSource, ContextCheckpoint } from '../llm/conversation-ports.js';
+} from '#gateway/core/llm/complete-chat.js';
+import type { CheckpointSource, ContextCheckpoint } from '#gateway/core/llm/conversation-ports.js';
 import type {
   ChatContentPart,
   ChatMessage,
@@ -15,11 +15,14 @@ import type {
   LlmToolSpec,
   NativeToolDiscovery,
   RuntimeModelLimits,
-} from '../llm/ports.js';
-import type { ConversationAudio } from '../media/audio.js';
-import { type ConversationFiles, conversationFileTools } from '../media/conversation-files.js';
-import type { MediaTurnScope } from '../media/generated-media.js';
-import type { AgentMemories } from '../memories/agent-memories.js';
+} from '#gateway/core/llm/ports.js';
+import type { ConversationAudio } from '#gateway/core/media/audio.js';
+import {
+  type ConversationFiles,
+  conversationFileTools,
+} from '#gateway/core/media/conversation-files.js';
+import type { MediaTurnScope } from '#gateway/core/media/generated-media.js';
+import type { AgentMemories } from '#gateway/core/memories/agent-memories.js';
 import {
   executeMemoryTool,
   memoryCallId,
@@ -28,12 +31,15 @@ import {
   memoryProgramTool,
   memoryToolSession,
   memoryTools,
-} from '../memories/memory-tools.js';
-import type { AgentSkills } from '../skills/agent-skills.js';
-import { availableBuiltinSkills, withBuiltinSkills } from '../skills/builtin-skills.js';
-import { memoryToolGuidance } from '../skills/memory-keeping.js';
-import { type WorkspaceSkills, workspaceSkillsTool } from '../skills/workspace-skills.js';
-import type { WebSearch } from '../web-search/web-search.js';
+} from '#gateway/core/memories/memory-tools.js';
+import type { AgentSkills } from '#gateway/core/skills/agent-skills.js';
+import { availableBuiltinSkills, withBuiltinSkills } from '#gateway/core/skills/builtin-skills.js';
+import { memoryToolGuidance } from '#gateway/core/skills/memory-keeping.js';
+import {
+  type WorkspaceSkills,
+  workspaceSkillsTool,
+} from '#gateway/core/skills/workspace-skills.js';
+import type { WebSearch } from '#gateway/core/web-search/web-search.js';
 import { browserTools, type DesktopBrowser } from './browser-tools.js';
 import { type CodingWorkspace, codingTools } from './coding-tools.js';
 import { ContextBudgetError, fitAgentContext } from './context-budget.js';

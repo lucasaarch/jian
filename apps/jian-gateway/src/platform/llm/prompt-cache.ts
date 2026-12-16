@@ -1,5 +1,5 @@
 import type { ModelMessage, SystemModelMessage } from 'ai';
-import type { ProviderKind } from '../../core/providers/provider.js';
+import type { ProviderKind } from '#gateway/core/providers/provider.js';
 
 interface Prompt {
   instructions: SystemModelMessage[];

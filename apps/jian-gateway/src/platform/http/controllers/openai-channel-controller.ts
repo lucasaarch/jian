@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { ChannelError } from '../../../core/channels/channel.js';
-import type { ChannelService } from '../../channels/channel-service.js';
-import { single } from '../../channels/web-transports.js';
-import type { HttpController } from '../http-controller.js';
+import { ChannelError } from '#gateway/core/channels/channel.js';
+import type { ChannelService } from '#gateway/platform/channels/channel-service.js';
+import { single } from '#gateway/platform/channels/web-transports.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
 
 const role = z.enum(['developer', 'system', 'user', 'assistant', 'tool']);
 const textBlock = z.object({ type: z.literal('text'), text: z.string().max(16_000) });

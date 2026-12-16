@@ -5,13 +5,13 @@ import {
   validatorCompiler,
 } from '@fastify/type-provider-zod';
 import scalar from '@scalar/fastify-api-reference';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { JianHttpServer as JianHttpServerPort } from '../../core/ports/index.js';
-import type { ResolveTenantUseCase } from '../../core/tenancy/resolve-tenant.js';
-import type { JianGatewayConfig } from '../config/config.js';
-import { pinoOptions } from '../logging/jian-logger.js';
-import type { RedisShards } from '../redis/shards.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { JianHttpServer as JianHttpServerPort } from '#gateway/core/ports/index.js';
+import type { ResolveTenantUseCase } from '#gateway/core/tenancy/resolve-tenant.js';
+import { httpLogger } from '#gateway/logger.js';
+import type { RedisShards } from '#gateway/platform/redis/shards.js';
 import type { HttpController } from './http-controller.js';
 import { registerReplicaRouting } from './replica-routing.js';
 import { httpError } from './schemas/common.js';
@@ -41,8 +41,9 @@ export class JianHttpServer implements JianHttpServerPort {
     this.controllers = controllers;
     this.config = config;
     this.resolveTenant = resolveTenant;
+    const loggerInstance: FastifyBaseLogger = httpLogger;
     this.app = Fastify({
-      logger: pinoOptions(config),
+      loggerInstance,
       logController: new Fastify.LogController({ disableRequestLogging: true }),
       trustProxy: false,
     });

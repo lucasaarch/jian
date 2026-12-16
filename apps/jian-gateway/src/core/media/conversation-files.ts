@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import type { ConversationScope } from '../llm/conversation-ports.js';
-import type { ChatContentPart } from '../llm/ports.js';
-import type { CodingWorkspace } from '../runtime/coding-tools.js';
-import { type RuntimeTool, toolInputSchema } from '../runtime/runtime-tools.js';
+import type { ConversationScope } from '#gateway/core/llm/conversation-ports.js';
+import type { ChatContentPart } from '#gateway/core/llm/ports.js';
+import type { CodingWorkspace } from '#gateway/core/runtime/coding-tools.js';
+import { type RuntimeTool, toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
 import { audioInputTypes, type ConversationAudio } from './audio.js';
 
 export interface ConversationFile {

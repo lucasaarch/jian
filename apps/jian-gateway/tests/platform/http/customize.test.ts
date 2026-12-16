@@ -1,18 +1,18 @@
 import { serializerCompiler, validatorCompiler } from '@fastify/type-provider-zod';
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
-import { LocalImports, type McpConnection } from '../../../src/core/imports/local-imports.js';
+import { LocalImports, type McpConnection } from '#gateway/core/imports/local-imports.js';
 import {
   type WorkspaceSkill,
   type WorkspaceSkillStore,
   WorkspaceSkills,
-} from '../../../src/core/skills/workspace-skills.js';
-import type { ResolveTenantUseCase } from '../../../src/core/tenancy/resolve-tenant.js';
-import { LocalImportsController } from '../../../src/platform/http/controllers/local-imports-controller.js';
-import { WorkspaceSkillsController } from '../../../src/platform/http/controllers/workspace-skills-controller.js';
-import { registerTenantContext } from '../../../src/platform/http/tenant-context.js';
-import { JianCloud } from '../../../src/platform/plugins/jian-cloud.js';
-import { skillDocument } from '../../../src/platform/runtime/skill-document.js';
+} from '#gateway/core/skills/workspace-skills.js';
+import type { ResolveTenantUseCase } from '#gateway/core/tenancy/resolve-tenant.js';
+import { LocalImportsController } from '#gateway/platform/http/controllers/local-imports-controller.js';
+import { WorkspaceSkillsController } from '#gateway/platform/http/controllers/workspace-skills-controller.js';
+import { registerTenantContext } from '#gateway/platform/http/tenant-context.js';
+import { JianCloud } from '#gateway/platform/plugins/jian-cloud.js';
+import { skillDocument } from '#gateway/platform/runtime/skill-document.js';
 
 const owner = 'Bearer synthetic-owner';
 const other = 'Bearer synthetic-other';

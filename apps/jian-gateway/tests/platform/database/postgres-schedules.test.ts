@@ -4,21 +4,23 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaultAgent } from '../../../src/core/agents/agent.js';
-import { Schedules } from '../../../src/core/schedules/service.js';
-import { ScheduleWorker } from '../../../src/core/schedules/worker.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import { PostgresAgentRepository } from '../../../src/platform/database/postgres-agent-repository.js';
-import { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import { PostgresScheduleStore } from '../../../src/platform/database/postgres-schedule-store.js';
-import { PostgresTenantRepository } from '../../../src/platform/database/postgres-tenant-repository.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import { Schedules } from '#gateway/core/schedules/service.js';
+import { ScheduleWorker } from '#gateway/core/schedules/worker.js';
+import { defaultAgent } from '#gateway/features/agents.js';
+import { createLegacyAgents } from '#gateway/platform/database/legacy-agents.js';
+import {
+  createLegacyDatabase,
+  type LegacyDatabase,
+} from '#gateway/platform/database/legacy-database.js';
+import { PostgresScheduleStore } from '#gateway/platform/database/postgres-schedule-store.js';
+import { PostgresTenantRepository } from '#gateway/platform/database/postgres-tenant-repository.js';
 import {
   scheduleRuns,
   schedules as scheduleTable,
   sessions,
-} from '../../../src/platform/database/schema.js';
-import { JianLogger } from '../../../src/platform/logging/jian-logger.js';
+} from '#gateway/platform/database/schema.js';
 import { embeddedDatabaseTimeout } from '../http/helpers.js';
 
 async function reservePort() {
@@ -36,7 +38,7 @@ async function reservePort() {
 }
 
 describe('PostgreSQL schedules', () => {
-  let database: PostgresDatabase | undefined;
+  let database: LegacyDatabase | undefined;
   let databaseDir: string | undefined;
 
   afterEach(async () => {
@@ -59,20 +61,21 @@ describe('PostgreSQL schedules', () => {
         DATABASE_URL: undefined,
         DATABASE_DIR: databaseDir,
         DATABASE_PORT: await reservePort(),
-        LOG_LEVEL: 'silent',
       };
-      database = new PostgresDatabase({ config, logger: new JianLogger({ config }) });
+      database = createLegacyDatabase(config);
       await database.migrate();
 
       const tenants = new PostgresTenantRepository({ database });
-      const agents = new PostgresAgentRepository({ database });
+      const agents = createLegacyAgents(database.db);
       await tenants.ensureLocalTenant(defaultAgent);
       await tenants.provision('tenantb', 'a'.repeat(64), defaultAgent);
-      const agent = await agents.create('local', {
+      const agent = await agents.create({
+        tenantId: 'local',
         ...defaultAgent,
         name: 'Schedule Agent',
       });
-      const otherAgent = await agents.create('tenantb', {
+      const otherAgent = await agents.create({
+        tenantId: 'tenantb',
         ...defaultAgent,
         name: 'Other Agent',
       });
@@ -172,23 +175,24 @@ describe('PostgreSQL schedules', () => {
       ).toBe(true);
 
       const calls: Parameters<
-        import('../../../src/core/communications/runner.js').CommunicationRunner
+        import('#gateway/core/communications/runner.js').CommunicationRunner
       >[0][] = [];
-      const runner: import('../../../src/core/communications/runner.js').CommunicationRunner =
-        async (input) => {
-          calls.push(input);
-          if (input.text.includes('[Scheduled: Failure check]')) {
-            throw new Error(
-              'provider error API_KEY=syntheticScheduleSecret Bearer sk-syntheticabcdefghijklmnop',
-            );
-          }
-          return {
-            text: 'Done.',
-            conversationId: input.conversationId ?? randomUUID(),
-            runId: randomUUID(),
-          };
+      const runner: import('#gateway/core/communications/runner.js').CommunicationRunner = async (
+        input,
+      ) => {
+        calls.push(input);
+        if (input.text.includes('[Scheduled: Failure check]')) {
+          throw new Error(
+            'provider error API_KEY=syntheticScheduleSecret Bearer sk-syntheticabcdefghijklmnop',
+          );
+        }
+        return {
+          text: 'Done.',
+          conversationId: input.conversationId ?? randomUUID(),
+          runId: randomUUID(),
         };
-      const worker = new ScheduleWorker(schedules, store, runner, { warn: vi.fn() }, () => now);
+      };
+      const worker = new ScheduleWorker(schedules, store, runner, () => now);
       const manual = await schedules.runNow('local', agent.id, oneTime.id);
       expect(manual.status).toBe('queued');
       worker.start();

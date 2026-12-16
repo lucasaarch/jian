@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { chmod, link, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { CodingInput } from '../../../core/runtime/coding-tools.js';
+import type { CodingInput } from '#gateway/core/runtime/coding-tools.js';
 import { applyCodexUpdate, parseCodexUpdates } from './codex-patch.js';
 import { type CodingPaths, missing, openText } from './paths.js';
 

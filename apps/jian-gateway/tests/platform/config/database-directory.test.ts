@@ -1,7 +1,6 @@
 import { posix, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { config } from '../../../src/platform/config/config.js';
-import { getDefaultDatabaseDirectory } from '../../../src/platform/config/database-directory.js';
+import { getDefaultDatabaseDirectory, readConfig } from '#gateway/config.js';
 
 describe('default database directory', () => {
   it('uses macOS Application Support', () => {
@@ -44,8 +43,9 @@ describe('default database directory', () => {
   });
 
   it('uses the system path by default while preserving DATABASE_DIR overrides', () => {
-    const override = process.env.DATABASE_DIR?.trim();
-    expect(config.DATABASE_DIR).toBe(override || getDefaultDatabaseDirectory());
-    if (!override) expect(config.DATABASE_DIR).not.toContain('data/postgres');
+    expect(readConfig({}).DATABASE_DIR).toBe(getDefaultDatabaseDirectory({ environment: {} }));
+    expect(readConfig({ DATABASE_DIR: '  explicit-postgres-path  ' }).DATABASE_DIR).toBe(
+      'explicit-postgres-path',
+    );
   });
 });

@@ -1,6 +1,6 @@
-import type { LiveMessageContent } from '../../../core/media/live-call-history.js';
-import type { LiveVoiceGateway, LiveVoiceInput } from '../../../core/media/live-conversation.js';
-import type { ProviderModelGatewayAdapter } from '../../llm/provider-model-gateway.js';
+import type { LiveMessageContent } from '#gateway/core/media/live-call-history.js';
+import type { LiveVoiceGateway, LiveVoiceInput } from '#gateway/core/media/live-conversation.js';
+import type { ProviderModelGatewayAdapter } from '#gateway/platform/llm/provider-model-gateway.js';
 import { geminiWire } from './gemini.js';
 import { openAiWire } from './openai.js';
 import { object } from './wire.js';

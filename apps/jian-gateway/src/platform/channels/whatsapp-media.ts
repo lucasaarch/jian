@@ -2,18 +2,21 @@ import { createHash } from 'node:crypto';
 import type { AnyMessageContent, WAMessageContent } from 'baileys';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { Incoming } from '../../core/channels/channel.js';
-import type { CommunicationAttachment, OriginalAudio } from '../../core/communications/runner.js';
+import type { Incoming } from '#gateway/core/channels/channel.js';
+import type {
+  CommunicationAttachment,
+  OriginalAudio,
+} from '#gateway/core/communications/runner.js';
 import {
   AudioNotConfiguredError,
   audioInputTypes,
   type ConversationAudio,
   maxAudioBytes,
-} from '../../core/media/audio.js';
-import type { Logger } from '../../core/ports/index.js';
-import type { JianDatabase } from '../database/postgres-database.js';
-import { contacts, type deliveries, mediaAssets } from '../database/schema.js';
-import type { MasterKeyring } from '../security/master-keyring.js';
+} from '#gateway/core/media/audio.js';
+import * as log from '#gateway/logger.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { contacts, type deliveries, mediaAssets } from '#gateway/platform/database/schema.js';
+import type { MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 import type { ChannelRow } from './channel-store.js';
 import { voiceNote } from './voice-note.js';
 
@@ -87,12 +90,11 @@ export async function receiveWhatsAppMedia(
   incoming: Incoming,
   keyring: MasterKeyring,
   audio: Pick<ConversationAudio, 'transcribe'>,
-  logger: Logger,
   signal: AbortSignal,
 ): Promise<{ text: string; attachment?: CommunicationAttachment; originalAudio?: OriginalAudio }> {
   if (!incoming.media) return { text: incoming.text };
   const unavailable = (reason: string) => {
-    logger.warn('WhatsApp attachment unavailable', { channelId: channel.id, reason });
+    log.warn('WhatsApp attachment unavailable', { channelId: channel.id, reason });
     return {
       text: [incoming.text.slice(0, 15800), `[WhatsApp attachment unavailable. ${reason}]`]
         .filter(Boolean)
@@ -189,7 +191,7 @@ export async function receiveWhatsAppMedia(
 }
 
 export async function whatsappContent(
-  db: JianDatabase,
+  db: LegacyJianDatabase,
   delivery: typeof deliveries.$inferSelect,
   signal?: AbortSignal,
 ): Promise<AnyMessageContent> {

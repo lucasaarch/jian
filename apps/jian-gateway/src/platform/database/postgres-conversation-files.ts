@@ -1,8 +1,11 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import type { ConversationScope } from '../../core/llm/conversation-ports.js';
-import type { ConversationFile, ConversationFiles } from '../../core/media/conversation-files.js';
-import type { JianDatabase } from './postgres-database.js';
-import { mediaAssets as assets, messages } from './schema.js';
+import type { ConversationScope } from '#gateway/core/llm/conversation-ports.js';
+import type {
+  ConversationFile,
+  ConversationFiles,
+} from '#gateway/core/media/conversation-files.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { mediaAssets as assets, messages } from '#gateway/platform/database/schema.js';
 
 const metadata = {
   id: assets.id,
@@ -58,7 +61,7 @@ export function visibleFiles(scope: ConversationScope) {
 }
 
 export class PostgresConversationFiles implements ConversationFiles {
-  constructor(private readonly db: JianDatabase) {}
+  constructor(private readonly db: LegacyJianDatabase) {}
   async list(scope: ConversationScope, offset: number, limit: number) {
     const rows = await this.db
       .select(metadata)

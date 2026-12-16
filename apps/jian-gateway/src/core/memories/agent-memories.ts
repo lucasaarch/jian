@@ -1,5 +1,5 @@
-import type { ReadAgentsUseCase } from '../agents/read-agents.js';
-import type { ChatMessage } from '../llm/ports.js';
+import type { ChatMessage } from '#gateway/core/llm/ports.js';
+import type { Agents } from '#gateway/features/agents.js';
 import {
   type Memory,
   MemoryError,
@@ -16,7 +16,7 @@ export class AgentMemories {
   constructor(
     private readonly dependencies: {
       memoryRepository: MemoryRepository;
-      readAgents: Pick<ReadAgentsUseCase, 'find'>;
+      readAgents: Pick<Agents, 'find'>;
     },
   ) {}
 

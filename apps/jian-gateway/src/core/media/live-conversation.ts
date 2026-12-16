@@ -1,12 +1,12 @@
-import type { ReadAgentsUseCase } from '../agents/read-agents.js';
-import { ArchivedAgentError } from '../llm/complete-agent-chat.js';
-import { type CompleteChat, InvalidChatRequestError } from '../llm/complete-chat.js';
-import type { ConversationScope } from '../llm/conversation-ports.js';
-import type { LlmEvent, ModelSelection } from '../llm/ports.js';
-import type { ReadLlmConversations } from '../llm/read-llm-conversations.js';
-import type { StreamAgentTurn } from '../llm/stream-agent-turn.js';
-import type { Logger } from '../ports/index.js';
-import type { GatewayDefaults } from '../settings/gateway-defaults.js';
+import { ArchivedAgentError } from '#gateway/core/llm/complete-agent-chat.js';
+import { type CompleteChat, InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
+import type { ConversationScope } from '#gateway/core/llm/conversation-ports.js';
+import type { LlmEvent, ModelSelection } from '#gateway/core/llm/ports.js';
+import type { ReadLlmConversations } from '#gateway/core/llm/read-llm-conversations.js';
+import type { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
+import type { GatewayDefaults } from '#gateway/core/settings/gateway-defaults.js';
+import type { Agents } from '#gateway/features/agents.js';
+import * as log from '#gateway/logger.js';
 import {
   type LiveCallHistory,
   type LiveMessageContent,
@@ -57,14 +57,13 @@ async function spokenAnswer(events: AsyncIterable<LlmEvent>) {
 export class LiveConversation {
   constructor(
     private readonly deps: {
-      readAgents: Pick<ReadAgentsUseCase, 'find'>;
+      readAgents: Pick<Agents, 'find'>;
       readLlmConversations: Pick<ReadLlmConversations, 'read'>;
       gatewayDefaults: Pick<GatewayDefaults, 'conversationModel' | 'isLiveVoiceEnabled'>;
       streamAgentTurn: Pick<StreamAgentTurn, 'start'>;
       liveVoiceGateway: LiveVoiceGateway;
       liveCallHistory: LiveCallHistory;
       completeChat: Pick<CompleteChat, 'stream'>;
-      logger: Pick<Logger, 'warn'>;
     },
   ) {}
 
@@ -191,7 +190,7 @@ export class LiveConversation {
           }),
         );
       } catch {
-        if (!signal.aborted) this.deps.logger.warn('Could not analyze a live call message');
+        if (!signal.aborted) log.warn('Could not analyze a live call message');
       } finally {
         busy = false;
         if (!signal.aborted) {
@@ -288,14 +287,14 @@ export class LiveConversation {
       }
       summary = output.trim() || null;
     } catch {
-      this.deps.logger.warn('Could not summarize a live call', {
+      log.warn('Could not summarize a live call', {
         conversationId: scope.conversationId,
       });
     }
     try {
       await this.deps.liveCallHistory.saveSummary(scope, callId, summary);
     } catch {
-      this.deps.logger.warn('Could not save a live call summary', {
+      log.warn('Could not save a live call summary', {
         conversationId: scope.conversationId,
       });
     }

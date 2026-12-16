@@ -1,32 +1,26 @@
 import { randomUUID } from 'node:crypto';
-import { asValue } from 'awilix';
 import { eq } from 'drizzle-orm';
 import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import { gatewaySecrets } from '../../../src/platform/database/schema.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
-import type { MasterKeyring } from '../../../src/platform/security/master-keyring.js';
-import { SearchProviderAdapter } from '../../../src/platform/web-search/search-provider-adapter.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { gatewaySecrets } from '#gateway/platform/database/schema.js';
+import { SearchProviderAdapter } from '#gateway/platform/web-search/search-provider-adapter.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
-export async function expectWebSearch(database: PostgresDatabase, config: JianGatewayConfig) {
-  const container = createJianContainer({
-    ...config,
-    TENANCY_MODE: 'cloud',
-    CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-token',
-  });
+export async function expectWebSearch(database: LegacyDatabase, config: JianGatewayConfig) {
   const tavilyKey = 'synthetic-tavily-key';
   const braveKey = 'synthetic-brave-key';
   const requests: string[] = [];
 
-  container.register('database', asValue(database));
-  container.register(
-    'webSearchGateway',
-    asValue(
-      new SearchProviderAdapter(async (target, init) => {
+  const app = createLegacyApp(
+    {
+      ...config,
+      TENANCY_MODE: 'cloud',
+      CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-token',
+    },
+    {
+      database,
+      webSearchGateway: new SearchProviderAdapter(async (target, init) => {
         const url = new URL(String(target));
         const headers = new Headers(init?.headers);
         requests.push(url.hostname);
@@ -65,49 +59,46 @@ export async function expectWebSearch(database: PostgresDatabase, config: JianGa
           },
         });
       }),
-    ),
-  );
-  container.register(
-    'providerModelGateway',
-    asValue<ProviderModelGateway>({
-      listModels: async () => [],
-      async complete() {
-        throw new Error('The fixture uses streaming.');
+      providerModelGateway: {
+        listModels: async () => [],
+        async complete() {
+          throw new Error('The fixture uses streaming.');
+        },
+        async *stream(input) {
+          if (
+            input.messages.some(
+              ({ role, content }) =>
+                role === 'system' &&
+                typeof content === 'string' &&
+                content.startsWith('Write a short title for a conversation'),
+            )
+          ) {
+            yield { type: 'text-delta', text: 'Spring gardens' };
+          } else if (input.modelId === 'conversation-default-fixture') {
+            yield { type: 'text-delta', text: 'Default conversation model was used.' };
+          } else if (input.messages.at(-1)?.role === 'tool') {
+            yield { type: 'text-delta', text: 'I found a garden guide.' };
+          } else if (input.tools?.some(({ name }) => name === 'web_search')) {
+            yield {
+              type: 'tool-call',
+              toolName: 'web_search',
+              toolCallId: 'search-1',
+              input: { query: 'Spring gardens' },
+            };
+            yield { type: 'finish', reason: 'tool-calls' };
+            return;
+          } else {
+            yield { type: 'text-delta', text: 'Web search is unavailable.' };
+          }
+          yield { type: 'finish', reason: 'stop' };
+        },
       },
-      async *stream(input) {
-        if (
-          input.messages.some(
-            ({ role, content }) =>
-              role === 'system' &&
-              typeof content === 'string' &&
-              content.startsWith('Write a short title for a conversation'),
-          )
-        ) {
-          yield { type: 'text-delta', text: 'Spring gardens' };
-        } else if (input.modelId === 'conversation-default-fixture') {
-          yield { type: 'text-delta', text: 'Default conversation model was used.' };
-        } else if (input.messages.at(-1)?.role === 'tool') {
-          yield { type: 'text-delta', text: 'I found a garden guide.' };
-        } else if (input.tools?.some(({ name }) => name === 'web_search')) {
-          yield {
-            type: 'tool-call',
-            toolName: 'web_search',
-            toolCallId: 'search-1',
-            input: { query: 'Spring gardens' },
-          };
-          yield { type: 'finish', reason: 'tool-calls' };
-          return;
-        } else {
-          yield { type: 'text-delta', text: 'Web search is unavailable.' };
-        }
-        yield { type: 'finish', reason: 'stop' };
-      },
-    }),
+    },
   );
-  const provision = container.resolve<ProvisionTenantUseCase>('provisionTenant');
+  const provision = app.provisionTenant;
   const owner = await provision.execute(`search${randomUUID().slice(0, 8)}`);
   const other = await provision.execute(`search${randomUUID().slice(0, 8)}`);
-  const http = container.resolve<JianHttpServer>('httpServer');
+  const http = app.httpServer;
   const origin = `http://127.0.0.1:${config.PORT}/v1`;
   const request = (path: string, token?: string, method = 'GET', body?: unknown) =>
     fetch(origin + path, {
@@ -174,7 +165,7 @@ export async function expectWebSearch(database: PostgresDatabase, config: JianGa
       .where(eq(gatewaySecrets.tenantId, owner.tenantId));
     expect(secret?.name).toBe(`web-search:${owner.tenantId}`);
     expect(JSON.stringify(secret)).not.toContain(tavilyKey);
-    const keyring = container.resolve<MasterKeyring>('masterKeyring');
+    const keyring = app.masterKeyring;
     await database.db
       .update(gatewaySecrets)
       .set({
@@ -280,6 +271,6 @@ export async function expectWebSearch(database: PostgresDatabase, config: JianGa
       providers: ['tavily'],
     });
   } finally {
-    await http.stop('SIGTERM');
+    await app.gateway.stop('SIGTERM');
   }
 }

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { maintainTyping } from '../../src/platform/channels/typing.js';
+import { maintainTyping } from '#gateway/platform/channels/typing.js';
 
 it('renews typing during a long turn and stays paused after cancellation', async () => {
   vi.useFakeTimers();

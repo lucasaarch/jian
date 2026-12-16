@@ -1,6 +1,6 @@
-import type { LiveMessageContent } from '../../../core/media/live-call-history.js';
-import type { LiveVoiceInput } from '../../../core/media/live-conversation.js';
-import { speechLanguageName } from '../../../core/media/speech-selection.js';
+import type { LiveMessageContent } from '#gateway/core/media/live-call-history.js';
+import type { LiveVoiceInput } from '#gateway/core/media/live-conversation.js';
+import { speechLanguageName } from '#gateway/core/media/speech-selection.js';
 
 export type Message = Record<string, unknown>;
 export type Send = (message: Message) => void;

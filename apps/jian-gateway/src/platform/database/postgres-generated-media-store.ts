@@ -4,13 +4,13 @@ import type {
   GeneratedMedia,
   GeneratedMediaStore,
   MediaTurnScope,
-} from '../../core/media/generated-media.js';
-import type { JianDatabase } from './postgres-database.js';
-import { mediaAssets } from './schema.js';
+} from '#gateway/core/media/generated-media.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { mediaAssets } from '#gateway/platform/database/schema.js';
 
 export class PostgresGeneratedMediaStore<Mime extends string> implements GeneratedMediaStore<Mime> {
   constructor(
-    private readonly db: JianDatabase,
+    private readonly db: LegacyJianDatabase,
     private readonly kind: 'image' | 'audio',
     private readonly types: readonly Mime[],
   ) {}

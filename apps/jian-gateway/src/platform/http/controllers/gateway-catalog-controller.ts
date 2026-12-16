@@ -1,13 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { agentRoles } from '../../../core/agents/agent.js';
 import {
   GATEWAY_CATALOG_LIMIT,
   type ReadGatewayCatalog,
-} from '../../../core/catalog/read-gateway-catalog.js';
-import { providerKinds } from '../../../core/providers/provider.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError } from '../schemas/common.js';
+} from '#gateway/core/catalog/read-gateway-catalog.js';
+import { providerKinds } from '#gateway/core/providers/provider.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import { errorResponseSchema, httpError } from '#gateway/platform/http/schemas/common.js';
 
 const catalogResponse = z.object({
   agents: z.object({
@@ -16,7 +15,6 @@ const catalogResponse = z.object({
         z.object({
           id: z.uuid(),
           name: z.string(),
-          role: z.enum(agentRoles).nullable(),
           archived: z.boolean(),
         }),
       )
@@ -40,9 +38,9 @@ const catalogResponse = z.object({
 });
 
 export class GatewayCatalogController implements HttpController {
-  private readonly readGatewayCatalog: ReadGatewayCatalog;
+  private readonly readGatewayCatalog: Pick<ReadGatewayCatalog, 'execute'>;
 
-  constructor({ readGatewayCatalog }: { readGatewayCatalog: ReadGatewayCatalog }) {
+  constructor({ readGatewayCatalog }: { readGatewayCatalog: Pick<ReadGatewayCatalog, 'execute'> }) {
     this.readGatewayCatalog = readGatewayCatalog;
   }
 

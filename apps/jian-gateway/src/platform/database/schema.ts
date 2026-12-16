@@ -1,3 +1,15 @@
+/**
+ * PostgreSQL schema for the retired Gateway composition. Retained for reference and regression
+ * tests. The active Gateway uses src/schema.ts and a separate migration journal.
+ *
+ * Tenant-owned tables carry a tenant ID so queries can scope rows before reading or changing
+ * them. Composite foreign keys also enforce ownership where a row references another tenant
+ * or agent resource. Some columns retain the SQL name profile_id for existing installations
+ * and now reference agents. Keep those names aligned with their migrations.
+ *
+ * Use columns for values the Gateway filters, sorts, or constrains. JSONB holds records read
+ * as a unit, such as frozen model choices, protocol payloads, and encrypted envelopes.
+ */
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -22,9 +34,9 @@ import type {
   ControlWorker,
   Objective,
   Protection,
-} from '../../core/autonomy/store.js';
-import type { ChatProviderKind } from '../../core/providers/provider.js';
-import type { SkillRevision } from '../../core/skills/workspace-skills.js';
+} from '#gateway/core/autonomy/store.js';
+import type { ChatProviderKind } from '#gateway/core/providers/provider.js';
+import type { SkillRevision } from '#gateway/core/skills/workspace-skills.js';
 
 type JsonObject = Record<string, unknown>;
 type AgentCallOrigin = JsonObject;
@@ -71,11 +83,7 @@ type RunAction = {
   state: 'pending' | 'approved';
 };
 
-/**
- * A column holds what the gateway filters, sorts or constrains on. JSONB holds what it only
- * ever reads back whole — a frozen model choice, a protocol payload, a ciphertext envelope.
- * Child rows still carry legacy profile_id names; their foreign keys now point to agents.
- */
+// Tenants and durable change feed
 
 const createdAt = timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
@@ -140,12 +148,15 @@ export const gatewayChangeEvents = pgTable(
   ],
 );
 
+// Agent profiles and revision history
+
 export const agents = pgTable(
   'agents',
   {
     id: uuid('id').primaryKey(),
     tenantId: tenantIdColumn(),
     name: text('name').notNull(),
+    // Historical role values are retained for existing databases and older Gateway versions.
     role: text('role'),
     instructions: text('instructions').notNull(),
     // Avatars travel with the agent. Loading a profile must never contact an image host.
@@ -186,6 +197,8 @@ export const profileRevisions = pgTable(
     index('profile_revisions_recent').on(table.profileId, table.version.desc()),
   ],
 );
+
+// Providers, credentials, and runtime integrations
 
 export const providerKind = pgEnum('provider_kind', [
   'openai',
@@ -583,13 +596,15 @@ export const modelDefaults = pgTable(
   (table) => [primaryKey({ columns: [table.tenantId, table.role] })],
 );
 
+// Conversation workspaces and outputs
+
 /** Repositories belong to one profile; a chat can reference only that profile's project. */
 /** Absent on nearly every session: a chat with one repository or none needs nothing here. */
 export type SessionWorkspace = {
   projectIds?: string[];
   folders?: string[];
   cloneInto?: string;
-  chatSources?: import('../../core/llm/chat-sources.js').ChatSources;
+  chatSources?: import('#gateway/core/llm/chat-sources.js').ChatSources;
   chatProject?: { kind: 'folder'; path: string } | { kind: 'github'; repository: string };
 };
 
@@ -792,6 +807,8 @@ export const sessionArtifactVersions = pgTable(
   (table) => [primaryKey({ columns: [table.artifactId, table.version] })],
 );
 
+// Agent runs and conversation history
+
 export const runStatus = pgEnum('run_status', [
   'queued',
   'running',
@@ -917,6 +934,8 @@ export const messages = pgTable(
       .where(sql`${table.requestKey} IS NOT NULL`),
   ],
 );
+
+// Agent memory, schedules, and Gateway state
 
 // Keep a version counter per agent so an old editor cannot write into a recreated key.
 export const memoryVersions = pgTable('agent_memory_versions', {
@@ -1464,6 +1483,8 @@ export const emailDomains = pgTable(
   (table) => [uniqueIndex('email_domains_per_channel').on(table.channelId, table.domain)],
 );
 
+// Contacts and channel conversations
+
 export const contactScope = pgEnum('contact_scope', ['direct', 'group']);
 export const contactStatus = pgEnum('contact_status', ['pending', 'approved', 'blocked']);
 
@@ -1480,10 +1501,10 @@ export const channelBrowserRequests = pgTable(
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
     command: jsonb('command')
-      .$type<import('../../core/runtime/browser-tools.js').BrowserCommand>()
+      .$type<import('#gateway/core/runtime/browser-tools.js').BrowserCommand>()
       .notNull(),
     claimed: boolean('claimed').notNull().default(false),
-    reply: jsonb('reply').$type<import('../../core/runtime/browser-tools.js').BrowserReply>(),
+    reply: jsonb('reply').$type<import('#gateway/core/runtime/browser-tools.js').BrowserReply>(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   },
   (t) => [index('channel_browser_expiry').on(t.expiresAt)],
@@ -1753,6 +1774,8 @@ export const channelConnections = pgTable('channel_connections', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Linked device credentials and inbound queue
+
 /** The linked device's own credentials, encrypted in chunks the gateway never reads. */
 export const channelAuth = pgTable('channel_auth', {
   tenantId: tenantIdColumn(),
@@ -1897,6 +1920,8 @@ export const fileLinks = pgTable(
     index('file_links_profile_expires').on(table.profileId, table.expiresAt),
   ],
 );
+
+// Agent groups
 
 // Only group messages are shared. Each participating agent keeps its own inference history.
 export const agentGroups = pgTable(

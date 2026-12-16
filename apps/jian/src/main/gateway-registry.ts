@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isIPv4 } from 'node:net';
 import { type GatewayConnection, LOCAL_GATEWAY_ID } from '../shared/desktop';
+import type { CloudSession } from './cloud-session';
 
 const localConnection: GatewayConnection = { id: LOCAL_GATEWAY_ID, kind: 'local', name: 'Local' };
 const connectTimeoutMs = 10_000;
@@ -11,10 +12,11 @@ const invalidUrl = 'Enter an HTTPS gateway origin. HTTP is allowed only on this 
 export interface GatewayTarget {
   address?: string;
   token?: string;
+  getToken?(): Promise<string | undefined>;
   signal?: AbortSignal;
 }
 
-interface GatewayVault {
+export interface GatewayVault {
   available(): Promise<boolean>;
   encrypt(token: string): Promise<Buffer>;
   decrypt(sealed: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }>;
@@ -49,17 +51,25 @@ export class GatewayRegistry {
     private readonly file: string,
     private readonly vault: GatewayVault,
     private readonly onChange: (connections: GatewayConnection[]) => void,
+    private readonly cloud?: Pick<CloudSession, 'connection' | 'target' | 'signOut'>,
   ) {
     this.ready = this.load();
     void this.ready.catch(() => console.error('Could not read the saved gateway connections.'));
   }
 
   list(): GatewayConnection[] {
-    return [localConnection, ...this.remote.map(({ stored }) => connection(stored))];
+    const cloud = this.cloud?.connection();
+    return [
+      localConnection,
+      ...(cloud ? [cloud] : []),
+      ...this.remote.map(({ stored }) => connection(stored)),
+    ];
   }
 
   target(id: string): GatewayTarget | undefined {
     if (id === LOCAL_GATEWAY_ID) return this.local;
+    const cloud = this.cloud?.target(id);
+    if (cloud) return cloud;
     const remote = this.remote.find(({ stored }) => stored.id === id);
     if (!remote) return;
     return { address: remote.stored.url, token: remote.token, signal: remote.lifetime.signal };
@@ -94,6 +104,11 @@ export class GatewayRegistry {
   }
 
   async disconnect(id: string): Promise<void> {
+    if (id === this.cloud?.connection()?.id) {
+      await this.cloud.signOut();
+      return;
+    }
+
     await this.update(async () => {
       const existing = this.remote.find(({ stored }) => stored.id === id);
       if (!existing) return;

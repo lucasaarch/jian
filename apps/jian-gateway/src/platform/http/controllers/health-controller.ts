@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { HttpController } from '../http-controller.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
 
 const healthResponse = z.object({ status: z.literal('ok') });
 

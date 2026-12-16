@@ -8,8 +8,12 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "types": ["node"],
+    "paths": {
+      "#gateway/*": ["./src/*"],
+      "@bench/*": ["./bench/*"]
+    },
     "rootDir": ".",
     "outDir": "dist"
   },
-  "include": ["src"]
+  "include": ["src", "bin"]
 }

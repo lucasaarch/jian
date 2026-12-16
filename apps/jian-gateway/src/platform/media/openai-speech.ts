@@ -1,5 +1,5 @@
-import { type GeneratedAudio, maxAudioBytes } from '../../core/media/audio.js';
-import { speechLanguageName } from '../../core/media/speech-selection.js';
+import { type GeneratedAudio, maxAudioBytes } from '#gateway/core/media/audio.js';
+import { speechLanguageName } from '#gateway/core/media/speech-selection.js';
 
 export async function speakOpenAi(
   credential: string,

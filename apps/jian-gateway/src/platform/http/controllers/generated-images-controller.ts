@@ -4,11 +4,15 @@ import {
   type GeneratedImageStore,
   generatedImageTypes,
   type ImageGenerationGateway,
-} from '../../../core/images/generate-image.js';
-import { imageProviders } from '../../../core/images/image-models.js';
-import { ProviderAccountSelectionError } from '../../../core/llm/ports.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+} from '#gateway/core/images/generate-image.js';
+import { imageProviders } from '#gateway/core/images/image-models.js';
+import { ProviderAccountSelectionError } from '#gateway/core/llm/ports.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
 
 export class GeneratedImagesController implements HttpController {
   private readonly images: GeneratedImageStore;

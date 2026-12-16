@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { delimiter } from 'node:path';
-import type { CodingWorkspace } from '../../../core/runtime/coding-tools.js';
+import type { CodingWorkspace } from '#gateway/core/runtime/coding-tools.js';
 
 const maxOutput = 24_000;
 const maxJobs = 32;

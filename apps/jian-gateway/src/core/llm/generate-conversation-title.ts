@@ -1,4 +1,4 @@
-import type { Logger } from '../ports/index.js';
+import * as log from '#gateway/logger.js';
 import type { CompleteChat } from './complete-chat.js';
 import {
   type ConversationScope,
@@ -35,20 +35,16 @@ export class ConversationTitleGenerationError extends Error {
 export class GenerateConversationTitle {
   private readonly repository: ConversationTitleRepository;
   private readonly completeChat: Pick<CompleteChat, 'stream'>;
-  private readonly logger: Pick<Logger, 'warn'> & Partial<Pick<Logger, 'info'>>;
 
   constructor({
     conversationRepository,
     completeChat,
-    logger,
   }: {
     conversationRepository: ConversationTitleRepository;
     completeChat: Pick<CompleteChat, 'stream'>;
-    logger: Pick<Logger, 'warn'> & Partial<Pick<Logger, 'info'>>;
   }) {
     this.repository = conversationRepository;
     this.completeChat = completeChat;
-    this.logger = logger;
   }
 
   async suggest(scope: ConversationScope): Promise<string> {
@@ -118,7 +114,7 @@ export class GenerateConversationTitle {
             title = await this.generate(scope.tenantId, source.model, prompt);
             break;
           } catch (error) {
-            this.logger.warn('Conversation title generation failed', {
+            log.warn('Conversation title generation failed', {
               ...timing(),
               attempt,
               reason: error instanceof ConversationTitleGenerationError ? error.reason : 'provider',
@@ -128,9 +124,9 @@ export class GenerateConversationTitle {
       }
       stage = 'save';
       await this.repository.setInitialTitle(scope, title || previewTitle(prompt));
-      this.logger.info?.('Chat title timing', { ...timing(), fallback: !title });
+      log.info('Chat title timing', { ...timing(), fallback: !title });
     } catch {
-      this.logger.warn('Could not persist the initial conversation title', { ...timing(), stage });
+      log.warn('Could not persist the initial conversation title', { ...timing(), stage });
     }
   }
 }

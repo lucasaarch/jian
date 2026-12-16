@@ -1,7 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import type { AgentRepository } from '../../../core/agents/ports.js';
-import { ProviderAccountSelectionError } from '../../../core/llm/ports.js';
+import { ProviderAccountSelectionError } from '#gateway/core/llm/ports.js';
 import {
   type AudioGateway,
   AudioNotConfiguredError,
@@ -9,10 +8,15 @@ import {
   type ConversationAudio,
   type GeneratedAudioStore,
   maxAudioBytes,
-} from '../../../core/media/audio.js';
-import { speechProviders } from '../../../core/media/speech-selection.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+} from '#gateway/core/media/audio.js';
+import { speechProviders } from '#gateway/core/media/speech-selection.js';
+import type { Agents } from '#gateway/features/agents.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
 
 const maxBase64Length = 4 * Math.ceil(maxAudioBytes / 3);
 const audioSchema = { tags: ['Audio'], security: [{ bearerAuth: [] }] };
@@ -20,7 +24,7 @@ const audioSchema = { tags: ['Audio'], security: [{ bearerAuth: [] }] };
 export class AudioController implements HttpController {
   constructor(
     private readonly deps: {
-      agentRepository: Pick<AgentRepository, 'find'>;
+      readAgents: Pick<Agents, 'findOptional'>;
       audioGateway: Pick<AudioGateway, 'listVoices'>;
       conversationAudio: ConversationAudio;
       generatedAudioStore: GeneratedAudioStore;
@@ -87,7 +91,7 @@ export class AudioController implements HttpController {
       async (request, reply) => {
         if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
         const { agentId } = request.query;
-        if (agentId && !(await this.deps.agentRepository.find(request.tenantId, agentId))) {
+        if (agentId && !(await this.deps.readAgents.findOptional(request.tenantId, agentId))) {
           return reply.code(404).send(httpError.notFound);
         }
         if (Buffer.byteLength(request.body.data, 'base64') > maxAudioBytes) {

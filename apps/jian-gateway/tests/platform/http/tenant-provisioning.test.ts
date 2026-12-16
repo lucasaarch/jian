@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTenantId } from '../../../src/core/tenancy/tenant.js';
+import { parseTenantId } from '#gateway/core/tenancy/tenant.js';
 import { startTestHttpServer, trackHttpServer } from './helpers.js';
 
 describe('POST /v1/internal/tenants', () => {

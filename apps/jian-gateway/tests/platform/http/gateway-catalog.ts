@@ -1,22 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { asValue } from 'awilix';
 import { sql } from 'drizzle-orm';
 import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { ProvisionTenant } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
-export async function expectGatewayCatalog(database: PostgresDatabase, config: JianGatewayConfig) {
-  const container = createJianContainer({
-    ...config,
-    TENANCY_MODE: 'cloud',
-    CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-secret-long-enough',
-  });
-  container.register('database', asValue(database));
-  const server = container.resolve<JianHttpServer>('httpServer');
-  const provision = container.resolve<ProvisionTenant>('provisionTenant');
+export async function expectGatewayCatalog(database: LegacyDatabase, config: JianGatewayConfig) {
+  const app = createLegacyApp(
+    {
+      ...config,
+      TENANCY_MODE: 'cloud',
+      CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-secret-long-enough',
+    },
+    {
+      database,
+    },
+  );
+  const server = app.httpServer;
+  const provision = app.provisionTenant;
 
   try {
     const { tenantId, token } = await provision.execute('catalogtest');
@@ -71,7 +72,6 @@ export async function expectGatewayCatalog(database: PostgresDatabase, config: J
     expect(catalog.agents.items[0]).toEqual({
       id: agentId,
       name: 'Archive Agent',
-      role: 'developer',
       archived: true,
     });
     expect(catalog.providers.total).toBe(202);
@@ -86,9 +86,7 @@ export async function expectGatewayCatalog(database: PostgresDatabase, config: J
     expect(await getCatalog(starter.token)).toEqual({
       agents: {
         total: 1,
-        items: [
-          { id: expect.any(String), name: 'Jian', role: 'personal-assistant', archived: false },
-        ],
+        items: [{ id: expect.any(String), name: 'Jian', archived: false }],
       },
       providers: { total: 0, items: [] },
     });
@@ -98,7 +96,6 @@ export async function expectGatewayCatalog(database: PostgresDatabase, config: J
       providers: { total: 0, items: [] },
     });
   } finally {
-    await server.stop('SIGTERM');
-    await container.dispose();
+    await app.gateway.stop('SIGTERM');
   }
 }

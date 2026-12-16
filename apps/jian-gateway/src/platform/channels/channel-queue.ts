@@ -5,13 +5,13 @@ import {
   ChannelError,
   type Incoming,
   incomingSchema,
-} from '../../core/channels/channel.js';
+} from '#gateway/core/channels/channel.js';
 import type {
   CommunicationAttachment,
   CommunicationRunner,
-} from '../../core/communications/runner.js';
-import type { Logger } from '../../core/ports/index.js';
-import { visibleFiles } from '../database/postgres-conversation-files.js';
+} from '#gateway/core/communications/runner.js';
+import * as log from '#gateway/logger.js';
+import { visibleFiles } from '#gateway/platform/database/postgres-conversation-files.js';
 import {
   channelConnections,
   channelInbox,
@@ -21,7 +21,7 @@ import {
   emailThreads,
   mediaAssets,
   messages,
-} from '../database/schema.js';
+} from '#gateway/platform/database/schema.js';
 import {
   agentScope,
   type ChannelRow,
@@ -67,7 +67,6 @@ export class ChannelQueue {
   constructor(
     private readonly store: ChannelStore,
     private readonly run: CommunicationRunner,
-    private readonly logger: Logger,
     private readonly send: (
       channel: ChannelRow,
       delivery: Delivery,
@@ -348,7 +347,7 @@ export class ChannelQueue {
         .catch(() => {
           this.retries.set(inbox.id, Date.now() + retryPauseMs);
           if (!signal.aborted)
-            this.logger.warn('Channel message will be retried', { channelId: channel.id });
+            log.warn('Channel message will be retried', { channelId: channel.id });
         })
         .finally(() => this.active.delete(inbox.id));
       this.active.set(inbox.id, task);
@@ -520,7 +519,7 @@ export class ChannelQueue {
             updatedAt: new Date(),
           })
           .where(and(where, eq(deliveries.status, 'sending')));
-        this.logger.warn('Channel delivery confirmation failed', {
+        log.warn('Channel delivery confirmation failed', {
           channelId: channel.id,
           deliveryId: delivery.id,
         });

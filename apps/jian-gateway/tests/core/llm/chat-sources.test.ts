@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatSources } from '../../../src/core/llm/chat-sources.js';
+import { chatSources } from '#gateway/core/llm/chat-sources.js';
 
 describe('conversation sources', () => {
   it('accepts a GitHub repository name, not an arbitrary URL or tool instruction', () => {

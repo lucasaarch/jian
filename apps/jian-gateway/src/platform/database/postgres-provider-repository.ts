@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, ne } from 'drizzle-orm';
-import type { ProviderRepository } from '../../core/providers/ports.js';
-import type { ProviderAccount, ProviderAccountSummary } from '../../core/providers/provider.js';
-import type { MasterKeyring } from '../security/master-keyring.js';
-import type { JianDatabase } from './postgres-database.js';
-import { gatewaySecrets, providers } from './schema.js';
+import type { ProviderRepository } from '#gateway/core/providers/ports.js';
+import type { ProviderAccount, ProviderAccountSummary } from '#gateway/core/providers/provider.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { gatewaySecrets, providers } from '#gateway/platform/database/schema.js';
+import type { MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 
 function providerName(provider: ProviderAccount['provider']): string {
   const names: Record<ProviderAccount['provider'], string> = {
@@ -46,14 +46,14 @@ export class PostgresProviderRepository implements ProviderRepository {
     database,
     masterKeyring,
   }: {
-    database: { db: JianDatabase };
+    database: { db: LegacyJianDatabase };
     masterKeyring: MasterKeyring;
   }) {
     this.db = database.db;
     this.masterKeyring = masterKeyring;
   }
 
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
   private readonly masterKeyring: MasterKeyring;
 
   private toAccount(row: typeof providers.$inferSelect): ProviderAccount {

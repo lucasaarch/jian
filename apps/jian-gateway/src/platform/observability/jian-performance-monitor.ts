@@ -1,5 +1,6 @@
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
-import type { Logger, PerformanceMonitor } from '../../core/ports/index.js';
+import type { PerformanceMonitor } from '#gateway/core/ports/index.js';
+import * as log from '#gateway/logger.js';
 
 const sampleIntervalMs = 60_000;
 const eventLoopResolutionMs = 20;
@@ -10,11 +11,6 @@ function toMilliseconds(nanoseconds: number): number {
 }
 
 export class JianPerformanceMonitor implements PerformanceMonitor {
-  constructor({ logger }: { logger: Logger }) {
-    this.logger = logger;
-  }
-
-  private readonly logger: Logger;
   private readonly eventLoopDelay = monitorEventLoopDelay({ resolution: eventLoopResolutionMs });
   private sampleTimer: NodeJS.Timeout | undefined;
   private previousUtilization = performance.eventLoopUtilization();
@@ -43,7 +39,7 @@ export class JianPerformanceMonitor implements PerformanceMonitor {
     this.previousUtilization = currentUtilization;
     const memory = process.memoryUsage();
 
-    this.logger.info('Gateway performance sample', {
+    log.info('Gateway performance sample', {
       intervalMs: sampleIntervalMs,
       eventLoopDelayP50Ms: toMilliseconds(this.eventLoopDelay.percentile(50)),
       eventLoopDelayP95Ms: toMilliseconds(this.eventLoopDelay.percentile(95)),

@@ -2,7 +2,7 @@ import {
   MarketplaceError,
   type MarketplaceReader,
   marketplaceRepository,
-} from '../../core/plugins/marketplace.js';
+} from '#gateway/core/plugins/marketplace.js';
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 const maxTreeBytes = 4_000_000;

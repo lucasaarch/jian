@@ -1,11 +1,15 @@
 import type { ZodTypeProvider } from '@fastify/type-provider-zod';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { AgentNotFoundError } from '../../../core/agents/read-agents.js';
-import type { AgentSkills } from '../../../core/skills/agent-skills.js';
-import { skillName } from '../../../core/skills/workspace-skills.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+import type { AgentSkills } from '#gateway/core/skills/agent-skills.js';
+import { skillName } from '#gateway/core/skills/workspace-skills.js';
+import { AgentNotFoundError } from '#gateway/features/agents.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
 
 const agentParams = z.object({ agentId: z.uuid() });
 const base = '/v1/agents/:agentId/skills';

@@ -1,4 +1,4 @@
-import type { RuntimeToolCall } from '../runtime/run-progress.js';
+import type { RuntimeToolCall } from '#gateway/core/runtime/run-progress.js';
 
 import type { Protection } from './store.js';
 export type ActionDecision = 'allow' | 'review' | 'deny';

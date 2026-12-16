@@ -1,42 +1,27 @@
-import { asClass, asValue, createContainer, InjectionMode } from 'awilix';
 import { describe, expect, it } from 'vitest';
-import { JianGateway } from '../../src/core/jian-gateway.js';
+import { JianGateway } from '#gateway/core/jian-gateway.js';
 
 describe('JianGateway lifecycle', () => {
-  const logger = {
-    debug: () => {},
-    info: () => {},
-    warn: () => {},
-    error: () => {},
-    flush: () => {},
-  };
-
   it('runs database migrations before accepting HTTP traffic', async () => {
     const events: string[] = [];
-    const container = createContainer({ injectionMode: InjectionMode.PROXY });
-    container.register({
-      database: asValue({
+    const gateway = new JianGateway({
+      database: {
         migrate: async () => void events.push('migrate'),
         close: async () => void events.push('database close'),
-      }),
-      httpServer: asValue({
+      },
+      httpServer: {
         start: async () => void events.push('http start'),
         stop: async () => void events.push('http stop'),
-      }),
-      logger: asValue(logger),
-      performanceMonitor: asValue({
+      },
+      performanceMonitor: {
         start: () => void events.push('performance start'),
         stop: () => void events.push('performance stop'),
-      }),
-      ensureLocalTenant: asValue({
+      },
+      ensureLocalTenant: {
         execute: async () => void events.push('ensure local tenant'),
-      }),
-      tenancyMode: asValue('local'),
-      codingWorkspace: asValue(undefined),
-      backgroundServices: asValue([]),
-      jianGateway: asClass(JianGateway),
+      },
+      tenancyMode: 'local',
     });
-    const gateway = container.resolve<JianGateway>('jianGateway');
 
     await gateway.start();
 
@@ -65,7 +50,6 @@ describe('JianGateway lifecycle', () => {
         start: () => {},
         stop: () => void events.push('performance stop'),
       },
-      logger,
       ensureLocalTenant: { execute: async () => {} },
       tenancyMode: 'local',
       codingWorkspace: { close: async () => void events.push('coding jobs stopped') },

@@ -2,19 +2,19 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
   defaultOpenAiImageModel,
   type ImageGenerationSelection,
-} from '../../core/images/image-models.js';
+} from '#gateway/core/images/image-models.js';
 import {
   type LiveVoiceDefault,
   type LiveVoiceSelection,
   liveProviders,
-} from '../../core/media/live-voice-provider.js';
-import { defaultSpeechVoices, type SpeechSelection } from '../../core/media/speech-selection.js';
+} from '#gateway/core/media/live-voice-provider.js';
+import { defaultSpeechVoices, type SpeechSelection } from '#gateway/core/media/speech-selection.js';
 import type {
   GatewayDefaultsStore,
   GatewayDefaultsValues,
-} from '../../core/settings/gateway-defaults.js';
-import type { JianDatabase } from './postgres-database.js';
-import { agents, gatewaySettings, providers } from './schema.js';
+} from '#gateway/core/settings/gateway-defaults.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { agents, gatewaySettings, providers } from '#gateway/platform/database/schema.js';
 
 const conversationKey = 'default-conversation-model';
 const searchKey = 'default-web-search-provider';
@@ -26,9 +26,9 @@ const liveVoiceKey = 'default-live-voice';
 const legacyLiveVoiceKey = 'default-live-voice-account';
 
 export class PostgresGatewayDefaultsStore implements GatewayDefaultsStore {
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
 
-  constructor({ database }: { database: { db: JianDatabase } }) {
+  constructor({ database }: { database: { db: LegacyJianDatabase } }) {
     this.db = database.db;
   }
 

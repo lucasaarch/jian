@@ -1,12 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { asValue } from 'awilix';
-import { describe, expect, it } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { CompleteChat, CompleteChatCommand } from '../../../src/core/llm/complete-chat.js';
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import { BrowserRequests } from '../../../src/platform/http/browser-requests.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { CompleteChatCommand } from '#gateway/core/llm/complete-chat.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
+import { BrowserRequests } from '#gateway/platform/http/browser-requests.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 import { reservePort, trackHttpServer } from './helpers.js';
 
 describe('Desktop browser actions', () => {
@@ -38,38 +36,24 @@ describe('Desktop browser actions', () => {
       PORT: port,
       JIAN_REPLICA_URL: redis ? `http://127.0.0.1:${port}` : undefined,
       TENANCY_MODE: mode,
-      LOG_LEVEL: 'silent',
       DATABASE_DIR: './data/postgres',
       DATABASE_PORT: 54321,
       JIAN_MASTER_KEY: randomBytes(32).toString('base64'),
       JIAN_LOCAL_ACCESS_TOKEN: token,
       CLOUD_PROVISIONING_TOKEN: 'fictional-provisioning-secret-1234',
     };
-    const container = createJianContainer(config);
-    const messages = [{ role: 'user', content: 'Read the Inspector.' }];
+    const messages = [{ role: 'user' as const, content: 'Read the Inspector.' }];
     let saved = '';
-    container.register({
-      resolveTenant: asValue({
+    const app = createLegacyApp(config, {
+      resolveTenant: {
         execute: async (value: string) => (value === token ? 'owner' : 'other'),
-      }),
-      readAgents: asValue({
-        find: async () => ({ id, name: 'Ada', role: '', instructions: '' }),
-      }),
-      conversationRepository: asValue({
-        startTurn: async () => ({
-          conversationId,
-          runId: randomUUID(),
-          attemptId: randomUUID(),
-          messages,
-          historyRunLengths: [],
-        }),
-        saveProgress: async () => {},
-        completeTurn: async (input: unknown) => {
-          saved = JSON.stringify(input);
+      },
+      createAgentRuntime: (chat) => new AgentRuntime(chat),
+      providerModelGateway: {
+        listModels: async () => [],
+        async complete() {
+          throw new Error('This fixture uses streaming.');
         },
-        failTurn: async () => {},
-      }),
-      providerModelGateway: asValue({
         async *stream(command: CompleteChatCommand) {
           const offered = command.tools?.some((tool) => tool.name === 'browser_snapshot');
           if (offered && command.messages.at(-1)?.role !== 'tool') {
@@ -88,13 +72,36 @@ describe('Desktop browser actions', () => {
           };
           yield { type: 'finish', reason: 'stop' };
         },
-      }),
+      },
     });
-    container.register({
-      agentRuntime: asValue(new AgentRuntime(container.resolve<CompleteChat>('completeChat'))),
+    vi.spyOn(app.readAgents, 'find').mockResolvedValue({
+      id,
+      name: 'Ada',
+      instructions: '',
+      avatar: null,
+      archived: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
     });
-    const server = container.resolve<JianHttpServer>('httpServer');
-    track(server);
+    vi.spyOn(app.conversationRepository, 'startTurn').mockImplementation(async () => ({
+      conversationId,
+      newConversation: false,
+      sources: undefined,
+      runId: randomUUID(),
+      attemptId: randomUUID(),
+      previousProgress: undefined,
+      messages,
+      historyRunLengths: [],
+      checkpointSource: { historyComplete: true, historyRunEnds: [], previous: undefined },
+    }));
+    vi.spyOn(app.conversationRepository, 'saveProgress').mockResolvedValue(undefined);
+    vi.spyOn(app.conversationRepository, 'completeTurn').mockImplementation(async (input) => {
+      saved = JSON.stringify(input);
+    });
+    vi.spyOn(app.conversationRepository, 'failTurn').mockResolvedValue(undefined);
+    vi.spyOn(app.conversationRepository, 'readTitleSource').mockResolvedValue(null);
+    const server = app.httpServer;
+    track(app.gateway);
     await server.start();
     let responder = server;
     const post = (path: string, body: unknown, auth = token, target = server) =>
@@ -136,14 +143,16 @@ describe('Desktop browser actions', () => {
     });
     if (redis) {
       const port = await reservePort();
-      const other = createJianContainer({
-        ...config,
-        PORT: port,
-        JIAN_REPLICA_URL: `http://127.0.0.1:${port}`,
-      });
-      other.register({ resolveTenant: asValue(container.resolve('resolveTenant')) });
-      responder = other.resolve<JianHttpServer>('httpServer');
-      trackReplica(responder);
+      const other = createLegacyApp(
+        {
+          ...config,
+          PORT: port,
+          JIAN_REPLICA_URL: `http://127.0.0.1:${port}`,
+        },
+        { resolveTenant: app.resolveTenant },
+      );
+      responder = other.httpServer;
+      trackReplica(other.gateway);
       await responder.start();
     }
     const answer = (auth = token, agent = id, thread = conversationId, target = responder) =>
@@ -158,7 +167,7 @@ describe('Desktop browser actions', () => {
     expect((await answer(token, randomUUID())).status).toBe(404);
     expect((await answer(token, id, randomUUID())).status).toBe(404);
     if (drain) {
-      const stopping = server.stop('SIGTERM');
+      const stopping = app.gateway.stop('SIGTERM');
       expect((await fetch(`${server.address}/health`)).status).toBe(503);
       expect((await stream(false)).status).toBe(503);
       expect((await answer()).status).toBe(200);

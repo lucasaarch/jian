@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import type { ToolCatalogSession } from '../../../src/core/runtime/tool-catalog.js';
-import { QuickJsMcpProgram } from '../../../src/platform/runtime/quickjs-mcp-program.js';
+import type { ToolCatalogSession } from '#gateway/core/runtime/tool-catalog.js';
+import { QuickJsMcpProgram } from '#gateway/platform/runtime/quickjs-mcp-program.js';
 
 const rows = Array.from({ length: 10_000 }, (_, id) => ({ id, match: id < 25 }));
 const source = 'fixtures:rows';

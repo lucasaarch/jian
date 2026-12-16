@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
-import type { AgentSkillPreferences } from '../../core/skills/agent-skills.js';
-import type { JianDatabase } from './postgres-database.js';
-import { agents } from './schema.js';
+import type { AgentSkillPreferences } from '#gateway/core/skills/agent-skills.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { agents } from '#gateway/platform/database/schema.js';
 
 function disabledNames(value: unknown) {
   return new Set(
@@ -10,9 +10,9 @@ function disabledNames(value: unknown) {
 }
 
 export class PostgresAgentSkillPreferences implements AgentSkillPreferences {
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
 
-  constructor({ database }: { database: { db: JianDatabase } }) {
+  constructor({ database }: { database: { db: LegacyJianDatabase } }) {
     this.db = database.db;
   }
 

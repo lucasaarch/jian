@@ -6,9 +6,13 @@ import {
   type AutonomyStore,
   controlActionSchema,
   conversationControlSchema,
-} from '../../../core/autonomy/store.js';
-import type { HttpController } from '../http-controller.js';
-import { errorResponseSchema, httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+} from '#gateway/core/autonomy/store.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import {
+  errorResponseSchema,
+  httpError,
+  tenantRouteErrorResponses,
+} from '#gateway/platform/http/schemas/common.js';
 
 const path = '/v1/agents/:agentId/conversations/:conversationId/control';
 const schema = {

@@ -1,6 +1,6 @@
 import { CronExpressionParser } from 'cron-parser';
 import { z } from 'zod';
-import { chatProviderKinds } from '../providers/provider.js';
+import { chatProviderKinds } from '#gateway/core/providers/provider.js';
 
 export const scheduleLimit = 50;
 export const scheduleMinimumIntervalMinutes = 5;

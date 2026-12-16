@@ -1,18 +1,17 @@
 import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
-import type { AgentRole } from '../../core/agents/agent.js';
 import type {
   GatewayCatalog,
   GatewayCatalogRepository,
-} from '../../core/catalog/read-gateway-catalog.js';
-import { providerKinds } from '../../core/providers/provider.js';
-import type { JianDatabase } from './postgres-database.js';
+} from '#gateway/core/catalog/read-gateway-catalog.js';
+import { providerKinds } from '#gateway/core/providers/provider.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { agents, providers } from '#gateway/platform/database/schema.js';
 import { toProviderAccountSummary } from './postgres-provider-repository.js';
-import { agents, providers } from './schema.js';
 
 export class PostgresGatewayCatalogRepository implements GatewayCatalogRepository {
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
 
-  constructor({ database }: { database: { db: JianDatabase } }) {
+  constructor({ database }: { database: { db: LegacyJianDatabase } }) {
     this.db = database.db;
   }
 
@@ -32,7 +31,6 @@ export class PostgresGatewayCatalogRepository implements GatewayCatalogRepositor
           .select({
             id: agents.id,
             name: agents.name,
-            role: agents.role,
             archivedAt: agents.archivedAt,
           })
           .from(agents)
@@ -64,7 +62,6 @@ export class PostgresGatewayCatalogRepository implements GatewayCatalogRepositor
             items: agentRows.map((row) => ({
               id: row.id,
               name: row.name,
-              role: row.role as AgentRole | null,
               archived: row.archivedAt !== null,
             })),
           },

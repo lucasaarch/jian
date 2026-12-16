@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
-import type { ChatMessage, ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
-import type { RuntimeProgress } from '../../../src/core/runtime/run-progress.js';
+import { CompleteChat } from '#gateway/core/llm/complete-chat.js';
+import type { ChatMessage, ProviderModelGateway } from '#gateway/core/llm/ports.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
+import type { RuntimeProgress } from '#gateway/core/runtime/run-progress.js';
 
 it('recovers saved tool results and reports an uncertain call without invoking it', async () => {
   const calls = [

@@ -1,23 +1,19 @@
 import { expect } from 'vitest';
-import { instructionTools } from '../../../src/core/agents/instruction-tools.js';
-import { UpdateAgent } from '../../../src/core/agents/update-agent.js';
-import type { Logger } from '../../../src/core/ports/index.js';
-import { PostgresAgentRepository } from '../../../src/platform/database/postgres-agent-repository.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
+import { instructionTools } from '#gateway/core/agents/instruction-tools.js';
+import { createLegacyAgents } from '#gateway/platform/database/legacy-agents.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
 
-export async function expectAgentInstructions(database: PostgresDatabase, logger: Logger) {
-  const repo = new PostgresAgentRepository({ database });
-  const update = new UpdateAgent({ agentRepository: repo, logger });
+export async function expectAgentInstructions(database: LegacyDatabase) {
+  const agents = createLegacyAgents(database.db);
   const initial = {
     name: 'Fern',
     avatar: 'bot:shape=orb',
-    role: 'writing-partner' as const,
     instructions: 'Use metric units.\nKeep examples short.',
   };
-  const agent = await repo.create('local', initial);
-  const other = await repo.create('local', { ...initial, name: 'Brook' });
+  const agent = await agents.create({ ...initial, tenantId: 'local' });
+  const other = await agents.create({ ...initial, name: 'Brook', tenantId: 'local' });
   function tools(tenantId: string) {
-    const scoped = instructionTools(repo, update, tenantId, agent.id);
+    const scoped = instructionTools(agents, tenantId, agent.id);
     const run = async (name: string, input: unknown) => {
       const tool = scoped.find((entry) => entry.spec.name === name);
       if (!tool) throw new Error('Missing instruction tool.');
@@ -45,7 +41,7 @@ export async function expectAgentInstructions(database: PostgresDatabase, logger
   await expect(write({ ...change, text: null })).resolves.toHaveProperty('error');
   await expect(write({ ...change, text: 'x'.repeat(20001) })).resolves.toHaveProperty('error');
   await expect(read()).resolves.toEqual(first);
-  await update.execute({
+  await agents.update({
     tenantId: 'local',
     id: agent.id,
     changes: { instructions: 'Use metric units.\nPreserve source links.' },
@@ -58,11 +54,11 @@ export async function expectAgentInstructions(database: PostgresDatabase, logger
   ]);
   expect([a, b].filter((x) => x.saved)).toHaveLength(1);
   expect([a, b].filter((x) => x.error)).toHaveLength(1);
-  expect(await repo.find('local', agent.id)).toMatchObject({
+  expect(await agents.find('local', agent.id)).toMatchObject({
     ...initial,
     instructions: 'Use imperial units.\nPreserve source links.',
   });
-  expect(await repo.find('local', other.id)).toMatchObject({ ...initial, name: 'Brook' });
+  expect(await agents.find('local', other.id)).toMatchObject({ ...initial, name: 'Brook' });
   const result = await write({
     action: 'replace',
     match: '',
@@ -87,6 +83,6 @@ export async function expectAgentInstructions(database: PostgresDatabase, logger
     }),
   ).resolves.toMatchObject({ saved: true });
   expect(await read()).toMatchObject({ instructions: 'Keep it short.' });
-  await repo.delete('local', agent.id);
-  await repo.delete('local', other.id);
+  await agents.remove({ tenantId: 'local', id: agent.id });
+  await agents.remove({ tenantId: 'local', id: other.id });
 }

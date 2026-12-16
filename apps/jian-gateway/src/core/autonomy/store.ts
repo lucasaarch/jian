@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { ConversationScope } from '../llm/conversation-ports.js';
-import { reasoningEfforts } from '../llm/ports.js';
-import { chatProviderKinds } from '../providers/provider.js';
+import type { ConversationScope } from '#gateway/core/llm/conversation-ports.js';
+import { reasoningEfforts } from '#gateway/core/llm/ports.js';
+import { chatProviderKinds } from '#gateway/core/providers/provider.js';
 
 export const protectionSchema = z.enum(['auto', 'full']);
 const objectiveStatusSchema = z.enum(['active', 'blocked', 'completed', 'cancelled']);

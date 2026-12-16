@@ -1,12 +1,12 @@
 import { and, desc, eq } from 'drizzle-orm';
-import { channelModelSchema } from '../../core/autonomy/store.js';
-import { type CommunicationRunner, communicationKey } from '../../core/communications/runner.js';
-import type { StreamAgentTurn } from '../../core/llm/stream-agent-turn.js';
-import { chatProviderKinds } from '../../core/providers/provider.js';
-import type { GatewayDefaults } from '../../core/settings/gateway-defaults.js';
-import { channelBrowser } from '../channels/channel-browser.js';
-import type { PostgresDatabase } from './postgres-database.js';
-import { runs, sessions } from './schema.js';
+import { channelModelSchema } from '#gateway/core/autonomy/store.js';
+import { type CommunicationRunner, communicationKey } from '#gateway/core/communications/runner.js';
+import type { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
+import { chatProviderKinds } from '#gateway/core/providers/provider.js';
+import type { GatewayDefaults } from '#gateway/core/settings/gateway-defaults.js';
+import { channelBrowser } from '#gateway/platform/channels/channel-browser.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { runs, sessions } from '#gateway/platform/database/schema.js';
 
 // Resolve the runner lazily. A saved turn may call another agent through the same runtime.
 export function communicationRunner({
@@ -14,7 +14,7 @@ export function communicationRunner({
   gatewayDefaults,
   stream,
 }: {
-  database: PostgresDatabase;
+  database: LegacyDatabase;
   gatewayDefaults: Pick<GatewayDefaults, 'conversationModel'>;
   stream: () => StreamAgentTurn;
 }): CommunicationRunner {

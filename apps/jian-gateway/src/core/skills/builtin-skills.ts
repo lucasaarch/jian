@@ -1,4 +1,4 @@
-import type { SkillLibrary } from '../runtime/skill-library.js';
+import type { SkillLibrary } from '#gateway/core/runtime/skill-library.js';
 import { agentInstructionsSkill } from './agent-instructions.js';
 import { autonomySkill } from './autonomy.js';
 import { cloudPluginsSkill } from './cloud-plugins.js';

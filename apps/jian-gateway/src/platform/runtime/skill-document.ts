@@ -1,5 +1,5 @@
 import { parse, stringify } from 'yaml';
-import type { SkillDocument } from '../../core/skills/workspace-skills.js';
+import type { SkillDocument } from '#gateway/core/skills/workspace-skills.js';
 
 export const skillDocument: SkillDocument = {
   parse(markdown) {

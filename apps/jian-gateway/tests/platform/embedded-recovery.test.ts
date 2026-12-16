@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { Client } from 'pg';
 import { expect, it } from 'vitest';
-import { bundledPostgres } from '../../src/platform/database/bundled-postgres.js';
+import { bundledPostgres } from '#gateway/database.js';
 import { embeddedDatabaseTimeout, reservePort } from './http/helpers.js';
 
 it(
@@ -31,7 +31,7 @@ it(
     try {
       await server.initialise(password);
       // Let the owning process exit without stopping pg_ctl, as in an abrupt desktop exit.
-      const module = new URL('../../src/platform/database/bundled-postgres.ts', import.meta.url);
+      const module = new URL('../../src/database.ts', import.meta.url);
       await promisify(execFile)(process.execPath, [
         '--import',
         'tsx',

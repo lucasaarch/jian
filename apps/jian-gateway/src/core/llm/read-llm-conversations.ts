@@ -1,4 +1,4 @@
-import type { ReadAgentsUseCase } from '../agents/read-agents.js';
+import type { Agents } from '#gateway/features/agents.js';
 import type { LlmConversationChanges, LlmConversationRepository } from './conversation-ports.js';
 import { LlmConversationNotFoundError } from './conversation-ports.js';
 
@@ -7,14 +7,14 @@ export class ReadLlmConversations {
     readAgents,
     conversationRepository,
   }: {
-    readAgents: ReadAgentsUseCase;
+    readAgents: Pick<Agents, 'find' | 'list'>;
     conversationRepository: LlmConversationRepository;
   }) {
     this.readAgents = readAgents;
     this.conversationRepository = conversationRepository;
   }
 
-  private readonly readAgents: ReadAgentsUseCase;
+  private readonly readAgents: Pick<Agents, 'find' | 'list'>;
   private readonly conversationRepository: LlmConversationRepository;
 
   async list(tenantId: string, agentId: string, includeArchived?: boolean) {

@@ -3,12 +3,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import type { ChatContentPart } from '../../../src/core/llm/ports.js';
+import type { ChatContentPart } from '#gateway/core/llm/ports.js';
 import {
   type ConversationFiles,
   conversationFileTools,
-} from '../../../src/core/media/conversation-files.js';
-import { LocalCodingWorkspace } from '../../../src/platform/runtime/coding/local-coding-workspace.js';
+} from '#gateway/core/media/conversation-files.js';
+import { LocalCodingWorkspace } from '#gateway/platform/runtime/coding/local-coding-workspace.js';
 
 const scope = { tenantId: 'local', agentId: randomUUID(), conversationId: randomUUID() };
 const id = randomUUID();

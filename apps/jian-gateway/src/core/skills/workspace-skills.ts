@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { LlmToolSpec } from '../llm/ports.js';
-import type { RuntimeToolCall } from '../runtime/run-progress.js';
-import { toolInputSchema } from '../runtime/runtime-tools.js';
+import type { LlmToolSpec } from '#gateway/core/llm/ports.js';
+import type { RuntimeToolCall } from '#gateway/core/runtime/run-progress.js';
+import { toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
 import { type BuiltinSkill, builtinSkillNames } from './builtin-skills.js';
 
 export const skillName = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);

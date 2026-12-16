@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { GenerateConversationTitle } from '../../../src/core/llm/generate-conversation-title.js';
-import type { LlmEvent } from '../../../src/core/llm/ports.js';
+import { GenerateConversationTitle } from '#gateway/core/llm/generate-conversation-title.js';
+import type { LlmEvent } from '#gateway/core/llm/ports.js';
 
 const scope = { tenantId: 'example', agentId: 'fern', conversationId: 'garden' };
 
@@ -17,7 +17,6 @@ async function initialTitle(stream: () => AsyncIterable<LlmEvent>) {
       },
     },
     completeChat: { stream },
-    logger: { warn: () => {} },
   });
   await generator.saveInitial(scope);
   return saved;

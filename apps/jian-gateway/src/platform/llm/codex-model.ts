@@ -4,8 +4,8 @@ import {
   type ModelSummary,
   type ProviderReasoningEffort,
   reasoningEfforts,
-} from '../../core/llm/ports.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+} from '#gateway/core/llm/ports.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const endpoint = 'https://chatgpt.com/backend-api/codex';
 // ChatGPT sign-in requires Codex 0.177.1 or later to discover GPT-6.3 Astra.

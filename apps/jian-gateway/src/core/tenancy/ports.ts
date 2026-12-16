@@ -1,4 +1,4 @@
-import type { NewAgent } from '../agents/agent.js';
+import type { NewAgent } from '#gateway/features/agents.js';
 
 export interface TenantRepository {
   /** Initializes an empty local workspace once, before it can accept requests. */

@@ -1,12 +1,12 @@
 import { and, eq, sql } from 'drizzle-orm';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { gatewaySecrets } from '#gateway/platform/database/schema.js';
 import {
   type CloudGatewayLink,
   type CloudLinkStore,
   cloudGatewayLink,
-} from '../plugins/jian-cloud.js';
-import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
-import type { JianDatabase } from './postgres-database.js';
-import { gatewaySecrets } from './schema.js';
+} from '#gateway/platform/plugins/jian-cloud.js';
+import type { CipherEnvelope, MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 
 const nameFor = (tenantId: string) => `jian-cloud:${tenantId}`;
 const scope = (tenantId: string) =>
@@ -15,14 +15,14 @@ const scope = (tenantId: string) =>
 export class PostgresJianCloudStore implements CloudLinkStore {
   constructor(
     private readonly dependencies: {
-      database: { db: JianDatabase };
+      database: { db: LegacyJianDatabase };
       masterKeyring: MasterKeyring;
     },
   ) {}
 
   async read(
     tenantId: string,
-    database: Pick<JianDatabase, 'select'> = this.dependencies.database.db,
+    database: Pick<LegacyJianDatabase, 'select'> = this.dependencies.database.db,
   ) {
     const [saved] = await database
       .select({ envelope: gatewaySecrets.envelope })

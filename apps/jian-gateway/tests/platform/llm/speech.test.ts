@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { listGeminiVoices, speakGemini } from '../../../src/platform/media/gemini-speech.js';
-import { speakOpenAi } from '../../../src/platform/media/openai-speech.js';
-import { transcribeFile } from '../../../src/platform/media/transcription.js';
-import { listXaiVoices, speakXai } from '../../../src/platform/media/xai-audio.js';
+import { listGeminiVoices, speakGemini } from '#gateway/platform/media/gemini-speech.js';
+import { speakOpenAi } from '#gateway/platform/media/openai-speech.js';
+import { transcribeFile } from '#gateway/platform/media/transcription.js';
+import { listXaiVoices, speakXai } from '#gateway/platform/media/xai-audio.js';
 
 afterEach(() => vi.unstubAllGlobals());
 

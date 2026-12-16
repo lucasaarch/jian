@@ -1,21 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LogContext, Logger } from '../../../src/core/ports/index.js';
-import { JianPerformanceMonitor } from '../../../src/platform/observability/jian-performance-monitor.js';
+import * as log from '#gateway/logger.js';
+import { JianPerformanceMonitor } from '#gateway/platform/observability/jian-performance-monitor.js';
 
 describe('JianPerformanceMonitor', () => {
   afterEach(() => vi.useRealTimers());
 
   it('logs event-loop and memory measurements periodically, then stops sampling', async () => {
     vi.useFakeTimers();
-    const samples: LogContext[] = [];
-    const logger: Logger = {
-      debug: () => {},
-      info: (_message, context) => samples.push(context ?? {}),
-      warn: () => {},
-      error: () => {},
-      flush: () => {},
-    };
-    const monitor = new JianPerformanceMonitor({ logger });
+    const samples: Record<string, unknown>[] = [];
+    vi.spyOn(log, 'info').mockImplementation((_message, context) => {
+      samples.push(context ?? {});
+    });
+    const monitor = new JianPerformanceMonitor();
 
     monitor.start();
     expect(samples).toHaveLength(0);

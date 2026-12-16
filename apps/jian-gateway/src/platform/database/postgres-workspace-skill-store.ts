@@ -4,9 +4,9 @@ import type {
   SkillRevision,
   WorkspaceSkill,
   WorkspaceSkillStore,
-} from '../../core/skills/workspace-skills.js';
-import type { JianDatabase } from './postgres-database.js';
-import { skills } from './schema.js';
+} from '#gateway/core/skills/workspace-skills.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { skills } from '#gateway/platform/database/schema.js';
 
 const summary = {
   name: skills.name,
@@ -30,10 +30,10 @@ function snapshot(skill: WorkspaceSkill): SkillRevision {
 }
 
 export class PostgresWorkspaceSkillStore implements WorkspaceSkillStore {
-  constructor(database: { db: JianDatabase }) {
+  constructor(database: { db: LegacyJianDatabase }) {
     this.db = database.db;
   }
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
 
   list(tenantId: string, { offset, limit }: { offset: number; limit: number }) {
     return this.db

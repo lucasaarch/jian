@@ -4,12 +4,12 @@ import {
   type CodexDeviceLogin,
   CodexDeviceLoginCapacityError,
   DEVICE_LOGIN_RETENTION_MS,
-} from '../../../core/providers/codex-device-login.js';
-import type { ConnectProviderUseCase } from '../../../core/providers/connect-provider.js';
-import type { ManageProviders } from '../../../core/providers/manage-providers.js';
-import { InvalidProviderConnectionError, providerKinds } from '../../../core/providers/provider.js';
-import type { HttpController } from '../http-controller.js';
-import { httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+} from '#gateway/core/providers/codex-device-login.js';
+import type { ConnectProviderUseCase } from '#gateway/core/providers/connect-provider.js';
+import type { ManageProviders } from '#gateway/core/providers/manage-providers.js';
+import { InvalidProviderConnectionError, providerKinds } from '#gateway/core/providers/provider.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import { httpError, tenantRouteErrorResponses } from '#gateway/platform/http/schemas/common.js';
 
 const providerResponse = z.object({
   id: z.uuid(),

@@ -3,11 +3,11 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
-import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
-import { codingTools } from '../../../src/core/runtime/coding-tools.js';
-import { LocalCodingWorkspace } from '../../../src/platform/runtime/coding/local-coding-workspace.js';
+import { CompleteChat } from '#gateway/core/llm/complete-chat.js';
+import type { ProviderModelGateway } from '#gateway/core/llm/ports.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
+import { codingTools } from '#gateway/core/runtime/coding-tools.js';
+import { LocalCodingWorkspace } from '#gateway/platform/runtime/coding/local-coding-workspace.js';
 
 let root: string;
 let workspace: LocalCodingWorkspace;

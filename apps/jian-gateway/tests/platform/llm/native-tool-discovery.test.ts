@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { ChatMessage, LlmEvent } from '../../../src/core/llm/ports.js';
-import { memoryTools } from '../../../src/core/memories/memory-tools.js';
+import type { ChatMessage, LlmEvent } from '#gateway/core/llm/ports.js';
+import { memoryTools } from '#gateway/core/memories/memory-tools.js';
 import { claudeCatalog, claudeResponse, modelGatewayFixture } from './provider-fixture.js';
 
 afterEach(() => vi.unstubAllGlobals());

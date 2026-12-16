@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { agentRoles } from '../../lib/agents/roles';
 import { agentQuery, updateAgentMutation } from '../../queries/agents';
 import { AgentFace } from '../avatar/AgentFace';
 import { FaceActions } from '../avatar/FaceActions';
@@ -8,22 +7,13 @@ import { Button } from '../ui/Button';
 import { fieldClassName } from '../ui/fieldStyle';
 import { InputField } from '../ui/InputField';
 import { Overlay, OverlayActions } from '../ui/Overlay';
-import { Select } from '../ui/Select';
 import type { AgentDialogProps } from './AgentActionDialog';
-
-const roleOptions = [
-  { value: '', label: 'No role' },
-  ...agentRoles.map(({ id, name }) => ({ value: id, label: name })),
-];
 
 export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentDialogProps) {
   const details = useQuery({ ...agentQuery(agent.gatewayId, agent.id), enabled: open });
   const update = useMutation(updateAgentMutation(agent.gatewayId));
   const formId = useId();
-  const roleId = useId();
   const [instructions, setInstructions] = useState<string>();
-  const [selectedRole, setSelectedRole] = useState<string>();
-  const roleValue = selectedRole ?? details.data?.role ?? '';
   const [avatar, setAvatar] = useState<string>();
   const [name, setName] = useState(agent.name);
   const nextName = name.trim();
@@ -49,13 +39,11 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
             onSubmit={(event) => {
               event.preventDefault();
               if (!open || !validName || update.isPending) return;
-              const role = agentRoles.find(({ id }) => id === roleValue)?.id ?? null;
               update.mutate(
                 {
                   id: agent.id,
                   changes: {
                     name: nextName,
-                    role,
                     ...(instructions !== undefined && {
                       instructions: instructions.trim() || null,
                     }),
@@ -87,19 +75,6 @@ export function EditAgentDialog({ agent, open, onClose, onExitComplete }: AgentD
               disabled={update.isPending}
               onChange={(event) => setName(event.target.value)}
             />
-            <div className="grid gap-1.5 text-sm font-medium">
-              <label htmlFor={roleId}>Role</label>
-              <Select
-                id={roleId}
-                label="Role"
-                look="field"
-                searchLabel="Search roles"
-                options={roleOptions}
-                value={roleValue}
-                onChange={setSelectedRole}
-                disabled={update.isPending}
-              />
-            </div>
             <label className="grid gap-1.5 text-sm font-medium">
               Instructions
               <textarea

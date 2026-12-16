@@ -1,5 +1,5 @@
-import { InvalidChatRequestError } from '../llm/complete-chat.js';
-import type { ChatMessage, LlmToolSpec, RuntimeModelLimits } from '../llm/ports.js';
+import { InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
+import type { ChatMessage, LlmToolSpec, RuntimeModelLimits } from '#gateway/core/llm/ports.js';
 
 export const DEFAULT_OUTPUT_TOKENS = 8_192;
 const INPUT_MARGIN = 1.15;

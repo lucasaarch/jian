@@ -66,7 +66,7 @@ export function OfficialPlugins({
   const qc = useQueryClient();
   const [notionOpen, setNotionOpen] = useState(false);
   const local = gatewayId === LOCAL_GATEWAY_ID;
-  const cloud = useQuery(cloudStatusQuery(gatewayId));
+  const cloud = useQuery(cloudStatusQuery());
   const cloudConfigured = cloud.data?.status === 'connected';
   const [personalOpen, setPersonalOpen] = useState(false);
   const [selected, setSelected] = useState<OfficialPlugin>();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { approvalPrompt, evaluateAction } from '../../../src/core/autonomy/policy.js';
-import type { RuntimeToolCall } from '../../../src/core/runtime/run-progress.js';
+import { approvalPrompt, evaluateAction } from '#gateway/core/autonomy/policy.js';
+import type { RuntimeToolCall } from '#gateway/core/runtime/run-progress.js';
 
 const call = (toolName: string, input: unknown = {}): RuntimeToolCall => ({
   type: 'tool-call',

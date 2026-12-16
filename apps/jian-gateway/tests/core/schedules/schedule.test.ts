@@ -6,7 +6,7 @@ import {
   scheduleCreateSchema,
   schedulePatchSchema,
   validateScheduleTiming,
-} from '../../../src/core/schedules/schedule.js';
+} from '#gateway/core/schedules/schedule.js';
 
 const base = {
   name: 'Morning review',
@@ -70,7 +70,7 @@ describe('schedule validation and timing', () => {
 });
 
 it('exposes an object-shaped tool schema for provider compatibility', async () => {
-  const { scheduleTools } = await import('../../../src/core/schedules/tools.js');
+  const { scheduleTools } = await import('#gateway/core/schedules/tools.js');
   const tools = scheduleTools({} as never, 'tenant-id', 'agent-id');
   expect(tools[0]?.spec.name).toBe('manage_schedules');
   expect(tools[0]?.spec.inputSchema.type).toBe('object');

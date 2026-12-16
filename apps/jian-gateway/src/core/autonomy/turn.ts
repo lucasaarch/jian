@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
-import type { ChatUsage, LlmToolSpec } from '../llm/ports.js';
-import type { RuntimeToolCall } from '../runtime/run-progress.js';
-import { toolInputSchema } from '../runtime/runtime-tools.js';
+import type { ChatUsage, LlmToolSpec } from '#gateway/core/llm/ports.js';
+import type { RuntimeToolCall } from '#gateway/core/runtime/run-progress.js';
+import { toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
 import { evaluateAction } from './policy.js';
 import type {
   AutonomyStore,

@@ -1,73 +1,66 @@
-import { asValue } from 'awilix';
 import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { ImageGenerationGateway } from '../../../src/core/images/generate-image.js';
-import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVx8AAAAASUVORK5CYII=',
   'base64',
 );
 
-export async function expectImageGeneration(database: PostgresDatabase, config: JianGatewayConfig) {
-  const container = createJianContainer({
-    ...config,
-    TENANCY_MODE: 'cloud',
-    CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-token',
-  });
-  container.register('database', asValue(database));
-  container.register(
-    'imageGenerationGateway',
-    asValue<ImageGenerationGateway>({
-      async listImageModels() {
-        return [{ id: 'black-forest-labs/flux-schnell', label: 'FLUX.1 Schnell' }];
+export async function expectImageGeneration(database: LegacyDatabase, config: JianGatewayConfig) {
+  const app = createLegacyApp(
+    {
+      ...config,
+      TENANCY_MODE: 'cloud',
+      CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-token',
+    },
+    {
+      database,
+      imageGenerationGateway: {
+        async listImageModels() {
+          return [{ id: 'black-forest-labs/flux-schnell', label: 'FLUX.1 Schnell' }];
+        },
+        async generate({ prompt, selection }) {
+          expect(selection).toMatchObject({
+            provider: 'replicate',
+            modelId: 'black-forest-labs/flux-schnell',
+          });
+          expect(prompt).toBe('A watercolor of a garden.');
+          return { bytes: png, mimeType: 'image/png' };
+        },
       },
-      async generate({ prompt, selection }) {
-        expect(selection).toMatchObject({
-          provider: 'replicate',
-          modelId: 'black-forest-labs/flux-schnell',
-        });
-        expect(prompt).toBe('A watercolor of a garden.');
-        return { bytes: png, mimeType: 'image/png' };
+      providerModelGateway: {
+        listModels: async () => [],
+        async complete() {
+          throw new Error('The fixture uses streaming.');
+        },
+        async *stream(input) {
+          const last = input.messages.at(-1);
+          if (
+            last?.role === 'user' &&
+            last.content === 'Generate an image.' &&
+            input.tools?.some(({ name }) => name === 'generate_image')
+          ) {
+            yield {
+              type: 'tool-call',
+              toolName: 'generate_image',
+              toolCallId: 'image-1',
+              input: { prompt: 'A watercolor of a garden.' },
+            };
+            yield { type: 'finish', reason: 'tool-calls' };
+            return;
+          }
+          yield { type: 'text-delta', text: 'Garden picture' };
+          yield { type: 'finish', reason: 'stop' };
+        },
       },
-    }),
+    },
   );
-  container.register(
-    'providerModelGateway',
-    asValue<ProviderModelGateway>({
-      listModels: async () => [],
-      async complete() {
-        throw new Error('The fixture uses streaming.');
-      },
-      async *stream(input) {
-        const last = input.messages.at(-1);
-        if (
-          last?.role === 'user' &&
-          last.content === 'Generate an image.' &&
-          input.tools?.some(({ name }) => name === 'generate_image')
-        ) {
-          yield {
-            type: 'tool-call',
-            toolName: 'generate_image',
-            toolCallId: 'image-1',
-            input: { prompt: 'A watercolor of a garden.' },
-          };
-          yield { type: 'finish', reason: 'tool-calls' };
-          return;
-        }
-        yield { type: 'text-delta', text: 'Garden picture' };
-        yield { type: 'finish', reason: 'stop' };
-      },
-    }),
-  );
-  const provision = container.resolve<ProvisionTenantUseCase>('provisionTenant');
+  const provision = app.provisionTenant;
   const owner = await provision.execute('imageowner');
   const other = await provision.execute('imageother');
-  const http = container.resolve<JianHttpServer>('httpServer');
+  const http = app.httpServer;
   const send = (route: string, token?: string, method = 'GET', body?: unknown) =>
     fetch(`http://127.0.0.1:${config.PORT}/v1${route}`, {
       method,
@@ -131,6 +124,6 @@ export async function expectImageGeneration(database: PostgresDatabase, config: 
     expect((await send(conversationPath, owner.token, 'DELETE')).status).toBe(204);
     expect((await send(imagePath, owner.token)).status).toBe(404);
   } finally {
-    await http.stop('SIGTERM');
+    await app.gateway.stop('SIGTERM');
   }
 }

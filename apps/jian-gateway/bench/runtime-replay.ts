@@ -1,6 +1,6 @@
-import { CompleteChat } from '../src/core/llm/complete-chat.js';
-import type { ChatMessage, ProviderModelGateway } from '../src/core/llm/ports.js';
-import { AgentRuntime } from '../src/core/runtime/agent-runtime.js';
+import { CompleteChat } from '#gateway/core/llm/complete-chat.js';
+import type { ChatMessage, ProviderModelGateway } from '#gateway/core/llm/ports.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
 import {
   fixtureEvents,
   type RuntimeScenario,

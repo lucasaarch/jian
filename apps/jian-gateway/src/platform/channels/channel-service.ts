@@ -7,14 +7,14 @@ import {
   ChannelError,
   type ChannelScope,
   type ConnectChannel,
-} from '../../core/channels/channel.js';
-import { type CommunicationRunner, communicationKey } from '../../core/communications/runner.js';
-import type { ConversationAudio } from '../../core/media/audio.js';
-import type { Logger } from '../../core/ports/index.js';
-import { type RuntimeTool, toolInputSchema } from '../../core/runtime/runtime-tools.js';
-import type { JianDatabase } from '../database/postgres-database.js';
-import { channelInbox, contacts, emailThreads, runs } from '../database/schema.js';
-import type { MasterKeyring } from '../security/master-keyring.js';
+} from '#gateway/core/channels/channel.js';
+import { type CommunicationRunner, communicationKey } from '#gateway/core/communications/runner.js';
+import type { ConversationAudio } from '#gateway/core/media/audio.js';
+import { type RuntimeTool, toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
+import * as log from '#gateway/logger.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { channelInbox, contacts, emailThreads, runs } from '#gateway/platform/database/schema.js';
+import type { MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 import { clearExpiredBrowserRequests } from './channel-browser.js';
 import { ChannelQueue } from './channel-queue.js';
 import {
@@ -68,19 +68,17 @@ export class ChannelService {
   }
 
   constructor(
-    database: { db: JianDatabase },
+    database: { db: LegacyJianDatabase },
     keyring: MasterKeyring,
     private readonly runner: CommunicationRunner,
-    private readonly logger: Logger,
     audio: Pick<ConversationAudio, 'transcribe'>,
     private readonly web = new WebChannelTransports(),
   ) {
     this.store = new ChannelStore({ database }, keyring);
-    this.personalWhatsApp = new PersonalWhatsApp(this.store, keyring, audio, logger);
+    this.personalWhatsApp = new PersonalWhatsApp(this.store, keyring, audio);
     this.whatsapp = new WhatsAppChannels(
       this.store,
       keyring,
-      logger,
       this.personalWhatsApp.archive.bind(this.personalWhatsApp),
       this.personalWhatsApp.saveNames.bind(this.personalWhatsApp),
       this.personalWhatsApp.saveChats.bind(this.personalWhatsApp),
@@ -88,7 +86,6 @@ export class ChannelService {
     this.queue = new ChannelQueue(
       this.store,
       runner,
-      logger,
       async (channel, delivery, signal) => {
         if (channel.type === 'whatsapp')
           return this.whatsapp.send(
@@ -137,7 +134,7 @@ export class ChannelService {
       },
       (channel) => channel.type !== 'whatsapp' || this.whatsapp.connected(channel.id),
       (channel, incoming, signal) =>
-        receiveWhatsAppMedia(channel, incoming, keyring, audio, logger, signal),
+        receiveWhatsAppMedia(channel, incoming, keyring, audio, signal),
       (channel, address, generation, signal) => {
         if (channel.type === 'whatsapp')
           return this.whatsapp.typing(channel, address, generation, signal);
@@ -164,8 +161,7 @@ export class ChannelService {
         if (signal.aborted || this.work.has(name)) return;
         const task = operation()
           .catch(() => {
-            if (!signal.aborted)
-              this.logger.warn('A channel worker operation failed', { operation: name });
+            if (!signal.aborted) log.warn('A channel worker operation failed', { operation: name });
           })
           .finally(() => this.work.delete(name));
         this.work.set(name, task);
@@ -240,7 +236,7 @@ export class ChannelService {
     if (credential?.type === 'telegram') {
       await this.web
         .telegram(credential.botToken, 'deleteWebhook')
-        .catch(() => this.logger.warn('Telegram webhook cleanup failed', { channelId: row.id }));
+        .catch(() => log.warn('Telegram webhook cleanup failed', { channelId: row.id }));
     }
   }
 

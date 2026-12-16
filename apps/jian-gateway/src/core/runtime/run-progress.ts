@@ -1,5 +1,5 @@
-import type { ContextCheckpoint } from '../llm/conversation-ports.js';
-import type { ChatContentPart, ChatMessage, ChatUsage } from '../llm/ports.js';
+import type { ContextCheckpoint } from '#gateway/core/llm/conversation-ports.js';
+import type { ChatContentPart, ChatMessage, ChatUsage } from '#gateway/core/llm/ports.js';
 
 export type RuntimeToolCall = Extract<ChatContentPart, { type: 'tool-call' }>;
 export type RuntimeToolResult = Extract<ChatContentPart, { type: 'tool-result' }>;

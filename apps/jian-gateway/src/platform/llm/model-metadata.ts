@@ -1,6 +1,6 @@
-import type { ChatUsage, ModelSummary, RuntimeModelLimits } from '../../core/llm/ports.js';
-import type { ProviderKind } from '../../core/providers/provider.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+import type { ChatUsage, ModelSummary, RuntimeModelLimits } from '#gateway/core/llm/ports.js';
+import type { ProviderKind } from '#gateway/core/providers/provider.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const MODEL_METADATA_TTL_MS = 4 * 60 * 60 * 1000;
 const MODELS_DEV_URL = 'https://models.dev/api.json';

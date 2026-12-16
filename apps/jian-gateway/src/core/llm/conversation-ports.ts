@@ -2,8 +2,8 @@ import type {
   CommunicationSource,
   OriginalAudio,
   SenderIdentity,
-} from '../communications/runner.js';
-import type { RuntimeProgress } from '../runtime/run-progress.js';
+} from '#gateway/core/communications/runner.js';
+import type { RuntimeProgress } from '#gateway/core/runtime/run-progress.js';
 import type { ChatSources } from './chat-sources.js';
 import type { ChatMessage, ChatUsage, ModelSelection, TurnModelOptions } from './ports.js';
 

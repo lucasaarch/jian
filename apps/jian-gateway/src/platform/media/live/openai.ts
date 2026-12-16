@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { liveMessageText } from '../../../core/media/live-call-history.js';
-import type { LiveVoiceInput } from '../../../core/media/live-conversation.js';
+import { liveMessageText } from '#gateway/core/media/live-call-history.js';
+import type { LiveVoiceInput } from '#gateway/core/media/live-conversation.js';
 import {
   analysisContext,
   greetingInstruction,

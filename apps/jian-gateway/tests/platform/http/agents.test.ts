@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CreateAgentUseCase } from '../../../src/core/agents/create-agent.js';
+import type { Agents } from '#gateway/features/agents.js';
 import { startTestHttpServer, testCreateAgent, trackHttpServer } from './helpers.js';
 
 describe('POST /v1/agents', () => {
@@ -14,7 +14,6 @@ describe('POST /v1/agents', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         name: 'Ada',
-        role: 'developer',
         avatar: 'bot:shape=orb&color=pearl',
       }),
     });
@@ -23,7 +22,6 @@ describe('POST /v1/agents', () => {
     expect(await response.json()).toEqual({
       id: '2d4ab9e6-ade9-4d67-a03c-08a270f71072',
       name: 'Ada',
-      role: 'developer',
       instructions: '',
       avatar: 'bot:shape=orb&color=pearl',
       archived: false,
@@ -31,22 +29,20 @@ describe('POST /v1/agents', () => {
       updatedAt: '2026-01-01T00:00:00.000Z',
     });
 
-    const invalidRole = await fetch(`${started.baseUrl}/v1/agents`, {
+    const invalidName = await fetch(`${started.baseUrl}/v1/agents`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Ada', role: 'chef' }),
+      body: JSON.stringify({ name: 123 }),
     });
-    expect(invalidRole.status).toBe(400);
-    expect(await invalidRole.json()).toEqual({ error: expect.any(String) });
+    expect(invalidName.status).toBe(400);
+    expect(await invalidName.json()).toEqual({ error: expect.any(String) });
   });
 
   it('rejects missing tenant credentials and uses the resolved tenant', async () => {
     let createdTenant: string | undefined;
-    const createAgent: CreateAgentUseCase = {
-      execute: async (command) => {
-        createdTenant = command.tenantId;
-        return testCreateAgent.execute(command);
-      },
+    const createAgent: Agents['create'] = async (command) => {
+      createdTenant = command.tenantId;
+      return testCreateAgent(command);
     };
     const started = await startTestHttpServer({
       mode: 'cloud',

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { ChannelError, type Incoming, incomingSchema } from '../../core/channels/channel.js';
+import { ChannelError, type Incoming, incomingSchema } from '#gateway/core/channels/channel.js';
 
 export type ChannelCredentials =
   | { type: 'telegram'; botToken: string; hookSecret: string }

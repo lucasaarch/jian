@@ -1,63 +1,60 @@
 import { randomUUID } from 'node:crypto';
-import { asValue } from 'awilix';
 import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
 const name = 'prepare-greenhouse';
 const markdown = (body: string) =>
   `---\nname: ${name}\ndescription: Use when preparing the greenhouse.\n---\n\n${body}`;
 
-export async function expectWorkspaceSkills(database: PostgresDatabase, config: JianGatewayConfig) {
-  const container = createJianContainer({
-    ...config,
-    TENANCY_MODE: 'cloud',
-    CLOUD_PROVISIONING_TOKEN: 'synthetic-skill-provisioning-token',
-  });
-  container.register('database', asValue(database));
-  container.register(
-    'providerModelGateway',
-    asValue<ProviderModelGateway>({
-      async listModels() {
-        return [];
+export async function expectWorkspaceSkills(database: LegacyDatabase, config: JianGatewayConfig) {
+  const app = createLegacyApp(
+    {
+      ...config,
+      TENANCY_MODE: 'cloud',
+      CLOUD_PROVISIONING_TOKEN: 'synthetic-skill-provisioning-token',
+    },
+    {
+      database,
+      providerModelGateway: {
+        async listModels() {
+          return [];
+        },
+        async complete() {
+          throw new Error('This fixture uses streaming.');
+        },
+        async *stream({ messages, tools }) {
+          const title = messages.some(
+            ({ role, content }) =>
+              role === 'system' &&
+              typeof content === 'string' &&
+              content.startsWith('Write a short title'),
+          );
+          const last = messages.at(-1);
+          if (!title && last?.role === 'user' && typeof last.content === 'string') {
+            const instruction = JSON.parse(last.content) as { tool: string; input: unknown };
+            expect(tools?.map(({ name }) => name)).toContain(instruction.tool);
+            expect(tools?.map(({ name }) => name)).not.toContain('read_file');
+            yield {
+              type: 'tool-call',
+              toolCallId: 'library-change',
+              toolName: instruction.tool,
+              input: instruction.input,
+            };
+            yield { type: 'finish', reason: 'tool-calls' };
+          } else {
+            yield { type: 'text-delta', text: 'Greenhouse workflow' };
+            yield { type: 'finish', reason: 'stop' };
+          }
+        },
       },
-      async complete() {
-        throw new Error('This fixture uses streaming.');
-      },
-      async *stream({ messages, tools }) {
-        const title = messages.some(
-          ({ role, content }) =>
-            role === 'system' &&
-            typeof content === 'string' &&
-            content.startsWith('Write a short title'),
-        );
-        const last = messages.at(-1);
-        if (!title && last?.role === 'user' && typeof last.content === 'string') {
-          const instruction = JSON.parse(last.content) as { tool: string; input: unknown };
-          expect(tools?.map(({ name }) => name)).toContain(instruction.tool);
-          expect(tools?.map(({ name }) => name)).not.toContain('read_file');
-          yield {
-            type: 'tool-call',
-            toolCallId: 'library-change',
-            toolName: instruction.tool,
-            input: instruction.input,
-          };
-          yield { type: 'finish', reason: 'tool-calls' };
-        } else {
-          yield { type: 'text-delta', text: 'Greenhouse workflow' };
-          yield { type: 'finish', reason: 'stop' };
-        }
-      },
-    }),
+    },
   );
-  const provision = container.resolve<ProvisionTenantUseCase>('provisionTenant');
+  const provision = app.provisionTenant;
   const owner = await provision.execute(`skills${randomUUID().slice(0, 8)}`);
   const other = await provision.execute(`skills${randomUUID().slice(0, 8)}`);
-  const server = container.resolve<JianHttpServer>('httpServer');
+  const server = app.httpServer;
   const request = (path: string, token: string | undefined, body: unknown) =>
     fetch(`http://127.0.0.1:${config.PORT}/v1${path}`, {
       method: 'POST',
@@ -184,7 +181,6 @@ export async function expectWorkspaceSkills(database: PostgresDatabase, config: 
       instructions: 'Different tenant.',
     });
   } finally {
-    await server.stop('SIGTERM');
-    await container.dispose();
+    await app.gateway.stop('SIGTERM');
   }
 }

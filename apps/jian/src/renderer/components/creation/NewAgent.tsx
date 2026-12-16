@@ -50,7 +50,7 @@ function CreationSteps({
           />
         </Step>
       ) : null}
-      <Step title="Your agent" description="Name your agent and choose a role to get started.">
+      <Step title="Your agent" description="Give your agent a name and customize its avatar.">
         <IdentityStep draft={creation.draft} change={creation.setDraft} busy={creation.busy} />
       </Step>
     </Stepper>

@@ -26,16 +26,15 @@ if (process.argv[2] === '--gateway') {
 }
 
 async function runGateway() {
-  const [{ createJianContainer }, { config }, { sql }] = await Promise.all([
-    import('../../dist/src/container.js'),
-    import('../../dist/src/platform/config/config.js'),
+  const [{ createLegacyApp }, { readConfig }, { sql }] = await Promise.all([
+    import('../../dist/bin/legacy-app.js'),
+    import('#gateway/config.js'),
     import('drizzle-orm'),
   ]);
-  const container = createJianContainer(config);
-  const gateway = container.resolve('jianGateway');
+  const { gateway, database } = createLegacyApp(readConfig());
   let stopping;
   const stop = () => {
-    stopping ??= gateway.stop('SIGTERM').finally(() => container.dispose());
+    stopping ??= gateway.stop('SIGTERM');
     return stopping;
   };
   process.once('SIGTERM', () => {
@@ -60,7 +59,7 @@ async function runGateway() {
           }, {}),
         };
       } else if (action === 'runs') {
-        const db = container.resolve('database').db;
+        const db = database.db;
         result = (
           await db.execute(sql`SELECT status, count(*)::int AS count FROM runs GROUP BY status`)
         ).rows;
@@ -172,7 +171,6 @@ async function runLoad(seconds) {
       DATABASE_DIR: folder,
       DATABASE_PORT: String(databasePort),
       JIAN_MASTER_KEY: randomBytes(32).toString('base64'),
-      LOG_LEVEL: 'silent',
     };
     delete env.DATABASE_URL;
     delete env.NODE_OPTIONS;

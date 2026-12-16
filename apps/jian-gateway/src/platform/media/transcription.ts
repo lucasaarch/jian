@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { AudioInput } from '../../core/media/audio.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+import type { AudioInput } from '#gateway/core/media/audio.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const targets = {
   groq: ['https://api.groq.com/openai/v1/audio/transcriptions', 'whisper-large-v3-turbo'],

@@ -7,9 +7,9 @@ import type {
   ImportCandidate,
   LocalImportSource,
   LocalImportSourceReader,
-} from '../../core/imports/local-imports.js';
-import { mcpServerSpec, stdioMcpServerSpec } from '../config/mcp-config.js';
-import { skillDocument } from '../runtime/skill-document.js';
+} from '#gateway/core/imports/local-imports.js';
+import { mcpServerSpec, stdioMcpServerSpec } from '#gateway/platform/config/mcp-config.js';
+import { skillDocument } from '#gateway/platform/runtime/skill-document.js';
 
 const MAX_CONFIG_BYTES = 512 * 1024;
 const MAX_SKILL_BYTES = 30_000;

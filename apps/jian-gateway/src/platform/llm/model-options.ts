@@ -1,12 +1,12 @@
 import type { streamText } from 'ai';
-import { InvalidChatRequestError } from '../../core/llm/complete-chat.js';
+import { InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
 import {
   type ModelSummary,
   type ProviderReasoningEffort,
   reasoningEfforts,
   type TurnModelOptions,
-} from '../../core/llm/ports.js';
-import type { ProviderKind } from '../../core/providers/provider.js';
+} from '#gateway/core/llm/ports.js';
+import type { ProviderKind } from '#gateway/core/providers/provider.js';
 
 const providerEfforts = reasoningEfforts.filter((level) => level !== 'ultra');
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MarketplaceError } from '../../../src/core/plugins/marketplace.js';
-import { GitHubMarketplaceReader } from '../../../src/platform/plugins/github-marketplace-reader.js';
+import { MarketplaceError } from '#gateway/core/plugins/marketplace.js';
+import { GitHubMarketplaceReader } from '#gateway/platform/plugins/github-marketplace-reader.js';
 
 const sha = 'a'.repeat(40);
 

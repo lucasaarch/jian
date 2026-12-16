@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { resolveMigrationsFolder } from '../../../src/platform/database/migration-folder.js';
+import { resolveMigrationsFolder } from '#gateway/database.js';
 
 describe('resolveMigrationsFolder', () => {
   let fixture: string | undefined;
@@ -15,7 +15,7 @@ describe('resolveMigrationsFolder', () => {
 
   it('finds package migrations above the compiled module directory', async () => {
     fixture = await mkdtemp(join(tmpdir(), 'jian-migrations-'));
-    const modulePath = join(fixture, 'dist', 'src', 'platform', 'database', 'postgres-database.js');
+    const modulePath = join(fixture, 'dist', 'src', 'database.js');
     const migrationsFolder = join(fixture, 'migrations');
     await mkdir(dirname(modulePath), { recursive: true });
     await mkdir(join(migrationsFolder, 'meta'), { recursive: true });

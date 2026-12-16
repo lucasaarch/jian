@@ -3,8 +3,8 @@ import type {
   WebSearchConnection,
   WebSearchGateway,
   WebSearchResult,
-} from '../../core/web-search/web-search.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+} from '#gateway/core/web-search/web-search.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const MAX_RESULTS = 5;
 const TIMEOUT_MS = 8_000;

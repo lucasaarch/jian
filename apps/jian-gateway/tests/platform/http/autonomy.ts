@@ -1,29 +1,30 @@
 import { randomUUID } from 'node:crypto';
-import { asValue } from 'awilix';
 import { eq } from 'drizzle-orm';
 import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import { AutonomyConflictError, type ControlAction } from '../../../src/core/autonomy/store.js';
-import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import { PostgresAgentRepository } from '../../../src/platform/database/postgres-agent-repository.js';
-import { PostgresAutonomyStore } from '../../../src/platform/database/postgres-autonomy-store.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import { PostgresLlmConversationRepository } from '../../../src/platform/database/postgres-llm-conversation-repository.js';
-import { runs } from '../../../src/platform/database/schema.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import { AutonomyConflictError, type ControlAction } from '#gateway/core/autonomy/store.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { PostgresAutonomyStore } from '#gateway/platform/database/postgres-autonomy-store.js';
+import { PostgresLlmConversationRepository } from '#gateway/platform/database/postgres-llm-conversation-repository.js';
+import { runs } from '#gateway/platform/database/schema.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
-export async function expectAutonomy(database: PostgresDatabase, config: JianGatewayConfig) {
-  const container = createJianContainer({
-    ...config,
-    TENANCY_MODE: 'cloud',
-    CLOUD_PROVISIONING_TOKEN: 'synthetic-control-provisioning-token',
-  });
-  container.register('database', asValue(database));
-  const provision = container.resolve<ProvisionTenantUseCase>('provisionTenant');
+export async function expectAutonomy(database: LegacyDatabase, config: JianGatewayConfig) {
+  const app = createLegacyApp(
+    {
+      ...config,
+      TENANCY_MODE: 'cloud',
+      CLOUD_PROVISIONING_TOKEN: 'synthetic-control-provisioning-token',
+    },
+    {
+      database,
+    },
+  );
+  const provision = app.provisionTenant;
   const owner = await provision.execute(`control${randomUUID().slice(0, 8)}`);
   const other = await provision.execute(`control${randomUUID().slice(0, 8)}`);
-  const [agent] = await new PostgresAgentRepository({ database }).list(owner.tenantId);
+  const agents = app.readAgents;
+  const [agent] = await agents.list(owner.tenantId);
   if (!agent) throw new Error('The owner has no starter agent.');
   const conversation = await new PostgresLlmConversationRepository({ database }).startTurn({
     tenantId: owner.tenantId,
@@ -37,7 +38,7 @@ export async function expectAutonomy(database: PostgresDatabase, config: JianGat
   const { conversationId, runId, attemptId } = conversation;
   const scope = { tenantId: owner.tenantId, agentId: agent.id, conversationId, runId, attemptId };
   const store = new PostgresAutonomyStore({ database });
-  const server = container.resolve<JianHttpServer>('httpServer');
+  const server = app.httpServer;
   const request = (token?: string, action?: unknown, agentId = agent.id) =>
     fetch(`${server.address}/v1/agents/${agentId}/conversations/${conversationId}/control`, {
       method: action ? 'POST' : 'GET',
@@ -183,7 +184,6 @@ export async function expectAutonomy(database: PostgresDatabase, config: JianGat
     await expect(store.steer(replacement, [])).resolves.toEqual([replacementSteering]);
     await expect(store.request(replacement, questionRequest)).resolves.toBe(decidedAnswer);
   } finally {
-    await server.stop('SIGTERM');
-    await container.dispose();
+    await app.gateway.stop('SIGTERM');
   }
 }

@@ -3,8 +3,8 @@ import type {
   McpProgram,
   McpProgramExecutor,
   McpProgramOutcome,
-} from '../../core/runtime/mcp-program.js';
-import type { ToolCatalogSession } from '../../core/runtime/tool-catalog.js';
+} from '#gateway/core/runtime/mcp-program.js';
+import type { ToolCatalogSession } from '#gateway/core/runtime/tool-catalog.js';
 
 const MEMORY_BYTES = 24 * 1024 * 1024;
 const STACK_BYTES = 512 * 1024;

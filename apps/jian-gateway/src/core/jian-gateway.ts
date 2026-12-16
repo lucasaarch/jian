@@ -1,9 +1,5 @@
-import type {
-  DatabaseConnection,
-  JianHttpServer,
-  Logger,
-  PerformanceMonitor,
-} from './ports/index.js';
+import * as log from '#gateway/logger.js';
+import type { DatabaseConnection, JianHttpServer, PerformanceMonitor } from './ports/index.js';
 import type { EnsureLocalTenantUseCase } from './tenancy/ensure-local-tenant.js';
 
 type BackgroundService = { start(): void | Promise<void>; stop(): void | Promise<void> };
@@ -15,7 +11,6 @@ export class JianGateway {
     database,
     httpServer,
     performanceMonitor,
-    logger,
     ensureLocalTenant,
     tenancyMode,
     codingWorkspace,
@@ -24,7 +19,6 @@ export class JianGateway {
     database: DatabaseConnection;
     httpServer: JianHttpServer;
     performanceMonitor: PerformanceMonitor;
-    logger: Logger;
     ensureLocalTenant: EnsureLocalTenantUseCase;
     tenancyMode: 'local' | 'cloud';
     backgroundServices?: BackgroundService[];
@@ -34,7 +28,6 @@ export class JianGateway {
     this.database = database;
     this.httpServer = httpServer;
     this.performanceMonitor = performanceMonitor;
-    this.logger = logger;
     this.ensureLocalTenant = ensureLocalTenant;
     this.tenancyMode = tenancyMode;
     this.codingWorkspace = codingWorkspace;
@@ -44,25 +37,24 @@ export class JianGateway {
   private readonly database: DatabaseConnection;
   private readonly httpServer: JianHttpServer;
   private readonly performanceMonitor: PerformanceMonitor;
-  private readonly logger: Logger;
   private readonly ensureLocalTenant: EnsureLocalTenantUseCase;
   private readonly tenancyMode: 'local' | 'cloud';
   private readonly codingWorkspace?: { close(): Promise<void> };
 
   async start(): Promise<void> {
-    this.logger.info('Starting Jian Gateway');
+    log.info('Starting Jian Gateway');
     await this.database.migrate();
-    this.logger.info('Database migrations are up to date');
+    log.info('Database migrations are up to date');
     if (this.tenancyMode === 'local') await this.ensureLocalTenant.execute();
     await this.httpServer.start();
     for (const service of this.backgroundServices) await service.start();
     this.performanceMonitor.start();
-    this.logger.info('Jian Gateway started');
+    log.info('Jian Gateway started');
   }
 
   async stop(signal: NodeJS.Signals): Promise<void> {
     if (!this.shutdownPromise) {
-      this.logger.info('Stopping Jian Gateway', { signal });
+      log.info('Stopping Jian Gateway', { signal });
       this.shutdownPromise = this.httpServer
         .stop(signal)
         .finally(async () => {
@@ -79,7 +71,7 @@ export class JianGateway {
         .finally(() => this.performanceMonitor.stop())
         .finally(() => this.codingWorkspace?.close())
         .finally(() => this.database.close())
-        .then(() => this.logger.info('Jian Gateway stopped'));
+        .then(() => log.info('Jian Gateway stopped'));
     }
 
     await this.shutdownPromise;

@@ -1,16 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { imageProviders } from '../../../core/images/image-models.js';
-import { speechProviders } from '../../../core/media/speech-selection.js';
+import { imageProviders } from '#gateway/core/images/image-models.js';
+import { speechProviders } from '#gateway/core/media/speech-selection.js';
 import {
   type GatewayDefaults,
   InvalidGatewayDefaultError,
-} from '../../../core/settings/gateway-defaults.js';
-import { webSearchProviders } from '../../../core/web-search/web-search.js';
-import type { HttpController } from '../http-controller.js';
-import { httpError, tenantRouteErrorResponses } from '../schemas/common.js';
-import { liveVoiceDefault } from '../schemas/live-voice.js';
-import { providerKind } from '../schemas/llm.js';
+} from '#gateway/core/settings/gateway-defaults.js';
+import { webSearchProviders } from '#gateway/core/web-search/web-search.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import { httpError, tenantRouteErrorResponses } from '#gateway/platform/http/schemas/common.js';
+import { liveVoiceDefault } from '#gateway/platform/http/schemas/live-voice.js';
+import { providerKind } from '#gateway/platform/http/schemas/llm.js';
 
 const path = '/v1/settings/defaults';
 const defaults = z.strictObject({

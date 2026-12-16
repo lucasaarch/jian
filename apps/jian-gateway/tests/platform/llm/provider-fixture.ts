@@ -1,9 +1,9 @@
 import { vi } from 'vitest';
-import type { ProviderKind } from '../../../src/core/providers/provider.js';
-import type { JianDatabase } from '../../../src/platform/database/postgres-database.js';
-import { providers } from '../../../src/platform/database/schema.js';
-import { ProviderModelGatewayAdapter } from '../../../src/platform/llm/provider-model-gateway.js';
-import type { MasterKeyring } from '../../../src/platform/security/master-keyring.js';
+import type { ProviderKind } from '#gateway/core/providers/provider.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { providers } from '#gateway/platform/database/schema.js';
+import { ProviderModelGatewayAdapter } from '#gateway/platform/llm/provider-model-gateway.js';
+import type { MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 
 export function modelGatewayFixture(kind: ProviderKind, authMode: 'api' | 'subscription') {
   return new ProviderModelGatewayAdapter({
@@ -19,7 +19,7 @@ export function modelGatewayFixture(kind: ProviderKind, authMode: 'api' | 'subsc
             }),
           }),
         }),
-      } as unknown as JianDatabase,
+      } as unknown as LegacyJianDatabase,
     },
     masterKeyring: {
       decryptCredential: vi.fn(() => Buffer.from('synthetic-key')),

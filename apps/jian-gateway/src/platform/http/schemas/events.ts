@@ -3,7 +3,7 @@ import {
   gatewayEventActions,
   gatewayEventResources,
   gatewayRunNotices,
-} from '../../../core/events/gateway-events.js';
+} from '#gateway/core/events/gateway-events.js';
 
 const cursor = z.string().regex(/^(0|[1-9][0-9]*)$/);
 

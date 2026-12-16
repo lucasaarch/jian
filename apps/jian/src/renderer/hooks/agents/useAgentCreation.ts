@@ -4,7 +4,6 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { GatewayConnection } from '../../../shared/desktop';
 import type { IdentityDraft } from '../../lib/agents/identity';
 import { capitalizeAgentName } from '../../lib/agents/name';
-import { agentRoles } from '../../lib/agents/roles';
 import { defaultBot, encodeBot } from '../../lib/bot/descriptor';
 import { createAgentMutation } from '../../queries/agents';
 import { providersQuery } from '../../queries/providers';
@@ -25,7 +24,6 @@ export function useAgentCreation({
   const [draft, setDraft] = useState<IdentityDraft>(() => ({
     name: '',
     avatar: encodeBot(defaultBot),
-    roleId: null,
   }));
   const [providerBusy, setProviderBusy] = useState(false);
   const creating = useRef(false);
@@ -56,18 +54,16 @@ export function useAgentCreation({
     providers,
     busy,
     setProviderBusy,
-    canCreate: available && Boolean(name && draft.roleId),
+    canCreate: available && Boolean(name),
     selectGateway(gateway: GatewayConnection) {
       if (!busy && !creating.current) setDestination(gateway);
     },
     async submit() {
-      const role = agentRoles.find(({ id }) => id === draft.roleId);
-      if (!available || !role || !name || creating.current) return false;
+      if (!available || !name || creating.current) return false;
       creating.current = true;
       try {
         const agent = await create.mutateAsync({
           name,
-          role: role.id,
           instructions: null,
           avatar: draft.avatar,
         });

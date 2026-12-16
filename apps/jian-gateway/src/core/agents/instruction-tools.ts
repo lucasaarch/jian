@@ -1,9 +1,7 @@
 import { z } from 'zod';
-import { type RuntimeTool, toolInputSchema } from '../runtime/runtime-tools.js';
-import { InvalidAgentError } from './agent.js';
-import type { AgentRepository } from './ports.js';
-import { AgentNotFoundError } from './read-agents.js';
-import type { UpdateAgentUseCase } from './update-agent.js';
+import { type RuntimeTool, toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
+import { AgentNotFoundError, InvalidAgentError } from '#gateway/features/agents.js';
+import type { LegacyAgents } from '#gateway/platform/database/legacy-agents.js';
 
 const read = z.strictObject({});
 const update = z.strictObject({
@@ -38,8 +36,7 @@ function applyChange(current: string, { action, match, text }: z.infer<typeof up
 }
 
 export function instructionTools(
-  repository: Pick<AgentRepository, 'readInstructions'>,
-  updateAgent: UpdateAgentUseCase,
+  agents: Pick<LegacyAgents, 'readInstructions' | 'update'>,
   tenantId: string,
   id: string,
   signal?: AbortSignal,
@@ -49,16 +46,14 @@ export function instructionTools(
       spec: {
         name: 'read_instructions',
         description:
-          'Read your saved Instructions from Edit agent and their version. Excludes role defaults, memories and system prompts.',
+          'Read your saved Instructions from Edit agent and their version. The result contains the saved text and profile revision.',
         inputSchema: toolInputSchema(read),
       },
       async execute(input) {
         if (!read.safeParse(input).success) return { error: 'This tool takes no arguments.' };
         signal?.throwIfAborted();
         try {
-          return (
-            (await repository.readInstructions(tenantId, id)) ?? { error: 'Agent unavailable.' }
-          );
+          return (await agents.readInstructions(tenantId, id)) ?? { error: 'Agent unavailable.' };
         } catch {
           signal?.throwIfAborted();
           return { error: 'Could not read your instructions.' };
@@ -79,7 +74,7 @@ export function instructionTools(
         const { expectedVersion } = parsed.data;
         try {
           signal?.throwIfAborted();
-          const saved = await updateAgent.execute({
+          const saved = await agents.update({
             tenantId,
             id,
             changes(current, version) {

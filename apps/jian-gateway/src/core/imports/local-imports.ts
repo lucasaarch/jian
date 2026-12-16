@@ -1,4 +1,7 @@
-import { type OfficialPluginId, officialMcpConnection } from '../plugins/official-plugins.js';
+import {
+  type OfficialPluginId,
+  officialMcpConnection,
+} from '#gateway/core/plugins/official-plugins.js';
 
 export const localImportSources = ['codex', 'claude'] as const;
 export type LocalImportSource = (typeof localImportSources)[number];

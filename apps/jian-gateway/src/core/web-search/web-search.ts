@@ -1,7 +1,7 @@
-import type { LlmToolSpec } from '../llm/ports.js';
-import type { Logger } from '../ports/index.js';
-import type { RuntimeTool } from '../runtime/runtime-tools.js';
-import type { GatewayDefaultsStore } from '../settings/gateway-defaults.js';
+import type { LlmToolSpec } from '#gateway/core/llm/ports.js';
+import type { RuntimeTool } from '#gateway/core/runtime/runtime-tools.js';
+import type { GatewayDefaultsStore } from '#gateway/core/settings/gateway-defaults.js';
+import * as log from '#gateway/logger.js';
 
 export const webSearchProviders = ['tavily', 'brave'] as const;
 export type WebSearchProvider = (typeof webSearchProviders)[number];
@@ -52,23 +52,19 @@ export class WebSearch {
   private readonly store: WebSearchStore;
   private readonly defaults: Pick<GatewayDefaultsStore, 'read'>;
   private readonly gateway: WebSearchGateway;
-  private readonly logger: Pick<Logger, 'warn'>;
 
   constructor({
     webSearchStore,
     gatewayDefaultsStore,
     webSearchGateway,
-    logger,
   }: {
     webSearchStore: WebSearchStore;
     gatewayDefaultsStore: Pick<GatewayDefaultsStore, 'read'>;
     webSearchGateway: WebSearchGateway;
-    logger: Pick<Logger, 'warn'>;
   }) {
     this.store = webSearchStore;
     this.defaults = gatewayDefaultsStore;
     this.gateway = webSearchGateway;
-    this.logger = logger;
   }
 
   async status(tenantId: string) {
@@ -116,7 +112,7 @@ export class WebSearch {
           return { results: await this.gateway.search(connection, query, signal) };
         } catch {
           signal?.throwIfAborted();
-          this.logger.warn('Web search provider request failed', { provider: connection.provider });
+          log.warn('Web search provider request failed', { provider: connection.provider });
           return { error: 'The connected web search provider could not complete the search.' };
         }
       },

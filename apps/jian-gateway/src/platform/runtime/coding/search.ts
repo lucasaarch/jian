@@ -1,6 +1,6 @@
 import { glob } from 'node:fs/promises';
 import { matchesGlob } from 'node:path';
-import type { CodingInput } from '../../../core/runtime/coding-tools.js';
+import type { CodingInput } from '#gateway/core/runtime/coding-tools.js';
 import { runCommand } from './commands.js';
 import { type CodingPaths, openText, pathParts, privateName, searchExclusions } from './paths.js';
 

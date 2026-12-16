@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { modelResponse } from '../../../src/platform/http/schemas/llm.js';
+import { modelResponse } from '#gateway/platform/http/schemas/llm.js';
 import { modelGatewayFixture } from './provider-fixture.js';
 
 afterEach(() => vi.unstubAllGlobals());

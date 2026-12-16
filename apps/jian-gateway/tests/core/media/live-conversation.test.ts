@@ -1,15 +1,12 @@
 import { expect, it, vi } from 'vitest';
-import type { Agent } from '../../../src/core/agents/agent.js';
-import { CompleteChat, InvalidChatRequestError } from '../../../src/core/llm/complete-chat.js';
-import type { LlmConversationRepository } from '../../../src/core/llm/conversation-ports.js';
-import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import { StreamAgentTurn } from '../../../src/core/llm/stream-agent-turn.js';
-import type { LiveMessageContent } from '../../../src/core/media/live-call-history.js';
-import {
-  LiveConversation,
-  type LiveVoiceInput,
-} from '../../../src/core/media/live-conversation.js';
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
+import { CompleteChat, InvalidChatRequestError } from '#gateway/core/llm/complete-chat.js';
+import type { LlmConversationRepository } from '#gateway/core/llm/conversation-ports.js';
+import type { ProviderModelGateway } from '#gateway/core/llm/ports.js';
+import { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
+import type { LiveMessageContent } from '#gateway/core/media/live-call-history.js';
+import { LiveConversation, type LiveVoiceInput } from '#gateway/core/media/live-conversation.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
+import type { Agent } from '#gateway/features/agents.js';
 
 it('runs the agent’s skill and saves successive voice requests in the same conversation', async () => {
   const tenantId = 'voice-tenant';
@@ -19,7 +16,6 @@ it('runs the agent’s skill and saves successive voice requests in the same con
   const agent: Agent = {
     id: 'report-agent',
     name: 'Mira',
-    role: 'project-planner',
     instructions: '',
     avatar: null,
     archived: false,
@@ -126,7 +122,6 @@ it('runs the agent’s skill and saves successive voice requests in the same con
         yield { type: 'finish', reason: 'stop' };
       },
     },
-    logger: { warn() {} },
     liveVoiceGateway: {
       async connect(input) {
         session = input;

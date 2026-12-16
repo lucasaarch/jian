@@ -1,13 +1,13 @@
 import type { ZodTypeProvider } from '@fastify/type-provider-zod';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { availableBuiltinSkills } from '../../../core/skills/builtin-skills.js';
+import { availableBuiltinSkills } from '#gateway/core/skills/builtin-skills.js';
 import {
   type WorkspaceSkills,
   workspaceSkillAction,
-} from '../../../core/skills/workspace-skills.js';
-import type { HttpController } from '../http-controller.js';
-import { httpError, tenantRouteErrorResponses } from '../schemas/common.js';
+} from '#gateway/core/skills/workspace-skills.js';
+import type { HttpController } from '#gateway/platform/http/http-controller.js';
+import { httpError, tenantRouteErrorResponses } from '#gateway/platform/http/schemas/common.js';
 
 const version = z.number().int().positive();
 const availability = z.object({ name: z.string(), available: z.boolean() });

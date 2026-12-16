@@ -1,5 +1,5 @@
+import { replayRuntimeScenario } from '@bench/runtime-replay.js';
 import { expect, it } from 'vitest';
-import { replayRuntimeScenario } from '../../../bench/runtime-replay.js';
 
 it('checks outcomes and reports replay costs without transcript contents', async () => {
   const multi = await replayRuntimeScenario('multi-tool');

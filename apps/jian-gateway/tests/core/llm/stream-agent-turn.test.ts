@@ -1,19 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Agent } from '../../../src/core/agents/agent.js';
-import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
+import { CompleteChat } from '#gateway/core/llm/complete-chat.js';
 import type {
   LlmConversationRepository,
   StartedLlmTurn,
-} from '../../../src/core/llm/conversation-ports.js';
-import type { LlmEvent, ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import { StreamAgentTurn } from '../../../src/core/llm/stream-agent-turn.js';
-
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
+} from '#gateway/core/llm/conversation-ports.js';
+import type { LlmEvent, ProviderModelGateway } from '#gateway/core/llm/ports.js';
+import { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
+import type { Agent } from '#gateway/features/agents.js';
+import * as log from '#gateway/logger.js';
 
 const agent: Agent = {
   id: 'agent-1',
   name: 'Ada',
-  role: 'developer',
   instructions: 'Keep changes small.',
   avatar: null,
   archived: false,
@@ -56,7 +55,7 @@ describe('StreamAgentTurn', () => {
     ];
     const completeTurn = vi.fn().mockResolvedValue(undefined);
     const failTurn = vi.fn().mockResolvedValue(undefined);
-    const info = vi.fn();
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {});
     const readAgents = { find: vi.fn().mockResolvedValue(agent), list: vi.fn() };
     const providerModelGateway = {
       complete: vi.fn(),
@@ -78,7 +77,6 @@ describe('StreamAgentTurn', () => {
         },
       },
       generateConversationTitle: { saveInitial: async () => {} },
-      logger: { info },
       readAgents,
       completeChat,
       agentRuntime: new AgentRuntime(completeChat),

@@ -1,13 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { expect } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { LlmConversationRepository } from '../../../src/core/llm/conversation-ports.js';
-import type { ProviderRepository } from '../../../src/core/providers/ports.js';
-import type { ProvisionTenant } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
 async function openEvents(baseUrl: string, token: string, cursor?: string) {
   const abort = new AbortController();
@@ -47,18 +43,18 @@ async function openEvents(baseUrl: string, token: string, cursor?: string) {
 }
 
 export async function expectGatewayEvents(
-  writer: PostgresDatabase,
+  writer: LegacyDatabase,
   config: JianGatewayConfig,
 ): Promise<void> {
   // The HTTP gateway owns its database client and observes transactions from another connection.
-  const container = createJianContainer({
+  const app = createLegacyApp({
     ...config,
     TENANCY_MODE: 'cloud',
     CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-secret-long-enough',
     DATABASE_URL: `postgres://postgres:jian-local-only@127.0.0.1:${config.DATABASE_PORT}/jian`,
   });
-  const server = container.resolve<JianHttpServer>('httpServer');
-  const provision = container.resolve<ProvisionTenant>('provisionTenant');
+  const server = app.httpServer;
+  const provision = app.provisionTenant;
   const streams: Awaited<ReturnType<typeof openEvents>>[] = [];
 
   try {
@@ -150,7 +146,7 @@ export async function expectGatewayEvents(
     expect(await southResume.next()).toEqual({ type: 'ready', cursor: '2' });
     southResume.close();
 
-    const providers = container.resolve<ProviderRepository>('providerRepository');
+    const providers = app.providerRepository;
     const provider = await providers.connect({
       tenantId: south.tenantId,
       provider: 'openai',
@@ -176,7 +172,7 @@ export async function expectGatewayEvents(
       id: provider.id,
     });
 
-    const conversations = container.resolve<LlmConversationRepository>('conversationRepository');
+    const conversations = app.conversationRepository;
     const scope = { tenantId: south.tenantId, agentId: southAgent };
     const turn = await conversations.startTurn({
       ...scope,
@@ -309,11 +305,9 @@ export async function expectGatewayEvents(
       VALUES (${north.tenantId}, ${nextId}, 'Synthetic', '', '{}', '{}', '{}', 1)
     `);
     expect(await pruned.next()).toEqual({ ...first, cursor: '1030', id: nextId });
-    await server.stop('SIGTERM');
+    await app.gateway.stop('SIGTERM');
   } finally {
     for (const stream of streams) stream.close();
-    await server.stop('SIGTERM');
-    await container.resolve<PostgresDatabase>('database').close();
-    await container.dispose();
+    await app.gateway.stop('SIGTERM');
   }
 }

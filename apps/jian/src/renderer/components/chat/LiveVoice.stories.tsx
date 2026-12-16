@@ -8,7 +8,7 @@ import { useShellStore } from '../../stores/shellStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { WorkspaceShell } from '../workspace/WorkspaceShell';
 
-const agent = { id: 'voice-agent', name: 'Mira', avatar: null, role: 'developer' as const };
+const agent = { id: 'voice-agent', name: 'Mira', avatar: null };
 const otherAgent = { ...agent, id: 'other-agent', name: 'Basil' };
 const gatewayId = 'voice-fixture';
 const prefix = `/gateways/${gatewayId}/v1`;

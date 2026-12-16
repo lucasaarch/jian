@@ -5,11 +5,11 @@ import type {
   Schedule,
   ScheduleRun,
   ScheduleRunInput,
-} from '../../core/schedules/schedule.js';
-import { ScheduleLimitError } from '../../core/schedules/schedule.js';
-import type { ScheduleStore } from '../../core/schedules/store.js';
-import type { JianDatabase } from './postgres-database.js';
-import { agents, scheduleRuns, schedules, sessions } from './schema.js';
+} from '#gateway/core/schedules/schedule.js';
+import { ScheduleLimitError } from '#gateway/core/schedules/schedule.js';
+import type { ScheduleStore } from '#gateway/core/schedules/store.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { agents, scheduleRuns, schedules, sessions } from '#gateway/platform/database/schema.js';
 
 const toSchedule = (row: typeof schedules.$inferSelect): Schedule => ({
   id: row.id,
@@ -53,11 +53,11 @@ const toScheduleRun = (row: typeof scheduleRuns.$inferSelect): ScheduleRun => ({
 });
 
 export class PostgresScheduleStore implements ScheduleStore {
-  constructor({ database }: { database: { db: JianDatabase } }) {
+  constructor({ database }: { database: { db: LegacyJianDatabase } }) {
     this.db = database.db;
   }
 
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
 
   async agentExists(tenantId: string, agentId: string) {
     const [agent] = await this.db

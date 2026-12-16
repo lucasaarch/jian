@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { LlmToolSpec } from '../llm/ports.js';
+import type { LlmToolSpec } from '#gateway/core/llm/ports.js';
 import type { RuntimeToolCall } from './run-progress.js';
 import type { CatalogEntry } from './tool-catalog.js';
 

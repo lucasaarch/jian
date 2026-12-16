@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { LlmEvent } from '../../core/llm/ports.js';
-import { ContextBudgetError } from '../../core/runtime/context-budget.js';
+import type { LlmEvent } from '#gateway/core/llm/ports.js';
+import { ContextBudgetError } from '#gateway/core/runtime/context-budget.js';
 import type { BrowserRequest } from './browser-requests.js';
 import { modelUsage } from './schemas/llm.js';
 

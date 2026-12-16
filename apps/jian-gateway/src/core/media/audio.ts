@@ -1,6 +1,6 @@
-import type { Logger } from '../ports/index.js';
-import type { RuntimeTool } from '../runtime/runtime-tools.js';
-import type { GatewayDefaults } from '../settings/gateway-defaults.js';
+import type { RuntimeTool } from '#gateway/core/runtime/runtime-tools.js';
+import type { GatewayDefaults } from '#gateway/core/settings/gateway-defaults.js';
+import * as log from '#gateway/logger.js';
 import type { GeneratedMedia, GeneratedMediaStore, MediaTurnScope } from './generated-media.js';
 
 import {
@@ -59,7 +59,6 @@ export class ConversationAudio {
       gatewayDefaults: Pick<GatewayDefaults, 'audioAccount' | 'speech'>;
       audioGateway: AudioGateway;
       generatedAudioStore: GeneratedAudioStore;
-      logger: Pick<Logger, 'warn'>;
     },
   ) {}
 
@@ -113,7 +112,7 @@ export class ConversationAudio {
           return { audioId, message: 'The generated voice reply is attached to the conversation.' };
         } catch {
           signal?.throwIfAborted();
-          this.deps.logger.warn('Speech generation failed', { provider: selection.provider });
+          log.warn('Speech generation failed', { provider: selection.provider });
           return { error: 'Could not generate speech with the configured voice account.' };
         }
       },

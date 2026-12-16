@@ -6,10 +6,17 @@ import {
   groupPrompt,
   responders,
   type SendGroupInput,
-} from '../../core/communications/groups.js';
-import type { CommunicationRunner } from '../../core/communications/runner.js';
-import type { JianDatabase, PostgresDatabase } from './postgres-database.js';
-import { agents, agentGroups as groups, groupMessages as messages } from './schema.js';
+} from '#gateway/core/communications/groups.js';
+import type { CommunicationRunner } from '#gateway/core/communications/runner.js';
+import type {
+  LegacyDatabase,
+  LegacyJianDatabase,
+} from '#gateway/platform/database/legacy-database.js';
+import {
+  agents,
+  agentGroups as groups,
+  groupMessages as messages,
+} from '#gateway/platform/database/schema.js';
 
 const match = (tenantId: string, id: string) =>
   and(eq(groups.tenantId, tenantId), eq(groups.id, id));
@@ -19,8 +26,8 @@ const missing = () => new GroupError(404, 'Group not found.');
 function view({ id, name, agentIds, updatedAt }: typeof groups.$inferSelect) {
   return { id, name, agentIds, updatedAt: updatedAt.toISOString() };
 }
-type Tx = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
-async function recent(db: Tx | JianDatabase, tenantId: string, id: string, limit: number) {
+type Tx = Parameters<Parameters<LegacyJianDatabase['transaction']>[0]>[0];
+async function recent(db: Tx | LegacyJianDatabase, tenantId: string, id: string, limit: number) {
   const rows = await db
     .select()
     .from(messages)
@@ -50,12 +57,12 @@ function active(tx: Tx, tenantId: string, ids: string[]) {
 }
 
 export class PostgresGroups implements Groups {
-  private db: JianDatabase;
+  private db: LegacyJianDatabase;
   private run: CommunicationRunner;
   constructor({
     database,
     runCommunication,
-  }: { database: PostgresDatabase; runCommunication: CommunicationRunner }) {
+  }: { database: LegacyDatabase; runCommunication: CommunicationRunner }) {
     this.db = database.db;
     this.run = runCommunication;
   }
@@ -100,7 +107,7 @@ export class PostgresGroups implements Groups {
     await this.expire(this.db, tenantId, id);
     return { group: view(group), messages: await recent(this.db, tenantId, id, 500) };
   }
-  private expire(db: Tx | JianDatabase, tenantId: string, id: string) {
+  private expire(db: Tx | LegacyJianDatabase, tenantId: string, id: string) {
     return db
       .update(messages)
       .set({ status: 'failed' })

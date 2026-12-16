@@ -1,6 +1,6 @@
 import { readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, parse } from 'node:path';
-import type { CodingInput, CodingWorkspace } from '../../../core/runtime/coding-tools.js';
+import type { CodingInput, CodingWorkspace } from '#gateway/core/runtime/coding-tools.js';
 import { isCodexPatch } from './codex-patch.js';
 import { CodingProcesses, runCommand } from './commands.js';
 import { CodingPaths, openText, pathParts, privateName, searchExclusions } from './paths.js';

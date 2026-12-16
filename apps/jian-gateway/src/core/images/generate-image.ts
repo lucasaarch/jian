@@ -2,10 +2,10 @@ import type {
   GeneratedMedia,
   GeneratedMediaStore,
   MediaTurnScope,
-} from '../media/generated-media.js';
-import type { Logger } from '../ports/index.js';
-import type { RuntimeTool } from '../runtime/runtime-tools.js';
-import type { GatewayDefaults } from '../settings/gateway-defaults.js';
+} from '#gateway/core/media/generated-media.js';
+import type { RuntimeTool } from '#gateway/core/runtime/runtime-tools.js';
+import type { GatewayDefaults } from '#gateway/core/settings/gateway-defaults.js';
+import * as log from '#gateway/logger.js';
 import type { ImageGenerationSelection, ImageModel, ImageProvider } from './image-models.js';
 
 export type ImageTurnScope = MediaTurnScope;
@@ -52,7 +52,6 @@ export class GenerateImage {
       gatewayDefaults: Pick<GatewayDefaults, 'imageGenerationModel'>;
       imageGenerationGateway: ImageGenerationGateway;
       generatedImageStore: GeneratedImageStore;
-      logger: Pick<Logger, 'warn'>;
     },
   ) {}
 
@@ -89,7 +88,7 @@ export class GenerateImage {
           return { imageId, message: 'The generated image is attached to the conversation.' };
         } catch {
           signal?.throwIfAborted();
-          this.dependencies.logger.warn('Image generation failed', {
+          log.warn('Image generation failed', {
             provider: selection.provider,
           });
           return { error: 'Could not generate the image with the configured provider account.' };

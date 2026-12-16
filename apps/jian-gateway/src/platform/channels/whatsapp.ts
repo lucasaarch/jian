@@ -13,10 +13,10 @@ import type {
 import { and, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import pino from 'pino';
 import QRCode from 'qrcode';
-import { ChannelError, type Incoming } from '../../core/channels/channel.js';
-import type { Logger } from '../../core/ports/index.js';
-import { channelAuth, channelConnections, channels } from '../database/schema.js';
-import type { CipherEnvelope, MasterKeyring } from '../security/master-keyring.js';
+import { ChannelError, type Incoming } from '#gateway/core/channels/channel.js';
+import * as log from '#gateway/logger.js';
+import { channelAuth, channelConnections, channels } from '#gateway/platform/database/schema.js';
+import type { CipherEnvelope, MasterKeyring } from '#gateway/platform/security/master-keyring.js';
 import {
   type ChannelRow,
   type ChannelStore,
@@ -155,7 +155,6 @@ export class WhatsAppChannels {
   constructor(
     private readonly store: ChannelStore,
     private readonly keyring: MasterKeyring,
-    private readonly logger: Logger,
     private readonly archivePersonal: (
       channel: ChannelRow,
       message: PersonalMessage,
@@ -304,7 +303,7 @@ export class WhatsAppChannels {
       retryAt: retry ? Date.now() + retryMs : null,
     });
     if (saved)
-      this.logger.warn('WhatsApp connection failed', {
+      log.warn('WhatsApp connection failed', {
         channelId: channel.id,
         code,
         reason: message,
@@ -329,9 +328,7 @@ export class WhatsAppChannels {
           channel,
           state.generation,
           'Could not save WhatsApp linked device credentials.',
-        ).catch(() =>
-          this.logger.warn('Could not update linked device status', { channelId: channel.id }),
-        );
+        ).catch(() => log.warn('Could not update linked device status', { channelId: channel.id }));
       });
       return device.writes;
     };
@@ -392,7 +389,7 @@ export class WhatsAppChannels {
       writes: Promise.resolve(),
     };
     this.devices.set(channel.id, device);
-    this.logger.info('WhatsApp connection started', { channelId: channel.id });
+    log.info('WhatsApp connection started', { channelId: channel.id });
     socket.ev.on('creds.update', (update) => {
       Object.assign(saved.creds, update);
       if (this.devices.get(channel.id) === device) void write().catch(() => {});
@@ -410,7 +407,7 @@ export class WhatsAppChannels {
             qr: this.store.encryptPairingCode(channel, state.generation, qr),
             qrExpiresAt: Date.now() + 55_000,
           });
-          if (ready) this.logger.info('WhatsApp pairing QR ready', { channelId: channel.id });
+          if (ready) log.info('WhatsApp pairing QR ready', { channelId: channel.id });
         } else if (event.connection === 'open') {
           await write();
           const accountId = identity(socket.user?.id, lib) ?? null;
@@ -440,7 +437,7 @@ export class WhatsAppChannels {
             })
           ) {
             device.open = true;
-            this.logger.info('WhatsApp connected', { channelId: channel.id });
+            log.info('WhatsApp connected', { channelId: channel.id });
             await this.store.db
               .update(channels)
               .set({ address: accountId })
@@ -451,7 +448,7 @@ export class WhatsAppChannels {
           await device.writes.catch(() => {});
           const code = statusCode(event.lastDisconnect?.error);
           if (code === lib.DisconnectReason.loggedOut) {
-            this.logger.info('WhatsApp device logged out', { channelId: channel.id, code });
+            log.info('WhatsApp device logged out', { channelId: channel.id, code });
             await this.store.db.transaction(async (tx) => {
               const [retired] = await tx
                 .update(channelConnections)
@@ -496,7 +493,7 @@ export class WhatsAppChannels {
           channel,
           state.generation,
           'Could not update the WhatsApp connection.',
-        ).catch(() => this.logger.warn('Linked device update failed', { channelId: channel.id }));
+        ).catch(() => log.warn('Linked device update failed', { channelId: channel.id }));
       });
     });
     const archive = (messages: WAMessage[], names = new Map<string, string>()) => {
@@ -573,7 +570,7 @@ export class WhatsAppChannels {
           }
         }
       })().catch(() =>
-        this.logger.warn('Personal WhatsApp history could not be stored', {
+        log.warn('Personal WhatsApp history could not be stored', {
           channelId: channel.id,
         }),
       );
@@ -610,7 +607,7 @@ export class WhatsAppChannels {
           [...names.values()],
           this.owns(channel, state.generation),
         ).catch(() =>
-          this.logger.warn('Personal WhatsApp contact names could not be stored', {
+          log.warn('Personal WhatsApp contact names could not be stored', {
             channelId: channel.id,
           }),
         );
@@ -644,7 +641,7 @@ export class WhatsAppChannels {
             this.owns(channel, state.generation),
             snapshot ? state.updatedAt : undefined,
           ).catch(() =>
-            this.logger.warn('Personal WhatsApp chat state could not be stored', {
+            log.warn('Personal WhatsApp chat state could not be stored', {
               channelId: channel.id,
             }),
           );
@@ -661,7 +658,7 @@ export class WhatsAppChannels {
         'messaging-history.set',
         ({ messages, chats, contacts, lidPnMappings, syncType }) => {
           if (signal.aborted || this.devices.get(channel.id) !== device) return;
-          this.logger.info('Personal WhatsApp history batch received', {
+          log.info('Personal WhatsApp history batch received', {
             channelId: channel.id,
             syncType,
             chats: chats.length,
@@ -700,7 +697,7 @@ export class WhatsAppChannels {
             });
         }
       })().catch(() =>
-        this.logger.warn('A WhatsApp message could not be stored', { channelId: channel.id }),
+        log.warn('A WhatsApp message could not be stored', { channelId: channel.id }),
       );
     });
   }

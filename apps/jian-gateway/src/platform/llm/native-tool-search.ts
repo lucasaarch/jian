@@ -1,7 +1,7 @@
 import { anthropic } from '@ai-sdk/anthropic';
 import { openai } from '@ai-sdk/openai';
 import { APICallError, type AssistantModelMessage, type ModelMessage, type ToolSet } from 'ai';
-import type { ProviderKind } from '../../core/providers/provider.js';
+import type { ProviderKind } from '#gateway/core/providers/provider.js';
 
 const anthropicSearchName = 'tool_search_tool_bm25';
 const openAiSearchName = 'tool_search';

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { RuntimeTool } from '../runtime/runtime-tools.js';
-import { toolInputSchema } from '../runtime/runtime-tools.js';
+import type { RuntimeTool } from '#gateway/core/runtime/runtime-tools.js';
+import { toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
 import { scheduleCreateSchema, schedulePatchSchema } from './schedule.js';
 import type { Schedules } from './service.js';
 

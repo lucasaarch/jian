@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { GeneratedAudio } from '../../core/media/audio.js';
-import { speechLanguageName } from '../../core/media/speech-selection.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+import type { GeneratedAudio } from '#gateway/core/media/audio.js';
+import { speechLanguageName } from '#gateway/core/media/speech-selection.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const base = 'https://generativelanguage.googleapis.com/v1beta';
 const audioOutput = z.object({

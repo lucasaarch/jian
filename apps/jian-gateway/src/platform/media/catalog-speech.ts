@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { GeneratedAudio } from '../../core/media/audio.js';
-import { groqSpeechVoices, type SpeechSelection } from '../../core/media/speech-selection.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+import type { GeneratedAudio } from '#gateway/core/media/audio.js';
+import { groqSpeechVoices, type SpeechSelection } from '#gateway/core/media/speech-selection.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const openAiVoices = [
   'alloy',

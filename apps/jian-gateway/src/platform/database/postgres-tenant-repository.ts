@@ -1,26 +1,26 @@
 import { and, eq, isNull } from 'drizzle-orm';
-import type { NewAgent } from '../../core/agents/agent.js';
-import type { TenantRepository } from '../../core/tenancy/ports.js';
-import { insertAgent } from './postgres-agent-repository.js';
-import type { JianDatabase } from './postgres-database.js';
-import { agents, tenants, tenantTokens } from './schema.js';
+import type { TenantRepository } from '#gateway/core/tenancy/ports.js';
+import type { NewAgent } from '#gateway/features/agents.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { tenantTokens } from '#gateway/platform/database/schema.js';
+import { initializeLegacyTenantAgent } from './legacy-agents.js';
 
 export class PostgresTenantRepository implements TenantRepository {
-  constructor({ database }: { database: { db: JianDatabase } }) {
+  constructor({ database }: { database: { db: LegacyJianDatabase } }) {
     this.db = database.db;
   }
 
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
 
   async ensureLocalTenant(initialAgent: NewAgent): Promise<void> {
     await this.db.transaction((transaction) =>
-      initializeTenant(transaction, 'local', initialAgent),
+      initializeLegacyTenantAgent(transaction, 'local', initialAgent),
     );
   }
 
   async provision(tenantId: string, tokenHash: string, initialAgent: NewAgent): Promise<void> {
     await this.db.transaction(async (transaction) => {
-      await initializeTenant(transaction, tenantId, initialAgent);
+      await initializeLegacyTenantAgent(transaction, tenantId, initialAgent);
       // A tenant has one usable credential; retries rotate it instead of accumulating valid keys.
       await transaction
         .update(tenantTokens)
@@ -40,33 +40,4 @@ export class PostgresTenantRepository implements TenantRepository {
     if (!token) return null;
     return token.tenantId;
   }
-}
-
-async function initializeTenant(
-  transaction: Pick<JianDatabase, 'insert' | 'select' | 'update'>,
-  tenantId: string,
-  initialAgent: NewAgent,
-): Promise<void> {
-  await transaction.insert(tenants).values({ id: tenantId }).onConflictDoNothing();
-  // Serialize first-run setup and credential rotation for this tenant through commit.
-  const [tenant] = await transaction
-    .select({ agentSetupComplete: tenants.agentSetupComplete })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId))
-    .for('update');
-  if (!tenant) throw new Error('The tenant could not be initialized.');
-  if (tenant.agentSetupComplete) return;
-
-  const [existingAgent] = await transaction
-    .select({ id: agents.id })
-    .from(agents)
-    .where(eq(agents.tenantId, tenantId))
-    .limit(1);
-  if (!existingAgent) await insertAgent(transaction, tenantId, initialAgent);
-
-  // Keep the result separate from the agent, which the owner can rename or delete.
-  await transaction
-    .update(tenants)
-    .set({ agentSetupComplete: true })
-    .where(eq(tenants.id, tenantId));
 }

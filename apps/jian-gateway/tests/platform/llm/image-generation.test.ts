@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { ImageProvider } from '../../../src/core/images/image-models.js';
+import type { ImageProvider } from '#gateway/core/images/image-models.js';
 import { modelGatewayFixture } from './provider-fixture.js';
 
 const prompt = 'A watercolor of a garden.';

@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 import { generateText, type ModelMessage, type SystemModelMessage } from 'ai';
-import type { ChatUsage } from '../src/core/llm/ports.js';
-import { boundedFetch } from '../src/platform/http-client/bounded-fetch.js';
-import { ModelMetadata } from '../src/platform/llm/model-metadata.js';
-import { prepareCacheablePrompt } from '../src/platform/llm/prompt-cache.js';
+import type { ChatUsage } from '#gateway/core/llm/ports.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
+import { ModelMetadata } from '#gateway/platform/llm/model-metadata.js';
+import { prepareCacheablePrompt } from '#gateway/platform/llm/prompt-cache.js';
 
 async function main() {
   const provider = process.env.JIAN_BENCH_PROVIDER;

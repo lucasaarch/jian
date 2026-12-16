@@ -1,5 +1,5 @@
-import { AgentNotFoundError } from '../agents/read-agents.js';
-import type { SkillLibrary } from '../runtime/skill-library.js';
+import type { SkillLibrary } from '#gateway/core/runtime/skill-library.js';
+import { AgentNotFoundError } from '#gateway/features/agents.js';
 import { availableBuiltinSkills, builtinSkillNames } from './builtin-skills.js';
 import type { WorkspaceSkillStore, WorkspaceSkills } from './workspace-skills.js';
 

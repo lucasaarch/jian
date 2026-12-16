@@ -1,13 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import type { GeneratedImage } from '../../core/images/generate-image.js';
+import type { GeneratedImage } from '#gateway/core/images/generate-image.js';
 import {
   type ImageGenerationSelection,
   type ImageModel,
   type ImageProvider,
   imageModelPresets,
   supportsImageSelection,
-} from '../../core/images/image-models.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+} from '#gateway/core/images/image-models.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const openRouter = 'https://openrouter.ai/api/v1';
 const replicate = 'https://api.replicate.com/v1';

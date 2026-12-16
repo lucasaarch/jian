@@ -14,11 +14,11 @@ import {
   type ObjectiveChange,
   type Scope,
   type TurnScope,
-} from '../../core/autonomy/store.js';
-import type { JianDatabase } from './postgres-database.js';
-import { providers, type RunAutonomy, runs, sessions } from './schema.js';
+} from '#gateway/core/autonomy/store.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { providers, type RunAutonomy, runs, sessions } from '#gateway/platform/database/schema.js';
 
-type Transaction = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
+type Transaction = Parameters<Parameters<LegacyJianDatabase['transaction']>[0]>[0];
 type ConversationControl = Pick<
   typeof sessions.$inferSelect,
   'objective' | 'protection' | 'origin' | 'model'
@@ -225,9 +225,9 @@ function updateRun(
 }
 
 export class PostgresAutonomyStore implements AutonomyStore {
-  private readonly db: JianDatabase;
+  private readonly db: LegacyJianDatabase;
 
-  constructor({ database }: { database: { db: JianDatabase } }) {
+  constructor({ database }: { database: { db: LegacyJianDatabase } }) {
     this.db = database.db;
   }
 

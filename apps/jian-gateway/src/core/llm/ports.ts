@@ -1,4 +1,4 @@
-import type { ChatProviderKind as ProviderKind } from '../providers/provider.js';
+import type { ChatProviderKind as ProviderKind } from '#gateway/core/providers/provider.js';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';

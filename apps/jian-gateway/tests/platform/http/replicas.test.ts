@@ -1,10 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { asValue } from 'awilix';
 import { describe, expect, it } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { LiveConversation } from '../../../src/core/media/live-conversation.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
-import { tenantSlot } from '../../../src/platform/redis/slot-leases.js';
+import { tenantSlot } from '#gateway/platform/redis/slot-leases.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 import { reservePort, trackHttpServer } from './helpers.js';
 
 it('preserves the core-rust placement contract across rolling upgrades', () => {
@@ -23,54 +20,55 @@ describe.skipIf(!process.env.TEST_REDIS_URL)('Gateway replicas', () => {
     let voiceSignal: AbortSignal | undefined;
     async function start(name: string, track: ReturnType<typeof trackHttpServer>) {
       const port = await reservePort();
-      const container = createJianContainer({
-        HOST: '127.0.0.1',
-        PORT: port,
-        TENANCY_MODE: 'cloud',
-        LOG_LEVEL: 'silent',
-        DATABASE_DIR: './data/postgres',
-        DATABASE_PORT: 54321,
-        JIAN_REDIS_URL: process.env.TEST_REDIS_URL,
-        JIAN_REPLICA_URL: `http://127.0.0.1:${port}`,
-        JIAN_MASTER_KEY: master,
-        CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-secret-long-enough',
-      });
-      container.register({
-        resolveTenant: asValue({
-          execute: async (token: string) => (token.startsWith('fixture-') ? token.slice(8) : null),
-        }),
-        readGatewayCatalog: asValue({
-          execute: async () => ({
-            agents: { items: [{ id: randomUUID(), name, role: null, archived: false }], total: 1 },
-            providers: { items: [], total: 0 },
-          }),
-        }),
-        codexDeviceAuthenticator: asValue({
-          start: async () => ({
-            loginId: randomUUID(),
-            verificationUrl: 'https://example.com/device',
-            userCode: 'fixture',
-            intervalSeconds: 60,
-          }),
-          poll: async () => null,
-          forget: () => {},
-        }),
-        liveConversation: asValue<Pick<LiveConversation, 'connect'>>({
-          async connect({ signal }) {
-            voiceSignal = signal;
-            return {
-              audio: (data) => audio.push(data),
-              message: async (_id, content) => {
-                messages.push(content);
-                return { conversationId, delegated: false };
-              },
-              finish: async () => ({ conversationId }),
-            };
+      const { gateway, httpServer: server } = createLegacyApp(
+        {
+          HOST: '127.0.0.1',
+          PORT: port,
+          TENANCY_MODE: 'cloud',
+          DATABASE_DIR: './data/postgres',
+          DATABASE_PORT: 54321,
+          JIAN_REDIS_URL: process.env.TEST_REDIS_URL,
+          JIAN_REPLICA_URL: `http://127.0.0.1:${port}`,
+          JIAN_MASTER_KEY: master,
+          CLOUD_PROVISIONING_TOKEN: 'synthetic-provisioning-secret-long-enough',
+        },
+        {
+          resolveTenant: {
+            execute: async (token: string) =>
+              token.startsWith('fixture-') ? token.slice(8) : null,
           },
-        }),
-      });
-      const server = container.resolve<JianHttpServer>('httpServer');
-      track(server);
+          readGatewayCatalog: {
+            execute: async () => ({
+              agents: { items: [{ id: randomUUID(), name, archived: false }], total: 1 },
+              providers: { items: [], total: 0 },
+            }),
+          },
+          codexDeviceAuthenticator: {
+            start: async () => ({
+              loginId: randomUUID(),
+              verificationUrl: 'https://example.com/device',
+              userCode: 'fixture',
+              intervalSeconds: 60,
+            }),
+            poll: async () => null,
+            forget: () => {},
+          },
+          liveConversation: {
+            async connect({ signal }) {
+              voiceSignal = signal;
+              return {
+                audio: (data) => audio.push(data),
+                message: async (_id, content) => {
+                  messages.push(content);
+                  return { conversationId, delegated: false };
+                },
+                finish: async () => ({ conversationId }),
+              };
+            },
+          },
+        },
+      );
+      track(gateway);
       await server.start();
       const call = (
         path: string,
@@ -94,7 +92,7 @@ describe.skipIf(!process.env.TEST_REDIS_URL)('Gateway replicas', () => {
         expect(response.status).toBe(200);
         return (await response.json()).agents.items[0].name;
       };
-      return { call, catalog, stop: () => server.stop('SIGTERM') };
+      return { call, catalog, stop: () => gateway.stop('SIGTERM') };
     }
     return {
       first: () => start('first', trackFirst),

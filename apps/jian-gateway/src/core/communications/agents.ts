@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { ReadAgentsUseCase } from '../agents/read-agents.js';
-import { type RuntimeTool, toolInputSchema } from '../runtime/runtime-tools.js';
+import { type RuntimeTool, toolInputSchema } from '#gateway/core/runtime/runtime-tools.js';
+import type { Agents } from '#gateway/features/agents.js';
 import type { CommunicationRunner } from './runner.js';
 
 const target = z.strictObject({ agentId: z.uuid(), message: z.string().trim().min(1).max(8000) });
 
 export function peerTools(
-  agents: ReadAgentsUseCase,
+  agents: Pick<Agents, 'find' | 'list'>,
   run: CommunicationRunner,
   tenantId: string,
   agentId: string,
@@ -16,12 +16,12 @@ export function peerTools(
   const peers = async () =>
     (await agents.list(tenantId))
       .filter((peer) => !peer.archived && peer.id !== agentId)
-      .map(({ id, name, role }) => ({ id, name, role }));
+      .map(({ id, name }) => ({ id, name }));
   return [
     {
       spec: {
         name: 'list_agents',
-        description: 'List active colleagues on this gateway by ID, name and role.',
+        description: 'List the IDs and names of active colleagues on this gateway.',
         inputSchema: toolInputSchema(z.strictObject({})),
       },
       execute: async () => ({ agents: await peers() }),

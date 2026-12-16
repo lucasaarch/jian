@@ -1,15 +1,15 @@
-import type { ReadAgentsUseCase } from '../agents/read-agents.js';
 import type {
   CommunicationSource,
   OriginalAudio,
   SenderIdentity,
-} from '../communications/runner.js';
-import type { Logger } from '../ports/index.js';
-import type { ChatProviderKind as ProviderKind } from '../providers/provider.js';
-import type { AgentRuntime, ObserveInference } from '../runtime/agent-runtime.js';
-import type { DesktopBrowser } from '../runtime/browser-tools.js';
-import type { RuntimeToolName } from '../runtime/runtime-tools.js';
-import type { GatewayDefaults } from '../settings/gateway-defaults.js';
+} from '#gateway/core/communications/runner.js';
+import type { ChatProviderKind as ProviderKind } from '#gateway/core/providers/provider.js';
+import type { AgentRuntime, ObserveInference } from '#gateway/core/runtime/agent-runtime.js';
+import type { DesktopBrowser } from '#gateway/core/runtime/browser-tools.js';
+import type { RuntimeToolName } from '#gateway/core/runtime/runtime-tools.js';
+import type { GatewayDefaults } from '#gateway/core/settings/gateway-defaults.js';
+import type { Agents } from '#gateway/features/agents.js';
+import * as log from '#gateway/logger.js';
 import type { ChatSources } from './chat-sources.js';
 import { ArchivedAgentError, agentBehavior } from './complete-agent-chat.js';
 import { type CompleteChat, InvalidChatRequestError } from './complete-chat.js';
@@ -61,15 +61,13 @@ export class StreamAgentTurn {
     generateConversationTitle,
     agentRuntime,
     gatewayDefaults,
-    logger,
   }: {
-    readAgents: ReadAgentsUseCase;
+    readAgents: Pick<Agents, 'find' | 'list'>;
     completeChat: CompleteChat;
     conversationRepository: LlmConversationRepository;
     generateConversationTitle: Pick<GenerateConversationTitle, 'saveInitial'>;
     agentRuntime: AgentRuntime;
     gatewayDefaults: Pick<GatewayDefaults, 'conversationModel'>;
-    logger?: Pick<Logger, 'info'>;
   }) {
     this.readAgents = readAgents;
     this.completeChat = completeChat;
@@ -77,16 +75,14 @@ export class StreamAgentTurn {
     this.generateConversationTitle = generateConversationTitle;
     this.agentRuntime = agentRuntime;
     this.gatewayDefaults = gatewayDefaults;
-    this.logger = logger;
   }
 
-  private readonly readAgents: ReadAgentsUseCase;
+  private readonly readAgents: Pick<Agents, 'find' | 'list'>;
   private readonly agentRuntime: AgentRuntime;
   private readonly gatewayDefaults: Pick<GatewayDefaults, 'conversationModel'>;
   private readonly completeChat: CompleteChat;
   private readonly conversationRepository: LlmConversationRepository;
   private readonly generateConversationTitle: Pick<GenerateConversationTitle, 'saveInitial'>;
-  private readonly logger?: Pick<Logger, 'info'>;
 
   async start(
     request: RequestedAgentTurn,
@@ -324,7 +320,7 @@ export class StreamAgentTurn {
           channel: command.sender?.channel,
           contactThread: command.source === 'channel' && Boolean(command.sender),
         },
-        this.logger && observeInference,
+        observeInference,
         command.browser,
       );
       command.abortSignal?.throwIfAborted();
@@ -367,7 +363,7 @@ export class StreamAgentTurn {
       throw error;
     } finally {
       const end = finishedAt ?? performance.now();
-      this.logger?.info('Chat turn timing', {
+      log.info('Chat turn timing', {
         conversationId: started.conversationId,
         runId: started.runId,
         provider: command.provider,

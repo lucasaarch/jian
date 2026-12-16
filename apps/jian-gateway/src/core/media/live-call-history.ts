@@ -1,5 +1,5 @@
-import type { ConversationScope } from '../llm/conversation-ports.js';
-import type { ChatContentPart } from '../llm/ports.js';
+import type { ConversationScope } from '#gateway/core/llm/conversation-ports.js';
+import type { ChatContentPart } from '#gateway/core/llm/ports.js';
 
 export type LiveMessageContent =
   | string

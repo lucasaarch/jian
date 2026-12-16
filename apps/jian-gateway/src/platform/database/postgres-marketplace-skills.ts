@@ -3,12 +3,12 @@ import type {
   MarketplaceSkill,
   MarketplaceSkillStore,
   MarketplaceSource,
-} from '../../core/plugins/marketplace.js';
-import type { JianDatabase } from './postgres-database.js';
-import { skills as table } from './schema.js';
+} from '#gateway/core/plugins/marketplace.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { skills as table } from '#gateway/platform/database/schema.js';
 
 export class PostgresMarketplaceSkills implements MarketplaceSkillStore {
-  constructor(private readonly database: { db: JianDatabase }) {}
+  constructor(private readonly database: { db: LegacyJianDatabase }) {}
 
   async install(tenantId: string, source: MarketplaceSource, skills: MarketplaceSkill[]) {
     const byName = new Map(skills.map((skill) => [skill.name, skill]));

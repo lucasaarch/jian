@@ -6,49 +6,40 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { eq } from 'drizzle-orm';
 import { expect, it, vi } from 'vitest';
-import { ReadAgents } from '../../../src/core/agents/read-agents.js';
-import type { Channel, Contact } from '../../../src/core/channels/channel.js';
-import {
-  type CommunicationRunner,
-  communicationKey,
-} from '../../../src/core/communications/runner.js';
-import { CompleteChat } from '../../../src/core/llm/complete-chat.js';
-import type {
-  ChatStreamInput,
-  LlmEvent,
-  ProviderModelGateway,
-} from '../../../src/core/llm/ports.js';
-import { StreamAgentTurn } from '../../../src/core/llm/stream-agent-turn.js';
-import { AgentMemories } from '../../../src/core/memories/agent-memories.js';
-import { AgentRuntime } from '../../../src/core/runtime/agent-runtime.js';
-import { ProvisionTenant } from '../../../src/core/tenancy/provision-tenant.js';
-import { ResolveTenant } from '../../../src/core/tenancy/resolve-tenant.js';
-import { ChannelService } from '../../../src/platform/channels/channel-service.js';
-import { WebChannelTransports } from '../../../src/platform/channels/web-transports.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import { PostgresAgentRepository } from '../../../src/platform/database/postgres-agent-repository.js';
-import { PostgresAutonomyStore } from '../../../src/platform/database/postgres-autonomy-store.js';
-import { PostgresConversationFiles } from '../../../src/platform/database/postgres-conversation-files.js';
-import { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import { PostgresGeneratedMediaStore } from '../../../src/platform/database/postgres-generated-media-store.js';
-import { PostgresLlmConversationRepository } from '../../../src/platform/database/postgres-llm-conversation-repository.js';
-import { PostgresMemoryRepository } from '../../../src/platform/database/postgres-memory-repository.js';
-import { PostgresTenantRepository } from '../../../src/platform/database/postgres-tenant-repository.js';
-import { communicationRunner } from '../../../src/platform/database/run-communication.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import type { Channel, Contact } from '#gateway/core/channels/channel.js';
+import { type CommunicationRunner, communicationKey } from '#gateway/core/communications/runner.js';
+import { CompleteChat } from '#gateway/core/llm/complete-chat.js';
+import type { ChatStreamInput, LlmEvent, ProviderModelGateway } from '#gateway/core/llm/ports.js';
+import { StreamAgentTurn } from '#gateway/core/llm/stream-agent-turn.js';
+import { AgentMemories } from '#gateway/core/memories/agent-memories.js';
+import { AgentRuntime } from '#gateway/core/runtime/agent-runtime.js';
+import { ProvisionTenant } from '#gateway/core/tenancy/provision-tenant.js';
+import { ResolveTenant } from '#gateway/core/tenancy/resolve-tenant.js';
+import { ChannelService } from '#gateway/platform/channels/channel-service.js';
+import { WebChannelTransports } from '#gateway/platform/channels/web-transports.js';
+import { createLegacyAgents } from '#gateway/platform/database/legacy-agents.js';
+import { createLegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { PostgresAutonomyStore } from '#gateway/platform/database/postgres-autonomy-store.js';
+import { PostgresConversationFiles } from '#gateway/platform/database/postgres-conversation-files.js';
+import { PostgresGeneratedMediaStore } from '#gateway/platform/database/postgres-generated-media-store.js';
+import { PostgresLlmConversationRepository } from '#gateway/platform/database/postgres-llm-conversation-repository.js';
+import { PostgresMemoryRepository } from '#gateway/platform/database/postgres-memory-repository.js';
+import { PostgresTenantRepository } from '#gateway/platform/database/postgres-tenant-repository.js';
+import { communicationRunner } from '#gateway/platform/database/run-communication.js';
 import {
   channelAuth,
   channelConnections,
   providers,
   secrets,
-} from '../../../src/platform/database/schema.js';
-import { AutonomyController } from '../../../src/platform/http/controllers/autonomy-controller.js';
-import { ChannelsController } from '../../../src/platform/http/controllers/channels-controller.js';
-import { ConversationFilesController } from '../../../src/platform/http/controllers/conversation-files-controller.js';
-import { OpenAiChannelController } from '../../../src/platform/http/controllers/openai-channel-controller.js';
-import { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
-import { JianLogger } from '../../../src/platform/logging/jian-logger.js';
-import { MasterKeyring } from '../../../src/platform/security/master-keyring.js';
-import { JianTenantTokenCodec } from '../../../src/platform/tenancy/jian-tenant-token-codec.js';
+} from '#gateway/platform/database/schema.js';
+import { AutonomyController } from '#gateway/platform/http/controllers/autonomy-controller.js';
+import { ChannelsController } from '#gateway/platform/http/controllers/channels-controller.js';
+import { ConversationFilesController } from '#gateway/platform/http/controllers/conversation-files-controller.js';
+import { OpenAiChannelController } from '#gateway/platform/http/controllers/openai-channel-controller.js';
+import { JianHttpServer } from '#gateway/platform/http/jian-http-server.js';
+import { MasterKeyring } from '#gateway/platform/security/master-keyring.js';
+import { JianTenantTokenCodec } from '#gateway/platform/tenancy/jian-tenant-token-codec.js';
 import { embeddedDatabaseTimeout, reservePort } from './helpers.js';
 
 type LinkedSocket = {
@@ -113,17 +104,13 @@ it(
       TENANCY_MODE: 'cloud',
       CLOUD_PROVISIONING_TOKEN: 'synthetic-channel-provision-token',
       JIAN_MASTER_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-      LOG_LEVEL: 'silent',
     };
-    const logger = new JianLogger({ config });
-    const database = new PostgresDatabase({ config, logger });
+    const database = createLegacyDatabase(config);
     const repository = new PostgresTenantRepository({ database });
     const tokenCodec = new JianTenantTokenCodec();
     const auth = { tenantRepository: repository, tenantTokenCodec: tokenCodec };
     const turns = new PostgresLlmConversationRepository({ database });
-    const readAgents = new ReadAgents({
-      agentRepository: new PostgresAgentRepository({ database }),
-    });
+    const readAgents = createLegacyAgents(database.db);
     const memories = new AgentMemories({
       readAgents,
       memoryRepository: new PostgresMemoryRepository({ database }),
@@ -397,7 +384,6 @@ it(
       database,
       new MasterKeyring(config.JIAN_MASTER_KEY),
       runner,
-      logger,
       {
         transcribe: async (_tenant, input) =>
           input.mediaType === 'audio/ogg' &&
@@ -420,11 +406,10 @@ it(
 
     try {
       await database.migrate();
-      const provision = new ProvisionTenant({ ...auth, logger });
+      const provision = new ProvisionTenant({ ...auth });
       const owner = await provision.execute('fictionalowner');
       const outsider = await provision.execute('fictionaloutsider');
-      const agents = new PostgresAgentRepository({ database });
-      const [agent] = await agents.list(owner.tenantId);
+      const [agent] = await readAgents.list(owner.tenantId);
       if (!agent) throw new Error('The owner has no starter agent.');
       await server.start();
       service.start();
@@ -653,7 +638,7 @@ it(
       ).toBe(200);
       const resultPath = `${ingress}?messageId=${event.id}`;
       expect((await http(resultPath)).status).toBe(401);
-      const [outsiderAgent] = await agents.list(outsider.tenantId);
+      const [outsiderAgent] = await readAgents.list(outsider.tenantId);
       if (!outsiderAgent) throw new Error('The other tenant has no starter agent.');
       const anotherKey = await http(`/v1/agents/${outsiderAgent.id}/channels`, {
         token: outsider.token,

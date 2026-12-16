@@ -1,77 +1,67 @@
 import { randomUUID } from 'node:crypto';
-import { asValue } from 'awilix';
 import { expect, vi } from 'vitest';
-import { createJianContainer } from '../../../src/container.js';
-import type { ReadAgentsUseCase } from '../../../src/core/agents/read-agents.js';
-import { peerTools } from '../../../src/core/communications/agents.js';
-import type { Group, GroupHistory } from '../../../src/core/communications/groups.js';
-import type { CommunicationRunner } from '../../../src/core/communications/runner.js';
-import type { ProviderModelGateway } from '../../../src/core/llm/ports.js';
-import type { ProvisionTenantUseCase } from '../../../src/core/tenancy/provision-tenant.js';
-import type { JianGatewayConfig } from '../../../src/platform/config/config.js';
-import type { PostgresDatabase } from '../../../src/platform/database/postgres-database.js';
-import type { JianHttpServer } from '../../../src/platform/http/jian-http-server.js';
+import type { JianGatewayConfig } from '#gateway/config.js';
+import { peerTools } from '#gateway/core/communications/agents.js';
+import type { Group, GroupHistory } from '#gateway/core/communications/groups.js';
+import type { LegacyDatabase } from '#gateway/platform/database/legacy-database.js';
+import { createLegacyApp } from '../../../bin/legacy-app.js';
 
-export async function expectGroups(database: PostgresDatabase, config: JianGatewayConfig) {
-  const container = createJianContainer({
-    ...config,
-    TENANCY_MODE: 'cloud',
-    CLOUD_PROVISIONING_TOKEN: 'test-groups-provisioning-token-0000',
-  });
-  container.register('database', asValue(database));
-  vi.spyOn(
-    container.resolve<import('../../../src/core/settings/gateway-defaults.js').GatewayDefaults>(
-      'gatewayDefaults',
-    ),
-    'conversationModel',
-  ).mockResolvedValue({
+export async function expectGroups(database: LegacyDatabase, config: JianGatewayConfig) {
+  const app = createLegacyApp(
+    {
+      ...config,
+      TENANCY_MODE: 'cloud',
+      CLOUD_PROVISIONING_TOKEN: 'test-groups-provisioning-token-0000',
+    },
+    {
+      database,
+      providerModelGateway: {
+        listModels: async () => [],
+        async complete() {
+          throw new Error('Streaming only.');
+        },
+        async *stream({ messages, tools }) {
+          const body = JSON.stringify(messages);
+          const names = tools?.map((t) => t.name) ?? [];
+          if (body.includes('external-probe') && names.length)
+            throw new Error('External contact accessed owner tools.');
+          if (
+            names.some((n) =>
+              [
+                'ask_agent',
+                'send_contact_message',
+                'ask_user',
+                'spawn_subagent',
+                'workspace_skills',
+                'coding_workspace',
+              ].includes(n),
+            )
+          )
+            throw new Error('Unexpected delegation or external effect.');
+          yield {
+            type: 'text-delta',
+            text: body.includes('Message from')
+              ? 'peer-result'
+              : body.includes('external-probe')
+                ? 'contact-result'
+                : 'group-result',
+          };
+          yield { type: 'finish', reason: 'stop' };
+        },
+      },
+    },
+  );
+  vi.spyOn(app.gatewayDefaults, 'conversationModel').mockResolvedValue({
     provider: 'openai-compatible',
     modelId: 'synthetic-team',
     accountId: randomUUID(),
   });
-  container.register(
-    'providerModelGateway',
-    asValue<ProviderModelGateway>({
-      listModels: async () => [],
-      async complete() {
-        throw new Error('Streaming only.');
-      },
-      async *stream({ messages, tools }) {
-        const body = JSON.stringify(messages);
-        const names = tools?.map((t) => t.name) ?? [];
-        if (body.includes('external-probe') && names.length)
-          throw new Error('External contact accessed owner tools.');
-        if (
-          names.some((n) =>
-            [
-              'ask_agent',
-              'send_contact_message',
-              'ask_user',
-              'spawn_subagent',
-              'workspace_skills',
-              'coding_workspace',
-            ].includes(n),
-          )
-        )
-          throw new Error('Unexpected delegation or external effect.');
-        yield {
-          type: 'text-delta',
-          text: body.includes('Message from')
-            ? 'peer-result'
-            : body.includes('external-probe')
-              ? 'contact-result'
-              : 'group-result',
-        };
-        yield { type: 'finish', reason: 'stop' };
-      },
-    }),
-  );
-  const provision = container.resolve<ProvisionTenantUseCase>('provisionTenant');
+  const provision = app.provisionTenant;
   const owner = await provision.execute(`team${randomUUID().slice(0, 8)}`);
   const other = await provision.execute(`team${randomUUID().slice(0, 8)}`);
-  const agents = container.resolve<ReadAgentsUseCase>('readAgents');
-  const server = container.resolve<JianHttpServer>('httpServer');
-  const run = container.resolve<CommunicationRunner>('runCommunication');
+  const agents = app.readAgents;
+  const server = app.httpServer;
+  const run = app.runCommunication;
   const request = (path: string, method = 'GET', body?: unknown, token = owner.token) =>
     fetch(`${server.address}/v1${path}`, {
       method,
@@ -137,7 +127,6 @@ export async function expectGroups(database: PostgresDatabase, config: JianGatew
     expect((await request(route, 'DELETE')).status).toBe(204);
     expect((await request(route)).status).toBe(404);
   } finally {
-    await server.stop('SIGTERM');
-    await container.dispose();
+    await app.gateway.stop('SIGTERM');
   }
 }

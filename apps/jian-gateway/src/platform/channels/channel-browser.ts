@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
-import type { AgentScope } from '../../core/channels/channel.js';
-import type { ConversationScope } from '../../core/llm/conversation-ports.js';
-import type { BrowserReply, DesktopBrowser } from '../../core/runtime/browser-tools.js';
-import type { JianDatabase } from '../database/postgres-database.js';
-import { channelBrowserRequests as requests } from '../database/schema.js';
+import type { AgentScope } from '#gateway/core/channels/channel.js';
+import type { ConversationScope } from '#gateway/core/llm/conversation-ports.js';
+import type { BrowserReply, DesktopBrowser } from '#gateway/core/runtime/browser-tools.js';
+import type { LegacyJianDatabase } from '#gateway/platform/database/legacy-database.js';
+import { channelBrowserRequests as requests } from '#gateway/platform/database/schema.js';
 
 const scopeOf = ({ tenantId, agentId, conversationId }: ConversationScope) =>
   and(
@@ -17,7 +17,7 @@ const scopeOf = ({ tenantId, agentId, conversationId }: ConversationScope) =>
 // A channel has no initiating desktop stream. The active Inspector can claim each action
 // once, even when the channel worker and the desktop are connected to different replicas.
 export function channelBrowser(
-  db: JianDatabase,
+  db: LegacyJianDatabase,
   scope: AgentScope,
   signal?: AbortSignal,
 ): DesktopBrowser {
@@ -51,7 +51,7 @@ export function channelBrowser(
   };
 }
 
-export async function claimBrowser(db: JianDatabase, scope: ConversationScope) {
+export async function claimBrowser(db: LegacyJianDatabase, scope: ConversationScope) {
   const where = and(
     scopeOf(scope),
     eq(requests.claimed, false),
@@ -71,7 +71,7 @@ export async function claimBrowser(db: JianDatabase, scope: ConversationScope) {
 }
 
 export async function answerBrowser(
-  db: JianDatabase,
+  db: LegacyJianDatabase,
   scope: ConversationScope,
   id: string,
   reply: BrowserReply,
@@ -92,6 +92,6 @@ export async function answerBrowser(
   return Boolean(row);
 }
 
-export async function clearExpiredBrowserRequests(db: JianDatabase) {
+export async function clearExpiredBrowserRequests(db: LegacyJianDatabase) {
   await db.delete(requests).where(lt(requests.expiresAt, sql`now()`));
 }

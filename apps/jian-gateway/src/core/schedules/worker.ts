@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { CommunicationRunner } from '../communications/runner.js';
-import type { Logger } from '../ports/index.js';
+import type { CommunicationRunner } from '#gateway/core/communications/runner.js';
+import * as log from '#gateway/logger.js';
 import {
   type ClaimedScheduleRun,
   scheduleLeaseHeartbeatMs,
@@ -35,7 +35,6 @@ export class ScheduleWorker {
     private readonly schedules: Schedules,
     private readonly store: ScheduleStore,
     private readonly runner: CommunicationRunner,
-    private readonly logger: Pick<Logger, 'warn'>,
     private readonly clock: () => number = Date.now,
   ) {
     schedules.setWakeWorker(() => this.wake());
@@ -75,7 +74,7 @@ export class ScheduleWorker {
         );
         await Promise.all(jobs.map((job) => this.execute(job, signal)));
       } catch {
-        if (!signal.aborted) this.logger.warn('Schedule worker pass failed');
+        if (!signal.aborted) log.warn('Schedule worker pass failed');
       }
       if (!signal.aborted) await this.wait(signal);
     }

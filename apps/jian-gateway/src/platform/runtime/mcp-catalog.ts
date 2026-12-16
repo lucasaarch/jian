@@ -7,17 +7,17 @@ import type {
   HttpMcpConnection,
   McpConnection,
   StdioMcpConnection,
-} from '../../core/imports/local-imports.js';
-import { repositoryName } from '../../core/llm/chat-sources.js';
-import { type OfficialPluginId, officialPlugins } from '../../core/plugins/official-plugins.js';
-import type { Logger } from '../../core/ports/index.js';
+} from '#gateway/core/imports/local-imports.js';
+import { repositoryName } from '#gateway/core/llm/chat-sources.js';
+import { type OfficialPluginId, officialPlugins } from '#gateway/core/plugins/official-plugins.js';
 import type {
   CatalogEntry,
   RuntimeToolCatalog,
   ToolCatalogSession,
-} from '../../core/runtime/tool-catalog.js';
-import { LOCAL_TENANT_ID } from '../../core/tenancy/tenant.js';
-import { boundedFetch } from '../http-client/bounded-fetch.js';
+} from '#gateway/core/runtime/tool-catalog.js';
+import { LOCAL_TENANT_ID } from '#gateway/core/tenancy/tenant.js';
+import * as log from '#gateway/logger.js';
+import { boundedFetch } from '#gateway/platform/http-client/bounded-fetch.js';
 
 const CONNECT_MS = 8_000;
 const CALL_MS = 15_000;
@@ -106,7 +106,6 @@ export class McpCatalog implements RuntimeToolCatalog {
     private readonly connections: {
       listConnections(tenantId: string, account?: string): Promise<McpConnection[]>;
     },
-    private readonly logger: Logger,
     private readonly tenancyMode: 'local' | 'cloud',
   ) {}
 
@@ -222,7 +221,7 @@ export class McpCatalog implements RuntimeToolCatalog {
               : httpTransport(server, signal),
           name: 'Jian Gateway',
           onUncaughtError: () => {
-            this.logger.debug('MCP transport event failed', { tenantId, server: server.name });
+            log.debug('MCP transport event failed', { tenantId, server: server.name });
           },
           initializationOptions: { signal: bound },
           maxRetries: 0,
@@ -264,7 +263,7 @@ export class McpCatalog implements RuntimeToolCatalog {
       } catch {
         await client?.close().catch(() => {});
         if (!signal?.aborted)
-          this.logger.warn('MCP catalog unavailable', { tenantId, server: server.name });
+          log.warn('MCP catalog unavailable', { tenantId, server: server.name });
         return [];
       }
     };
@@ -296,7 +295,7 @@ export class McpCatalog implements RuntimeToolCatalog {
             tool.bearerToken,
             options?.mode === 'program' ? MAX_PROGRAM_RESULT_BYTES : MAX_RESULT_BYTES,
           );
-          this.logger.debug('MCP call completed', {
+          log.debug('MCP call completed', {
             tenantId,
             tool: tool.entry.id,
             durationMs: Math.round(performance.now() - start),
@@ -305,7 +304,7 @@ export class McpCatalog implements RuntimeToolCatalog {
           return result;
         } catch {
           signal?.throwIfAborted();
-          this.logger.warn('MCP tool did not return a result', { tenantId, tool: tool.entry.id });
+          log.warn('MCP tool did not return a result', { tenantId, tool: tool.entry.id });
           return {
             output: {
               error: 'The MCP call outcome is unknown. Verify it before retrying the action.',
