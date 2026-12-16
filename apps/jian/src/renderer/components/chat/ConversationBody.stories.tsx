@@ -2,6 +2,7 @@ import type { GetConversationResponse } from '@jian/protocol';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
+import { thinkingStatus } from '../../lib/chat/activity';
 import { historyRows } from '../../lib/chat/messages';
 import { turnRows } from '../../lib/chat/turnRows';
 import { ConversationBody } from './ConversationBody';
@@ -35,6 +36,17 @@ export default meta;
 const savedAt = '2026-09-02T10:00:14.000Z';
 const searchPreamble = 'I will look for gardening guides.';
 const searchAnswer = 'Here are the guides I found.';
+
+export const Thinking: StoryObj<typeof meta> = {
+  tags: ['!test'],
+  args: {
+    messages: [
+      { id: 'prompt', role: 'user', text: 'Find spring gardening guides.' },
+      ...turnRows({ id: 'live', text: '', calls: [], live: true, status: thinkingStatus }),
+    ],
+  },
+};
+
 const saved: GetConversationResponse = [
   {
     id: 'prompt',

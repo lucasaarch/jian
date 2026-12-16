@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { transcribeAttachment } from '../../api/audio';
 import { LocalGatewayUnavailableError } from '../../api/errors';
 import { llmApi } from '../../api/llm';
+import { thinkingStatus } from '../../lib/chat/activity';
 import {
   addAttachments,
   attachmentContent,
@@ -317,7 +318,7 @@ export function useAgentConversation(
         ? 'Reconnecting…'
         : talking || usingTool || live?.streaming === false
           ? ''
-          : 'Thinking…'
+          : thinkingStatus
       : '';
   const working = turn.isPending || active || status === 'running' || Boolean(control.data?.runId);
   const canSubmitControl = !archived && !control.pending && Boolean(control.data?.runId);

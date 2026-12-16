@@ -1,4 +1,12 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { thinkingStatus } from '../../lib/chat/activity';
+import { ShinyText } from '../ui/ShinyText';
+
+export function ConversationStatusLabel({ status }: { status: string }) {
+  if (status !== thinkingStatus) return status;
+
+  return <ShinyText text={status} color="var(--muted)" shineColor="var(--ink)" />;
+}
 
 export function ConversationStatus({
   status,
@@ -24,7 +32,7 @@ export function ConversationStatus({
             exit={{ opacity: 0 }}
             transition={{ duration: still ? 0 : 0.14 }}
           >
-            {status}
+            <ConversationStatusLabel status={status} />
           </motion.p>
         ) : null}
       </AnimatePresence>

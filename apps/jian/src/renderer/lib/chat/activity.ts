@@ -1,5 +1,7 @@
 import type { LlmStreamEvent } from '@jian/protocol';
 
+export const thinkingStatus = 'Thinking';
+
 type ToolEvent = Extract<LlmStreamEvent, { type: 'tool-call' | 'tool-result' }>;
 
 export interface ToolActivity {

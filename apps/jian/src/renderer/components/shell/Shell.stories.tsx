@@ -391,14 +391,16 @@ export const ComposerClearsOnSend: Story = {
       );
     try {
       await emit({ type: 'conversation', conversationId: 'fixture-chat' });
+      const log = within(screen.getByRole('log', { name: 'Conversation' }));
+      await expect(await log.findByRole('status')).not.toBeEmptyDOMElement();
       await emit({ type: 'text-delta', text: 'I will look that up.' });
+      await waitFor(() => expect(log.queryByRole('status')).not.toBeInTheDocument());
       await emit({
         type: 'tool-call',
         toolName: 'call_mcp_tool',
         toolCallId: 'search-one',
         input: { id: 'research:web_search', arguments: { query: 'Spring flowers' } },
       });
-      const log = within(screen.getByRole('log', { name: 'Conversation' }));
       await log.findByRole('status');
       await expect(
         screen.queryByRole('region', { name: 'Conversation agent' }),

@@ -1,0 +1,33 @@
+@property --jian-shine-position {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: -500%;
+}
+
+.shiny-text {
+  display: inline-block;
+  position: relative;
+}
+
+.shiny-text__glow {
+  display: none;
+  position: absolute;
+  inset: 0;
+  filter: blur(0.14em);
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .shiny-text:not([data-disabled]),
+  .shiny-text:not([data-disabled]) .shiny-text__glow {
+    background: var(--jian-shine-layers) currentColor;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .shiny-text:not([data-disabled]) .shiny-text__glow {
+    display: block;
+    background-color: transparent;
+  }
+}

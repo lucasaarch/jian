@@ -18,6 +18,7 @@ import {
 } from '../../lib/chat/activity';
 import type { ConversationRow } from '../../lib/chat/turnRows';
 import { Disclosure } from '../ui/Disclosure';
+import { ConversationStatusLabel } from './ConversationStatus';
 
 const MAX_RESULT_LENGTH = 12_000;
 const activityLine =
@@ -107,7 +108,7 @@ export function ConversationTurnActivity({
         <LoaderCircle size={14} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" />
       ) : null}
       <span role="status" className="truncate" title={pending?.query}>
-        {progress}
+        <ConversationStatusLabel status={progress} />
       </span>
     </>
   ) : null;
