@@ -15,7 +15,8 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifySchema } from 'fastify';
 import { z } from 'zod';
-import type { JianDatabase } from '#gateway/database.js';
+import type { JianDatabase, JianTransaction } from '#gateway/database.js';
+import { recordGatewayChange } from '#gateway/features/events.js';
 import * as log from '#gateway/logger.js';
 import {
   errorResponseSchema,
@@ -78,7 +79,13 @@ export function createAgents(db: JianDatabase) {
     const row = await db.transaction(async (transaction) => {
       // The Cloud owns the tenant identity. Persist its ID locally when it first owns a profile.
       await transaction.insert(tenants).values({ id: tenantId }).onConflictDoNothing();
-      return insertAgent(transaction, tenantId, normalized);
+      const agent = await insertAgent(transaction, tenantId, normalized);
+      await recordGatewayChange(transaction, tenantId, {
+        resource: 'agents',
+        action: 'created',
+        id: agent.id,
+      });
+      return agent;
     });
     log.info('Agent created', { agentId: row.id });
     return toAgent(row);
@@ -134,6 +141,11 @@ export function createAgents(db: JianDatabase) {
         .where(where)
         .returning();
       if (!row) throw new AgentNotFoundError();
+      await recordGatewayChange(transaction, tenantId, {
+        resource: 'agents',
+        action: 'updated',
+        id,
+      });
 
       return toAgent(row);
     });
@@ -144,11 +156,18 @@ export function createAgents(db: JianDatabase) {
 
   /** Permanently delete an agent scoped to its tenant. */
   async function remove({ tenantId, id }: AgentTarget): Promise<void> {
-    const [deleted] = await db
-      .delete(agents)
-      .where(agentById(tenantId, id))
-      .returning({ id: agents.id });
-    if (!deleted) throw new AgentNotFoundError();
+    await db.transaction(async (transaction) => {
+      const [deleted] = await transaction
+        .delete(agents)
+        .where(agentById(tenantId, id))
+        .returning({ id: agents.id });
+      if (!deleted) throw new AgentNotFoundError();
+      await recordGatewayChange(transaction, tenantId, {
+        resource: 'agents',
+        action: 'deleted',
+        id,
+      });
+    });
     log.info('Agent deleted', { agentId: id });
   }
 
@@ -282,7 +301,7 @@ async function insertAgent(
  * and the setup flag in the caller's transaction.
  */
 export async function initializeTenantAgent(
-  transaction: Pick<JianDatabase, 'insert' | 'select' | 'update'>,
+  transaction: JianTransaction,
   tenantId: string,
   initialAgent: NewAgent = defaultAgent,
 ): Promise<void> {
@@ -292,7 +311,7 @@ export async function initializeTenantAgent(
     .select({ agentSetupComplete: tenants.agentSetupComplete })
     .from(tenants)
     .where(eq(tenants.id, tenantId))
-    .for('update');
+    .for('no key update');
   if (!tenant) throw new Error('The tenant could not be initialized.');
   if (tenant.agentSetupComplete) return;
 
@@ -301,7 +320,14 @@ export async function initializeTenantAgent(
     .from(agents)
     .where(eq(agents.tenantId, tenantId))
     .limit(1);
-  if (!existingAgent) await insertAgent(transaction, tenantId, initialAgent);
+  if (!existingAgent) {
+    const agent = await insertAgent(transaction, tenantId, initialAgent);
+    await recordGatewayChange(transaction, tenantId, {
+      resource: 'agents',
+      action: 'created',
+      id: agent.id,
+    });
+  }
 
   // Keep the result separate from the agent, which the owner can rename or delete.
   await transaction

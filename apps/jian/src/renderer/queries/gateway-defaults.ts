@@ -11,11 +11,12 @@ import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { gatewayRequest, readJson } from '../api/client';
 import { gatewayKey } from './gateway';
 
-const defaultsKey = (gatewayId: string) => [...gatewayKey(gatewayId), 'defaults'] as const;
+export const gatewayDefaultsKey = (gatewayId: string) =>
+  [...gatewayKey(gatewayId), 'defaults'] as const;
 
 export function gatewayDefaultsQuery(gatewayId: string) {
   return queryOptions({
-    queryKey: defaultsKey(gatewayId),
+    queryKey: gatewayDefaultsKey(gatewayId),
     queryFn: ({ signal }) => readJson(getGatewayDefaults(gatewayRequest(gatewayId, signal))),
     staleTime: 30_000,
     retry: false,
@@ -27,15 +28,15 @@ export function updateGatewayDefaultsMutation(client: QueryClient, gatewayId: st
     mutationFn: (body: UpdateGatewayDefaultsData['body']) =>
       readJson(updateGatewayDefaults({ ...gatewayRequest(gatewayId), body })),
     onSuccess: (defaults: GetGatewayDefaultsResponse) => {
-      client.setQueryData(defaultsKey(gatewayId), defaults);
-      void client.invalidateQueries({ queryKey: [...defaultsKey(gatewayId), 'agent'] });
+      client.setQueryData(gatewayDefaultsKey(gatewayId), defaults);
+      void client.invalidateQueries({ queryKey: [...gatewayDefaultsKey(gatewayId), 'agent'] });
     },
   };
 }
 
 export function agentDefaultsQuery(gatewayId: string, agentId: string) {
   return queryOptions({
-    queryKey: [...defaultsKey(gatewayId), 'agent', agentId],
+    queryKey: [...gatewayDefaultsKey(gatewayId), 'agent', agentId],
     queryFn: ({ signal }) =>
       readJson(
         getAgentDefaults({

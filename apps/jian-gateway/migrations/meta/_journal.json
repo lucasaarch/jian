@@ -29,6 +29,20 @@
       "when": 1797386258660,
       "tag": "0003_typical_serpent_society",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797387542843,
+      "tag": "0004_flaky_sprite",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797387543253,
+      "tag": "0005_chief_husk",
+      "breakpoints": true
     }
   ]
 }

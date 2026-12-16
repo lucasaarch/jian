@@ -30,6 +30,7 @@ type EmbeddedConfig = { directory: string; port: number };
 type BundledPostgres = ReturnType<typeof createBundledPostgres>;
 
 export type JianDatabase = ReturnType<typeof drizzle<typeof schema>>;
+export type JianTransaction = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
 export type Database = ReturnType<typeof createDatabase>;
 
 const migrationLock = 4_021_959_221;
@@ -426,7 +427,7 @@ async function recoverEmbeddedServer(
 
 // Gateway event notifications
 
-const eventChannel = 'jian_gateway_changes';
+export const gatewayEventChannel = 'jian_gateway_changes';
 const reconnectDelayMs = 2_000;
 
 /**
@@ -464,7 +465,7 @@ function createEventListener(connectionString: string) {
     client.on('error', disconnect);
     client.on('end', disconnect);
     client.on('notification', (message) => {
-      if (listeningClient !== client || message.channel !== eventChannel || !message.payload)
+      if (listeningClient !== client || message.channel !== gatewayEventChannel || !message.payload)
         return;
       for (const wake of subscribers.get(message.payload) ?? []) wake();
     });
@@ -472,7 +473,7 @@ function createEventListener(connectionString: string) {
     try {
       await client.connect();
       if (listeningClient !== client) return;
-      await client.query(`LISTEN ${eventChannel}`);
+      await client.query(`LISTEN ${gatewayEventChannel}`);
       for (const listeners of subscribers.values()) {
         for (const wake of listeners) wake();
       }

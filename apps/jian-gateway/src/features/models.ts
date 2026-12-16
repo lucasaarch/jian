@@ -1,9 +1,12 @@
 /**
- * Lists available chat and image models for a tenant's active provider accounts.
- * Vendors control availability. The public metadata catalog supplements limits,
- * capabilities, and pricing where vendors omit them. Every listing checks ownership
- * before consulting the process cache, and credential changes invalidate cached
- * results on all replicas through the persisted credential version.
+ * Serves model catalogs to the Desktop's composer and settings. Chat models come
+ * from the selected account's provider. A public catalog fills in missing limits,
+ * capabilities and prices for known providers. Image models come from a maintained
+ * list, except OpenRouter, which supplies its own account-authenticated catalog.
+ *
+ * Check tenant ownership and account activation before reading the process cache.
+ * Cache entries use the persisted credential version so a reconnect on one replica
+ * invalidates the previously cached models on the others.
  */
 import { z } from 'zod';
 import type { JianGatewayConfig } from '#gateway/config.js';
@@ -20,6 +23,8 @@ import {
   type RouteHandler,
   tenantRouteErrorResponses,
 } from '#gateway/routes.js';
+
+// Catalog contracts and provider configuration
 
 const modelResponse = z.object({
   id: z.string(),
@@ -40,7 +45,12 @@ type Model = z.infer<typeof modelResponse>;
 type ChatProvider = z.infer<typeof chatModelProviders>;
 type ConnectedAccount = Awaited<ReturnType<ReturnType<typeof createProviders>['select']>>;
 const modelCacheTtlMs = 5 * 60_000;
+const modelCacheLimit = 64;
 const metadataUrl = new URL('https://models.dev/api.json');
+const metadataTtlMs = 4 * 60 * 60_000;
+const metadataRetryMs = 60_000;
+const maxCatalogPages = 10;
+const maxCatalogModels = 1000;
 
 const apiBases: Record<Exclude<ChatProvider, 'openai-compatible'>, string> = {
   openai: 'https://api.openai.com/v1',
@@ -51,7 +61,7 @@ const apiBases: Record<Exclude<ChatProvider, 'openai-compatible'>, string> = {
   xai: 'https://api.x.ai/v1',
 };
 
-const imageProviders = z.enum(['openai', 'google', 'xai', 'openrouter', 'replicate']);
+export const imageProviders = z.enum(['openai', 'google', 'xai', 'openrouter', 'replicate']);
 type ImageProvider = z.infer<typeof imageProviders>;
 const imageModel = z.object({ id: z.string(), label: z.string() });
 const imagePresets: Record<Exclude<ImageProvider, 'openrouter'>, z.infer<typeof imageModel>[]> = {
@@ -110,6 +120,8 @@ const fastModels: Partial<Record<ChatProvider, readonly string[]>> = {
   anthropic: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-mythos-5-2'],
 };
 
+// Tenant-facing catalog operations
+
 export function createModels(
   accounts: ReturnType<typeof createProviders>,
   tenancyMode: JianGatewayConfig['TENANCY_MODE'],
@@ -118,51 +130,62 @@ export function createModels(
   let metadata: { expiresAt: number; value: MetadataCatalog } | undefined;
   let loadingMetadata: Promise<MetadataCatalog> | undefined;
 
-  function getMetadata() {
-    if (metadata && metadata.expiresAt > Date.now()) return Promise.resolve(metadata.value);
-    loadingMetadata ??= (async () => {
-      try {
-        const value = metadataCatalog.parse(
-          await providerJson(metadataUrl, { signal: AbortSignal.timeout(5_000) }),
-        );
-        metadata = { expiresAt: Date.now() + 4 * 60 * 60_000, value };
-        return value;
-      } catch {
-        metadata = { expiresAt: Date.now() + 60_000, value: {} };
-        return metadata.value;
-      } finally {
-        loadingMetadata = undefined;
-      }
-    })();
+  async function loadMetadata() {
+    try {
+      const payload = await providerJson(metadataUrl, { signal: AbortSignal.timeout(5_000) });
+      const value = metadataCatalog.parse(payload);
+      metadata = { expiresAt: Date.now() + metadataTtlMs, value };
+      return value;
+    } catch {
+      // Provider models are usable without enrichment. Retry metadata sooner after a failure.
+      metadata = { expiresAt: Date.now() + metadataRetryMs, value: {} };
+      return metadata.value;
+    }
+  }
+
+  async function getMetadata() {
+    if (metadata && metadata.expiresAt > Date.now()) return metadata.value;
+    loadingMetadata ??= loadMetadata().finally(() => {
+      loadingMetadata = undefined;
+    });
     return loadingMetadata;
   }
 
-  async function listChat(tenantId: string, provider: ChatProvider, id?: string) {
-    const account = await accounts.select(tenantId, provider, id);
-    const cacheKey = `${account.id}:${account.credentialVersion}`;
-    const cached = catalogs.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) return cached.models;
-
-    let key = cacheKey;
-    let rows: Model[];
+  async function fetchChatCatalog(provider: ChatProvider, account: ConnectedAccount) {
     if (provider === 'openai' && account.mode === 'subscription') {
       const { token, version } = await accounts.refreshCodex(account, refreshCodexCredential);
-      rows = await listCodexModels(token);
-      key = `${account.id}:${version}`;
-    } else {
-      const credential = await accounts.openCredential(account);
-      rows = await listApiModels(provider, account, credential, tenancyMode === 'cloud');
+      const models = await listCodexModels(token);
+      return { models, version };
     }
 
-    const catalog =
-      provider === 'openai-compatible' ? undefined : (await getMetadata())[provider]?.models;
-    const models = rows.map((model) => enrichModel(provider, model, catalog?.[model.id]));
+    const credential = await accounts.openCredential(account);
+    const models = await listApiModels(provider, account, credential, tenancyMode === 'cloud');
+    return { models, version: account.credentialVersion };
+  }
+
+  function rememberCatalog(key: string, models: Model[]) {
     catalogs.delete(key);
     catalogs.set(key, { expiresAt: Date.now() + modelCacheTtlMs, models });
-    if (catalogs.size > 64) {
+    if (catalogs.size > modelCacheLimit) {
       const oldest = catalogs.keys().next().value;
       if (oldest !== undefined) catalogs.delete(oldest);
     }
+  }
+
+  async function listChat(tenantId: string, provider: ChatProvider, accountId?: string) {
+    const account = await accounts.select(tenantId, provider, accountId);
+    const cached = catalogs.get(`${account.id}:${account.credentialVersion}`);
+    if (cached && cached.expiresAt > Date.now()) return cached.models;
+
+    const upstream = await fetchChatCatalog(provider, account);
+    const metadataByModel =
+      provider === 'openai-compatible' ? undefined : (await getMetadata())[provider]?.models;
+    const models = upstream.models.map((model) =>
+      enrichModel(provider, model, metadataByModel?.[model.id]),
+    );
+
+    // ChatGPT sign-in can rotate credentials during the fetch. Cache under the version used.
+    rememberCatalog(`${account.id}:${upstream.version}`, models);
     return models;
   }
 
@@ -173,41 +196,31 @@ export function createModels(
     }
     if (provider !== 'openrouter') return imagePresets[provider];
 
-    const credential = await accounts.openCredential(account);
-    const payload = await providerJson(new URL(`${apiBases.openrouter}/images/models`), {
-      headers: { authorization: `Bearer ${credential}` },
-    });
-    const { data } = modelPage.parse(payload);
-    if (!data) throw new Error('The provider did not return an image model catalog.');
-    return data.flatMap((value) => {
-      const candidate = openRouterImage.safeParse(value);
-      if (!candidate.success) return [];
-      const { id, name, supported_parameters } = candidate.data;
-      const formats = supported_parameters?.output_format?.values;
-      if (formats?.length && !formats.some((format) => rasterFormats.has(format))) return [];
-      return [{ id, label: name?.slice(0, 160) || id }];
-    });
+    return listOpenRouterImages(await accounts.openCredential(account));
   }
 
   return { listChat, listImages };
 }
 
+// Model capabilities and vendor response formats
+
+function allowedReasoningEfforts(provider: ChatProvider, modelId: string) {
+  if (provider === 'anthropic') return ['low', 'medium', 'high', 'xhigh', 'max'];
+  if (provider === 'google') {
+    return modelId.startsWith('gemini-3') ? ['minimal', 'low', 'medium', 'high'] : [];
+  }
+  return standardEfforts;
+}
+
 function enrichModel(provider: ChatProvider, model: Model, entry: unknown): Model {
   const parsed = metadataEntry.safeParse(entry);
   const metadata = parsed.success ? parsed.data : undefined;
-  const allowedEfforts =
-    provider === 'anthropic'
-      ? ['low', 'medium', 'high', 'xhigh', 'max']
-      : provider === 'google'
-        ? model.id.startsWith('gemini-3')
-          ? ['minimal', 'low', 'medium', 'high']
-          : []
-        : standardEfforts;
+  const allowedEfforts = allowedReasoningEfforts(provider, model.id);
   const advertisedEfforts =
     model.reasoningEfforts ??
     metadata?.reasoning_options?.find((option) => option.type.includes('effort'))?.values;
   const tools = model.tools ?? metadata?.tool_call;
-  const keepUltra =
+  const supportsUltra =
     provider === 'openai' &&
     tools !== false &&
     advertisedEfforts?.some((effort) => allowedEfforts.includes(effort));
@@ -220,7 +233,7 @@ function enrichModel(provider: ChatProvider, model: Model, entry: unknown): Mode
     inputModalities: model.inputModalities ?? metadata?.modalities?.input,
     outputModalities: model.outputModalities ?? metadata?.modalities?.output,
     reasoningEfforts: advertisedEfforts?.filter(
-      (effort) => allowedEfforts.includes(effort) || (effort === 'ultra' && keepUltra),
+      (effort) => allowedEfforts.includes(effort) || (effort === 'ultra' && supportsUltra),
     ),
     fast:
       fastModels[provider]?.some((id) => model.id === id || model.id.startsWith(`${id}-20`)) ??
@@ -276,6 +289,30 @@ const openRouterImage = z.object({
     })
     .optional(),
 });
+
+/** Used by Defaults. OpenRouter IDs are validated locally since its list can change at any time. */
+export function supportsImageModel(provider: ImageProvider, modelId: string) {
+  if (provider === 'openrouter') return openRouterImage.shape.id.safeParse(modelId).success;
+  return imagePresets[provider].some(({ id }) => id === modelId);
+}
+
+async function listOpenRouterImages(credential: string) {
+  const payload = await providerJson(new URL(`${apiBases.openrouter}/images/models`), {
+    headers: { authorization: `Bearer ${credential}` },
+  });
+  const { data } = modelPage.parse(payload);
+  if (!data) throw new Error('The provider did not return an image model catalog.');
+
+  return data.flatMap((value) => {
+    const candidate = openRouterImage.safeParse(value);
+    if (!candidate.success) return [];
+
+    const { id, name, supported_parameters } = candidate.data;
+    const formats = supported_parameters?.output_format?.values;
+    if (formats?.length && !formats.some((format) => rasterFormats.has(format))) return [];
+    return [{ id, label: name?.slice(0, 160) || id }];
+  });
+}
 
 function readModel(provider: ChatProvider, value: unknown): Model[] {
   if (provider === 'google') {
@@ -347,6 +384,11 @@ function catalogPageUrl(base: string, provider: ChatProvider, cursor?: string) {
   return url;
 }
 
+function nextCatalogCursor(provider: ChatProvider, page: z.infer<typeof modelPage>) {
+  if (provider === 'google') return page.nextPageToken;
+  if ((provider === 'openai' || provider === 'anthropic') && page.has_more) return page.last_id;
+}
+
 async function listApiModels(
   provider: ChatProvider,
   account: ConnectedAccount,
@@ -361,21 +403,18 @@ async function listApiModels(
   const rows: Model[] = [];
   let cursor: string | undefined;
 
-  for (let page = 0; page < 10 && rows.length < 1000; page += 1) {
+  // Bound vendor pagination and share one deadline across the whole catalog request.
+  for (let page = 0; page < maxCatalogPages && rows.length < maxCatalogModels; page += 1) {
     const url = catalogPageUrl(base, provider, cursor);
     const response = modelPage.parse(
       await providerJson(url, { headers, signal }, cloud && provider === 'openai-compatible'),
     );
     const items = provider === 'google' ? response.models : response.data;
     if (!items) throw new Error('The provider did not return a model catalog.');
-    rows.push(...items.slice(0, 1000 - rows.length).flatMap((item) => readModel(provider, item)));
+    const remaining = maxCatalogModels - rows.length;
+    rows.push(...items.slice(0, remaining).flatMap((item) => readModel(provider, item)));
 
-    const next =
-      provider === 'google'
-        ? response.nextPageToken
-        : (provider === 'openai' || provider === 'anthropic') && response.has_more
-          ? response.last_id
-          : undefined;
+    const next = nextCatalogCursor(provider, response);
     if (!next || next === cursor) break;
     cursor = next;
   }
@@ -436,6 +475,8 @@ async function listCodexModels(token: string): Promise<Model[]> {
     })
     .slice(0, 200);
 }
+
+// HTTP endpoints
 
 const chatSchema = {
   operationId: 'listLlmModels',

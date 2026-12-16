@@ -329,3 +329,172 @@ it.skipIf(!databaseUrl)(
     ]);
   },
 );
+
+async function followEvents(
+  origin: string,
+  headers: Record<string, string>,
+  cursor?: string,
+  includeDefaults = true,
+) {
+  const abort = new AbortController();
+  const response = await fetch(
+    `${origin}/v1/events${includeDefaults ? '?includeDefaults=true' : ''}`,
+    {
+      headers: { ...headers, ...(cursor ? { 'Last-Event-ID': cursor } : {}) },
+      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(12_000)]),
+    },
+  );
+  expect(response.status).toBe(200);
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Expected a Gateway event stream.');
+
+  const close = async () => {
+    abort.abort();
+    await reader.cancel().catch(() => {});
+  };
+  cleanup.push(close);
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  return {
+    close,
+    async next(): Promise<{
+      type: string;
+      cursor: string;
+      resource?: string;
+      action?: string;
+      id?: string;
+    }> {
+      for (;;) {
+        const boundary = buffer.indexOf('\n\n');
+        if (boundary >= 0) {
+          const frame = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          const data = frame.split('\n').find((line) => line.startsWith('data: '));
+          if (data) return JSON.parse(data.slice(6));
+          continue;
+        }
+        const chunk = await reader.read();
+        if (chunk.done) throw new Error('The Gateway event stream ended.');
+        buffer += decoder.decode(chunk.value, { stream: true });
+      }
+    },
+  };
+}
+
+it.skipIf(!databaseUrl)(
+  'shares model defaults and committed catalog events across active replicas',
+  async () => {
+    if (!databaseUrl) return;
+    const cloud = await cloudIssuer();
+    const alpha = await cloud.headers('alpha');
+    const bravo = await cloud.headers('bravo');
+    const config = readConfig({
+      PORT: '0',
+      TENANCY_MODE: 'cloud',
+      JIAN_CLOUD_URL: cloud.origin,
+      DATABASE_URL: await disposableDatabase(databaseUrl),
+      JIAN_MASTER_KEY: randomBytes(32).toString('base64'),
+      JIAN_REDIS_URL: redisUrl,
+    });
+    const first = await startGateway(config);
+    const feed = await followEvents(first.origin, alpha);
+    expect(await feed.next()).toEqual({ type: 'ready', cursor: '0' });
+
+    const createdAgent = await call(first.origin, '/v1/agents', alpha, 'POST', {
+      name: 'Defaults Agent',
+    });
+    expect(createdAgent.status).toBe(201);
+    const { id: agentId } = (await createdAgent.json()) as { id: string };
+    const createdProvider = await call(first.origin, providerPath, alpha, 'POST', {
+      provider: 'openai',
+      mode: 'api',
+      credential: 'fixture-default-key',
+    });
+    expect(createdProvider.status).toBe(201);
+    const { id: accountId } = (await createdProvider.json()) as { id: string };
+    expect(await feed.next()).toEqual({
+      type: 'change',
+      resource: 'agents',
+      action: 'created',
+      id: agentId,
+      cursor: '1',
+    });
+    expect(await feed.next()).toEqual({
+      type: 'change',
+      resource: 'providers',
+      action: 'created',
+      id: accountId,
+      cursor: '2',
+    });
+    await feed.close();
+
+    const second = await startGateway(config);
+    const following = await followEvents(second.origin, alpha, '2');
+    expect(await following.next()).toEqual({ type: 'ready', cursor: '2' });
+    const defaultsPath = '/v1/settings/defaults';
+    const agentPath = `/v1/agents/${agentId}/defaults`;
+    const selection = { provider: 'openai', accountId, modelId: 'fixture-model' };
+
+    const wrongTenant = await call(second.origin, defaultsPath, bravo, 'PATCH', {
+      conversationModel: selection,
+    });
+    expect(wrongTenant.status).toBe(400);
+    expect((await call(second.origin, agentPath, bravo)).status).toBe(404);
+
+    const setDefault = await call(first.origin, defaultsPath, alpha, 'PATCH', {
+      conversationModel: selection,
+    });
+    expect(setDefault.status).toBe(200);
+    expect(await following.next()).toMatchObject({
+      type: 'change',
+      resource: 'defaults',
+      cursor: '3',
+    });
+    expect(await (await call(second.origin, agentPath, alpha)).json()).toMatchObject({
+      inherited: { conversationModel: selection },
+      effective: { conversationModel: selection },
+      overrides: {},
+    });
+    const cleared = await call(second.origin, agentPath, alpha, 'PATCH', {
+      values: { conversationModel: null },
+      inherit: [],
+    });
+    expect(await cleared.json()).toMatchObject({
+      inherited: { conversationModel: selection },
+      overrides: { conversationModel: null },
+      effective: { conversationModel: null },
+    });
+    expect(await following.next()).toMatchObject({
+      type: 'change',
+      resource: 'defaults',
+      id: agentId,
+      cursor: '4',
+    });
+    await following.close();
+
+    // An older Desktop can resume from an agent/provider cursor and skip defaults events.
+    const olderClient = await followEvents(first.origin, alpha, '2', false);
+    expect(await olderClient.next()).toEqual({ type: 'ready', cursor: '4' });
+    await olderClient.close();
+
+    await first.app.stop('SIGTERM');
+    const afterRestart = await startGateway(config);
+    const stored = await call(afterRestart.origin, agentPath, alpha);
+    expect(await stored.json()).toMatchObject({ overrides: { conversationModel: null } });
+    const inheritedAgain = await call(afterRestart.origin, agentPath, alpha, 'PATCH', {
+      values: {},
+      inherit: ['conversationModel'],
+    });
+    expect(await inheritedAgain.json()).toMatchObject({
+      overrides: {},
+      effective: { conversationModel: selection },
+    });
+
+    const isolatedFeed = await followEvents(second.origin, bravo, '4');
+    expect(await isolatedFeed.next()).toEqual({ type: 'reset', cursor: '0' });
+    const disconnected = expect(isolatedFeed.next()).rejects.toThrow();
+    await second.app.stop('SIGTERM');
+    await disconnected;
+  },
+);

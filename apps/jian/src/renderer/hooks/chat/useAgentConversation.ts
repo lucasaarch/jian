@@ -25,6 +25,7 @@ import { gatewayKey } from '../../queries/gateway';
 import { agentDefaultsQuery } from '../../queries/gateway-defaults';
 import {
   type ChatModelChoice,
+  draftModelChoice,
   saveChatModelChoice,
   useChatModelStore,
 } from '../../stores/chatModelStore';
@@ -116,18 +117,19 @@ export function useAgentConversation(
   const models = modelQuery.data;
   const key = JSON.stringify([gatewayId, agentId]);
   const savedChoice = useChatModelStore((state) => state.choices[key]);
-  const [draftChoice, setDraftChoice] = useState<{ focus: number; choice: ChatModelChoice }>();
+  const savedDraft = useChatModelStore((state) => state.draftChoices[key]);
   const defaults = useQuery({
     ...agentDefaultsQuery(gatewayId, agentId),
     select: (data) => data.effective,
   });
   const defaultModel = conversationId === null ? defaults.data?.conversationModel : undefined;
+  const defaultModelKey = defaultModel
+    ? conversationModelKey(defaultModel.accountId, defaultModel.modelId)
+    : null;
   const choice =
-    conversationId === null && draftChoice?.focus === composerFocus
-      ? draftChoice.choice
-      : defaultModel
-        ? { modelKey: conversationModelKey(defaultModel.accountId, defaultModel.modelId) }
-        : savedChoice;
+    conversationId === null
+      ? draftModelChoice(savedDraft, defaultModelKey, savedChoice)
+      : savedChoice;
   const findingModels = modelQuery.isPending || (conversationId === null && defaults.isPending);
   const model = findingModels
     ? undefined
@@ -152,8 +154,7 @@ export function useAgentConversation(
   });
 
   function chooseModel(next: ChatModelChoice) {
-    if (conversationId === null) setDraftChoice({ focus: composerFocus, choice: next });
-    saveChatModelChoice(key, next);
+    saveChatModelChoice(key, next, conversationId === null ? defaultModelKey : undefined);
   }
 
   function saveOptions(options: Omit<ChatModelChoice, 'modelKey'>) {

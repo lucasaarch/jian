@@ -1,18 +1,22 @@
 /**
- * Owns tenant provider accounts and their HTTP handlers. Account metadata is safe to
- * return to clients. The sealed credential is opened only after selecting an active
- * account within the authenticated tenant. Model discovery uses that same selection.
+ * Owns provider accounts and credentials for `/v1/providers`. The Desktop catalog
+ * and account management routes read public account metadata. Model discovery narrows
+ * the selection to an active account in the authenticated tenant before it opens a
+ * credential. ChatGPT device sign-in uses the same account writes as setup by API key.
  *
  * The tenant row serializes account writes. Creating or activating an account changes
  * the active account for one provider and mode in a single transaction. The partial
- * unique index enforces that invariant if another writer bypasses the service.
+ * unique index enforces that invariant if another writer bypasses the service. User
+ * changes publish catalog events in the same transaction as the account change.
  */
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, ne } from 'drizzle-orm';
+import type { FastifySchema } from 'fastify';
 import { z } from 'zod';
 import type { JianGatewayConfig } from '#gateway/config.js';
 import type { createCredentials } from '#gateway/credentials.js';
-import type { JianDatabase } from '#gateway/database.js';
+import type { JianDatabase, JianTransaction } from '#gateway/database.js';
+import { recordGatewayChange } from '#gateway/features/events.js';
 import {
   errorResponseSchema,
   httpError,
@@ -21,10 +25,12 @@ import {
 } from '#gateway/routes.js';
 import { providerKind, providerMode, providers, tenants } from '#gateway/schema.js';
 
-export const providerSchema = z.enum(providerKind.enumValues);
+// Public account contracts
+
+const providerSchema = z.enum(providerKind.enumValues);
 const modeSchema = z.enum(providerMode.enumValues);
 export const chatModelProviders = providerSchema.exclude(['replicate']);
-export type ProviderKind = z.infer<typeof providerSchema>;
+type ProviderKind = z.infer<typeof providerSchema>;
 
 const labels: Record<ProviderKind, string> = {
   openai: 'OpenAI',
@@ -61,18 +67,17 @@ const connectBody = z.object({
 });
 const providerParams = z.object({ id: z.uuid() });
 
-export type ProviderAccount = z.infer<typeof providerResponse>;
+type ProviderAccount = z.infer<typeof providerResponse>;
 type ProviderRow = typeof providers.$inferSelect;
 type ProviderMode = ProviderRow['mode'];
 type ConnectProvider = z.infer<typeof connectBody>;
 type Credentials = ReturnType<typeof createCredentials>;
-type Transaction = Parameters<Parameters<JianDatabase['transaction']>[0]>[0];
-type ProviderDatabase = JianDatabase | Transaction;
+type ProviderDatabase = JianDatabase | JianTransaction;
 
 export class InvalidProviderError extends Error {}
 export class ProviderSelectionError extends Error {}
 
-const metadata = {
+const publicAccountColumns = {
   id: providers.id,
   kind: providers.kind,
   mode: providers.mode,
@@ -105,7 +110,7 @@ function accountScope(tenantId: string, accountId: string) {
   return and(eq(providers.tenantId, tenantId), eq(providers.id, accountId));
 }
 
-function activeGroup(tenantId: string, kind: ProviderKind, mode: ProviderMode) {
+function activeAccountsInGroup(tenantId: string, kind: ProviderKind, mode: ProviderMode) {
   return and(
     eq(providers.tenantId, tenantId),
     eq(providers.kind, kind),
@@ -113,6 +118,8 @@ function activeGroup(tenantId: string, kind: ProviderKind, mode: ProviderMode) {
     eq(providers.active, true),
   );
 }
+
+// Account input
 
 function normalizeLabel(value: string) {
   const label = value.trim();
@@ -128,6 +135,7 @@ function normalizeLabel(value: string) {
   return label;
 }
 
+/** Shared by device sign-in and credential refresh before storing the token pair. */
 export const codexTokens = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1),
@@ -180,16 +188,24 @@ function normalizeBaseUrl(input: ConnectProvider, tenancyMode: JianGatewayConfig
   return url.href.replace(/\/+$/, '');
 }
 
-/** Serialize changes to the active account for an existing tenant. */
-async function lockTenant(tx: Transaction, tenantId: string) {
+// Account operations
+
+/**
+ * Serialize account activation, defaults validation and device-login capacity for
+ * one tenant. Acquire this lock before touching the dependent rows. NO KEY UPDATE
+ * lets event writes acquire the foreign key's key-share lock on the same tenant.
+ * Return false if the tenant row does not exist.
+ */
+export async function lockTenantForProviderWrites(tx: JianTransaction, tenantId: string) {
   const [tenant] = await tx
     .select({ id: tenants.id })
     .from(tenants)
     .where(eq(tenants.id, tenantId))
-    .for('update');
+    .for('no key update');
   return Boolean(tenant);
 }
 
+/** Accept a transaction when a device login needs to save its result with the account. */
 export function createProviders(
   db: ProviderDatabase,
   credentials: Credentials,
@@ -197,7 +213,7 @@ export function createProviders(
 ) {
   async function list(tenantId: string) {
     const rows = await db
-      .select(metadata)
+      .select(publicAccountColumns)
       .from(providers)
       .where(eq(providers.tenantId, tenantId))
       .orderBy(asc(providers.createdAt), asc(providers.id));
@@ -206,13 +222,13 @@ export function createProviders(
 
   async function find(tenantId: string, accountId: string) {
     const [row] = await db
-      .select(metadata)
+      .select(publicAccountColumns)
       .from(providers)
       .where(accountScope(tenantId, accountId));
     return row ? toAccount(row) : null;
   }
 
-  async function insert(
+  async function addActiveAccount(
     tenantId: string,
     kind: ProviderKind,
     mode: ProviderMode,
@@ -225,11 +241,13 @@ export function createProviders(
 
     return db.transaction(async (tx) => {
       await tx.insert(tenants).values({ id: tenantId }).onConflictDoNothing();
-      await lockTenant(tx, tenantId);
+      await lockTenantForProviderWrites(tx, tenantId);
+
+      // The partial unique index requires deactivating the former account first.
       await tx
         .update(providers)
         .set({ active: false })
-        .where(activeGroup(tenantId, kind, mode));
+        .where(activeAccountsInGroup(tenantId, kind, mode));
 
       const [created] = await tx
         .insert(providers)
@@ -242,8 +260,10 @@ export function createProviders(
           baseUrl,
           credential,
         })
-        .returning(metadata);
+        .returning(publicAccountColumns);
       if (!created) throw new Error('The provider account was not returned by PostgreSQL.');
+
+      await recordGatewayChange(tx, tenantId, { resource: 'providers', action: 'created', id });
       return toAccount(created);
     });
   }
@@ -260,17 +280,21 @@ export function createProviders(
     const credential = normalizeCredential(input.provider, input.mode, input.credential);
     const label = input.label === undefined ? labels[input.provider] : normalizeLabel(input.label);
     const baseUrl = normalizeBaseUrl(input, tenancyMode);
-    return insert(tenantId, input.provider, input.mode, label, baseUrl, credential);
+    return addActiveAccount(tenantId, input.provider, input.mode, label, baseUrl, credential);
   }
 
   async function rename(tenantId: string, id: string, input: string) {
     const label = normalizeLabel(input);
-    const [account] = await db
-      .update(providers)
-      .set({ label })
-      .where(accountScope(tenantId, id))
-      .returning(metadata);
-    return account ? toAccount(account) : null;
+    return db.transaction(async (tx) => {
+      const [account] = await tx
+        .update(providers)
+        .set({ label })
+        .where(accountScope(tenantId, id))
+        .returning(publicAccountColumns);
+      if (!account) return null;
+      await recordGatewayChange(tx, tenantId, { resource: 'providers', action: 'updated', id });
+      return toAccount(account);
+    });
   }
 
   async function reconnect(tenantId: string, id: string, input: string) {
@@ -279,12 +303,16 @@ export function createProviders(
 
     const value = normalizeCredential(current.provider, current.mode, input);
     const credential = await credentials.seal(credentialScope(tenantId, id), value);
-    const [account] = await db
-      .update(providers)
-      .set({ credential, credentialVersion: randomUUID() })
-      .where(accountScope(tenantId, id))
-      .returning(metadata);
-    return account ? toAccount(account) : null;
+    return db.transaction(async (tx) => {
+      const [account] = await tx
+        .update(providers)
+        .set({ credential, credentialVersion: randomUUID() })
+        .where(accountScope(tenantId, id))
+        .returning(publicAccountColumns);
+      if (!account) return null;
+      await recordGatewayChange(tx, tenantId, { resource: 'providers', action: 'updated', id });
+      return toAccount(account);
+    });
   }
 
   async function connectCodex(
@@ -295,40 +323,50 @@ export function createProviders(
     const value = JSON.stringify(tokens);
     return accountId
       ? reconnect(tenantId, accountId, value)
-      : insert(tenantId, 'openai', 'subscription', 'ChatGPT', null, value);
+      : addActiveAccount(tenantId, 'openai', 'subscription', 'ChatGPT', null, value);
   }
 
   async function activate(tenantId: string, id: string) {
     return db.transaction(async (tx) => {
-      if (!(await lockTenant(tx, tenantId))) return null;
-      const [target] = await tx.select(metadata).from(providers).where(accountScope(tenantId, id));
+      if (!(await lockTenantForProviderWrites(tx, tenantId))) return null;
+
+      const scope = accountScope(tenantId, id);
+      const [target] = await tx.select(publicAccountColumns).from(providers).where(scope);
       if (!target) return null;
+      if (target.active) return toAccount(target);
 
       await tx
         .update(providers)
         .set({ active: false })
-        .where(and(activeGroup(tenantId, target.kind, target.mode), ne(providers.id, id)));
+        .where(
+          and(activeAccountsInGroup(tenantId, target.kind, target.mode), ne(providers.id, id)),
+        );
       const [account] = await tx
         .update(providers)
         .set({ active: true })
-        .where(accountScope(tenantId, id))
-        .returning(metadata);
-      return account ? toAccount(account) : null;
+        .where(scope)
+        .returning(publicAccountColumns);
+      if (!account) return null;
+      await recordGatewayChange(tx, tenantId, { resource: 'providers', action: 'updated', id });
+      return toAccount(account);
     });
   }
 
   async function revoke(tenantId: string, id: string) {
     return db.transaction(async (tx) => {
-      if (!(await lockTenant(tx, tenantId))) return false;
+      if (!(await lockTenantForProviderWrites(tx, tenantId))) return false;
+
       const deleted = await tx
         .delete(providers)
         .where(accountScope(tenantId, id))
         .returning({ id: providers.id });
-      return deleted.length > 0;
+      if (!deleted.length) return false;
+      await recordGatewayChange(tx, tenantId, { resource: 'providers', action: 'deleted', id });
+      return true;
     });
   }
 
-  /** Apply tenant, provider and active-account checks before opening any ciphertext. */
+  /** Require an explicit account when API and subscription accounts are both active. */
   async function select(tenantId: string, provider: ProviderKind, accountId?: string) {
     const [account, alternate] = await db
       .select()
@@ -366,17 +404,18 @@ export function createProviders(
       const [current] = await tx.select().from(providers).where(scope).for('update');
       if (!current) throw new ProviderSelectionError('The ChatGPT account is no longer active.');
 
-      const result = await refresh(await openCredential(current));
-      let version = current.credentialVersion;
-      if (result.next) {
-        version = randomUUID();
-        const credential = await credentials.seal(
-          credentialScope(current.tenantId, current.id),
-          result.next,
-        );
-        await tx.update(providers).set({ credential, credentialVersion: version }).where(scope);
-      }
-      return { token: result.accessToken, version };
+      const { accessToken, next } = await refresh(await openCredential(current));
+      if (!next) return { token: accessToken, version: current.credentialVersion };
+
+      const version = randomUUID();
+      const credential = await credentials.seal(
+        credentialScope(current.tenantId, current.id),
+        next,
+      );
+      await tx.update(providers).set({ credential, credentialVersion: version }).where(scope);
+
+      // Model caches key by this persisted version, so silent rotation needs no catalog event.
+      return { token: accessToken, version };
     });
   }
 
@@ -395,7 +434,9 @@ export function createProviders(
   };
 }
 
-function endpoint<const Schema extends import('fastify').FastifySchema>(
+// HTTP endpoints
+
+function endpoint<const Schema extends FastifySchema>(
   schema: Schema,
   handler: RouteHandler<NoInfer<Schema>>,
 ) {

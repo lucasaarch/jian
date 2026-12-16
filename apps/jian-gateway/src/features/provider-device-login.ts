@@ -1,8 +1,13 @@
 /**
- * Runs ChatGPT device sign-in for the Gateway. PostgreSQL holds the sealed device
- * challenge, its deadline and its terminal result, so any replica can serve status.
- * A short database claim gives only one replica permission to poll the upstream
- * challenge. Completing a login and storing the provider account share a transaction.
+ * Runs ChatGPT device sign-in for `/v1/providers/openai/device-login`. The Desktop
+ * starts a challenge, directs the user to approve it and polls its stored status.
+ * The replica polling OpenAI can be different from the one serving either request.
+ * PostgreSQL keeps the encrypted challenge, polling deadline and short-lived result.
+ *
+ * `nextPollAt` serves as both a schedule and a claim. A replica advances it before
+ * talking to OpenAI, then compares that exact value before writing the result. If a
+ * replica disappears, another can claim the row once that deadline passes. Account
+ * creation or reconnect and the connected status commit in one transaction.
  */
 import { randomUUID } from 'node:crypto';
 import { and, asc, count, eq, gt, isNotNull, lte } from 'drizzle-orm';
@@ -15,6 +20,7 @@ import {
   codexTokens,
   createProviders,
   InvalidProviderError,
+  lockTenantForProviderWrites,
   providerResponse,
 } from '#gateway/features/providers.js';
 import { errorResponseSchema, httpError, type RouteHandler } from '#gateway/routes.js';
@@ -51,6 +57,17 @@ function challengeScope(tenantId: string, id: string) {
   return `provider-device:${tenantId}:${id}`;
 }
 
+function dueChallenge(now: Date) {
+  return and(
+    eq(logins.status, 'pending'),
+    lte(logins.nextPollAt, now),
+    gt(logins.expiresAt, now),
+    isNotNull(logins.challenge),
+  );
+}
+
+// OpenAI challenge and token exchange
+
 async function openAuthorizationChallenge(signal?: AbortSignal) {
   const payload = await providerJson(new URL('/api/accounts/deviceauth/usercode', authOrigin), {
     method: 'POST',
@@ -74,6 +91,7 @@ async function readApproval(challenge: z.infer<typeof challengeSchema>, signal?:
     });
     return approvalSchema.parse(payload);
   } catch (error) {
+    // These responses mean the user has not approved the current challenge yet.
     if (error instanceof ProviderResponseError && (error.status === 403 || error.status === 404)) {
       return null;
     }
@@ -91,6 +109,16 @@ function exchangeToken(body: URLSearchParams, signal?: AbortSignal) {
   });
 }
 
+async function exchangeApproval(approval: z.infer<typeof approvalSchema>, signal: AbortSignal) {
+  const form = new URLSearchParams({
+    grant_type: 'authorization_code',
+    code: approval.authorization_code,
+    redirect_uri: `${authOrigin}/deviceauth/callback`,
+    code_verifier: approval.code_verifier,
+  });
+  return codexTokens.parse(await exchangeToken(form, signal));
+}
+
 function tokenExpiresAt(token: string) {
   try {
     const payload: unknown = JSON.parse(
@@ -102,7 +130,11 @@ function tokenExpiresAt(token: string) {
   }
 }
 
-/** The caller holds the provider account lock so rotated refresh tokens are used only once. */
+/**
+ * Models calls this while holding the provider account lock. Read the token's
+ * expiration as a refresh hint, with two minutes of margin for the catalog request.
+ * When OpenAI returns a rotated token, the caller must save it before releasing the lock.
+ */
 export async function refreshCodexCredential(value: string) {
   const stored = codexTokens.parse(JSON.parse(value));
   if (tokenExpiresAt(stored.access_token) > Date.now() + 120_000) {
@@ -137,6 +169,8 @@ export function createDeviceLogins(
   let poll: Promise<void> | undefined;
   let nextCleanupAt = 0;
 
+  // Request lifecycle
+
   async function begin(tenantId: string, accountId?: string) {
     if (accountId) {
       const account = await accounts.find(tenantId, accountId);
@@ -152,11 +186,8 @@ export function createDeviceLogins(
     const expiresAt = new Date(now.getTime() + loginTtlMs);
     await db.transaction(async (tx) => {
       await tx.insert(tenants).values({ id: tenantId }).onConflictDoNothing();
-      await tx
-        .select({ id: tenants.id })
-        .from(tenants)
-        .where(eq(tenants.id, tenantId))
-        .for('update');
+      await lockTenantForProviderWrites(tx, tenantId);
+
       const [active] = await tx
         .select({ total: count() })
         .from(logins)
@@ -198,6 +229,7 @@ export function createDeviceLogins(
     }
   }
 
+  /** Serve persisted status without polling OpenAI from the HTTP request. */
   async function status(tenantId: string, id: string) {
     const [login] = await db
       .select({
@@ -224,31 +256,64 @@ export function createDeviceLogins(
     return { status: login.status, ...(login.error ? { error: login.error } : {}) };
   }
 
-  async function pollLogin(login: Login) {
+  // Background polling and expiry
+
+  async function claimChallenge(tenantId: string, id: string) {
     const now = new Date();
     const claimedUntil = new Date(now.getTime() + pollClaimMs);
-    const scope = loginScope(login.tenantId, login.id);
+    const scope = loginScope(tenantId, id);
     const [claimed] = await db
       .update(logins)
       .set({ nextPollAt: claimedUntil })
-      .where(
-        and(
-          scope,
-          eq(logins.status, 'pending'),
-          lte(logins.nextPollAt, now),
-          gt(logins.expiresAt, now),
-          isNotNull(logins.challenge),
-        ),
-      )
+      .where(and(scope, dueChallenge(now)))
       .returning();
-    if (!claimed?.challenge) return;
+    if (!claimed?.challenge) return null;
 
-    const claim = and(scope, eq(logins.status, 'pending'), eq(logins.nextPollAt, claimedUntil));
-    try {
-      const clear = await credentials.open(
-        challengeScope(login.tenantId, login.id),
-        claimed.challenge,
+    const ownsClaim = and(scope, eq(logins.status, 'pending'), eq(logins.nextPollAt, claimedUntil));
+    return { login: claimed, challenge: claimed.challenge, ownsClaim };
+  }
+
+  type ClaimedChallenge = NonNullable<Awaited<ReturnType<typeof claimChallenge>>>;
+
+  async function completeLogin(
+    { login, ownsClaim }: ClaimedChallenge,
+    tokens: z.infer<typeof codexTokens>,
+  ) {
+    await db.transaction(async (tx) => {
+      // Preserve the provider lock order and recheck the claim after the network calls.
+      await lockTenantForProviderWrites(tx, login.tenantId);
+      const [current] = await tx
+        .select({ id: logins.id })
+        .from(logins)
+        .where(ownsClaim)
+        .for('update');
+      if (!current) return;
+
+      const account = await createProviders(tx, credentials, tenancyMode).connectCodex(
+        login.tenantId,
+        tokens,
+        login.accountId ?? undefined,
       );
+      await tx
+        .update(logins)
+        .set({
+          status: account ? 'connected' : 'failed',
+          resultAccountId: account?.id,
+          error: account ? null : 'The provider account no longer exists.',
+          challenge: null,
+          expiresAt: new Date(Date.now() + resultTtlMs),
+        })
+        .where(ownsClaim);
+    });
+  }
+
+  async function pollLogin(candidate: Login) {
+    const claimed = await claimChallenge(candidate.tenantId, candidate.id);
+    if (!claimed) return;
+
+    const { login, challenge, ownsClaim } = claimed;
+    try {
+      const clear = await credentials.open(challengeScope(login.tenantId, login.id), challenge);
       const approval = await readApproval(
         challengeSchema.parse(JSON.parse(clear)),
         stopping.signal,
@@ -256,57 +321,17 @@ export function createDeviceLogins(
       if (!approval) {
         await db
           .update(logins)
-          .set({ nextPollAt: new Date(Date.now() + claimed.intervalMs) })
-          .where(claim);
+          .set({ nextPollAt: new Date(Date.now() + login.intervalMs) })
+          .where(ownsClaim);
         return;
       }
 
-      const tokens = codexTokens.parse(
-        await exchangeToken(
-          new URLSearchParams({
-            grant_type: 'authorization_code',
-            code: approval.authorization_code,
-            redirect_uri: `${authOrigin}/deviceauth/callback`,
-            code_verifier: approval.code_verifier,
-          }),
-          stopping.signal,
-        ),
-      );
-
-      await db.transaction(async (tx) => {
-        // Lock the tenant first, as begin() and provider account writes do. The
-        // scoped claim prevents a late result from replacing a newer poll's result.
-        await tx
-          .select({ id: tenants.id })
-          .from(tenants)
-          .where(eq(tenants.id, login.tenantId))
-          .for('update');
-        const [current] = await tx
-          .select({ id: logins.id })
-          .from(logins)
-          .where(claim)
-          .for('update');
-        if (!current) return;
-
-        const account = await createProviders(tx, credentials, tenancyMode).connectCodex(
-          login.tenantId,
-          tokens,
-          login.accountId ?? undefined,
-        );
-        await tx
-          .update(logins)
-          .set({
-            status: account ? 'connected' : 'failed',
-            resultAccountId: account?.id,
-            error: account ? null : 'The provider account no longer exists.',
-            challenge: null,
-            expiresAt: new Date(Date.now() + resultTtlMs),
-          })
-          .where(claim);
-      });
+      const tokens = await exchangeApproval(approval, stopping.signal);
+      await completeLogin(claimed, tokens);
     } catch {
       if (stopping.signal.aborted) {
-        await db.update(logins).set({ nextPollAt: new Date() }).where(claim);
+        // Give a healthy replica an immediate chance to resume a canceled poll.
+        await db.update(logins).set({ nextPollAt: new Date() }).where(ownsClaim);
         return;
       }
       await db
@@ -317,7 +342,7 @@ export function createDeviceLogins(
           challenge: null,
           expiresAt: new Date(Date.now() + resultTtlMs),
         })
-        .where(claim);
+        .where(ownsClaim);
     }
   }
 
@@ -326,14 +351,7 @@ export function createDeviceLogins(
     const due = await db
       .select()
       .from(logins)
-      .where(
-        and(
-          eq(logins.status, 'pending'),
-          lte(logins.nextPollAt, now),
-          gt(logins.expiresAt, now),
-          isNotNull(logins.challenge),
-        ),
-      )
+      .where(dueChallenge(now))
       .orderBy(asc(logins.nextPollAt))
       .limit(4);
     const results = await Promise.allSettled(due.map(pollLogin));
@@ -343,6 +361,7 @@ export function createDeviceLogins(
 
     if (now.getTime() < nextCleanupAt) return;
 
+    // Keep a terminal status long enough for a Desktop poll to see why the login ended.
     await db
       .update(logins)
       .set({
@@ -376,6 +395,8 @@ export function createDeviceLogins(
     },
   };
 }
+
+// HTTP endpoints
 
 const startSchema = {
   operationId: 'startCodexLogin',

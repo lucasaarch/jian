@@ -13,7 +13,7 @@ export type GatewayEvent = {
 } | {
     type: 'change';
     cursor: string;
-    resource: 'agents' | 'providers' | 'conversations' | 'usage' | 'memories';
+    resource: 'agents' | 'providers' | 'conversations' | 'usage' | 'memories' | 'defaults';
     action: 'created' | 'updated' | 'deleted';
     id?: string;
     agentId?: string;
@@ -3327,6 +3327,7 @@ export type FollowGatewayEventsData = {
     path?: never;
     query?: {
         includeMemories?: 'true';
+        includeDefaults?: 'true';
     };
     url: '/v1/events';
 };

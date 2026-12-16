@@ -7,14 +7,18 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   customType,
+  foreignKey,
   index,
   integer,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -52,6 +56,7 @@ export const agents = jian.table(
   },
   (table) => [
     index('agents_tenant_created').on(table.tenantId, table.createdAt, table.id),
+    unique('agents_tenant_id_unique').on(table.tenantId, table.id),
     // Spell out the data URL separator so drizzle-kit keeps the CHECK in one SQL statement.
     check(
       'agents_avatar_format',
@@ -74,6 +79,75 @@ export const providerKind = jian.enum('provider_kind', [
   'replicate',
 ]);
 export const providerMode = jian.enum('provider_mode', ['api', 'subscription']);
+
+export const defaultField = jian.enum('default_field', [
+  'conversationModel',
+  'webSearchProvider',
+  'audioAccountId',
+  'liveVoice',
+  'speech',
+  'imageGenerationModel',
+]);
+
+export const defaultSearchProvider = jian.enum('default_search_provider', ['tavily', 'brave']);
+
+/**
+ * A missing agent row inherits the tenant's value. A present row with no value
+ * explicitly clears it. A null agent ID designates the tenant-wide default.
+ */
+export const defaultSelections = jian.table(
+  'default_selections',
+  {
+    tenantId: tenantId(),
+    agentId: uuid('agent_id'),
+    field: defaultField('field').notNull(),
+    accountId: uuid('account_id'),
+    provider: providerKind('provider'),
+    modelId: text('model_id'),
+    searchProvider: defaultSearchProvider('search_provider'),
+    voiceId: text('voice_id'),
+    language: text('language'),
+    voiceDisabled: boolean('voice_disabled').notNull().default(false),
+  },
+  (table) => [
+    unique('default_selections_scope')
+      .on(table.tenantId, table.agentId, table.field)
+      .nullsNotDistinct(),
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const gatewayChangeResource = jian.enum('gateway_change_resource', [
+  'agents',
+  'providers',
+  'defaults',
+]);
+export const gatewayChangeAction = jian.enum('gateway_change_action', [
+  'created',
+  'updated',
+  'deleted',
+]);
+
+export const gatewayEventCursors = jian.table('gateway_event_cursors', {
+  tenantId: tenantId().primaryKey(),
+  cursor: bigint('cursor', { mode: 'bigint' }).notNull(),
+});
+
+/** Committed catalog changes in tenant-local cursor order. */
+export const gatewayChangeEvents = jian.table(
+  'gateway_change_events',
+  {
+    tenantId: tenantId(),
+    cursor: bigint('cursor', { mode: 'bigint' }).notNull(),
+    resource: gatewayChangeResource('resource').notNull(),
+    action: gatewayChangeAction('action').notNull(),
+    id: uuid('resource_id'),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.cursor] })],
+);
 
 /** The credential is sealed against the tenant and account ID before the row is written. */
 export const providers = jian.table(

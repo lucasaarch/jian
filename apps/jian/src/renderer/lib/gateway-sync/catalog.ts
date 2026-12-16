@@ -7,6 +7,7 @@ type CatalogResource = Exclude<GatewayResource, 'memories'>;
 import { agentsKey } from '../../queries/agents';
 import { conversationsKey } from '../../queries/conversations';
 import { gatewayKey } from '../../queries/gateway';
+import { gatewayDefaultsKey } from '../../queries/gateway-defaults';
 import { invalidateModels, usageKey } from '../../queries/llm';
 import { providersKey } from '../../queries/providers';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
@@ -19,6 +20,7 @@ export const gatewayResources: readonly CatalogResource[] = [
   'providers',
   'conversations',
   'usage',
+  'defaults',
 ];
 
 export function createRefreshQueue(
@@ -92,6 +94,9 @@ async function refresh(
     }
     if (resources.has('usage')) {
       invalidations.push(client.invalidateQueries({ queryKey: usageKey(gatewayId) }));
+    }
+    if (resources.has('defaults')) {
+      invalidations.push(client.invalidateQueries({ queryKey: gatewayDefaultsKey(gatewayId) }));
     }
   }
 

@@ -14,11 +14,14 @@ import {
 } from '@fastify/type-provider-zod';
 import { DrizzleQueryError } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
+import { z } from 'zod';
 import type { JianGatewayConfig } from './config.js';
 import { createCredentials } from './credentials.js';
 import { createDatabase, type Database } from './database.js';
 import { createAgentEndpoints, createAgents } from './features/agents.js';
 import { createCatalogEndpoint } from './features/catalog.js';
+import { createDefaultsEndpoints } from './features/defaults.js';
+import { createEventEndpoint, gatewayEventSchema } from './features/events.js';
 import { createModelEndpoints, createModels } from './features/models.js';
 import {
   createDeviceLoginEndpoints,
@@ -70,14 +73,34 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
   const providers = createProviders(database.db, credentials, config.TENANCY_MODE);
   const deviceLogins = createDeviceLogins(database.db, credentials, config.TENANCY_MODE);
   const models = createModels(providers, config.TENANCY_MODE);
+  const events = createEventEndpoint(database);
+  http.addHook('preClose', async () => events.stop());
 
   http.register(swagger, {
     openapi: {
       openapi: '3.1.0',
       info: { title: 'Jian Gateway API', version: '0.1.0' },
-      components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer' } } },
+      components: {
+        securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer' } },
+      },
     },
     transform: jsonSchemaTransform,
+    transformObject(document) {
+      if ('swaggerObject' in document) return document.swaggerObject;
+      const { openapiObject } = document;
+      openapiObject.components ??= {};
+      openapiObject.components.schemas ??= {};
+      Object.assign(openapiObject.components.schemas, {
+        GatewayEvent: z.toJSONSchema(gatewayEventSchema),
+      });
+      const events = openapiObject.paths?.['/v1/events']?.get?.responses?.['200'];
+      if (events && 'content' in events) {
+        events.description =
+          'Server-sent events. Each data frame carries a GatewayEvent and its cursor as the SSE id.';
+        events.content = { 'text/event-stream': { schema: { type: 'string' } } };
+      }
+      return openapiObject;
+    },
   });
   http.after(() => {
     registerAppRoutes(http, {
@@ -87,6 +110,8 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
       providers: createProviderEndpoints(providers),
       deviceLogins: createDeviceLoginEndpoints(deviceLogins),
       models: createModelEndpoints(models),
+      defaults: createDefaultsEndpoints(database.db),
+      events: events.endpoint,
     });
   });
 
@@ -114,6 +139,7 @@ export function createJianApp(config: JianGatewayConfig, suppliedDatabase?: Data
     await starting?.catch(() => {});
     info('Stopping Jian Gateway', { signal });
 
+    events.stop();
     try {
       await replicas?.drain();
       await deviceLogins.stop();

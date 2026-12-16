@@ -18,6 +18,8 @@ try {
     });
     try {
       const legacy = await httpServer.openapi();
+      const legacyComponents = 'components' in legacy ? legacy.components : undefined;
+      const activeComponents = 'components' in active ? active.components : undefined;
       const paths: Record<string, object | undefined> = { ...legacy.paths };
       for (const [path, operations] of Object.entries(active.paths ?? {})) {
         paths[path] = { ...paths[path], ...operations };
@@ -27,6 +29,10 @@ try {
           {
             ...legacy,
             paths,
+            components: {
+              ...legacyComponents,
+              schemas: { ...legacyComponents?.schemas, ...activeComponents?.schemas },
+            },
           },
           null,
           2,

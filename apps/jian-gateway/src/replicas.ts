@@ -97,6 +97,9 @@ export function registerReplicas(app: FastifyInstance, config: JianGatewayConfig
     }
     if (!tenantId) return;
 
+    // The durable feed can replay from PostgreSQL on any ingress.
+    if (request.routeOptions.config.useReplicaLease === false) return;
+
     const target = request.headers[REPLICA_TARGET_HEADER];
     if (target !== undefined && target !== shards.replicaId) {
       return reply.code(503).send(unavailable);

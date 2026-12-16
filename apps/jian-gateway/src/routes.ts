@@ -27,6 +27,8 @@ import type {
 import { z } from 'zod';
 import type { createAgentEndpoints } from './features/agents.js';
 import type { createCatalogEndpoint } from './features/catalog.js';
+import type { createDefaultsEndpoints } from './features/defaults.js';
+import type { createEventEndpoint } from './features/events.js';
 import type { createModelEndpoints } from './features/models.js';
 import type { createDeviceLoginEndpoints } from './features/provider-device-login.js';
 import type { createProviderEndpoints } from './features/providers.js';
@@ -38,6 +40,7 @@ declare module 'fastify' {
 
   interface FastifyContextConfig {
     tenantProvisioning?: boolean;
+    useReplicaLease?: boolean;
   }
 }
 
@@ -73,6 +76,8 @@ export function registerAppRoutes(
     providers: ReturnType<typeof createProviderEndpoints>;
     deviceLogins: ReturnType<typeof createDeviceLoginEndpoints>;
     models: ReturnType<typeof createModelEndpoints>;
+    defaults: ReturnType<typeof createDefaultsEndpoints>;
+    events: ReturnType<typeof createEventEndpoint>['endpoint'];
   },
 ) {
   const systemRoute = defineRoute(app, {});
@@ -118,6 +123,31 @@ export function registerAppRoutes(
 
   const images = defineRoute(app, { ...tenantRoute, tags: ['Images'] });
   images({ method: 'GET', url: '/v1/llm/image-models', ...endpoints.models.listImageModels });
+
+  const settings = defineRoute(app, { ...tenantRoute, tags: ['Settings'] });
+  settings({ method: 'GET', url: '/v1/settings/defaults', ...endpoints.defaults.getTenant });
+  settings({
+    method: 'PATCH',
+    url: '/v1/settings/defaults',
+    bodyLimit: 2048,
+    ...endpoints.defaults.patchTenant,
+  });
+  settings({ method: 'GET', url: '/v1/agents/:agentId/defaults', ...endpoints.defaults.getAgent });
+  settings({
+    method: 'PATCH',
+    url: '/v1/agents/:agentId/defaults',
+    bodyLimit: 2048,
+    ...endpoints.defaults.patchAgent,
+  });
+
+  const events = defineRoute(app, { ...tenantRoute, tags: ['Events'] });
+  events({
+    method: 'GET',
+    url: '/v1/events',
+    exposeHeadRoute: false,
+    config: { useReplicaLease: false },
+    ...endpoints.events,
+  });
 }
 
 /** Mount the supplied feature endpoints on the configured Fastify instance. */

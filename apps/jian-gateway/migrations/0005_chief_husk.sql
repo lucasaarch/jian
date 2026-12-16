@@ -1,0 +1,1 @@
+ALTER TABLE "jian"."default_selections" ADD CONSTRAINT "default_selections_tenant_id_agent_id_agents_tenant_id_id_fk" FOREIGN KEY ("tenant_id","agent_id") REFERENCES "jian"."agents"("tenant_id","id") ON DELETE cascade ON UPDATE no action;
