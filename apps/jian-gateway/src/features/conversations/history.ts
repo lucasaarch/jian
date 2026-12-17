@@ -33,6 +33,7 @@ import * as log from '#gateway/logger.js';
 import {
   agents,
   type ConversationSources,
+  conversationMedia,
   conversationMessages,
   conversationRunEvents,
   conversationRuns,
@@ -425,11 +426,39 @@ export async function readConversation(
     else callsByDraft.set(call.draftId, [call]);
   }
 
+  const userMessageIds = rows.filter(({ role }) => role === 'user').map(({ id }) => id);
+  const attachmentRows = userMessageIds.length
+    ? await db
+        .select({
+          messageId: conversationMedia.messageId,
+          partIndex: conversationMedia.partIndex,
+          attachmentId: conversationMedia.id,
+        })
+        .from(conversationMedia)
+        .where(
+          and(
+            eq(conversationMedia.tenantId, tenantId),
+            eq(conversationMedia.agentId, agentId),
+            eq(conversationMedia.conversationId, conversationId),
+            eq(conversationMedia.origin, 'received'),
+            inArray(conversationMedia.messageId, userMessageIds),
+          ),
+        )
+    : [];
+  const attachmentIds = new Map(
+    attachmentRows.map(({ messageId, partIndex, attachmentId }) => [
+      `${messageId}:${partIndex}`,
+      attachmentId,
+    ]),
+  );
+
   const page: ConversationMessage[] = [];
   let bytes = 0;
   for (const row of rows) {
     const calls = callsByDraft.get(row.id);
-    const content = calls ? toolHistoryParts(row.text ?? '', calls) : (row.parts ?? row.text ?? '');
+    const content = calls
+      ? toolHistoryParts(row.text ?? '', calls)
+      : (presentAttachmentIds(row.parts, row.id, attachmentIds) ?? row.text ?? '');
     const contentBytes = Buffer.byteLength(
       typeof content === 'string' ? content : (JSON.stringify(content) ?? ''),
       'utf8',
@@ -455,6 +484,21 @@ export async function readConversation(
   }
 
   return page.reverse();
+}
+
+function presentAttachmentIds(
+  parts: unknown,
+  messageId: string,
+  attachmentIds: ReadonlyMap<string, string>,
+) {
+  if (!Array.isArray(parts)) return parts;
+
+  return parts.map((part, partIndex) => {
+    if (!part || typeof part !== 'object' || !('type' in part)) return part;
+    if (part.type !== 'image' && part.type !== 'file') return part;
+    const attachmentId = attachmentIds.get(`${messageId}:${partIndex}`);
+    return attachmentId ? { ...part, attachmentId } : part;
+  });
 }
 
 export async function updateConversation(

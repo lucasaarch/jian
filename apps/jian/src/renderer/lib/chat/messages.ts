@@ -13,12 +13,19 @@ export interface ConversationMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
-  files?: string[];
+  files?: ReceivedFile[];
   audio?: UserAudio[];
   images?: { src: string; name: string }[];
   liveDelegated?: boolean;
   writing?: boolean;
   streaming?: boolean;
+}
+
+export interface ReceivedFile {
+  attachmentId?: string;
+  data?: string;
+  filename: string;
+  mediaType?: string;
 }
 
 // Older turns can contain a transcript without the original recording.
@@ -40,7 +47,7 @@ export function messageBody(content: unknown, recording?: ReceivedAudio) {
     return { text: typeof content === 'string' ? content : '', files: [], audio, images };
 
   const text: string[] = [];
-  const files: string[] = [];
+  const files: ReceivedFile[] = [];
   for (const part of content) {
     if (!part || typeof part !== 'object') continue;
     if (part.type === 'text' && typeof part.text === 'string') text.push(part.text);
@@ -76,13 +83,16 @@ export function messageBody(content: unknown, recording?: ReceivedAudio) {
       continue;
     }
     if (part.type === 'image' || part.type === 'file') {
-      files.push(
-        typeof part.filename === 'string'
-          ? part.filename
-          : part.type === 'image'
-            ? 'Image'
-            : 'File',
-      );
+      if (part.type === 'file') {
+        files.push({
+          filename: typeof part.filename === 'string' ? part.filename : 'File',
+          ...(typeof part.attachmentId === 'string' ? { attachmentId: part.attachmentId } : {}),
+          ...(typeof part.data === 'string' ? { data: part.data } : {}),
+          ...(typeof part.mediaType === 'string' ? { mediaType: part.mediaType } : {}),
+        });
+      } else {
+        files.push({ filename: typeof part.filename === 'string' ? part.filename : 'Image' });
+      }
     }
   }
   return { text: text.join('\n'), files, audio, images };

@@ -11,11 +11,25 @@ import { Experimental_StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
 import { config } from '#gateway/config.js';
 import type { ConversationSource } from '#gateway/features/conversations/protocol.js';
 import { providerFetch } from '#gateway/features/providers/transport.js';
+import { warn } from '#gateway/logger.js';
 import { readMcpConnection } from './connections.js';
 import { readMcpOAuthToken } from './oauth.js';
 import type { McpConnection } from './protocol.js';
 
-type CatalogTool = { id: string; name: string; description: string; inputSchema: unknown };
+export type CatalogTool = {
+  id: string;
+  name: string;
+  description: string;
+  inputSchema: unknown;
+};
+
+type McpCallOptions = {
+  authorize?: (tool: CatalogTool, input: Record<string, unknown>) => Promise<boolean>;
+  executionResult?: boolean;
+};
+
+const executionResultLimitBytes = 8_000_000;
+const directResultPreviewBytes = 16_000;
 
 function secrets(connection: McpConnection) {
   if ('url' in connection)
@@ -158,7 +172,9 @@ async function catalog(client: MCPClient, server: McpConnection, signal: AbortSi
   const tools: CatalogTool[] = [];
   const tokens = secrets(server);
   let cursor: string | undefined;
-  for (let page = 0; page < 8; page++) {
+  const seenCursors = new Set<string>();
+  for (;;) {
+    signal.throwIfAborted();
     const result = await client.listTools({
       params: cursor ? { cursor } : undefined,
       options: { signal },
@@ -166,22 +182,23 @@ async function catalog(client: MCPClient, server: McpConnection, signal: AbortSi
     for (const tool of result.tools) {
       if (
         !tool.name ||
-        tool.name.length > 120 ||
         redact(tool.name, tokens) !== tool.name ||
         (server.tools && !server.tools.includes(tool.name))
       )
         continue;
       const schema = redactJson(tool.inputSchema ?? {}, tokens);
-      if (Buffer.byteLength(schema) > 4000) continue;
       tools.push({
         id: `${server.name}:${tool.name}`,
         name: tool.name,
-        description: redact(tool.description ?? '', tokens).slice(0, 320),
+        description: redact(tool.description ?? '', tokens),
         inputSchema: JSON.parse(schema),
       });
-      if (tools.length >= 256) return tools;
     }
-    if (!result.nextCursor || result.nextCursor === cursor) break;
+    if (!result.nextCursor) break;
+    if (seenCursors.has(result.nextCursor)) {
+      throw new Error(`MCP server ${server.name} repeated a tool-catalog cursor.`);
+    }
+    seenCursors.add(result.nextCursor);
     cursor = result.nextCursor;
   }
   return tools;
@@ -192,6 +209,16 @@ export async function listMcpTools(tenantId: string, name: string, signal: Abort
   return server
     ? withClient(tenantId, server, signal, (client, bound) => catalog(client, server, bound))
     : [];
+}
+
+export async function describeMcpTool(tenantId: string, id: string, signal: AbortSignal) {
+  const separator = id.indexOf(':');
+  const serverName = separator > 0 ? id.slice(0, separator) : '';
+  const server = await readMcpConnection(tenantId, serverName);
+  if (!server) return undefined;
+  return withClient(tenantId, server, signal, async (client, bound) =>
+    (await catalog(client, server, bound)).find((tool) => tool.id === id),
+  );
 }
 
 /**
@@ -205,6 +232,7 @@ export async function invokeMcpTool(
   sources: ConversationSource | undefined,
   id: string,
   args: Record<string, unknown>,
+  options: McpCallOptions = {},
 ) {
   const separator = id.indexOf(':');
   const serverName = separator > 0 ? id.slice(0, separator) : '';
@@ -224,6 +252,9 @@ export async function invokeMcpTool(
   return withClient(tenantId, server, signal, async (client, bound) => {
     const tool = (await catalog(client, server, bound)).find((item) => item.id === id);
     if (!tool) return { error: 'This MCP tool is not available.' };
+    if (options.authorize && !(await options.authorize(tool, args)))
+      return { error: 'GuardRail rejected this MCP action. The tool was not called.' };
+
     const result = await client.callTool({
       name: tool.name,
       arguments: args,
@@ -234,10 +265,42 @@ export async function invokeMcpTool(
       result.structuredContent ??
       content.flatMap((item) => (item.type === 'text' ? [item.text] : [])).join('\n');
     const serialized = redactJson(raw ?? null, secrets(server));
-    if (result.isError)
-      return { error: 'The MCP server returned an error.', details: serialized.slice(0, 8000) };
-    if (Buffer.byteLength(serialized) > 32_000)
-      return { preview: serialized.slice(0, 16_000), truncated: true };
+    const resultBytes = Buffer.byteLength(serialized);
+    if (result.isError) {
+      warn('MCP server returned a tool error', {
+        serverName: server.name,
+        toolName: tool.name,
+        resultBytes,
+      });
+      if (options.executionResult && resultBytes > executionResultLimitBytes)
+        return {
+          error: 'The MCP server returned an error whose details exceed the code-result limit.',
+          detailsBytes: resultBytes,
+          truncated: true,
+        };
+      return {
+        error: 'The MCP server returned an error.',
+        details: options.executionResult
+          ? serialized
+          : serialized.slice(0, directResultPreviewBytes),
+        ...(resultBytes > directResultPreviewBytes
+          ? { detailsBytes: resultBytes, truncated: true }
+          : {}),
+      };
+    }
+    if (options.executionResult && resultBytes > executionResultLimitBytes)
+      return {
+        error:
+          'The MCP action completed, but its result exceeds the 8 MB code-execution limit. Narrow the query before retrying.',
+        resultBytes,
+        operationCompleted: true,
+      };
+    if (!options.executionResult && resultBytes > 32_000)
+      return {
+        preview: serialized.slice(0, directResultPreviewBytes),
+        resultBytes,
+        truncated: true,
+      };
     return { data: JSON.parse(serialized) };
   });
 }

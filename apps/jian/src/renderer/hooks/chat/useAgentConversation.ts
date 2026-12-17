@@ -302,6 +302,8 @@ export function useAgentConversation(
           (event) => {
             if (event.type === 'conversation' && !openedId) {
               openedId = event.conversationId;
+              const submittedFileIds = new Set(files.map(({ id }) => id));
+              setFiles((current) => current.filter(({ id }) => !submittedFileIds.has(id)));
               void clearComposerDraft(draftKey);
               if (conversationId === null) {
                 if (isMounted()) setNewControl({ focus: composerFocus, id: openedId });

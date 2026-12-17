@@ -597,6 +597,40 @@ export const TranscribedVoice: StoryObj<typeof meta> = {
   },
 };
 
+export const ReceivedTextFile: StoryObj<typeof meta> = {
+  args: {
+    agent: { id: 'mira', name: 'Mira', avatar: null },
+    conversationId: 'garden',
+    messages: historyRows([
+      {
+        id: 'text-file',
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Review this specification.' },
+          {
+            type: 'file',
+            filename: 'specification.md',
+            mediaType: 'text/plain',
+            data: btoa('# API summary\n\nSupports read-only import.'),
+            attachmentId: generatedId,
+          },
+        ],
+        createdAt: savedAt,
+      },
+    ]),
+  },
+  play: async ({ canvas, userEvent }) => {
+    const log = within(canvas.getByRole('log'));
+    const download = log.getByRole('link', { name: 'Download specification.md' });
+    await expect(download.getAttribute('href')).toContain(
+      `/v1/agents/mira/conversations/garden/files/${generatedId}`,
+    );
+
+    await userEvent.click(log.getByRole('button', { name: 'Preview specification.md' }));
+    await expect(screen.getByRole('heading', { name: 'API summary' })).toBeVisible();
+  },
+};
+
 export const RecordingWithTranscript: StoryObj<typeof meta> = {
   args: {
     messages: historyRows([

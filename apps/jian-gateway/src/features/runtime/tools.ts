@@ -32,6 +32,12 @@ export type ToolExecutionContext = ToolContext & {
   ownerId: string;
   toolId: string;
   remainingPreviewBytes?: number;
+  authorizeMcpTool?: (tool: {
+    name: string;
+    input: unknown;
+    description: string;
+    observations?: unknown[];
+  }) => Promise<boolean>;
 };
 
 type Implementation<Input> =

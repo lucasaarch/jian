@@ -88,8 +88,25 @@ async function startPendingTool(
   if ('browserCommand' in invocation) return waitForBrowser(call.id, context.signal);
 
   return {
-    outcome: await captureToolOutcome(context.signal, () =>
-      invocation.execute({ ...context, toolId: call.id, remainingPreviewBytes }),
+    outcome: await captureToolOutcome(
+      context.signal,
+      () =>
+        invocation.execute({
+          ...context,
+          toolId: call.id,
+          remainingPreviewBytes,
+          authorizeMcpTool: async (tool) => {
+            if ((await readTurnControl(context)).protection === 'full') return true;
+            return authorizeTool(
+              { ...model, abortSignal: context.signal },
+              authorization.history,
+              tool,
+              tool.observations ?? authorization.observations,
+              authorization.reference,
+            );
+          },
+        }),
+      { runId: context.runId, toolCallId: call.callId, toolName: call.name },
     ),
   };
 }
@@ -112,8 +129,10 @@ async function recoverStartedTool(
     const read = tool?.prepare(call.input);
     if (read && 'execute' in read && !read.requiresAuthorization)
       return {
-        outcome: await captureToolOutcome(context.signal, () =>
-          read.execute({ ...context, toolId: call.id }),
+        outcome: await captureToolOutcome(
+          context.signal,
+          () => read.execute({ ...context, toolId: call.id }),
+          { runId: context.runId, toolCallId: call.callId, toolName: call.name },
         ),
       };
   }

@@ -139,7 +139,10 @@ export function useLiveVoiceSession() {
         id,
         role: 'user',
         text,
-        files: files.map(({ file }) => file.name),
+        files: files.map(({ file }) => ({
+          filename: file.name,
+          ...(file.type ? { mediaType: file.type } : {}),
+        })),
         liveDelegated: result.delegated,
       };
       setCall(

@@ -271,8 +271,10 @@ async function analyze(
       const invocation = tools.find(({ spec }) => spec.name === call.toolName)?.prepare(call.input);
       const outcome =
         invocation && 'execute' in invocation && !invocation.requiresAuthorization
-          ? await captureToolOutcome(signal, () =>
-              invocation.execute({ ...context, signal, toolId: worker.toolId }),
+          ? await captureToolOutcome(
+              signal,
+              () => invocation.execute({ ...context, signal, toolId: worker.toolId }),
+              { runId: context.runId, toolCallId: call.toolCallId, toolName: call.toolName },
             )
           : failed(
               invocation && 'invalidArguments' in invocation

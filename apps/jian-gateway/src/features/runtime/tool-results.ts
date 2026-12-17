@@ -14,6 +14,7 @@ import {
   ScheduleValidationError,
 } from '#gateway/features/schedules/protocol.js';
 import { WorkspaceError } from '#gateway/features/workspace/files.js';
+import * as log from '#gateway/logger.js';
 
 export const failed = (error: string): ToolOutcome => ({ output: { error }, isError: true });
 
@@ -26,7 +27,49 @@ export function checkedOutput(value: unknown): ToolOutcome {
   return { output, isError };
 }
 
-export async function captureToolOutcome(signal: AbortSignal, execute: () => unknown) {
+type ToolFailureContext = {
+  runId?: string;
+  toolCallId?: string;
+  toolName?: string;
+};
+
+function errorDetails(error: unknown) {
+  if (!(error instanceof Error)) return { errorName: typeof error };
+
+  const codedError = error as NodeJS.ErrnoException;
+  // Tool exceptions may contain credentials or workspace paths; logs need the
+  // failure details, but should never retain private filesystem locations.
+  const errorMessage = error.message
+    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(
+      /\b(?:sk-[A-Za-z0-9_-]+|gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)\b/g,
+      '[redacted]',
+    )
+    .replace(/([?&](?:token|key|secret|code|password)=)[^&#\s]+/gi, '$1[redacted]')
+    .replace(
+      /(^|[\s('"(])(?:\\\\|\/|[A-Za-z]:\\)(?:[^/\\\s:'"()]+[/\\])*[^/\\\s:'"()]*/g,
+      '$1<path>',
+    )
+    .slice(0, 500);
+
+  return {
+    errorName: error.name,
+    errorMessage,
+    ...(typeof codedError.code === 'string' ? { errorCode: codedError.code } : {}),
+    ...(typeof codedError.syscall === 'string' ? { syscall: codedError.syscall } : {}),
+  };
+}
+
+/** Record a nested tool failure that is returned as data to a parent tool. */
+export function reportToolFailure(error: unknown, context: ToolFailureContext = {}) {
+  log.warn('Tool execution failed', { ...context, ...errorDetails(error) });
+}
+
+export async function captureToolOutcome(
+  signal: AbortSignal,
+  execute: () => unknown,
+  context: ToolFailureContext = {},
+) {
   signal.throwIfAborted();
   try {
     const output = await execute();
@@ -34,6 +77,8 @@ export async function captureToolOutcome(signal: AbortSignal, execute: () => unk
     return checkedOutput(output);
   } catch (error) {
     signal.throwIfAborted();
+    reportToolFailure(error, context);
+
     const known =
       error instanceof MemoryError ||
       error instanceof WorkspaceError ||

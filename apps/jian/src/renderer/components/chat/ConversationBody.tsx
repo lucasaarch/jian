@@ -12,6 +12,7 @@ import { ConversationCallRecap } from './ConversationCallRecap';
 import { ConversationStatus } from './ConversationStatus';
 import { GeneratedImage } from './GeneratedImage';
 import { Markdown } from './Markdown';
+import { ReceivedFileAttachment } from './ReceivedFileAttachment';
 
 // The scroller already clears the toolbar. Leave room for the call overlay without shifting messages.
 const TOP_INSET = 'pt-14';
@@ -148,14 +149,12 @@ export function ConversationBody({
                 {files?.length ? (
                   <ul aria-label="Attachments" className="mb-1 flex flex-wrap gap-2">
                     {files.map((file, index) => (
-                      <li
+                      <ReceivedFileAttachment
                         // biome-ignore lint/suspicious/noArrayIndexKey: Saved attachments keep their original order and can share a filename.
-                        key={`${index}:${file}`}
-                        className="flex min-w-0 items-center gap-2 rounded-lg bg-glass px-2 py-1 text-xs"
-                      >
-                        <FileIcon size={13} className="shrink-0" aria-hidden="true" />
-                        <span className="truncate">{file}</span>
-                      </li>
+                        key={`${index}:${file.attachmentId ?? file.filename}`}
+                        file={file}
+                        href={file.attachmentId ? fileUrl(file.attachmentId) : undefined}
+                      />
                     ))}
                   </ul>
                 ) : null}
