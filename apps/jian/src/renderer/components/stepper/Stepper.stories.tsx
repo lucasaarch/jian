@@ -16,7 +16,6 @@ function RetryableSteps() {
 
   return (
     <Stepper
-      aria-label="Setup"
       frame={false}
       indicator="bars"
       indicatorPosition="bottom"
@@ -36,6 +35,7 @@ function RetryableSteps() {
 export const BottomBars: Story = {
   render: () => <RetryableSteps />,
   play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole('region', { name: 'Setup steps' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Step 2: Details' })).toBeDisabled();
     await userEvent.click(canvas.getByRole('button', { name: 'Continue' }));
     await canvas.findByRole('alert');

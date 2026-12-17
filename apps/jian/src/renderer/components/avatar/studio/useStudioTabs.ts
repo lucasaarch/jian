@@ -21,7 +21,7 @@ export function useStudioTabs() {
   const entering = useRef<HTMLFieldSetElement>(null);
   const leaving = useRef<HTMLFieldSetElement>(null);
 
-  // The same change of panes as between the welcome's steps.
+  // The same change of panes as between the agent creation steps.
   useLayoutEffect(() => {
     if (view.id === 0) return;
     cancelPaneAnimations(entering.current, leaving.current);

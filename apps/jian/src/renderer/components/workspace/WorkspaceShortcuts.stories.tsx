@@ -107,9 +107,8 @@ export const SwitchPlacesAndStartAThread: StoryObj<typeof meta> = {
     ).toBeInTheDocument();
     const places = within(canvas.getByRole('navigation', { name: 'Places' }));
     for (const [key, name, heading] of [
-      ['2', 'Artifacts', 'Artifacts'],
-      ['3', 'Customize', 'Plugins'],
-      ['4', 'Settings', 'General'],
+      ['2', 'Customize', 'Plugins'],
+      ['3', 'Settings', 'General'],
     ] as const) {
       await press(key);
       await expect(
@@ -129,8 +128,9 @@ export const SwitchPlacesAndStartAThread: StoryObj<typeof meta> = {
     await userEvent.click(canvas.getByRole('button', { name: 'Hide sidebar' }));
     await press('2');
     await expect(
-      await canvas.findByRole('heading', { name: 'Artifacts' }, { timeout: 3_000 }),
+      await canvas.findByRole('heading', { name: 'Plugins' }, { timeout: 3_000 }),
     ).toBeInTheDocument();
+    await expect(places.queryByRole('button', { name: 'Artifacts' })).not.toBeInTheDocument();
     await press('n');
     const composer = await canvas.findByRole('textbox', { name: 'Message Mira' });
     await waitFor(() => expect(composer).toHaveFocus());

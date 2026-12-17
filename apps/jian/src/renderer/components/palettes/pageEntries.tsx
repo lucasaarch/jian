@@ -3,7 +3,6 @@ import {
   Brain,
   CalendarClock,
   ContactRound,
-  FolderOpen,
   House,
   MessagesSquare,
   SlidersHorizontal,
@@ -33,13 +32,6 @@ export function pageEntries(
       group: 'Pages',
       icon: <House size={15} aria-hidden="true" />,
       run: () => go({ kind: 'agents' }),
-    },
-    {
-      id: 'artifacts',
-      title: 'Artifacts',
-      group: 'Pages',
-      icon: <FolderOpen size={15} aria-hidden="true" />,
-      run: () => go({ kind: 'artifacts' }),
     },
     ...(agent
       ? agentPages.map(({ section, title, icon: Icon }) => ({

@@ -28,7 +28,6 @@ import { EmptyState } from '../ui/EmptyState';
 import { Page } from '../ui/Page';
 
 const pageTitle = {
-  artifacts: 'Artifacts',
   plugins: 'Plugins',
   skills: 'Skills',
 };
@@ -103,8 +102,6 @@ export function WorkspaceContent({
         </Page>
       );
     }
-    case 'artifacts':
-      return <Page title={pageTitle.artifacts} />;
     case 'customize': {
       const title = pageTitle[place.section];
       if (place.importing) return <LocalImportPage outer={{ label: title, onGo: back }} />;

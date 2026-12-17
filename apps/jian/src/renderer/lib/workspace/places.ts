@@ -24,7 +24,6 @@ export type WorkspacePlace =
       conversationId?: string;
     }
   | { kind: 'agent-page'; gatewayId: string; agentId: string; section: AgentSection }
-  | { kind: 'artifacts' }
   | { kind: 'customize'; section: CustomizeSection; importing?: true; gatewayId?: string }
   | { kind: 'settings'; section: SettingsSection };
 

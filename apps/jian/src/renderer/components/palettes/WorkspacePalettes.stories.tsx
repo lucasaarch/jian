@@ -172,7 +172,6 @@ export const FavoritesAndPinnedThreads: StoryObj<typeof meta> = {
     toggleConversationPin('fixture-palette', 'mira', 'design');
     const { remember } = useCommandPaletteStore.getState();
     for (const id of [
-      'artifacts',
       'home',
       'customize:skills',
       'customize:plugins',
@@ -242,7 +241,6 @@ export const ScrollableResults: StoryObj<typeof meta> = {
         'theme:light',
         'theme:dark',
         'home',
-        'artifacts',
         'customize:plugins',
         'customize:skills',
         'settings:general',
@@ -259,7 +257,7 @@ export const ScrollableResults: StoryObj<typeof meta> = {
     await userEvent.click(controls.getByRole('button', { name: /^Commands/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Command palette' });
     const command = within(dialog);
-    await waitFor(() => expect(command.getAllByRole('option')).toHaveLength(13));
+    await waitFor(() => expect(command.getAllByRole('option')).toHaveLength(12));
     const footer = command.getByRole('button', { name: /^Search/ });
     await userEvent.click(footer);
     await screen.findByRole('dialog', { name: 'Search palette' });

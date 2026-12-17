@@ -28,7 +28,7 @@ export function IdentityStep({ draft, change, busy }: IdentityStepProps) {
         <div className="grid justify-items-center gap-4">
           <motion.div
             layoutId="agent-face"
-            layoutDependency="welcome"
+            layoutDependency="agent-creation"
             className="grid *:col-start-1 *:row-start-1"
           >
             <AgentFace agent={draft} pettable className="size-32 text-5xl font-semibold" />

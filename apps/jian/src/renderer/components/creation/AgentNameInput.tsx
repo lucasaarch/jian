@@ -23,7 +23,7 @@ export function AgentNameInput({
     <motion.div
       layoutId="agent-name"
       layout="position"
-      layoutDependency="welcome"
+      layoutDependency="agent-creation"
       className="mx-auto w-full max-w-3xl @container"
     >
       <div

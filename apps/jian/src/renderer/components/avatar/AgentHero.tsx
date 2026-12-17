@@ -7,7 +7,7 @@ import { AgentFace } from './AgentFace';
 const travel = { duration: 1.05, ease: [0.23, 1, 0.32, 1] } as const;
 
 /**
- * The agent's face and name. They share their layout ids with the welcome form, so between the
+ * The agent's face and name. They share their layout ids with the creation form, so between the
  * form, the arrival and the shell they travel instead of being drawn anew.
  */
 export function AgentHero({

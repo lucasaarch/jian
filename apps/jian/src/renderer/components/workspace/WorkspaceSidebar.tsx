@@ -1,4 +1,4 @@
-import { House, Settings2, Shapes } from 'lucide-react';
+import { House, Settings2 } from 'lucide-react';
 import { type ComponentProps, useEffect, useEffectEvent } from 'react';
 import type { WorkspaceNavigation } from '../../hooks/workspace/useWorkspaceNavigation';
 import { mac } from '../../lib/window/platform';
@@ -27,30 +27,23 @@ export function WorkspaceSidebar({
       icon: House,
       label: 'Agents',
       key: '1',
-      current: view === 'agents' && place.kind !== 'artifacts',
+      current: view === 'agents',
       open: () => {
         if (agentList.selected) agentList.onSelect(agentList.selected);
         else go({ kind: 'agents' });
       },
     },
     {
-      icon: Shapes,
-      label: 'Artifacts',
-      key: '2',
-      current: place.kind === 'artifacts',
-      open: () => go({ kind: 'artifacts' }),
-    },
-    {
       icon: LayoutGridPlus,
       label: 'Customize',
-      key: '3',
+      key: '2',
       current: place.kind === 'customize',
       open: () => go({ kind: 'customize', section: 'plugins' }),
     },
     {
       icon: Settings2,
       label: 'Settings',
-      key: '4',
+      key: '3',
       alternateKey: ',',
       current: place.kind === 'settings',
       open: () => go({ kind: 'settings', section: 'general' }),

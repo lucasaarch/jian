@@ -109,7 +109,7 @@ export function Stepper({
 
   return (
     <section
-      aria-label="Welcome setup"
+      aria-label="Setup steps"
       {...rest}
       ref={rootRef}
       className={`relative box-border flex w-[min(100%,var(--stepper-width))] max-w-full min-w-0 text-ink [-webkit-tap-highlight-color:transparent] ${rail ? 'flex-row items-stretch' : 'flex-col'} ${frame ? 'border border-glass-edge bg-glass p-2 shadow-glass backdrop-blur-xl' : ''} ${stepCircleContainerClassName} ${className}`
