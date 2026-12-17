@@ -3,6 +3,7 @@
   "productName": "Jian",
   "desktopName": "jian.desktop",
   "description": "Jian with a local agent gateway",
+  "homepage": "https://github.com/lucasaarch/jian",
   "author": "Jian contributors",
   "version": "0.0.0-dev",
   "private": true,
