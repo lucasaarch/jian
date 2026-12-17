@@ -83,6 +83,10 @@ test('preloads bounded catalogs, routes updates by gateway, and resumes only the
   const bridge: DesktopBridge = {
     pickChatFolders: async () => null,
     appVersion: async () => '1.0.0',
+    appUpdateState: async () => ({ status: 'unsupported' }),
+    checkForAppUpdates: async () => {},
+    installAppUpdate: async () => {},
+    onAppUpdateStateChange: () => () => {},
     preferences: async () => ({
       openAtLogin: null,
       notifyCompleted: false,

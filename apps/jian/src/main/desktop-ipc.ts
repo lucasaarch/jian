@@ -8,7 +8,12 @@ import {
   ipcMain,
   shell,
 } from 'electron';
-import { type GatewayConnection, type GatewayState, LOCAL_GATEWAY_ID } from '../shared/desktop';
+import {
+  type DesktopUpdateState,
+  type GatewayConnection,
+  type GatewayState,
+  LOCAL_GATEWAY_ID,
+} from '../shared/desktop';
 import { gatewayCacheGroups } from '../shared/gateway-cache';
 import type { InspectorBrowser } from './browser/inspector-browser';
 import { registerBrowserIpc } from './browser/ipc';
@@ -25,6 +30,11 @@ interface DesktopIpcOptions {
   gateways: GatewayRegistry;
   cache: GatewayDiskCache;
   browser: InspectorBrowser;
+  updates: {
+    state(): DesktopUpdateState;
+    check(): Promise<void>;
+    install(): void;
+  };
 }
 
 export function registerDesktopIpc({
@@ -34,6 +44,7 @@ export function registerDesktopIpc({
   gateways,
   cache,
   browser,
+  updates,
 }: DesktopIpcOptions): () => void {
   const settings = new DesktopSettings();
   const notices = new ConversationNotices();
@@ -84,6 +95,15 @@ export function registerDesktopIpc({
   ipcMain.handle('desktop:app-version', (event) => {
     if (!isMainFrame(event)) throw new Error('App information is only available in Jian.');
     return app.getVersion();
+  });
+  ipcMain.handle('desktop:app-update-state', (event) =>
+    isMainFrame(event) ? updates.state() : { status: 'unsupported' },
+  );
+  ipcMain.handle('desktop:check-app-updates', async (event) => {
+    if (isMainFrame(event)) await updates.check();
+  });
+  ipcMain.handle('desktop:install-app-update', (event) => {
+    if (isMainFrame(event)) updates.install();
   });
   ipcMain.handle('desktop:preferences', (event) => {
     if (!isMainFrame(event)) throw new Error('App preferences are only available in Jian.');
@@ -178,5 +198,14 @@ export function sendGateways(
 ): void {
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
     window.webContents.send('gateways:changed', connections);
+  }
+}
+
+export function sendAppUpdateState(
+  window: BrowserWindow | undefined,
+  state: DesktopUpdateState,
+): void {
+  if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+    window.webContents.send('desktop:app-update-state-changed', state);
   }
 }

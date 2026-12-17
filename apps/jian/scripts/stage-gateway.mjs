@@ -19,6 +19,11 @@ async function removeDevelopmentFiles(directory) {
     if (entry.isSymbolicLink()) continue;
 
     if (entry.isDirectory()) {
+      if (entry.name === '.bin') {
+        await rm(path, { recursive: true, force: true });
+        continue;
+      }
+
       await removeDevelopmentFiles(path);
       continue;
     }
@@ -37,9 +42,12 @@ run(
   '@jian/gateway',
   '--prod',
   '--config.inject-workspace-packages=true',
+  '--config.node-linker=hoisted',
   'deploy',
   target,
 );
 
-// These files are not loaded at runtime and their symlinked paths exhaust macOS codesign's file limit.
-await removeDevelopmentFiles(join(target, 'node_modules', '.pnpm'));
+// Installers can materialize pnpm's directory links as regular folders, breaking package lookup.
+// Hoisted deploy gives the packaged gateway real directories with runtime dependencies beside them.
+// Runtime never calls package binaries, so remove shims and development-only maps and declarations.
+await removeDevelopmentFiles(join(target, 'node_modules'));

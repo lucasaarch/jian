@@ -146,22 +146,41 @@ jobs:
           mkdir -p "$out"
           packaged_gateway="$(find release -type f -path '*/gateway/dist/src/main.js' -print -quit)"
           test -n "$packaged_gateway"
+          node - "$packaged_gateway" <<'NODE'
+          const path = require('node:path');
+          const { createRequire } = require('node:module');
+
+          const gatewayEntry = process.argv[2];
+          const gatewayRoot = path.resolve(gatewayEntry.replace(/[\\/]dist[\\/]src[\\/]main\.js$/, ''));
+          const gatewayRequire = createRequire(path.join(gatewayRoot, 'package.json'));
+          const gatewayPackage = gatewayRequire('./package.json');
+
+          for (const dependency of Object.keys(gatewayPackage.dependencies)) {
+            gatewayRequire.resolve(dependency);
+          }
+
+          const pinoRequire = createRequire(path.join(gatewayRoot, 'node_modules', 'pino', 'package.json'));
+          pinoRequire('pino-std-serializers');
+          NODE
           case "$TARGET_OS" in
             mac)
               app="$(find release -type d -name Jian.app -print -quit)"
               test -n "$app"
               codesign --verify --deep --strict "$app"
               xcrun stapler validate "$app"
-              cp "release/Jian-$VERSION-mac-$TARGET_ARCH.dmg" "release/Jian-$VERSION-mac-$TARGET_ARCH.zip" "$out/"
+              zip="release/Jian-$VERSION-mac-$TARGET_ARCH.zip"
+              cp "release/Jian-$VERSION-mac-$TARGET_ARCH.dmg" "$zip" "$zip.blockmap" "$out/"
+              cp release/latest-mac.yml "$out/latest-mac-$TARGET_ARCH.yml"
               ;;
             win)
-              cp "release/Jian-$VERSION-win-$TARGET_ARCH.exe" "$out/"
+              installer="release/Jian-$VERSION-win-$TARGET_ARCH.exe"
+              cp "$installer" "$installer.blockmap" release/latest.yml "$out/"
               ;;
             linux)
               images=(release/Jian-"$VERSION"-linux-*.AppImage)
               packages=(release/Jian-"$VERSION"-linux-*.deb)
-              test "${#images[@]}" = 1 && test "${#packages[@]}" = 1
-              cp "${images[@]}" "${packages[@]}" "$out/"
+              test "${#images[@]}" = 1 && test "${#packages[@]}" = 1 && test -f release/latest-linux.yml
+              cp "${images[@]}" "${packages[@]}" release/latest-linux.yml "$out/"
               ;;
           esac
       - uses: actions/upload-artifact@v4
@@ -178,11 +197,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
           path: desktop
           merge-multiple: true
+      - name: Combine macOS update manifests
+        run: |
+          ruby .github/scripts/merge-mac-update-manifests.rb \
+            desktop/latest-mac-arm64.yml desktop/latest-mac-x64.yml desktop/latest-mac.yml
+          rm desktop/latest-mac-arm64.yml desktop/latest-mac-x64.yml
       - name: Publish after all four targets packaged successfully
         env:
           GH_TOKEN: ${{ github.token }}
@@ -191,7 +216,10 @@ jobs:
         run: |
           shopt -s nullglob
           assets=(desktop/*)
-          test "${#assets[@]}" = 7
+          test "${#assets[@]}" = 13
+          test -f desktop/latest.yml
+          test -f desktop/latest-mac.yml
+          test -f desktop/latest-linux.yml
           if current="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
             if [ "$current" != true ]; then
               echo "Release $TAG is already published; not replacing its installers."

@@ -2,6 +2,7 @@ import { AnimatePresence } from 'motion/react';
 import type { DesktopBridge } from '../shared/desktop';
 import { LiveVoiceLayer } from './components/chat/LiveVoiceLayer';
 import { AppScreen } from './components/startup/AppScreen';
+import { AppUpdateNotice } from './components/startup/AppUpdateNotice';
 import { LocalGatewayToast } from './components/startup/LocalGatewayToast';
 import { StartupScreen } from './components/startup/StartupScreen';
 import { Toaster } from './components/ui/Toaster';
@@ -55,6 +56,7 @@ export function App({ bridge }: { bridge: DesktopBridge }) {
         </LiveVoiceLayer>
       </main>
       <LocalGatewayToast state={gatewayState} visible={showMain} restart={restart} />
+      <AppUpdateNotice bridge={bridge} />
       <Toaster theme={theme} offset={{ top: 56, right: 16 }} />
     </div>
   );

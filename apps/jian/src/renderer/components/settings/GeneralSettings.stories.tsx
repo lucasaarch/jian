@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Settings2 } from 'lucide-react';
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
-import type { DesktopBridge } from '../../../shared/desktop';
+import type { DesktopBridge, DesktopUpdateState } from '../../../shared/desktop';
 import { useTheme } from '../../hooks/useTheme';
 import { useThemeStore } from '../../stores/themeStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
@@ -49,11 +49,21 @@ export const DesktopPreferencesAndUpdates: StoryObj<typeof meta> = {
       notifyAttention: false,
       notificationsSupported: true,
     };
+    let updateListener: ((state: DesktopUpdateState) => void) | undefined;
     openLink.mockClear();
     Object.defineProperty(window, 'jian', {
       configurable: true,
       value: {
         appVersion: async () => '2.0.0',
+        appUpdateState: async () => ({ status: 'idle' }),
+        checkForAppUpdates: async () => updateListener?.({ status: 'ready', version: '2.1.0' }),
+        installAppUpdate: fn<DesktopBridge['installAppUpdate']>(),
+        onAppUpdateStateChange: (listener) => {
+          updateListener = listener;
+          return () => {
+            updateListener = undefined;
+          };
+        },
         preferences: async () => preferences,
         setPreference: async (key, value) => {
           preferences = { ...preferences, [key]: value };
@@ -62,7 +72,17 @@ export const DesktopPreferencesAndUpdates: StoryObj<typeof meta> = {
         openLink: async (url: string) => {
           openLink(url);
         },
-      } satisfies Pick<DesktopBridge, 'appVersion' | 'openLink' | 'preferences' | 'setPreference'>,
+      } satisfies Pick<
+        DesktopBridge,
+        | 'appVersion'
+        | 'appUpdateState'
+        | 'checkForAppUpdates'
+        | 'installAppUpdate'
+        | 'onAppUpdateStateChange'
+        | 'openLink'
+        | 'preferences'
+        | 'setPreference'
+      >,
     });
     return () => {
       workspace.setRestoreLastConversation(workspace.restoreLastConversation);
@@ -88,6 +108,14 @@ export const DesktopPreferencesAndUpdates: StoryObj<typeof meta> = {
 
     await userEvent.click(await canvas.findByRole('button', { name: 'View releases' }));
     await expect(openLink).toHaveBeenCalledWith('https://github.com/lucasaarch/jian/releases');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Check for updates' }));
+    await waitFor(() =>
+      expect(canvas.getByText('Version 2.1.0 is ready to install.')).toBeInTheDocument(),
+    );
+    await expect(canvas.getByRole('button', { name: 'Check for updates' })).toBeDisabled();
+    await userEvent.click(canvas.getByRole('button', { name: 'Restart to update' }));
+    await expect(window.jian.installAppUpdate).toHaveBeenCalledOnce();
   },
 };
 

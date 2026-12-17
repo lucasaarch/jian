@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { BrowserShortcut, BrowserState } from '../shared/browser';
 import type {
   DesktopBridge,
+  DesktopUpdateState,
   GatewayConnection,
   GatewayState,
   NotificationTarget,
@@ -38,6 +39,15 @@ const bridge: DesktopBridge = {
     },
   },
   appVersion: () => ipcRenderer.invoke('desktop:app-version'),
+  appUpdateState: () => ipcRenderer.invoke('desktop:app-update-state'),
+  checkForAppUpdates: () => ipcRenderer.invoke('desktop:check-app-updates'),
+  installAppUpdate: () => ipcRenderer.invoke('desktop:install-app-update'),
+  onAppUpdateStateChange: (listener) => {
+    const onStateChange = (_event: Electron.IpcRendererEvent, state: DesktopUpdateState) =>
+      listener(state);
+    ipcRenderer.on('desktop:app-update-state-changed', onStateChange);
+    return () => ipcRenderer.removeListener('desktop:app-update-state-changed', onStateChange);
+  },
   preferences: () => ipcRenderer.invoke('desktop:preferences'),
   setPreference: (key, checked) => ipcRenderer.invoke('desktop:set-preference', key, checked),
   showConversationNotice: (notice) => ipcRenderer.invoke('desktop:conversation-notice', notice),

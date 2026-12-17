@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import type { DesktopUpdateState } from '../../../shared/desktop';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
@@ -34,7 +35,25 @@ function DesktopRelease() {
     staleTime: Infinity,
     retry: false,
   });
+  const [update, setUpdate] = useState<DesktopUpdateState>({ status: 'idle' });
   const [linkFailed, setLinkFailed] = useState(false);
+
+  useEffect(() => {
+    let receivedLiveState = false;
+    const unsubscribe = window.jian.onAppUpdateStateChange((state) => {
+      receivedLiveState = true;
+      setUpdate(state);
+    });
+
+    void window.jian.appUpdateState().then((state) => {
+      if (!receivedLiveState) setUpdate(state);
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const isBusy = update.status === 'checking' || update.status === 'downloading';
+  const updateDescription = getUpdateDescription(update);
 
   return (
     <Card className="grid gap-2">
@@ -49,18 +68,38 @@ function DesktopRelease() {
                 : 'Reading installed version…'}
           </p>
         </div>
-        <Button
-          type="button"
-          size="field"
-          onClick={() => {
-            setLinkFailed(false);
-            void window.jian.openLink(releasesUrl).catch(() => setLinkFailed(true));
-          }}
-        >
-          View releases
-          <ArrowUpRight size={14} aria-hidden="true" />
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="field"
+            disabled={isBusy || update.status === 'unsupported' || update.status === 'ready'}
+            onClick={() => void window.jian.checkForAppUpdates()}
+          >
+            Check for updates
+          </Button>
+          {update.status === 'ready' ? (
+            <Button type="button" size="field" onClick={() => void window.jian.installAppUpdate()}>
+              Restart to update
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="field"
+            onClick={() => {
+              setLinkFailed(false);
+              void window.jian.openLink(releasesUrl).catch(() => setLinkFailed(true));
+            }}
+          >
+            View releases
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </Button>
+        </div>
       </div>
+      {updateDescription ? (
+        <p aria-live="polite" className="text-sm text-muted">
+          {updateDescription}
+        </p>
+      ) : null}
       {linkFailed ? (
         <p role="alert" className="text-sm text-bad">
           Could not open the releases page.
@@ -68,4 +107,14 @@ function DesktopRelease() {
       ) : null}
     </Card>
   );
+}
+
+function getUpdateDescription(state: DesktopUpdateState): string | null {
+  if (state.status === 'unsupported')
+    return 'Automatic updates are available in installed versions.';
+  if (state.status === 'up-to-date') return 'Jian is up to date.';
+  if (state.status === 'downloading') return `Downloading version ${state.version}.`;
+  if (state.status === 'ready') return `Version ${state.version} is ready to install.`;
+  if (state.status === 'error') return 'Could not check for updates. Try again.';
+  return null;
 }

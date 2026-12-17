@@ -13,6 +13,11 @@ export type CloudAccountState =
 export type GatewayState = 'starting' | 'ready' | 'offline';
 export type TrackpadScrollPhase = 'begin' | 'end' | 'cancel';
 
+export type DesktopUpdateState =
+  | { status: 'idle' | 'checking' | 'up-to-date' | 'unsupported' | 'error' }
+  | { status: 'downloading'; version: string; percent: number }
+  | { status: 'ready'; version: string };
+
 export interface GatewayConnection {
   id: string;
   kind: 'local' | 'remote';
@@ -60,6 +65,10 @@ export interface DesktopBridge {
     cancel(id: string): Promise<void>;
   };
   appVersion(): Promise<string>;
+  appUpdateState(): Promise<DesktopUpdateState>;
+  checkForAppUpdates(): Promise<void>;
+  installAppUpdate(): Promise<void>;
+  onAppUpdateStateChange(listener: (state: DesktopUpdateState) => void): () => void;
   preferences(): Promise<DesktopPreferences>;
   setPreference(key: DesktopPreference, checked: boolean): Promise<DesktopPreferences>;
   showConversationNotice(notice: ConversationNotice): Promise<void>;

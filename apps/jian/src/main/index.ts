@@ -1,9 +1,16 @@
+import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { app, type BrowserWindow, type Event, safeStorage, shell } from 'electron';
+import { app, type BrowserWindow, dialog, type Event, safeStorage, shell } from 'electron';
+import { createAppUpdater } from './app-updater';
 import { InspectorBrowser } from './browser/inspector-browser';
 import { getGatewayCacheDirectory } from './cache-directory';
 import { createCloudSession } from './cloud-session';
-import { registerDesktopIpc, sendGatewayState, sendGateways } from './desktop-ipc';
+import {
+  registerDesktopIpc,
+  sendAppUpdateState,
+  sendGatewayState,
+  sendGateways,
+} from './desktop-ipc';
 import { GatewayDiskCache } from './gateway-cache';
 import { GatewayRegistry, type GatewayVault } from './gateway-registry';
 import { LocalGateway } from './local-gateway';
@@ -11,10 +18,20 @@ import { createMainWindow } from './main-window';
 import { registerAppProtocol, registerAppScheme } from './protocol';
 import { createTray } from './tray';
 
-configureApp();
+let profileSetupError: Error | undefined;
+try {
+  configureApp();
+} catch (error) {
+  profileSetupError = error instanceof Error ? error : new Error('Could not prepare Jian data.');
+}
 registerAppScheme();
 
-if (app.requestSingleInstanceLock()) {
+if (profileSetupError) {
+  void app.whenReady().then(() => {
+    dialog.showErrorBox('Close Jian before upgrading', profileSetupError.message);
+    app.quit();
+  });
+} else if (app.requestSingleInstanceLock()) {
   void startApp();
 } else {
   app.quit();
@@ -24,6 +41,7 @@ async function startApp(): Promise<void> {
   await app.whenReady();
 
   let mainWindow: BrowserWindow | undefined;
+  const updates = createAppUpdater((state) => sendAppUpdateState(mainWindow, state));
   const browser = new InspectorBrowser(() => mainWindow, app.getPath('userData'));
   let quitting = false;
   let restarting: Promise<void> | undefined;
@@ -65,6 +83,7 @@ async function startApp(): Promise<void> {
     gateways,
     cache,
     browser,
+    updates,
   });
   let tray: ReturnType<typeof createTray> | undefined;
   try {
@@ -82,6 +101,7 @@ async function startApp(): Promise<void> {
 
   openMainWindow();
   void gateway.start();
+  updates.start();
 
   function openMainWindow(): void {
     if (quitting) return;
@@ -123,6 +143,7 @@ async function startApp(): Promise<void> {
     // Let an in-flight restart settle before stopping its replacement process.
     await restarting?.catch(console.error);
     await gateway.stop().catch(console.error);
+    updates.dispose();
     browser.flush();
     tray?.destroy();
     app.removeListener('before-quit', quitAfterStoppingGateway);
@@ -138,10 +159,51 @@ function configureApp(): void {
 
   // Electron uses the profile directory for the single-instance lock.
   const profileDirectory = app.commandLine.getSwitchValue('user-data-dir');
-  const profileName = app.isPackaged ? 'Jian v2' : 'Jian v2 Dev';
+  // Keep development and packaged builds on one profile so local data carries into releases.
   app.setPath(
     'userData',
-    profileDirectory ? resolve(profileDirectory) : join(app.getPath('appData'), profileName),
+    profileDirectory ? resolve(profileDirectory) : resolveUserDataDirectory(app.getPath('appData')),
   );
   app.setAppLogsPath(join(app.getPath('userData'), 'logs'));
+}
+
+function resolveUserDataDirectory(appDataDirectory: string): string {
+  const currentDirectory = join(appDataDirectory, 'Jian');
+  if (existsSync(currentDirectory)) return currentDirectory;
+
+  // Preserve profiles created by earlier builds, preferring the long-lived dev profile.
+  const legacyDirectory = [
+    join(appDataDirectory, 'Jian v2 Dev'),
+    join(appDataDirectory, 'Jian v2'),
+  ].find(existsSync);
+  if (!legacyDirectory) return currentDirectory;
+
+  const databaseDirectory = join(legacyDirectory, 'gateway', 'postgres');
+  if (hasRunningPostgres(databaseDirectory)) {
+    throw new Error('Quit the other Jian window and reopen Jian to move its local data safely.');
+  }
+
+  renameSync(legacyDirectory, currentDirectory);
+  return currentDirectory;
+}
+
+function hasRunningPostgres(databaseDirectory: string): boolean {
+  let processId: number;
+  try {
+    processId = Number(
+      readFileSync(join(databaseDirectory, 'postmaster.pid'), 'utf8').split('\n')[0],
+    );
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
+    throw error;
+  }
+
+  if (!Number.isSafeInteger(processId) || processId <= 0) return false;
+
+  try {
+    process.kill(processId, 0);
+    return true;
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'EPERM';
+  }
 }
