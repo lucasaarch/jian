@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, fn } from 'storybook/test';
+import { expect, fn, waitFor } from 'storybook/test';
 import previewImageUrl from '../../assets/plugin-logos/examples-background.jpg?url';
 import type { MessageModelControls } from '../../hooks/chat/useAgentConversation';
 import { addAttachments, type DraftAttachment } from '../../lib/chat/attachments';
@@ -127,7 +127,7 @@ export const InteractiveCommands: Story = {
     const field = canvas.getByRole('textbox', { name: 'Message Nora' });
     await userEvent.type(field, '/model');
     await userEvent.tab();
-    await expect(canvas.getByRole('listbox')).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole('listbox')).toBeVisible());
     await userEvent.type(field, 'sol');
     await expect(canvas.getByRole('option', { name: /GPT-6-Sol/ })).toBeVisible();
     await expect(canvas.queryByRole('option', { name: /GPT-6-Luna/ })).not.toBeInTheDocument();

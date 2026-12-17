@@ -51,3 +51,10 @@ export const SkillsUnavailable: Story = {
     notice: 'Could not load skills. Check the gateway connection and try again.',
   },
 };
+
+export const MoreSkillsAvailable: Story = {
+  args: {
+    items: items.filter((item) => item.kind === 'skill'),
+    notice: 'Workspace skill search reached its limit.',
+  },
+};

@@ -43,36 +43,46 @@ export function ComposerSuggestions({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 4, scale: 0.99 }}
           transition={{ duration: 0.13, ease: 'easeOut' }}
-          id={id}
-          role="listbox"
-          aria-label="Composer commands and skills"
           className="absolute right-0 bottom-full left-0 z-40 mb-2 max-h-72 overflow-y-auto rounded-control border border-glass-edge bg-floating p-1 shadow-composer"
         >
-          {items.map((item, index) => {
-            const Icon = item.kind === 'skill' ? BookOpen : Command;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="option"
-                aria-selected={index === activeIndex}
-                title={`${item.title} — ${item.description}`}
-                className={`flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-control px-2 py-1 text-left transition-colors ${index === activeIndex ? 'bg-glass-hover' : 'hover:bg-glass-hover/70'}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  if (item.kind === 'skill') onSelect(item);
-                  else onHighlight(index);
-                }}
-              >
-                <Icon size={14} className="shrink-0 text-muted" aria-hidden="true" />
-                <span className="shrink-0 text-xs text-ink">{item.title}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-muted">
-                  {item.description}
-                </span>
-              </button>
-            );
-          })}
-          {notice ? <p className="px-2.5 py-1.5 text-xs text-muted">{notice}</p> : null}
+          {items.length ? (
+            <div id={id} role="listbox" aria-label="Composer commands and skills">
+              {items.map((item, index) => {
+                const Icon = item.kind === 'skill' ? BookOpen : Command;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={index === activeIndex}
+                    title={`${item.title} — ${item.description}`}
+                    className={`flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-control px-2 py-1 text-left transition-colors ${index === activeIndex ? 'bg-glass-hover' : 'hover:bg-glass-hover/70'}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (item.kind === 'skill') onSelect(item);
+                      else onHighlight(index);
+                    }}
+                  >
+                    <Icon size={14} className="shrink-0 text-muted" aria-hidden="true" />
+                    <span className="shrink-0 text-xs text-ink">{item.title}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted">
+                      {item.description}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          {notice ? (
+            <p
+              id={items.length ? undefined : id}
+              role="status"
+              aria-live="polite"
+              className="px-2.5 py-1.5 text-xs text-muted"
+            >
+              {notice}
+            </p>
+          ) : null}
         </motion.div>
       ) : null}
     </AnimatePresence>

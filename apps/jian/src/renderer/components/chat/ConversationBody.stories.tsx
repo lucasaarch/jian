@@ -627,7 +627,7 @@ export const ReceivedTextFile: StoryObj<typeof meta> = {
     );
 
     await userEvent.click(log.getByRole('button', { name: 'Preview specification.md' }));
-    await expect(screen.getByRole('heading', { name: 'API summary' })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'API summary' })).toBeVisible());
   },
 };
 
