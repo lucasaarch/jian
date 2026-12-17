@@ -124,7 +124,13 @@ jobs:
           set -o pipefail
           if [ "$TARGET_OS" = mac ]; then
             # Codesign walks the embedded gateway's files and exceeds macOS's default descriptor limit.
-            ulimit -n 8192
+            hard_limit="$(ulimit -Hn)"
+            open_file_limit=65536
+            if [ "$hard_limit" != unlimited ] && [ "$hard_limit" -lt "$open_file_limit" ]; then
+              open_file_limit="$hard_limit"
+            fi
+            ulimit -n "$open_file_limit"
+            echo "macOS open-file limit: $(ulimit -Sn) (hard limit: $(ulimit -Hn))"
           fi
           log="$RUNNER_TEMP/electron-builder.log"
           for attempt in 1 2 3; do
