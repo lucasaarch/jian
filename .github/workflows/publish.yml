@@ -122,6 +122,10 @@ jobs:
           WIN_CSC_KEY_PASSWORD: ${{ matrix.os == 'win' && secrets.WINDOWS_CSC_KEY_PASSWORD || '' }}
         run: |
           set -o pipefail
+          if [ "$TARGET_OS" = mac ]; then
+            # Codesign walks the embedded gateway's files and exceeds macOS's default descriptor limit.
+            ulimit -n 8192
+          fi
           log="$RUNNER_TEMP/electron-builder.log"
           for attempt in 1 2 3; do
             if pnpm exec electron-builder --publish never "--$TARGET_ARCH" 2>&1 | tee "$log"; then break; fi
