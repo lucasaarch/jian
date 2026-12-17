@@ -232,8 +232,7 @@ export async function searchableSkills(scope: Scope, tools: ReadonlySet<string>)
       .select({ name: skills.name, description: skills.description })
       .from(skills)
       .where(and(eq(skills.tenantId, scope.tenantId), eq(skills.available, true)))
-      .orderBy(skills.name)
-      .limit(500),
+      .orderBy(skills.name),
     disabledNames(scope),
   ]);
   return [

@@ -180,6 +180,7 @@ export function useAgentConversation(
       conversation: number;
       tools: number;
       skills: number;
+      memories: number;
       instructions: number;
       other: number;
     };

@@ -16,8 +16,10 @@ import {
   type BrowserTab,
   browserProfileKey,
   browserScopeKey,
+  type CookieSourceId,
 } from '../../shared/browser';
 import { addressFrom, webAddress } from './address';
+import { importCookies as importBrowserCookies, listCookieSources } from './cookie-import';
 import { loadFavicon } from './favicon';
 import { forgetSnapshot } from './page-control';
 import { BrowserPlaces } from './places';
@@ -175,6 +177,16 @@ export class InspectorBrowser {
     });
     this.partitions.set(profile, isolated);
     return isolated;
+  }
+
+  cookieSources() {
+    return listCookieSources();
+  }
+
+  async importCookies(scope: BrowserScope, source: CookieSourceId, hostname?: string) {
+    const profile = browserProfileKey(scope);
+    const result = await importBrowserCookies(this.partition(profile), source, hostname);
+    return result;
   }
 
   private live(chat: Conversation, tab: Tab) {

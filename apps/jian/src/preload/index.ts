@@ -23,6 +23,9 @@ const bridge: DesktopBridge = {
     layout: (key, tabId, bounds) =>
       ipcRenderer.send('inspector-browser:layout', key, tabId, bounds),
     snapshot: (key, tabId) => ipcRenderer.invoke('inspector-browser:snapshot', key, tabId),
+    cookieSources: () => ipcRenderer.invoke('inspector-browser:cookie-sources'),
+    importCookies: (scope, source, hostname) =>
+      ipcRenderer.invoke('inspector-browser:import-cookies', scope, source, hostname),
     onChanged: (listener) => {
       const changed = (_event: Electron.IpcRendererEvent, state: BrowserState) => listener(state);
       ipcRenderer.on('inspector-browser:changed', changed);

@@ -54,6 +54,7 @@ export function BrowserToolbar({
   onExternal,
   onScreenshot,
   onClear,
+  onImportCookies,
 }: {
   input: RefObject<HTMLInputElement | null>;
   url: string;
@@ -67,6 +68,7 @@ export function BrowserToolbar({
   onExternal: () => void;
   onScreenshot: () => void;
   onClear: (data: BrowserData) => Promise<boolean>;
+  onImportCookies: () => void;
 }) {
   const [address, setAddress] = useState(url);
   const [choice, setChoice] = useState<BrowserData>();
@@ -154,6 +156,9 @@ export function BrowserToolbar({
               </Menu.Item>
               <Menu.Item className={rowMenuItem} disabled={!url} onClick={onScreenshot}>
                 <Camera size={15} /> Copy page screenshot
+              </Menu.Item>
+              <Menu.Item className={rowMenuItem} onClick={onImportCookies}>
+                <Cookie size={15} /> Import cookies…
               </Menu.Item>
               <Menu.Separator className="my-1 h-px bg-glass-edge" />
               {(Object.keys(clearing) as BrowserData[]).map((data) => {

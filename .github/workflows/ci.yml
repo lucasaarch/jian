@@ -106,7 +106,12 @@ jobs:
         if: needs.changes.outputs.gateway == 'true'
         run: |
           pnpm --filter @jian/gateway typecheck
+          pnpm --filter @jian/gateway typecheck:test
+          pnpm --filter @jian/gateway test:unit
           pnpm --filter @jian/gateway build
+      - name: Test critical gateway persistence on PostgreSQL
+        if: needs.changes.outputs.gateway == 'true' && matrix.os == 'ubuntu-latest'
+        run: pnpm --filter @jian/gateway test:integration
       - name: Test and build the desktop
         if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.changes.outputs.desktop == 'true' }}
         run: |

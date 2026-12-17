@@ -71,6 +71,9 @@ importers:
       three:
         specifier: ^0.187.0
         version: 0.187.0
+      tldts:
+        specifier: ^7.6.9
+        version: 7.6.9
       zustand:
         specifier: ^5.0.16
         version: 5.0.16(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0))
@@ -4494,8 +4497,15 @@ packages:
     resolution: {integrity: sha512-C630TWXZCZmLq0F2bW4QqwnaaxCQ/svpAqvJwnC4JvgEM5ohhBnGsEzTLSOXcN+xjz+kEaHS5uoWIw2klnqd0A==}
     deprecated: Partial release, see https://github.com/remusao/tldts/issues/2735. Use >=7.4.22.
 
+  tldts-core@7.6.9:
+    resolution: {integrity: sha512-Zg/E+Ea4gdr/IyTKRb6oZIR5e5DmtHZxwaYZTd1reO0zF68TgmFBbBlVmmewzmT+qpFZ9U9jKKR/eLlThcBhjQ==}
+
   tldts@7.4.19:
     resolution: {integrity: sha512-48dH6aSpQnpbzDUc4vIQZ1VjB8tkK+e8c1yx05/SZK+rkssgjEOlxDd/yU8/a4vGYQ9vRgJr9dwMq9TJ0b3X2Q==}
+    hasBin: true
+
+  tldts@7.6.9:
+    resolution: {integrity: sha512-+fZ1JHVP1v8QVngQV2sh6E3gajCG6xB3rw8gteAud/JzE7zQn8THIA44Dtgz5maH7sjXpc6MHa5d7Q3QWBlCiQ==}
     hasBin: true
 
   tmp-promise@3.0.3:
@@ -8792,10 +8802,16 @@ snapshots:
   tldts-core@7.4.20:
     optional: true
 
+  tldts-core@7.6.9: {}
+
   tldts@7.4.19:
     dependencies:
       tldts-core: 7.4.20
     optional: true
+
+  tldts@7.6.9:
+    dependencies:
+      tldts-core: 7.6.9
 
   tmp-promise@3.0.3:
     dependencies:

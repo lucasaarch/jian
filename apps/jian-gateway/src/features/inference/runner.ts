@@ -167,6 +167,7 @@ export async function* streamInference(input: InferenceInput): AsyncIterable<Inf
           messages: input.messages,
           tools: input.tools,
           skillInstructions: input.contextSkillInstructions,
+          memoryInstructions: input.contextMemoryInstructions,
         });
         yield { type: 'usage', usage };
         yield { type: 'finish', reason: part.finishReason };
@@ -350,6 +351,7 @@ function normalizeUsage(
     messages: InferenceInput['messages'];
     tools?: InferenceInput['tools'];
     skillInstructions?: string;
+    memoryInstructions?: string;
   },
 ): InferenceUsage {
   const inputTokens = tokenCount(usage.inputTokens);
@@ -384,6 +386,7 @@ function normalizeUsage(
             context.messages,
             context.tools,
             context.skillInstructions,
+            context.memoryInstructions,
             inputTokens,
           ),
         }
@@ -395,10 +398,19 @@ function estimateContextBreakdown(
   messages: InferenceInput['messages'],
   tools: InferenceInput['tools'],
   skillInstructions: string | undefined,
+  memoryInstructions: string | undefined,
   totalTokens: number,
 ): ContextTokenBreakdown {
-  const estimates = { conversation: 0, tools: 0, skills: 0, instructions: 0, other: 0 };
+  const estimates = {
+    conversation: 0,
+    tools: 0,
+    skills: 0,
+    memories: 0,
+    instructions: 0,
+    other: 0,
+  };
   const skillText = skillInstructions?.trim() ?? '';
+  const memoryText = memoryInstructions?.trim() ?? '';
   const skillToolNames = new Set(['search_skills', 'load_skill', 'workspace_skills']);
   const tokenEstimate = (value: string) => Math.ceil(Buffer.byteLength(value, 'utf8') / 4);
 
@@ -419,9 +431,12 @@ function estimateContextBreakdown(
               .map((part) => part.text)
               .join('\n');
       const includedSkills = skillText && systemText.includes(skillText) ? skillText : '';
+      const withoutSkills = includedSkills ? systemText.replace(includedSkills, '') : systemText;
+      const includedMemories = memoryText && withoutSkills.includes(memoryText) ? memoryText : '';
       estimates.skills += tokenEstimate(includedSkills);
+      estimates.memories += tokenEstimate(includedMemories);
       estimates.instructions += tokenEstimate(
-        includedSkills ? systemText.replace(includedSkills, '') : systemText,
+        includedMemories ? withoutSkills.replace(includedMemories, '') : withoutSkills,
       );
       continue;
     }
@@ -447,7 +462,14 @@ function estimateContextBreakdown(
 
   const estimateTotal = Object.values(estimates).reduce((sum, value) => sum + value, 0);
   if (!estimateTotal)
-    return { conversation: 0, tools: 0, skills: 0, instructions: 0, other: totalTokens };
+    return {
+      conversation: 0,
+      tools: 0,
+      skills: 0,
+      memories: 0,
+      instructions: 0,
+      other: totalTokens,
+    };
 
   const portions = Object.entries(estimates).map(([category, value]) => {
     const exact = (value / estimateTotal) * totalTokens;
@@ -463,7 +485,14 @@ function estimateContextBreakdown(
     const part = portions[index % portions.length];
     if (part) part.tokens += 1;
   }
-  const breakdown = { conversation: 0, tools: 0, skills: 0, instructions: 0, other: 0 };
+  const breakdown = {
+    conversation: 0,
+    tools: 0,
+    skills: 0,
+    memories: 0,
+    instructions: 0,
+    other: 0,
+  };
   for (const { category, tokens } of portions) breakdown[category] = tokens;
   return breakdown;
 }

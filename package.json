@@ -15,7 +15,7 @@
     "start": "pnpm --filter @jian/app start",
     "start:gateway": "pnpm --filter @jian/gateway start",
     "typecheck": "pnpm --filter @jian/gateway typecheck && pnpm --filter @jian/app typecheck",
-    "test": "pnpm --filter @jian/app test:sync && pnpm test:tooling && pnpm test:storybook",
+    "test": "pnpm --filter @jian/gateway test && pnpm --filter @jian/app test:sync && pnpm test:tooling && pnpm test:storybook",
     "test:storybook": "pnpm --filter @jian/app test-storybook --maxWorkers=2",
     "test:tooling": "node --test packages/protocol/scripts/desktop-routes.test.mjs \".github/scripts/*.test.mjs\"",
     "check": "pnpm lint && pnpm protocol:check && pnpm typecheck && pnpm test && pnpm build",

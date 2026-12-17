@@ -5,6 +5,7 @@
  */
 import { streamInference } from '#gateway/features/inference/runner.js';
 import type { InferenceInput, InferenceMessage } from '#gateway/features/inference/types.js';
+import { authorizeFromModel } from './guardrail-decision.js';
 
 type Model = Pick<
   InferenceInput,
@@ -37,9 +38,9 @@ export async function authorizeTool(
             .join('\n'),
     );
 
-  let decision = '';
-  try {
-    for await (const event of streamInference({
+  return authorizeFromModel(
+    streamInference,
+    {
       ...model,
       abortSignal: AbortSignal.any([
         AbortSignal.timeout(15_000),
@@ -59,12 +60,7 @@ export async function authorizeTool(
           }),
         },
       ],
-    })) {
-      if (event.type === 'text-delta') decision += event.text;
-      if (event.type === 'finish') return decision.trim().toUpperCase() === 'ALLOW';
-    }
-  } catch {
-    model.abortSignal?.throwIfAborted();
-  }
-  return false;
+    },
+    model.abortSignal,
+  );
 }

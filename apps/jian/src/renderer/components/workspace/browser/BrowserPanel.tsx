@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type {
   BrowserAction,
+  BrowserScope,
   BrowserState,
   InspectorBrowserBridge,
 } from '../../../../shared/browser';
@@ -9,16 +10,19 @@ import { ToolbarItem } from '../../shell/slots';
 import { BrowserStart } from './BrowserStart';
 import { BrowserTabs } from './BrowserTabs';
 import { BrowserToolbar } from './BrowserToolbar';
+import { ImportCookiesDialog } from './ImportCookiesDialog';
 import { useBrowserViewport } from './useBrowserViewport';
 
 export function BrowserPanel({
   bridge,
+  scope,
   state,
   error,
   visible,
   run,
 }: {
   bridge: InspectorBrowserBridge;
+  scope: BrowserScope;
   state: BrowserState;
   error?: string;
   visible: boolean;
@@ -32,6 +36,7 @@ export function BrowserPanel({
   const activeTabId = tab?.id;
   const url = tab?.url ?? '';
   const [copied, setCopied] = useState(false);
+  const [importCookiesOpen, setImportCookiesOpen] = useState(false);
   const { viewport, picture } = useBrowserViewport(
     bridge,
     state.key,
@@ -140,8 +145,19 @@ export function BrowserPanel({
           onExternal={() => void run({ type: 'open-external' })}
           onScreenshot={() => void run({ type: 'copy-image' }).then(setCopied)}
           onClear={(data) => run({ type: 'clear', data })}
+          onImportCookies={() => setImportCookiesOpen(true)}
         />
       ) : null}
+      <ImportCookiesDialog
+        bridge={bridge}
+        scope={scope}
+        url={url}
+        open={importCookiesOpen}
+        onOpenChange={setImportCookiesOpen}
+        onImported={() => {
+          if (url) void run({ type: 'command', command: 'reload' });
+        }}
+      />
       {(error || state.error) && (
         <p role="alert" className="border-b border-glass-edge px-3 py-2 text-xs text-bad">
           {error || state.error}

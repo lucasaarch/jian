@@ -1,9 +1,11 @@
 import { lexer, type MarkedToken, type Token, type Tokens, walkTokens } from 'marked';
 import { createContext, memo, type ReactNode, useContext, useMemo } from 'react';
+import { mac } from '../../lib/window/platform';
 import { MarkdownCodeBlock } from './MarkdownCodeBlock';
 import { RevealedText } from './RevealedText';
 
 const Writing = createContext(false);
+const OpenLink = createContext<((url: string) => Promise<void> | void) | undefined>(undefined);
 const headings = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const;
 const HeadingLevels = createContext<ReadonlyMap<Token, number> | null>(null);
 const entities = /&(?:#\d{1,10}|#x[\da-f]{1,8}|[a-z][\da-z]{1,30});/gi;
@@ -20,11 +22,13 @@ export const Markdown = memo(function Markdown({
   streaming = false,
   writing = false,
   headingStart,
+  onOpenLink,
 }: {
   text: string;
   streaming?: boolean;
   writing?: boolean;
   headingStart?: 2 | 3;
+  onOpenLink?: (url: string) => Promise<void> | void;
 }) {
   const tokens = useMemo(
     () => lexer(streaming ? completeInlineMarkers(text) : text, { gfm: true, breaks: true }),
@@ -50,9 +54,11 @@ export const Markdown = memo(function Markdown({
   }, [headingStart, tokens]);
   return (
     <Writing.Provider value={writing}>
-      <HeadingLevels.Provider value={levels}>
-        <div className="grid min-w-0 grid-cols-1 gap-3">{blocks(tokens)}</div>
-      </HeadingLevels.Provider>
+      <OpenLink.Provider value={onOpenLink}>
+        <HeadingLevels.Provider value={levels}>
+          <div className="grid min-w-0 grid-cols-1 gap-3">{blocks(tokens)}</div>
+        </HeadingLevels.Provider>
+      </OpenLink.Provider>
     </Writing.Provider>
   );
 });
@@ -80,6 +86,7 @@ function Words({ text }: { text: string }) {
 }
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  const openLink = useContext(OpenLink);
   const url = href.length <= 4096 ? URL.parse(decoded(href)) : null;
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password)
     return children;
@@ -91,9 +98,23 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
       rel="noopener noreferrer"
       className="underline decoration-ink/30 underline-offset-3 hover:decoration-ink"
       onClick={(event) => {
-        if (!window.jian) return;
+        if (event.defaultPrevented || event.button !== 0 || event.altKey || event.shiftKey) return;
+
+        const openInSystemBrowser = event.metaKey || (event.ctrlKey && !mac);
+        if (openInSystemBrowser) {
+          if (!window.jian) return;
+          event.preventDefault();
+          void Promise.resolve(window.jian.openLink(url.href)).catch(() => {});
+          return;
+        }
+
+        if (!openLink && !window.jian) return;
         event.preventDefault();
-        void window.jian.openLink(url.href).catch(() => {});
+        if (openLink) {
+          void Promise.resolve(openLink(url.href)).catch(() => {});
+          return;
+        }
+        void Promise.resolve(window.jian.openLink(url.href)).catch(() => {});
       }}
     >
       {children}

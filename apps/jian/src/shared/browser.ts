@@ -10,6 +10,10 @@ export interface BrowserScope {
   conversationId: string | null;
 }
 
+export type CookieSourceId = 'chrome' | 'safari';
+export type CookieSource = { id: CookieSourceId; name: string };
+export type CookieImportResult = { imported: number; skipped: number };
+
 export const browserProfileKey = ({ gatewayId, agentId }: BrowserScope) =>
   JSON.stringify([gatewayId, agentId]);
 
@@ -66,6 +70,12 @@ export interface InspectorBrowserBridge {
   action(key: string, action: BrowserAction): Promise<void>;
   layout(key: string, tabId: string, bounds: BrowserBounds | null): void;
   snapshot(key: string, tabId: string): Promise<string | null>;
+  cookieSources(): Promise<CookieSource[]>;
+  importCookies(
+    scope: BrowserScope,
+    source: CookieSourceId,
+    hostname?: string,
+  ): Promise<CookieImportResult>;
   onChanged(listener: (state: BrowserState) => void): () => void;
   onShortcut(listener: (shortcut: BrowserShortcut) => void): () => void;
 }

@@ -54,6 +54,7 @@ const summaryResponse = z.object({
           conversation: z.number().int().nonnegative(),
           tools: z.number().int().nonnegative(),
           skills: z.number().int().nonnegative(),
+          memories: z.number().int().nonnegative().default(0),
           instructions: z.number().int().nonnegative(),
           other: z.number().int().nonnegative(),
         })

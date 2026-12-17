@@ -21,6 +21,7 @@ export function ConversationBody({
   agent,
   conversationId,
   gatewayId,
+  onOpenLink,
   inConversation,
   loading,
   messages,
@@ -33,6 +34,7 @@ export function ConversationBody({
   agent: Pick<GetAgentResponse, 'name' | 'avatar'> & { id?: string };
   conversationId?: string | null;
   gatewayId: string;
+  onOpenLink?: (url: string) => Promise<void> | void;
   inConversation: boolean;
   loading: boolean;
   messages: ConversationRow[];
@@ -160,7 +162,12 @@ export function ConversationBody({
                 ) : null}
                 {text ? (
                   role === 'assistant' ? (
-                    <Markdown text={text} streaming={streaming} writing={writing} />
+                    <Markdown
+                      text={text}
+                      streaming={streaming}
+                      writing={writing}
+                      onOpenLink={onOpenLink}
+                    />
                   ) : (
                     <p>{text}</p>
                   )

@@ -1,5 +1,5 @@
 import { Popover } from '@base-ui/react/popover';
-import { BookOpenText, MessageSquareText, Paperclip, Puzzle, Wrench } from 'lucide-react';
+import { BookOpenText, Brain, MessageSquareText, Paperclip, Puzzle, Wrench } from 'lucide-react';
 import { popupSurface } from '../ui/popup';
 
 const RADIUS = 7;
@@ -10,6 +10,7 @@ type Breakdown = {
   conversation: number;
   tools: number;
   skills: number;
+  memories: number;
   instructions: number;
   other: number;
 };
@@ -18,6 +19,7 @@ const categories = [
   { key: 'conversation', label: 'Conversation', icon: MessageSquareText },
   { key: 'tools', label: 'Tools', icon: Wrench },
   { key: 'skills', label: 'Skills', icon: Puzzle },
+  { key: 'memories', label: 'Memories', icon: Brain },
   { key: 'instructions', label: 'Instructions', icon: BookOpenText },
   { key: 'other', label: 'Attachments & overhead', icon: Paperclip },
 ] as const;

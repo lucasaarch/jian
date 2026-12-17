@@ -373,7 +373,7 @@ async function runSegment(
   ]);
   let history = loadedHistory;
   let activitySettings = work;
-  const { instructions, skillInstructions } = await runtimeInstructions(
+  const { instructions, skillInstructions, memoryInstructions } = await runtimeInstructions(
     context,
     work.instructions,
     tools,
@@ -458,6 +458,7 @@ async function runSegment(
       messages,
       tools: tools.map(({ spec }) => spec),
       contextSkillInstructions: skillInstructions,
+      contextMemoryInstructions: memoryInstructions,
       abortSignal: signal,
       maxRetries: 0,
     };

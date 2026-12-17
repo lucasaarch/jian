@@ -12,8 +12,9 @@ const meta = {
       conversation: 1_200,
       tools: 600,
       skills: 300,
-      instructions: 200,
-      other: 100,
+      memories: 120,
+      instructions: 100,
+      other: 80,
     },
   },
   decorators: [
@@ -41,6 +42,7 @@ export const Breakdown: Story = {
     await expect(screen.getByText('Conversation')).toBeInTheDocument();
     await expect(screen.getByText('Tools')).toBeInTheDocument();
     await expect(screen.getByText('Skills')).toBeInTheDocument();
+    await expect(screen.getByText('Memories')).toBeInTheDocument();
     await expect(screen.getByText('Instructions')).toBeInTheDocument();
     await expect(screen.getByText('Attachments & overhead')).toBeInTheDocument();
     await expect(screen.getByText('Conversation').parentElement?.parentElement).toHaveTextContent(
@@ -51,6 +53,9 @@ export const Breakdown: Story = {
     );
     await expect(screen.getByText('Skills').parentElement?.parentElement).toHaveTextContent(
       '300 (13%)',
+    );
+    await expect(screen.getByText('Memories').parentElement?.parentElement).toHaveTextContent(
+      '120 (5%)',
     );
   },
 };

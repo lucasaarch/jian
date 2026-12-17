@@ -84,6 +84,7 @@ export type LlmStreamEvent = {
             conversation: number;
             tools: number;
             skills: number;
+            memories: number;
             instructions: number;
             other: number;
         };
@@ -5881,6 +5882,7 @@ export type ListConversationsResponses = {
                 conversation: number;
                 tools: number;
                 skills: number;
+                memories: number;
                 instructions: number;
                 other: number;
             };
@@ -6687,6 +6689,7 @@ export type CompleteAgentChatResponses = {
                 conversation: number;
                 tools: number;
                 skills: number;
+                memories: number;
                 instructions: number;
                 other: number;
             };
@@ -6844,6 +6847,7 @@ export type CompleteChatResponses = {
                 conversation: number;
                 tools: number;
                 skills: number;
+                memories: number;
                 instructions: number;
                 other: number;
             };

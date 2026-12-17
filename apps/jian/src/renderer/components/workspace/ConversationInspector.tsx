@@ -43,6 +43,7 @@ export function ConversationInspector(props: ConversationInspectorProps) {
             (state ? (
               <BrowserPanel
                 bridge={bridge}
+                scope={props}
                 state={state}
                 error={error}
                 run={run}

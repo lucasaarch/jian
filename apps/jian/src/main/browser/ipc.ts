@@ -1,5 +1,10 @@
 import { type IpcMainEvent, type IpcMainInvokeEvent, ipcMain } from 'electron';
-import type { BrowserAction, BrowserBounds, BrowserScope } from '../../shared/browser';
+import type {
+  BrowserAction,
+  BrowserBounds,
+  BrowserScope,
+  CookieSourceId,
+} from '../../shared/browser';
 import { webAddress } from './address';
 import { controlBrowser, validControl } from './browser-control';
 import type { InspectorBrowser } from './inspector-browser';
@@ -16,6 +21,23 @@ function scope(value: unknown): value is BrowserScope {
 
 const address = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= 8192;
+
+function cookieSource(value: unknown): value is CookieSourceId {
+  return value === 'chrome' || value === 'safari';
+}
+
+function hostname(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 253) return false;
+  const parsed = URL.parse(`https://${value}`);
+  return Boolean(
+    parsed &&
+      parsed.hostname === value.toLowerCase() &&
+      !parsed.port &&
+      parsed.pathname === '/' &&
+      !parsed.username &&
+      !parsed.password,
+  );
+}
 
 function validAction(value: unknown): value is BrowserAction {
   if (!value || typeof value !== 'object') return false;
@@ -111,4 +133,22 @@ export function registerBrowserIpc(
     if (!isMainFrame(event) || typeof key !== 'string' || !id(tabId)) return null;
     return browser.snapshot(key, tabId);
   });
+  ipcMain.handle('inspector-browser:cookie-sources', (event) => {
+    if (!isMainFrame(event)) throw new Error('Browser cookie access is only available in Jian.');
+    return browser.cookieSources();
+  });
+  ipcMain.handle(
+    'inspector-browser:import-cookies',
+    (event, value: unknown, source: unknown, site: unknown) => {
+      if (
+        !isMainFrame(event) ||
+        !scope(value) ||
+        !cookieSource(source) ||
+        (site !== undefined && !hostname(site))
+      ) {
+        throw new Error('Invalid browser cookie import request.');
+      }
+      return browser.importCookies(value, source, site);
+    },
+  );
 }

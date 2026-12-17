@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { GatewayHttpError, LocalGatewayUnavailableError } from '../../api/errors';
 import { useAgentConversation } from '../../hooks/chat/useAgentConversation';
 import { useLiveVoice } from '../../hooks/chat/useLiveVoice';
+import { useOpenConversationLink } from '../../hooks/chat/useOpenConversationLink';
 import { useProjectRepositories } from '../../hooks/chat/useProjectRepositories';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
 import { useVoiceNote } from '../../hooks/chat/useVoiceNote';
@@ -58,7 +59,13 @@ export function AgentPage({
   const present = useIsPresent();
   const live = useLiveVoice();
   const { registerView } = live;
-  const { body: contentPane } = useShell().columns.content;
+  const shell = useShell();
+  const { body: contentPane } = shell.columns.content;
+  const openConversationLink = useOpenConversationLink({
+    gatewayId,
+    agentId: agent.id,
+    conversationId,
+  });
   const pageFade = useContext(WorkspacePageFade);
   const note = useVoiceNote(conversation.attach, scope);
   const origin = live.call?.origin;
@@ -165,6 +172,7 @@ export function AgentPage({
         conversationId={conversationId}
         agent={agent}
         gatewayId={gatewayId}
+        onOpenLink={openConversationLink}
         inConversation={inConversation}
         loading={loading}
         messages={messages}

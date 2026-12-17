@@ -32,12 +32,14 @@ export type ToolExecutionContext = ToolContext & {
   ownerId: string;
   toolId: string;
   remainingPreviewBytes?: number;
-  authorizeMcpTool?: (tool: {
+  authorizeNestedTool?: (tool: {
     name: string;
     input: unknown;
     description: string;
     observations?: unknown[];
   }) => Promise<boolean>;
+  /** Tools advertised for this turn, used by the sandbox's on-demand discovery. */
+  availableTools?: readonly RuntimeTool[];
 };
 
 type Implementation<Input> =

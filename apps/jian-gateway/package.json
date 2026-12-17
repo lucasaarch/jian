@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#gateway/*": "./dist/src/*"
+    "#gateway/*": {
+      "development": "./src/*",
+      "default": "./dist/src/*"
+    }
   },
   "files": [
     "dist/src",
@@ -19,6 +22,10 @@
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "start": "node --env-file-if-exists=../../.env dist/src/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
+    "test:unit": "node --conditions=development --import tsx --test \"src/**/*.test.ts\"",
+    "test:integration": "node --conditions=development --import tsx --test \"tests/**/*.integration.test.ts\"",
+    "test": "pnpm typecheck:test && pnpm test:unit && pnpm test:integration",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

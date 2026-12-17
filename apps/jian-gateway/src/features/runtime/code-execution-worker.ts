@@ -1,6 +1,11 @@
-/** Untrusted MCP orchestration runtime; only the parent-thread MCP bridge is exposed. */
+/** Untrusted tool orchestration runtime; host operations use a narrow RPC bridge. */
 import { parentPort } from 'node:worker_threads';
-import type { QuickJSContext, QuickJSDeferredPromise, QuickJSRuntime } from 'quickjs-emscripten';
+import type {
+  QuickJSContext,
+  QuickJSDeferredPromise,
+  QuickJSHandle,
+  QuickJSRuntime,
+} from 'quickjs-emscripten';
 import { getQuickJS } from 'quickjs-emscripten';
 
 const maxOutputBytes = 24_000;
@@ -9,16 +14,16 @@ const memoryLimitBytes = 64 * 1024 * 1024;
 
 type Message =
   | { type: 'execute'; code: string }
-  | { type: 'mcp-result'; requestId: number; result: unknown };
+  | { type: 'tool-response'; requestId: number; result: unknown };
 
 const parent = parentPort;
-if (!parent) throw new Error('MCP code worker requires a parent thread.');
+if (!parent) throw new Error('Tool code worker requires a parent thread.');
 const port = parent;
 
 let context: QuickJSContext | undefined;
 let runtime: QuickJSRuntime | undefined;
 let nextRequestId = 1;
-const pendingMcpCalls = new Map<number, QuickJSDeferredPromise>();
+const pendingToolCalls = new Map<number, QuickJSDeferredPromise>();
 const pendingSettlements = new Set<Promise<void>>();
 
 function json(value: unknown) {
@@ -41,6 +46,7 @@ async function execute(code: string) {
   const quickJs = await getQuickJS();
   runtime = quickJs.newRuntime({ memoryLimitBytes, maxStackSizeBytes: 2 * 1024 * 1024 });
   context = runtime.newContext();
+  const quickContext = context;
   const logs: string[] = [];
   let outputTruncated = false;
   let remainingCpuMs = cpuBudgetMs;
@@ -67,45 +73,94 @@ async function execute(code: string) {
       result.dispose();
       throw new Error(
         remainingCpuMs === 0
-          ? 'MCP code exceeded the 10 second CPU execution budget.'
-          : message || 'MCP code could not process pending work.',
+          ? 'Tool code exceeded the 10 second CPU execution budget.'
+          : message || 'Tool code could not process pending work.',
       );
     }
     result.dispose();
     if (remainingCpuMs === 0)
-      throw new Error('MCP code exceeded the 10 second CPU execution budget.');
+      throw new Error('Tool code exceeded the 10 second CPU execution budget.');
   }
 
-  const mcpCall = context.newFunction('call', (idHandle, argsHandle) => {
-    const id = context?.getString(idHandle) ?? '';
-    const args = context?.dump(argsHandle);
-    if (!id || !args || typeof args !== 'object' || Array.isArray(args)) {
-      const deferred = context?.newPromise();
-      if (!deferred || !context) return context?.undefined;
-      const error = context.newError('mcp.call expects a tool ID and an object of arguments.');
-      deferred.reject(error);
-      error.dispose();
-      return deferred.handle;
-    }
-
+  function request(operation: string, input: unknown[]) {
     const requestId = nextRequestId++;
     const deferred = context?.newPromise();
     if (!deferred || !context) return context?.undefined;
-    pendingMcpCalls.set(requestId, deferred);
+    pendingToolCalls.set(requestId, deferred);
     const settled = deferred.settled.then(() => {
-      pendingMcpCalls.delete(requestId);
+      pendingToolCalls.delete(requestId);
       deferred.dispose();
     });
     pendingSettlements.add(settled);
     void settled.finally(() => pendingSettlements.delete(settled));
-    port.postMessage({ type: 'mcp-call', requestId, id, args });
+    port.postMessage({ type: 'tool-request', requestId, operation, input });
     return deferred.handle;
-  });
+  }
+
+  function bridgeFunction(
+    name: string,
+    operation: string,
+    readInput: (handles: QuickJSHandle[]) => unknown[] | null,
+  ) {
+    return quickContext.newFunction(name, (...handles) => {
+      const input = readInput(handles);
+      if (!input) {
+        const deferred = quickContext.newPromise();
+        const error = quickContext.newError(`${name} received invalid arguments.`);
+        deferred.reject(error);
+        error.dispose();
+        return deferred.handle;
+      }
+      return request(operation, input);
+    });
+  }
+
+  const objectArguments = (handles: QuickJSHandle[]) => {
+    const [nameHandle, argsHandle] = handles;
+    if (!nameHandle || !argsHandle) return null;
+    const name = quickContext.getString(nameHandle);
+    const args = quickContext.dump(argsHandle);
+    return name && args && typeof args === 'object' && !Array.isArray(args) ? [name, args] : null;
+  };
+  const mcpCall = bridgeFunction('mcp.call', 'callMcp', objectArguments);
   const mcp = context.newObject();
   context.setProp(mcp, 'call', mcpCall);
   context.setProp(context.global, 'mcp', mcp);
   mcp.dispose();
   mcpCall.dispose();
+
+  const jian = context.newObject();
+  const searchTools = bridgeFunction('jian.search_tools', 'searchJianTools', (handles) => {
+    const queryHandle = handles[0];
+    if (!queryHandle) return null;
+    const query = quickContext.getString(queryHandle);
+    const offsetHandle = handles[1];
+    const limitHandle = handles[2];
+    const offset = offsetHandle ? quickContext.getNumber(offsetHandle) : 0;
+    const limit = limitHandle ? quickContext.getNumber(limitHandle) : 20;
+    return query.trim() &&
+      Number.isInteger(offset) &&
+      offset >= 0 &&
+      Number.isInteger(limit) &&
+      limit >= 1 &&
+      limit <= 50
+      ? [query, offset, limit]
+      : null;
+  });
+  const describeTool = bridgeFunction('jian.describe_tool', 'describeJianTool', (handles) => {
+    const nameHandle = handles[0];
+    const name = nameHandle ? quickContext.getString(nameHandle) : '';
+    return name ? [name] : null;
+  });
+  const callTool = bridgeFunction('jian.call', 'callJianTool', objectArguments);
+  context.setProp(jian, 'search_tools', searchTools);
+  context.setProp(jian, 'describe_tool', describeTool);
+  context.setProp(jian, 'call', callTool);
+  context.setProp(context.global, 'jian', jian);
+  jian.dispose();
+  searchTools.dispose();
+  describeTool.dispose();
+  callTool.dispose();
 
   const log = context.newFunction('log', (...handles) => {
     for (const handle of handles) {
@@ -124,7 +179,8 @@ async function execute(code: string) {
 
   try {
     const evaluation = runGuest(() => context?.evalCode(`(async () => {\n${code}\n})()`));
-    if (!evaluation) return { error: 'MCP code context was unavailable.', output: logs.join('\n') };
+    if (!evaluation)
+      return { error: 'Tool code context was unavailable.', output: logs.join('\n') };
     if (evaluation.error) {
       const messageHandle = context.getProp(evaluation.error, 'message');
       const message = context.getString(messageHandle);
@@ -133,8 +189,8 @@ async function execute(code: string) {
       return {
         error:
           remainingCpuMs === 0
-            ? 'MCP code exceeded the 10 second CPU execution budget.'
-            : message || 'MCP code could not be evaluated.',
+            ? 'Tool code exceeded the 10 second CPU execution budget.'
+            : message || 'Tool code could not be evaluated.',
         output: logs.join('\n'),
       };
     }
@@ -148,13 +204,13 @@ async function execute(code: string) {
     const state = context.getPromiseState(promise);
     promise.dispose();
     if (state.type === 'pending')
-      return { error: 'MCP code did not settle.', output: logs.join('\n') };
+      return { error: 'Tool code did not settle.', output: logs.join('\n') };
     if (state.type === 'rejected') {
       const messageHandle = context.getProp(state.error, 'message');
       const message = context.getString(messageHandle);
       messageHandle.dispose();
       state.error.dispose();
-      return { error: message || 'MCP code failed.', output: logs.join('\n') };
+      return { error: message || 'Tool code failed.', output: logs.join('\n') };
     }
     state.value.dispose();
     await Promise.allSettled(pendingSettlements);
@@ -167,7 +223,7 @@ async function execute(code: string) {
     return {
       error:
         remainingCpuMs === 0
-          ? 'MCP code exceeded the 10 second CPU execution budget.'
+          ? 'Tool code exceeded the 10 second CPU execution budget.'
           : error instanceof Error
             ? error.message
             : String(error),
@@ -180,8 +236,8 @@ async function execute(code: string) {
 }
 
 port.on('message', (message: Message) => {
-  if (message.type === 'mcp-result') {
-    const deferred = pendingMcpCalls.get(message.requestId);
+  if (message.type === 'tool-response') {
+    const deferred = pendingToolCalls.get(message.requestId);
     if (!deferred || !context) return;
     const value = context.newString(json(message.result) ?? 'null');
     deferred.resolve(value);

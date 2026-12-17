@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useContext, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useConversationControl } from '../../hooks/chat/useConversationControl';
+import { useOpenConversationLink } from '../../hooks/chat/useOpenConversationLink';
 import { useStickToEnd } from '../../hooks/chat/useStickToEnd';
 import { useChannelBrowser } from '../../hooks/chat/useTurnBrowser';
 import { thinkingStatus } from '../../lib/chat/activity';
@@ -56,6 +57,11 @@ export function ContactHistory({
   const rows = useMemo(() => historyRows(history.data), [history.data]);
   const { setScroller, setContent } = useStickToEnd(rows[0]?.id);
   const pane = useShell().columns.content.body;
+  const openConversationLink = useOpenConversationLink({
+    gatewayId,
+    agentId: agent.id,
+    conversationId,
+  });
   const fade = useContext(WorkspacePageFade);
   return (
     <div className="flex min-h-0 flex-1 flex-col [--composer-gap:1.5rem]">
@@ -85,6 +91,7 @@ export function ContactHistory({
         conversationId={conversationId}
         agent={agent}
         gatewayId={gatewayId}
+        onOpenLink={openConversationLink}
         inConversation
         loading={history.isPending}
         messages={rows}

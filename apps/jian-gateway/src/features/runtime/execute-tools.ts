@@ -49,6 +49,7 @@ async function startPendingTool(
   context: Execution,
   call: SavedToolCall,
   tool: RuntimeTool | undefined,
+  tools: readonly RuntimeTool[],
   model: Model,
   authorization: AuthorizationContext,
   remainingPreviewBytes: number,
@@ -95,7 +96,7 @@ async function startPendingTool(
           ...context,
           toolId: call.id,
           remainingPreviewBytes,
-          authorizeMcpTool: async (tool) => {
+          authorizeNestedTool: async (tool) => {
             if ((await readTurnControl(context)).protection === 'full') return true;
             return authorizeTool(
               { ...model, abortSignal: context.signal },
@@ -105,6 +106,7 @@ async function startPendingTool(
               authorization.reference,
             );
           },
+          availableTools: tools,
         }),
       { runId: context.runId, toolCallId: call.callId, toolName: call.name },
     ),
@@ -185,6 +187,7 @@ export async function executePendingTools(
         context,
         call,
         tool,
+        tools,
         model,
         { history, observations, reference },
         previewByteLimit - (previewBytesByStep.get(call.step) ?? 0),

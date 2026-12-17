@@ -1,13 +1,33 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { FileText, X } from 'lucide-react';
 import { useState } from 'react';
-import { expect, screen, userEvent, within } from 'storybook/test';
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test';
+import { useOpenConversationLink } from '../../hooks/chat/useOpenConversationLink';
 import { useShellStore } from '../../stores/shellStore';
+import { Markdown } from '../chat/Markdown';
 import { Shell } from '../shell/Shell';
 import { Inspector, Sidebar, ToolbarItem } from '../shell/slots';
 import { ToolbarButton } from '../ui/ToolbarButton';
-import { installBrowserFixture } from './browserFixture';
+import { browserActions, cookieImports, installBrowserFixture } from './browserFixture';
 import { ConversationInspector } from './ConversationInspector';
+
+function ChatLinkExample() {
+  const openLink = useOpenConversationLink({
+    gatewayId: 'local',
+    agentId: 'fixture',
+    conversationId: 'chat',
+  });
+  return (
+    <div className="p-4">
+      <Markdown
+        text={
+          '[Open existing browser page](https://example.com/) [Open a new page](https://other.example/)'
+        }
+        onOpenLink={openLink}
+      />
+    </div>
+  );
+}
 
 function InspectorToolbarExample() {
   const [details, setDetails] = useState(false);
@@ -26,6 +46,7 @@ function InspectorToolbarExample() {
           conversationId="chat"
           adoptDraft={false}
         />
+        <ChatLinkExample />
         {details ? (
           <Inspector onClose={() => setDetails(false)}>
             <ToolbarItem placement="start">Details</ToolbarItem>
@@ -46,6 +67,8 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   render: () => <InspectorToolbarExample />,
   beforeEach: () => {
+    browserActions.length = 0;
+    cookieImports.length = 0;
     useShellStore.getState().set({ sidebarOpen: true, inspectorOpen: false, inspectorWidth: null });
     return installBrowserFixture();
   },
@@ -69,6 +92,29 @@ export const ToolbarItemReplacesBrowser: Story = {
       'aria-current',
       'true',
     );
+
+    await userEvent.click(screen.getByRole('link', { name: 'Open existing browser page' }));
+    await expect(browserActions).toEqual([{ type: 'select', tabId: 'saved-tab' }]);
+    browserActions.length = 0;
+    await userEvent.click(screen.getByRole('link', { name: 'Open a new page' }));
+    await expect(browserActions).toEqual([
+      { type: 'new-tab' },
+      { type: 'navigate', address: 'https://other.example/' },
+    ]);
+    browserActions.length = 0;
+
+    await userEvent.click(panel.getByRole('button', { name: 'Browser options' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Import cookies…' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Chrome' }));
+    await expect(
+      screen.getByText(/The agent can access sites using your signed-in sessions/),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'All sites' }));
+    await expect(cookieImports).toEqual([
+      { scope: '["local","fixture","chat"]', source: 'chrome' },
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
     await userEvent.click(screen.getByRole('button', { name: 'Open details' }));
     await expect(await panel.findByText('Details content')).toBeVisible();
     await expect(

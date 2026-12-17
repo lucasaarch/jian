@@ -1,7 +1,14 @@
-import { browserScopeKey, type InspectorBrowserBridge } from '../../../shared/browser';
+import {
+  type BrowserAction,
+  browserScopeKey,
+  type InspectorBrowserBridge,
+} from '../../../shared/browser';
 import type { DesktopBridge } from '../../../shared/desktop';
 
-const browser: InspectorBrowserBridge = {
+export const browserActions: BrowserAction[] = [];
+export const cookieImports: Array<{ hostname?: string; scope: string; source: string }> = [];
+
+export const browserFixture: InspectorBrowserBridge = {
   control: async () => ({ result: 'Ready' }),
   cancelControl: () => {},
   show: async (scope) => ({
@@ -18,9 +25,20 @@ const browser: InspectorBrowserBridge = {
     favorites: [],
     recents: [],
   }),
-  action: async () => {},
+  action: async (_key, action) => {
+    browserActions.push(action);
+  },
   layout: () => {},
   snapshot: async () => null,
+  cookieSources: async () => [{ id: 'chrome', name: 'Chrome' }],
+  importCookies: async (scope, source, hostname) => {
+    cookieImports.push({
+      scope: browserScopeKey(scope),
+      source,
+      ...(hostname ? { hostname } : {}),
+    });
+    return { imported: 2, skipped: 0 };
+  },
   onChanged: () => () => {},
   onShortcut: () => () => {},
 };
@@ -31,7 +49,7 @@ export function installBrowserFixture() {
     configurable: true,
     value: {
       ...window.jian,
-      browser,
+      browser: browserFixture,
       onTrackpadScrollPhase: () => () => {},
       appVersion: async () => '2.0.0',
       preferences: async () => ({

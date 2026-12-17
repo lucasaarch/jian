@@ -63,6 +63,8 @@ export interface InferenceInput {
   tools?: InferenceTool[];
   /** System-prompt text contributed by available skill workflows. */
   contextSkillInstructions?: string;
+  /** Recalled agent memories embedded in the system prompt. */
+  contextMemoryInstructions?: string;
 }
 
 export type InferenceTitleInput = Pick<
@@ -74,6 +76,7 @@ export interface ContextTokenBreakdown {
   conversation: number;
   tools: number;
   skills: number;
+  memories: number;
   instructions: number;
   other: number;
 }
