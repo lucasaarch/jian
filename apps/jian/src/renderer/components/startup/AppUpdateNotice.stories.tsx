@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, waitFor } from 'storybook/test';
+import { expect, fn, waitFor, within } from 'storybook/test';
 import type { DesktopBridge } from '../../../shared/desktop';
 import { Toaster } from '../ui/Toaster';
 import { AppUpdateNotice } from './AppUpdateNotice';
@@ -34,8 +34,11 @@ export const DownloadedUpdate: StoryObj<typeof meta> = {
     >,
   },
   beforeEach: () => installAppUpdate.mockClear(),
-  play: async ({ canvas }) => {
-    const restart = await canvas.findByRole('button', { name: 'Restart now' });
+  play: async () => {
+    const notifications = within(
+      within(document.body).getByRole('region', { name: /Notifications/ }),
+    );
+    const restart = await notifications.findByRole('button', { name: 'Restart now' });
     await restart.click();
     await waitFor(() => expect(installAppUpdate).toHaveBeenCalledOnce());
   },
