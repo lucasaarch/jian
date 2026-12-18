@@ -19,6 +19,8 @@ import {
   cloudRepositories,
   cloudStart,
   cloudStatus,
+  githubApiOperation,
+  githubGraphQLOperation,
 } from '#gateway/features/cloud/protocol.js';
 import { listMcpGitHubRepositories } from '#gateway/features/mcp/github-repositories.js';
 import {
@@ -36,6 +38,7 @@ const selection = z.object({ installationId: z.string().regex(/^[1-9][0-9]{0,19}
 const errors = {
   ...tenantRouteErrorResponses,
   400: errorResponseSchema,
+  403: errorResponseSchema,
   404: errorResponseSchema,
   409: errorResponseSchema,
   429: errorResponseSchema,
@@ -85,6 +88,18 @@ const reposSchema = {
   params: id,
   querystring: page,
   response: { ...errors, 200: cloudRepositories },
+};
+const githubOperationSchema = {
+  operationId: 'runCloudGitHubOperation',
+  params: id,
+  body: githubApiOperation,
+  response: { ...errors, 200: z.unknown() },
+};
+const githubGraphQLOperationSchema = {
+  operationId: 'runCloudGitHubPullRequestGraphQLOperation',
+  params: id,
+  body: githubGraphQLOperation,
+  response: { ...errors, 200: z.unknown() },
 };
 const pagesSchema = {
   operationId: 'listJianCloudNotionPages',
@@ -211,6 +226,25 @@ const pages: RouteHandler<typeof pagesSchema> = (request, reply) =>
       accessToken,
     });
   });
+const githubOperation: RouteHandler<typeof githubOperationSchema> = (request, reply) =>
+  withAccount(request, reply, (tenant, accessToken) =>
+    cloudRequest(tenant, 'github', `/connections/${request.params.id}/operations`, z.unknown(), {
+      method: 'POST',
+      body: request.body,
+      accessToken,
+    }),
+  );
+const runGitHubGraphQLOperation: RouteHandler<typeof githubGraphQLOperationSchema> = (
+  request,
+  reply,
+) =>
+  withAccount(request, reply, (tenant, accessToken) =>
+    cloudRequest(tenant, 'github', `/connections/${request.params.id}/graphql`, z.unknown(), {
+      method: 'POST',
+      body: request.body,
+      accessToken,
+    }),
+  );
 const projects: RouteHandler<typeof projectsSchema> = (request, reply) =>
   withAccount(request, reply, async (tenant, accessToken) => {
     const { page } = request.query;
@@ -239,6 +273,11 @@ export const cloudEndpoints = {
   list: { schema: listSchema, handler: list },
   disconnect: { schema: disconnectSchema, handler: disconnect },
   repos: { schema: reposSchema, handler: repos },
+  githubOperation: { schema: githubOperationSchema, handler: githubOperation },
+  githubGraphQLOperation: {
+    schema: githubGraphQLOperationSchema,
+    handler: runGitHubGraphQLOperation,
+  },
   pages: { schema: pagesSchema, handler: pages },
   projects: { schema: projectsSchema, handler: projects },
 };

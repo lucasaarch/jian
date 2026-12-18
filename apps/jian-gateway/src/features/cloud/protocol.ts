@@ -31,6 +31,75 @@ export const cloudRepositories = z.object({
   items: z.array(z.object({ name: z.string(), private: z.boolean() })),
   nextPage: z.number().int().nullable(),
 });
+export const githubApiOperation = z
+  .object({
+    method: z.enum(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']),
+    path: z.string().min(1).max(2048),
+    query: z.record(z.string().max(128), z.string().max(2048)).optional(),
+    body: z.record(z.string().max(128), z.unknown()).optional(),
+    accept: z
+      .enum([
+        'application/vnd.github+json',
+        'application/vnd.github.diff',
+        'application/vnd.github.patch',
+      ])
+      .optional(),
+  })
+  .strict();
+const githubPullRequestRef = z
+  .object({
+    repository: z.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/),
+    number: z.number().int().min(1).max(2_147_483_647),
+  })
+  .strict();
+const githubReviewThreadId = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(/^[\x21-\x7E]+$/);
+export const githubGraphQLOperation = z.discriminatedUnion('operation', [
+  githubPullRequestRef
+    .extend({
+      operation: z.literal('list_review_threads'),
+      after: z.string().min(1).max(2048).optional(),
+    })
+    .strict(),
+  githubPullRequestRef
+    .extend({
+      operation: z.literal('list_review_thread_comments'),
+      reviewThreadId: githubReviewThreadId,
+      after: z.string().min(1).max(2048).optional(),
+    })
+    .strict(),
+  githubPullRequestRef
+    .extend({
+      operation: z.literal('resolve_review_thread'),
+      reviewThreadId: githubReviewThreadId,
+    })
+    .strict(),
+  githubPullRequestRef
+    .extend({
+      operation: z.literal('unresolve_review_thread'),
+      reviewThreadId: githubReviewThreadId,
+    })
+    .strict(),
+  githubPullRequestRef
+    .extend({
+      operation: z.literal('dismiss_pull_request_review'),
+      reviewId: githubReviewThreadId,
+      message: z.string().min(1).max(10_000),
+    })
+    .strict(),
+  githubPullRequestRef.extend({ operation: z.literal('mark_pull_request_ready') }).strict(),
+  githubPullRequestRef.extend({ operation: z.literal('convert_pull_request_to_draft') }).strict(),
+  githubPullRequestRef
+    .extend({
+      operation: z.literal('enable_auto_merge'),
+      mergeMethod: z.enum(['MERGE', 'SQUASH', 'REBASE']).optional(),
+    })
+    .strict(),
+  githubPullRequestRef.extend({ operation: z.literal('disable_auto_merge') }).strict(),
+]);
 export const cloudPages = z.object({
   items: z.array(z.object({ id: z.guid(), title: z.string(), url: z.url().nullable() })),
   nextCursor: z.string().nullable(),

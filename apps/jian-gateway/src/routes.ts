@@ -191,6 +191,16 @@ export function registerRoutes(app: FastifyInstance) {
     ...cloudEndpoints.repos,
   });
   cloud({
+    method: 'POST',
+    url: '/v1/cloud/plugins/github/connections/:id/operations',
+    ...cloudEndpoints.githubOperation,
+  });
+  cloud({
+    method: 'POST',
+    url: '/v1/cloud/plugins/github/connections/:id/graphql',
+    ...cloudEndpoints.githubGraphQLOperation,
+  });
+  cloud({
     method: 'GET',
     url: '/v1/cloud/plugins/notion/connections/:id/pages',
     ...cloudEndpoints.pages,

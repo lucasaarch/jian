@@ -70,7 +70,7 @@ export async function toolsForTurn(
     ...(inspectorBrowser ? browserTools : []),
     ...(connections.length ? mcpTools : []),
     ...(search ? webSearchTools : []),
-    ...(cloud ? cloudTools : []),
+    ...(cloud ? cloudTools(context) : []),
   ];
   return [
     ...tools,

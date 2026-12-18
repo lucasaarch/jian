@@ -55,6 +55,8 @@ export const desktopProxyRoutes = [
   ["GET",["v1","cloud","plugins",["^(?:github|notion)$"],"connections"],"gateway",null],
   ["DELETE",["v1","cloud","plugins",["^(?:github|notion)$"],"connections",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"]],"gateway",null],
   ["GET",["v1","cloud","plugins","github","connections",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"],"repositories"],"gateway",null],
+  ["POST",["v1","cloud","plugins","github","connections",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"],"operations"],"gateway",null],
+  ["POST",["v1","cloud","plugins","github","connections",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"],"graphql"],"gateway",null],
   ["GET",["v1","cloud","plugins","notion","connections",["^(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff))$"],"pages"],"gateway",null],
   ["GET",["v1","projects","github","repositories"],"gateway",null],
   ["GET",["v1","local","mcp","servers"],"local",null],

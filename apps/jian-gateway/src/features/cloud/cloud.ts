@@ -21,14 +21,16 @@ import {
   cloudLinkStart,
   type cloudLinkStatus,
   cloudRepositories,
+  type githubApiOperation,
   githubConnection,
+  type githubGraphQLOperation,
   upstreamLinkStatus,
 } from './protocol.js';
 
 const cloudOrigin = new URL(config.JIAN_CLOUD_URL ?? 'https://cloud.usejian.app').origin;
 const cloudKeys = createRemoteJWKSet(new URL('/.well-known/jwks.json', cloudOrigin));
 const localLinkEnabled = config.TENANCY_MODE === 'local' && Boolean(config.JIAN_LOCAL_ACCESS_TOKEN);
-type CloudStatus = 400 | 404 | 409 | 429 | 502 | 503;
+type CloudStatus = 400 | 403 | 404 | 409 | 429 | 502 | 503;
 
 export class JianCloudError extends Error {
   constructor(
@@ -37,6 +39,42 @@ export class JianCloudError extends Error {
   ) {
     super(message);
   }
+}
+
+async function readBoundedCloudResponse(response: Response) {
+  const maxBytes = 2_000_000;
+  const declaredLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    await response.body?.cancel().catch(() => {});
+    throw new JianCloudError(502, 'Jian Cloud returned a response that is too large.');
+  }
+  if (!response.body) return '';
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new JianCloudError(502, 'Jian Cloud returned a response that is too large.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 async function readCloudLink(tenantId: string, query: Pick<JianTransaction, 'select'> = db) {
@@ -197,13 +235,47 @@ export async function githubRepositories(tenantId: string, page: number, accessT
   };
 }
 
+export async function runGitHubApiOperation(
+  tenantId: string,
+  connectionId: string,
+  request: z.infer<typeof githubApiOperation>,
+  accessToken?: string,
+) {
+  return cloudRequest(tenantId, 'github', `/connections/${connectionId}/operations`, z.unknown(), {
+    method: 'POST',
+    body: request,
+    accessToken,
+  });
+}
+
+export async function runGitHubGraphQLOperation(
+  tenantId: string,
+  connectionId: string,
+  request: z.infer<typeof githubGraphQLOperation>,
+  accessToken?: string,
+) {
+  return cloudRequest(tenantId, 'github', `/connections/${connectionId}/graphql`, z.unknown(), {
+    method: 'POST',
+    body: request,
+    accessToken,
+  });
+}
+
+/** Git receives a Cloud credential for the proxy; the GitHub grant remains in Jian Cloud. */
+export async function cloudGitProxyAccess(tenantId: string, accessToken?: string) {
+  if (accessToken) return { token: accessToken, origin: cloudOrigin };
+  const link = localLinkEnabled ? await readCloudLink(tenantId) : undefined;
+  if (link && !link.draft) return { token: link.token, origin: cloudOrigin };
+  throw new JianCloudError(503, 'Sign in to Jian Cloud for this gateway first.');
+}
+
 export async function cloudRequest<Output>(
   tenantId: string,
   plugin: CloudPlugin,
   path: string,
   schema: z.ZodType<Output>,
   options: {
-    method?: 'POST' | 'DELETE';
+    method?: 'POST' | 'PATCH' | 'PUT' | 'DELETE';
     body?: object;
     query?: Record<string, string>;
     accessToken?: string;
@@ -223,7 +295,7 @@ async function fetchCloud<Output>(
   path: string,
   schema: z.ZodType<Output>,
   options: {
-    method?: 'POST' | 'DELETE';
+    method?: 'POST' | 'PATCH' | 'PUT' | 'DELETE';
     body?: object;
     query?: Record<string, string>;
     accessToken?: string;
@@ -243,6 +315,11 @@ async function fetchCloud<Output>(
       signal: AbortSignal.timeout(10_000),
     });
     if (response.status === 400) throw new JianCloudError(400, 'Jian Cloud rejected the request.');
+    if (response.status === 403)
+      throw new JianCloudError(
+        403,
+        'The GitHub connection does not have permission for this operation.',
+      );
     if (response.status === 404)
       throw new JianCloudError(404, 'The Jian Cloud connection, flow, or plugin is unavailable.');
     if (response.status === 409)
@@ -252,10 +329,14 @@ async function fetchCloud<Output>(
       );
     if (response.status === 429)
       throw new JianCloudError(429, 'Too many attempts. Try again in a moment.');
+    if (response.status === 413)
+      throw new JianCloudError(400, 'The GitHub request body is too large.');
     if (response.status === 401)
       throw new JianCloudError(503, 'The gateway credential was rejected by Jian Cloud.');
     if (!response.ok) throw new JianCloudError(502, 'Jian Cloud could not complete the request.');
-    return schema.parse(response.status === 204 ? undefined : await response.json());
+    if (response.status === 204) return schema.parse(undefined);
+    const body = await readBoundedCloudResponse(response);
+    return schema.parse(JSON.parse(body));
   } catch (error) {
     if (error instanceof JianCloudError) throw error;
     throw new JianCloudError(502, 'Jian Cloud is unavailable or returned an unexpected response.');

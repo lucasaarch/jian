@@ -104,6 +104,7 @@ export const builtinSkills = [
     description: 'Use accounts connected through Jian Cloud.',
     instructions: [
       'Use list_cloud_github_repositories to locate repositories granted to the connected GitHub installations. Continue through the numbered pages while hasMore is true. An incomplete response can contain repositories from the installations that answered.',
+      'Use github_pull_request_review_context as the main PR review bundle. Use list_pull_request_review_threads and its cursor to cover all inline threads; when a thread has more comments, continue with list_pull_request_review_thread_comments and its cursor. Resolve or unresolve threads, dismiss reviews, change draft/ready state, and enable or disable auto-merge only when authorized. These are fixed operations; never send arbitrary GraphQL documents.',
       'Use search_cloud_notion_pages to find pages shared with the connected account. Choose a workspace when the tool returns multiple choices, then continue with the returned cursor if needed.',
       'Respect the selected repository and workspace scope and use the connection associated with the current turn. If authorization expires or an account is disconnected, ask the user to reconnect it in Plugins.',
     ].join('\n'),

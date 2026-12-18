@@ -3268,6 +3268,12 @@ export type UnlinkJianCloudAccountErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -3326,6 +3332,12 @@ export type GetJianCloudAccountErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
         error: string;
     };
     /**
@@ -3407,6 +3419,12 @@ export type StartJianCloudAccountLinkErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -3472,6 +3490,12 @@ export type StartJianCloudPluginFlowErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
         error: string;
     };
     /**
@@ -3543,6 +3567,12 @@ export type GetJianCloudPluginFlowErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
         error: string;
     };
     /**
@@ -3628,6 +3658,12 @@ export type CompleteJianCloudPluginFlowErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -3696,6 +3732,12 @@ export type ListJianCloudPluginConnectionsErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
         error: string;
     };
     /**
@@ -3775,6 +3817,12 @@ export type DisconnectJianCloudPluginErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -3842,6 +3890,12 @@ export type ListJianCloudGitHubRepositoriesErrors = {
     /**
      * Default Response
      */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
     404: {
         error: string;
     };
@@ -3888,6 +3942,198 @@ export type ListJianCloudGitHubRepositoriesResponses = {
 
 export type ListJianCloudGitHubRepositoriesResponse = ListJianCloudGitHubRepositoriesResponses[keyof ListJianCloudGitHubRepositoriesResponses];
 
+export type RunCloudGitHubOperationData = {
+    body: {
+        method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+        path: string;
+        query?: {
+            [key: string]: string;
+        };
+        body?: {
+            [key: string]: unknown;
+        };
+        accept?: 'application/vnd.github+json' | 'application/vnd.github.diff' | 'application/vnd.github.patch';
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/cloud/plugins/github/connections/{id}/operations';
+};
+
+export type RunCloudGitHubOperationErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type RunCloudGitHubOperationError = RunCloudGitHubOperationErrors[keyof RunCloudGitHubOperationErrors];
+
+export type RunCloudGitHubOperationResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type RunCloudGitHubPullRequestGraphQlOperationData = {
+    body: {
+        repository: string;
+        number: number;
+        operation: 'list_review_threads';
+        after?: string;
+    } | {
+        repository: string;
+        number: number;
+        operation: 'list_review_thread_comments';
+        reviewThreadId: string;
+        after?: string;
+    } | {
+        repository: string;
+        number: number;
+        operation: 'resolve_review_thread';
+        reviewThreadId: string;
+    } | {
+        repository: string;
+        number: number;
+        operation: 'unresolve_review_thread';
+        reviewThreadId: string;
+    } | {
+        repository: string;
+        number: number;
+        operation: 'dismiss_pull_request_review';
+        reviewId: string;
+        message: string;
+    } | {
+        repository: string;
+        number: number;
+        operation: 'mark_pull_request_ready';
+    } | {
+        repository: string;
+        number: number;
+        operation: 'convert_pull_request_to_draft';
+    } | {
+        repository: string;
+        number: number;
+        operation: 'enable_auto_merge';
+        mergeMethod?: 'MERGE' | 'SQUASH' | 'REBASE';
+    } | {
+        repository: string;
+        number: number;
+        operation: 'disable_auto_merge';
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/v1/cloud/plugins/github/connections/{id}/graphql';
+};
+
+export type RunCloudGitHubPullRequestGraphQlOperationErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    429: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    502: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type RunCloudGitHubPullRequestGraphQlOperationError = RunCloudGitHubPullRequestGraphQlOperationErrors[keyof RunCloudGitHubPullRequestGraphQlOperationErrors];
+
+export type RunCloudGitHubPullRequestGraphQlOperationResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
 export type ListJianCloudNotionPagesData = {
     body?: never;
     path: {
@@ -3912,6 +4158,12 @@ export type ListJianCloudNotionPagesErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
         error: string;
     };
     /**
@@ -3984,6 +4236,12 @@ export type ListProjectRepositoriesErrors = {
      * Default Response
      */
     401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    403: {
         error: string;
     };
     /**
@@ -7084,6 +7342,7 @@ export type UpdateConversationControlResponses = {
 };
 
 export type UpdateConversationControlResponse = UpdateConversationControlResponses[keyof UpdateConversationControlResponses];
+
 
 export type ListImageModelsData = {
     body?: never;
