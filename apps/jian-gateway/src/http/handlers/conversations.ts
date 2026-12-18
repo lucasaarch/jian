@@ -3,6 +3,10 @@ import type { FastifySchema } from 'fastify';
 import { z } from 'zod';
 import { AgentNotFoundError } from '#gateway/features/agents/profile.js';
 import {
+  ConversationDiffUnavailableError,
+  readConversationDiff,
+} from '#gateway/features/conversations/diff.js';
+import {
   ConversationBusyError,
   ConversationNotFoundError,
   deleteConversation,
@@ -19,6 +23,7 @@ import {
   ConversationTitleUnavailableError,
   MAX_CONVERSATION_TITLE_LENGTH,
 } from '#gateway/features/conversations/titles.js';
+import { WorkspaceError } from '#gateway/features/workspace/files.js';
 import {
   errorResponseSchema,
   httpError,
@@ -97,6 +102,27 @@ const readSchema = {
     200: z.array(messageResponse),
     ...tenantRouteErrorResponses,
     404: errorResponseSchema,
+  },
+};
+const conversationDiffParams = z.object({ agentId: z.uuid(), conversationId: z.uuid() });
+const diffResponse = z.object({
+  diffs: z.array(
+    z.object({
+      rootIndex: z.number().int().positive(),
+      diff: z.string(),
+      exitCode: z.number().int().nullable(),
+      error: z.string().optional(),
+    }),
+  ),
+});
+const diffSchema = {
+  operationId: 'readConversationDiff',
+  summary: 'Read pending Git changes in a conversation’s selected folders',
+  params: conversationDiffParams,
+  response: {
+    200: diffResponse,
+    ...conversationErrors,
+    400: errorResponseSchema,
   },
 };
 const updateSchema = {
@@ -187,6 +213,22 @@ export const conversationEndpoints = {
       return messages ?? reply.code(404).send(httpError.notFound);
     } catch (error) {
       if (error instanceof AgentNotFoundError) return reply.code(404).send(httpError.notFound);
+      throw error;
+    }
+  }),
+
+  readDiff: conversationEndpoint(diffSchema, async (request, reply) => {
+    if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
+    try {
+      const result = await readConversationDiff(request.server.db, {
+        tenantId: request.tenantId,
+        agentId: request.params.agentId,
+        conversationId: request.params.conversationId,
+      });
+      return result ?? reply.code(404).send(httpError.notFound);
+    } catch (error) {
+      if (error instanceof ConversationDiffUnavailableError || error instanceof WorkspaceError)
+        return reply.code(400).send({ error: error.message });
       throw error;
     }
   }),

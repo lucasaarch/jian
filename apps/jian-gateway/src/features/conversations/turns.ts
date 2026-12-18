@@ -4,9 +4,10 @@
  * restart, a lost lease, or a temporary provider failure, a worker reads the saved
  * draft and settings to continue the same segment. Explicit Stop ends the turn.
  *
- * A turn may contain multiple provider calls. A follow-up accepted during one call
- * enters the next segment in the same run, after the current answer and before the
- * next provider request. Turn state coordinates the transaction at that boundary.
+ * A turn may contain multiple provider calls. An open objective is scheduled as a
+ * fresh durable run when a principal run completes. A follow-up accepted during a
+ * call enters the next segment in that run after the current answer. Turn state
+ * coordinates the transaction at each boundary.
  * Tool proposals and results commit before the following provider request. An operation
  * already started by a lost worker must use its saved result or report an unknown outcome.
  *
@@ -20,6 +21,10 @@ import { and, eq } from 'drizzle-orm';
 import { db, processDatabase } from '#gateway/database/default.js';
 import { createGatewayWakeup } from '#gateway/database/notifications.js';
 import { readObjective } from '#gateway/features/autonomy/control.js';
+import {
+  objectiveContinuationSummary,
+  sanitizeObjectiveText,
+} from '#gateway/features/autonomy/objective-text.js';
 import { collectWorkerFindings, resumeWorkers } from '#gateway/features/autonomy/workers.js';
 import {
   compactTurnContext,
@@ -256,20 +261,29 @@ function launch(run: Run, work: TurnSettings | undefined, admission: WorkerAdmis
   const abort = new AbortController();
   if (run.cancelRequestedAt) abort.abort();
   const transfer = AbortSignal.any([admission.signal, stopping.signal]);
+  let objectiveContinuation: { run: Run; work: TurnSettings } | undefined;
 
   const finished = execute(turn, run, work, abort.signal, transfer, () => {
     const entry = active.get(run.id);
     if (entry) entry.executing = false;
   })
+    .then((next) => {
+      objectiveContinuation = next;
+    })
     .catch((error: unknown) => {
       warn('A conversation turn could not be finalized', {
         runId: turn.runId,
         status: errorCode(error),
       });
     })
-    .finally(() => {
+    .finally(async () => {
       admission.release();
       active.delete(run.id);
+      if (!objectiveContinuation || stopping.signal.aborted) return;
+
+      const nextAdmission = await reserve(turn.tenantId);
+      if (nextAdmission)
+        launch(objectiveContinuation.run, objectiveContinuation.work, nextAdmission);
     });
 
   active.set(run.id, { abort, transfer, finished, executing: true });
@@ -282,7 +296,7 @@ async function execute(
   abort: AbortSignal,
   transfer: AbortSignal,
   didSettle: () => void,
-) {
+): Promise<{ run: Run; work: TurnSettings } | undefined> {
   const attemptLifetime = new AbortController();
   const signal = AbortSignal.any([abort, transfer, attemptLifetime.signal]);
   let retryCount = run.retryCount;
@@ -322,12 +336,17 @@ async function execute(
       }
 
       const settled = await settleSegment(turn, result);
+      if ('nextRun' in settled && settled.nextRun) {
+        didSettle();
+        return settled.nextRun;
+      }
       if (settled.draftId) {
         retryCount = 0;
         if (work)
           work = {
             ...work,
-            objectiveContinuation: settled.objectiveContinuation ?? false,
+            objectiveContinuation:
+              settled.workerReportsThrough !== undefined ? work.objectiveContinuation : false,
             workerReportsThrough: settled.workerReportsThrough ?? work.workerReportsThrough,
           };
         continue;
@@ -421,10 +440,9 @@ async function runSegment(
     const attachments = await inspectRecentFiles(context, steps);
     if (attachments.length) modelHistory.push({ role: 'user', content: attachments });
     const objective = await readObjective(db, turn);
-    const objectiveInstructions =
-      objective?.status === 'active'
-        ? `Current objective: ${JSON.stringify(objective.text)}. Keep its status up to date.`
-        : '';
+    const objectiveInstructions = objective
+      ? `Conversation objective (${objective.status}): ${JSON.stringify(sanitizeObjectiveText(objective.text))}.${objective.note ? ` Current note: ${JSON.stringify(objective.note)}` : ''} This is the authoritative state; do not call a tool to inspect or poll it.`
+      : '';
     const turnInstructions = [
       instructions,
       objectiveInstructions,
@@ -438,7 +456,7 @@ async function runSegment(
       .join('\n\n');
     let continuation =
       work.objectiveContinuation && objective?.status === 'active'
-        ? 'Resume work on the active objective. Advance it using the available tools, or update its status if the work is finished or blocked.'
+        ? `Continue the open conversation objective. Do not wait for the owner to say continue. Goal: ${JSON.stringify(objectiveContinuationSummary(objective.text))}. Take the next concrete steps with the available tools. Complete it only when fully satisfied, or block it when you need the owner’s input. Progress commentary is not a reason to stop.`
         : undefined;
     if (!continuation && workerFindings)
       continuation =

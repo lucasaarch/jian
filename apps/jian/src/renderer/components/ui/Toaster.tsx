@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, CircleX, Info, LoaderCircle } from 'lucide-react';
 import type { ComponentProps } from 'react';
+import { createPortal } from 'react-dom';
 import { Toaster as Sonner } from 'sonner';
 
 export { toast } from 'sonner';
@@ -7,7 +8,7 @@ export { toast } from 'sonner';
 type ToasterProps = Pick<ComponentProps<typeof Sonner>, 'offset' | 'theme'>;
 
 export function Toaster({ offset, theme = 'system' }: ToasterProps) {
-  return (
+  return createPortal(
     <Sonner
       theme={theme}
       position="top-right"
@@ -26,7 +27,8 @@ export function Toaster({ offset, theme = 'system' }: ToasterProps) {
         duration: 5000,
         closeButtonAriaLabel: 'Dismiss notification',
       }}
-    />
+    />,
+    document.body,
   );
 }
 

@@ -126,7 +126,9 @@ export const RestartsWithoutLeavingChat: StoryObj<typeof meta> = {
     };
   },
   play: async ({ canvas }) => {
-    const notifications = within(canvas.getByRole('region', { name: /Notifications/ }));
+    const notifications = within(
+      within(document.body).getByRole('region', { name: /Notifications/ }),
+    );
     const composer = within(canvas.getByRole('region', { name: 'Conversation composer' }));
     await expect(composer.queryByRole('alert')).not.toBeInTheDocument();
     const input = composer.getByRole('textbox', { name: 'Message Mira' });

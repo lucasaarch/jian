@@ -2,26 +2,20 @@
 import { z } from 'zod';
 import { db } from '#gateway/database/default.js';
 import { defineTool } from '#gateway/features/runtime/tools.js';
-import { readObjective, readWorkers } from './control.js';
-import { closeObjective, resumeObjective, setObjective } from './objectives.js';
+import { readWorkers } from './control.js';
+import { closeObjective, setObjective } from './objectives.js';
 import { cancelWorker, createWorkers, summarizeWorker, waitForWorkers } from './workers.js';
 
 const brief = z.string().trim().min(1).max(4000);
+const objectiveText = z.string().trim().min(1).max(280);
 const workerId = z.strictObject({ id: z.uuid() });
 const note = z.strictObject({ note: brief });
 
 export const autonomyTools = [
   defineTool(
-    'read_session_objective',
-    'Read the current conversation objective and its status.',
-    z.strictObject({}),
-    false,
-    async (context) => ({ objective: await readObjective(db, context) }),
-  ),
-  defineTool(
     'set_session_objective',
-    'Start a bounded objective for sustained work requested by the user. Skip routine replies.',
-    z.strictObject({ text: brief }),
+    'Set or replace the conversation objective for sustained work. Calling this with the current objective resumes it after the user asks to continue. Do not call it to inspect status or for routine replies.',
+    z.strictObject({ text: objectiveText }),
     true,
     (context, { text }) => setObjective(context, text),
   ),
@@ -38,13 +32,6 @@ export const autonomyTools = [
     note,
     false,
     (context, { note }) => closeObjective(context, 'blocked', note),
-  ),
-  defineTool(
-    'resume_session_objective',
-    'Resume a blocked objective when the user asks to continue.',
-    z.strictObject({}),
-    true,
-    (context) => resumeObjective(context),
   ),
   defineTool(
     'cancel_session_objective',

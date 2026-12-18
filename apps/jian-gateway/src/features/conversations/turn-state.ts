@@ -17,9 +17,11 @@ import { notifyGatewayReaders } from '#gateway/database/notifications.js';
 import {
   advanceObjective,
   cancelWorkers,
+  objectiveScope,
   readObjective,
   readWorkers,
 } from '#gateway/features/autonomy/control.js';
+import { sanitizeObjectiveText } from '#gateway/features/autonomy/objective-text.js';
 import {
   conversationTitlePrompt,
   initialConversationTitle,
@@ -49,6 +51,7 @@ import {
   conversationRunEvents as frames,
   liveCalls,
   conversationMessages as messages,
+  conversationObjectives as objectives,
   conversationRuns as runs,
   conversationRunSettings as settings,
 } from '#gateway/schema.js';
@@ -711,6 +714,101 @@ type RecordedUsage = Pick<
   | 'costUsd'
 >;
 
+async function scheduleObjectiveContinuation(
+  tx: JianTransaction,
+  turn: OwnedTurn,
+  run: Run,
+  usage: RecordedUsage,
+) {
+  const [priorWork] = await tx
+    .select()
+    .from(settings)
+    .where(eq(settings.runId, run.id))
+    .for('update');
+  const objective = await readObjective(tx, turn);
+  if (!priorWork || objective?.status !== 'active') return null;
+  if (!sanitizeObjectiveText(objective.text)) {
+    await tx
+      .update(objectives)
+      .set({
+        status: 'blocked',
+        note: 'Please restate this objective without terminal output or logs before continuing.',
+      })
+      .where(objectiveScope(turn));
+    return null;
+  }
+  if (!(await advanceObjective(tx, turn))) return null;
+
+  const runId = randomUUID();
+  await closeDraft(tx, run.id);
+  const cloudAccess = priorWork.cloudCredential
+    ? await credentials.open(turnCloudScope(run.id), priorWork.cloudCredential)
+    : undefined;
+  const cloudCredential = cloudAccess
+    ? await credentials.seal(turnCloudScope(runId), cloudAccess)
+    : null;
+  const [finishedRun] = await tx
+    .update(runs)
+    .set({ ...usage, status: 'completed', finishedAt: new Date() })
+    .where(eq(runs.id, run.id))
+    .returning();
+  if (!finishedRun) return null;
+
+  const [continuedRun] = await tx
+    .insert(runs)
+    .values({
+      id: runId,
+      tenantId: turn.tenantId,
+      agentId: turn.agentId,
+      conversationId: turn.conversationId,
+      requestId: randomUUID(),
+      requestFingerprint: createHash('sha256')
+        .update(`objective-continuation:${run.id}`)
+        .digest('hex'),
+      provider: run.provider,
+      accountId: run.accountId,
+      modelId: run.modelId,
+      ownerId: turn.ownerId,
+      leaseUntil: lockLeaseDeadline(),
+    })
+    .returning();
+  if (!continuedRun) throw new Error('PostgreSQL did not return the objective continuation.');
+
+  const continuedWork: TurnSettings = {
+    ...priorWork,
+    runId,
+    objectiveContinuation: true,
+    forceContextCompaction: false,
+    workerReportsThrough: 0,
+    contextActivitySummary: null,
+    contextActivityThroughStep: 0,
+    referenceContext: null,
+    queuedVoiceMessageId: null,
+    cloudCredential,
+    titlePrompt: null,
+  };
+  await tx.insert(settings).values(continuedWork);
+  const continuedTurn = { ...turn, runId };
+  await appendMessages(tx, continuedTurn, [], true);
+  await tx.delete(settings).where(eq(settings.runId, run.id));
+
+  const finishedEvents: TurnStreamEvent[] = [];
+  if (Object.values(usage).some((value) => value !== null))
+    finishedEvents.push({ type: 'usage', usage });
+  finishedEvents.push({ type: 'finish', reason: 'objective-continued' });
+  await appendFrames(tx, run.id, finishedEvents);
+  await appendFrames(tx, runId, [{ type: 'conversation', conversationId: turn.conversationId }]);
+  await tx.update(conversations).set({ updatedAt: new Date() }).where(threadScope(turn));
+  await recordGatewayChange(tx, turn.tenantId, {
+    resource: 'conversations',
+    action: 'updated',
+    id: turn.conversationId,
+    agentId: turn.agentId,
+  });
+
+  return { run: continuedRun, work: continuedWork };
+}
+
 export function addUsage(run: RecordedUsage, usage: Usage | undefined) {
   const add = (prior: number | null, current: number | null | undefined) => {
     if (current == null) return prior;
@@ -734,9 +832,10 @@ export function addUsage(run: RecordedUsage, usage: Usage | undefined) {
 }
 
 /**
- * Finish or advance while holding the conversation lock. A follow-up that won the
- * lock becomes a new provider segment in this run. If Stop or an upstream error
- * ends the run, any accepted follow-up still becomes a visible user message.
+ * Finish or advance while holding the conversation lock. An open objective is
+ * committed as a separate recoverable run before the current run is finished.
+ * A follow-up that won the lock becomes a provider segment in this run; when Stop
+ * or an upstream error ends it, any accepted follow-up remains a visible message.
  */
 export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
   return db.transaction(async (tx) => {
@@ -766,18 +865,9 @@ export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
           .where(eq(runs.id, turn.runId));
         return { draftId: draft.id, completed: false, workerReportsThrough: workerReport };
       }
-      if (draft && (await advanceObjective(tx, turn))) {
-        // Continue in the same assistant message so tools and media keep their
-        // order and the Desktop does not show a fictitious user prompt.
-        await tx
-          .update(settings)
-          .set({ objectiveContinuation: true })
-          .where(eq(settings.runId, turn.runId));
-        await tx
-          .update(runs)
-          .set({ ...usage, retryCount: 0 })
-          .where(eq(runs.id, turn.runId));
-        return { draftId: draft.id, completed: false, objectiveContinuation: true };
+      if (draft) {
+        const nextRun = await scheduleObjectiveContinuation(tx, turn, run, usage);
+        if (nextRun) return { draftId: null, completed: false, nextRun };
       }
     }
 

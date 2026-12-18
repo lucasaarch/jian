@@ -21,7 +21,8 @@ export const builtinSkills = [
     tool: 'set_session_objective',
     description: 'Track an objective and delegate independent analysis during sustained work.',
     instructions: [
-      'Use set_session_objective for sustained work with a verifiable result. Skip routine replies. Read the active objective before starting a replacement. Complete it with evidence of what was checked, or block it with the prerequisite you need.',
+      'Use set_session_objective for sustained work with a verifiable result. Skip routine replies. The current objective and status are included in your instructions; never call a tool to poll them. The Gateway automatically starts a new run after you finish a run while the objective is active. Progress commentary does not complete the objective.',
+      'Complete the objective only when the requested result is fully satisfied and verified. Block it only when a concrete prerequisite or owner decision prevents further work. A blocked objective stays paused for unrelated messages; when the owner asks you to continue, call set_session_objective with the same goal to resume it. Call set_session_objective with a new goal only when the owner changes the requested work.',
       'Use spawn_subagent to start a self-contained brief and wait_subagent to collect the result, or delegate_analysis for independent briefs in parallel. There is no per-turn worker count cap. Workers receive only their own briefs and can inspect selected workspace files when available.',
       'Keep and reuse worker IDs. Check their findings against the task. Stop a worker whose answer is no longer needed and check list_subagents after an interruption before starting another one.',
     ].join('\n'),

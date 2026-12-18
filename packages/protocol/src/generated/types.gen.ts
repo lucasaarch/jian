@@ -7343,6 +7343,66 @@ export type UpdateConversationControlResponses = {
 
 export type UpdateConversationControlResponse = UpdateConversationControlResponses[keyof UpdateConversationControlResponses];
 
+export type ReadConversationDiffData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/diff';
+};
+
+export type ReadConversationDiffErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ReadConversationDiffError = ReadConversationDiffErrors[keyof ReadConversationDiffErrors];
+
+export type ReadConversationDiffResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        diffs: Array<{
+            rootIndex: number;
+            diff: string;
+            exitCode: number | null;
+            error?: string;
+        }>;
+    };
+};
+
+export type ReadConversationDiffResponse = ReadConversationDiffResponses[keyof ReadConversationDiffResponses];
 
 export type ListImageModelsData = {
     body?: never;

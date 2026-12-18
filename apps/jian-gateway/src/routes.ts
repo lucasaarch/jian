@@ -354,6 +354,12 @@ export function registerRoutes(app: FastifyInstance) {
     ...turnEndpoints.readConversationControl,
   });
   control({
+    method: 'GET',
+    url: '/v1/agents/:agentId/conversations/:conversationId/diff',
+    ...conversationEndpoints.readDiff,
+  });
+
+  control({
     method: 'POST',
     url: '/v1/agents/:agentId/conversations/:conversationId/control',
     ...turnEndpoints.updateConversationControl,

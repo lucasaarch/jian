@@ -65,6 +65,8 @@ export async function runWorkspaceProcess(
   args: string[],
   cwd: string,
   timeoutMs = 30_000,
+  maxOutputBytes = outputLimit,
+  extraEnvironment: Record<string, string> = {},
 ) {
   context.signal.throwIfAborted();
 
@@ -72,7 +74,7 @@ export async function runWorkspaceProcess(
   const signal = AbortSignal.any([context.signal, deadline]);
   const child = spawn(command, args, {
     cwd,
-    env: commandEnvironment(),
+    env: { ...commandEnvironment(), ...extraEnvironment },
     detached: process.platform !== 'win32',
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -81,7 +83,7 @@ export async function runWorkspaceProcess(
   let output = Buffer.alloc(0);
   for (const stream of [child.stdout, child.stderr]) {
     stream.on('data', (chunk: Buffer) => {
-      output = Buffer.concat([output, chunk]).subarray(-outputLimit);
+      output = Buffer.concat([output, chunk]).subarray(-maxOutputBytes);
     });
   }
 
