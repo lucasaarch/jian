@@ -5,6 +5,7 @@ import {
   chatModelProviders,
   ProviderSelectionError,
 } from '#gateway/features/providers/accounts.js';
+import { ProviderResponseError } from '#gateway/features/providers/transport.js';
 import {
   errorResponseSchema,
   httpError,
@@ -36,6 +37,20 @@ const imageSchema = {
   },
 };
 
+function providerFailureDetails(error: unknown) {
+  if (error instanceof ProviderResponseError) {
+    return { failure: 'upstream-http', upstreamStatus: error.status };
+  }
+  if (error instanceof z.ZodError || error instanceof SyntaxError) {
+    return { failure: 'invalid-response' };
+  }
+  if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) {
+    return { failure: 'timeout' };
+  }
+  if (error instanceof TypeError) return { failure: 'network' };
+  return { failure: 'request-error' };
+}
+
 const listChat: RouteHandler<typeof chatSchema> = async (request, reply) => {
   if (!request.tenantId) return reply.code(401).send(httpError.unauthorized);
   const { provider, accountId } = request.query;
@@ -45,7 +60,10 @@ const listChat: RouteHandler<typeof chatSchema> = async (request, reply) => {
   } catch (error) {
     if (error instanceof ProviderSelectionError)
       return reply.code(409).send({ error: error.message });
-    request.log.warn({ provider }, 'Provider model catalog could not be loaded');
+    request.log.warn(
+      { provider, ...providerFailureDetails(error) },
+      'Provider model catalog could not be loaded',
+    );
     return reply
       .code(502)
       .send({ error: 'Could not retrieve models from the connected provider.' });
@@ -61,7 +79,10 @@ const listImages: RouteHandler<typeof imageSchema> = async (request, reply) => {
   } catch (error) {
     if (error instanceof ProviderSelectionError)
       return reply.code(409).send({ error: error.message });
-    request.log.warn({ provider }, 'Provider image catalog could not be loaded');
+    request.log.warn(
+      { provider, ...providerFailureDetails(error) },
+      'Provider image catalog could not be loaded',
+    );
     return reply.code(502).send({ error: 'Could not load image models from the provider.' });
   }
 };

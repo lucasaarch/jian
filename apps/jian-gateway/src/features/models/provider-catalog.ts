@@ -126,20 +126,26 @@ function readModel(provider: ChatProvider, value: unknown): Model[] {
   ];
 }
 
-function catalogHeaders(provider: ChatProvider, mode: 'api' | 'subscription', credential: string) {
+export function catalogHeaders(
+  provider: ChatProvider,
+  mode: 'api' | 'subscription',
+  credential: string,
+) {
   const headers: Record<string, string> = { accept: 'application/json' };
   if (provider === 'google') {
     headers['x-goog-api-key'] = credential;
-  } else if (provider === 'anthropic' && mode === 'api') {
-    headers['x-api-key'] = credential;
+  } else if (provider === 'anthropic') {
     headers['anthropic-version'] = '2023-06-01';
-  } else {
-    headers.authorization = `Bearer ${credential}`;
-    if (provider === 'anthropic') {
+    if (mode === 'api') {
+      headers['x-api-key'] = credential;
+    } else {
+      headers.authorization = `Bearer ${credential}`;
       headers['anthropic-beta'] = 'claude-code-20250219,oauth-2025-04-20';
       headers['x-app'] = 'cli';
       headers['user-agent'] = 'claude-code/2.1.290 (external, cli)';
     }
+  } else {
+    headers.authorization = `Bearer ${credential}`;
   }
   return headers;
 }
