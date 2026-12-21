@@ -73,3 +73,29 @@ test('sandbox keeps bridge calls concurrent and returns only printed output', as
   assert.deepEqual(calls.sort(), ['one', 'two']);
   assert.deepEqual(result, { output: 'one', outputBytes: 3 });
 });
+
+test('sandbox disposes rejected promises and preserves the tool error', async () => {
+  const bridge = {
+    async searchJianTools() {
+      return {};
+    },
+    async describeJianTool() {
+      return {};
+    },
+    async callJianTool() {
+      return {};
+    },
+    async callMcp() {
+      return {};
+    },
+  };
+  const signal = new AbortController().signal;
+  assert.deepEqual(await executeToolCode('await jian.call("invalid");', signal, bridge), {
+    error: 'jian.call received invalid arguments.',
+    output: '',
+  });
+  assert.deepEqual(await executeToolCode('throw new Error("guest failure");', signal, bridge), {
+    error: 'guest failure',
+    output: '',
+  });
+});

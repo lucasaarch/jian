@@ -1,5 +1,5 @@
 import { AudioLines, ChevronRight, Globe, ImageIcon, Search, Wrench } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useContext, useId, useState } from 'react';
 import {
   activitySources,
   currentTool,
@@ -11,7 +11,10 @@ import {
   toolCaption,
   toolProgress,
 } from '../../lib/chat/activity';
+import { savedGitPatch } from '../../lib/chat/diff';
+import { OpenDiffContext } from '../../lib/chat/diff-focus';
 import type { ConversationRow } from '../../lib/chat/turnRows';
+import { Button } from '../ui/Button';
 import { Disclosure } from '../ui/Disclosure';
 import { ShinyText } from '../ui/ShinyText';
 
@@ -251,6 +254,8 @@ function ActivityCall({
 }: DisclosureState & { call: ToolActivity; showIcon?: boolean }) {
   const id = useId();
   const result = call.result;
+  const openDiff = useContext(OpenDiffContext);
+  const patch = savedGitPatch(call.name, result?.output);
   const { complete } = toolCaption(call.name);
   const image = call.name === 'generate_image';
   const audio = call.name === 'generate_speech';
@@ -307,7 +312,14 @@ function ActivityCall({
                 {error ? <p className="wrap-anywhere">{error}</p> : null}
               </div>
             ) : result ? (
-              <ActivityResult output={result.output} web={isWebSearch(call.name)} />
+              <>
+                {patch && openDiff ? (
+                  <Button size="sm" onClick={() => openDiff(patch)}>
+                    View diff
+                  </Button>
+                ) : null}
+                <ActivityResult output={result.output} web={isWebSearch(call.name)} />
+              </>
             ) : null}
           </div>
         </Disclosure>

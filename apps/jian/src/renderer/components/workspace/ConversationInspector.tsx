@@ -3,6 +3,7 @@ import { useIsPresent } from 'motion/react';
 import { useEffect, useState } from 'react';
 import type { BrowserScope } from '../../../shared/browser';
 import { onArtifactFocus } from '../../lib/artifact-events';
+import { onConversationDiff } from '../../lib/chat/diff-focus';
 import { mac } from '../../lib/window/platform';
 import { useShell } from '../shell/shellContext';
 import { Inspector, ToolbarItem } from '../shell/slots';
@@ -10,6 +11,7 @@ import { ToolbarButton } from '../ui/ToolbarButton';
 import { BrowserPanel } from './browser/BrowserPanel';
 import { useInspectorBrowser } from './browser/useInspectorBrowser';
 import { ConversationArtifacts } from './ConversationArtifacts';
+import { ConversationDiff } from './ConversationDiff';
 
 interface ConversationInspectorProps extends BrowserScope {
   adoptDraft: boolean;
@@ -21,6 +23,9 @@ export function ConversationInspector(props: ConversationInspectorProps) {
   const present = useIsPresent();
   const [artifactsOpen, setArtifactsOpen] = useState(false);
   const [artifactFocus, setArtifactFocus] = useState({ artifactId: '', revision: 0 });
+  const scope = JSON.stringify([props.gatewayId, props.agentId, props.conversationId]);
+  const [diff, setDiff] = useState<{ scope: string; patch: string }>();
+  const patch = diff?.scope === scope ? diff.patch : undefined;
   const bridge = window.jian?.browser;
   const { state, error, run } = useInspectorBrowser(bridge, props, props.adoptDraft);
 
@@ -32,6 +37,7 @@ export function ConversationInspector(props: ConversationInspectorProps) {
           detail.agentId === props.agentId &&
           detail.conversationId === props.conversationId
         ) {
+          setDiff(undefined);
           setArtifactsOpen(true);
           setArtifactFocus((focus) => ({
             artifactId: detail.artifactId,
@@ -46,7 +52,22 @@ export function ConversationInspector(props: ConversationInspectorProps) {
     if (!props.conversationId) setArtifactsOpen(false);
   }, [props.conversationId]);
 
-  const showingBrowser = inspector.shown && !inspector.documentOpen && !artifactsOpen;
+  useEffect(
+    () =>
+      onConversationDiff((detail) => {
+        if (
+          detail.gatewayId === props.gatewayId &&
+          detail.agentId === props.agentId &&
+          detail.conversationId === props.conversationId
+        ) {
+          setArtifactsOpen(false);
+          setDiff({ scope, patch: detail.patch });
+        }
+      }),
+    [props.agentId, props.conversationId, props.gatewayId, scope],
+  );
+
+  const showingBrowser = inspector.shown && !inspector.documentOpen && !artifactsOpen && !patch;
   const visible = showingBrowser && present;
 
   return (
@@ -59,7 +80,11 @@ export function ConversationInspector(props: ConversationInspectorProps) {
             shortcut={inspector.documentOpen ? undefined : mac ? '⇧⌘B' : 'Ctrl+Shift+B'}
             expanded={showingBrowser}
             pressed={showingBrowser}
-            onClick={inspector.documentOpen ? inspector.showDefault : inspector.toggle}
+            onClick={() => {
+              if (patch) setDiff(undefined);
+              if (inspector.documentOpen) inspector.showDefault();
+              else inspector.toggle();
+            }}
           />
         </ToolbarItem>
       ) : null}
@@ -69,10 +94,18 @@ export function ConversationInspector(props: ConversationInspectorProps) {
           label={artifactsOpen ? 'Hide artifacts' : 'Show artifacts'}
           expanded={artifactsOpen}
           pressed={artifactsOpen}
-          onClick={() => (artifactsOpen ? inspector.toggle() : setArtifactsOpen(true))}
+          onClick={() => {
+            setDiff(undefined);
+            if (artifactsOpen) inspector.toggle();
+            else setArtifactsOpen(true);
+          }}
         />
       </ToolbarItem>
-      {artifactsOpen ? (
+      {patch ? (
+        <Inspector veil onClose={() => setDiff(undefined)}>
+          <ConversationDiff patch={patch} onClose={() => setDiff(undefined)} />
+        </Inspector>
+      ) : artifactsOpen ? (
         <Inspector veil onClose={() => setArtifactsOpen(false)}>
           <ConversationArtifacts
             gatewayId={props.gatewayId}

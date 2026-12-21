@@ -3,6 +3,7 @@ import { FileIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { Ref } from 'react';
 import { gatewayBaseUrl } from '../../api/client';
+import { OpenDiffContext, openConversationDiff } from '../../lib/chat/diff-focus';
 import type { ConversationRow } from '../../lib/chat/turnRows';
 import { AgentHero } from '../avatar/AgentHero';
 import { Button } from '../ui/Button';
@@ -45,6 +46,7 @@ export function ConversationBody({
   setContent: Ref<HTMLDivElement>;
 }) {
   const still = useReducedMotion();
+  const agentId = agent.id;
   const fileUrl = (id: string) =>
     agent.id && conversationId
       ? `${gatewayBaseUrl(gatewayId)}/v1/agents/${encodeURIComponent(agent.id)}/conversations/${encodeURIComponent(conversationId)}/files/${encodeURIComponent(id)}`
@@ -115,10 +117,19 @@ export function ConversationBody({
               activityOccurrences.set(anchor, occurrence + 1);
               return (
                 <div key={`activity:${anchor}:${occurrence}`} className="min-w-0 not-last:-mb-3">
-                  <ConversationTurnActivity
-                    row={row}
-                    fallbackStatus={row === liveActivity ? activityStatus : undefined}
-                  />
+                  <OpenDiffContext.Provider
+                    value={
+                      agentId && conversationId
+                        ? (patch) =>
+                            openConversationDiff({ gatewayId, agentId, conversationId, patch })
+                        : undefined
+                    }
+                  >
+                    <ConversationTurnActivity
+                      row={row}
+                      fallbackStatus={row === liveActivity ? activityStatus : undefined}
+                    />
+                  </OpenDiffContext.Provider>
                 </div>
               );
             }

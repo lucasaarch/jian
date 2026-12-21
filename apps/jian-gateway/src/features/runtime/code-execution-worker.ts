@@ -24,7 +24,7 @@ let context: QuickJSContext | undefined;
 let runtime: QuickJSRuntime | undefined;
 let nextRequestId = 1;
 const pendingToolCalls = new Map<number, QuickJSDeferredPromise>();
-const pendingSettlements = new Set<Promise<void>>();
+const deferredPromises = new Set<QuickJSDeferredPromise>();
 
 function json(value: unknown) {
   return JSON.stringify(value, (_, item: unknown) =>
@@ -87,14 +87,17 @@ async function execute(code: string) {
     const deferred = context?.newPromise();
     if (!deferred || !context) return context?.undefined;
     pendingToolCalls.set(requestId, deferred);
-    const settled = deferred.settled.then(() => {
-      pendingToolCalls.delete(requestId);
-      deferred.dispose();
-    });
-    pendingSettlements.add(settled);
-    void settled.finally(() => pendingSettlements.delete(settled));
+    trackDeferred(deferred, requestId);
     port.postMessage({ type: 'tool-request', requestId, operation, input });
     return deferred.handle;
+  }
+
+  function trackDeferred(deferred: QuickJSDeferredPromise, requestId?: number) {
+    deferredPromises.add(deferred);
+    void deferred.settled.then(() => {
+      if (requestId !== undefined) pendingToolCalls.delete(requestId);
+      if (deferredPromises.delete(deferred)) deferred.dispose();
+    });
   }
 
   function bridgeFunction(
@@ -106,6 +109,7 @@ async function execute(code: string) {
       const input = readInput(handles);
       if (!input) {
         const deferred = quickContext.newPromise();
+        trackDeferred(deferred);
         const error = quickContext.newError(`${name} received invalid arguments.`);
         deferred.reject(error);
         error.dispose();
@@ -196,24 +200,34 @@ async function execute(code: string) {
     }
 
     const promise = evaluation.value;
-    while (context.getPromiseState(promise).type === 'pending') {
+    try {
       runPendingJobs();
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      let state = quickContext.getPromiseState(promise);
+      while (state.type === 'pending') {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        runPendingJobs();
+        state = quickContext.getPromiseState(promise);
+      }
+      if (state.type === 'rejected') {
+        try {
+          const message = quickContext.getProp(state.error, 'message');
+          try {
+            return {
+              error: quickContext.getString(message) || 'Tool code failed.',
+              output: logs.join('\n'),
+            };
+          } finally {
+            message.dispose();
+          }
+        } finally {
+          state.error.dispose();
+        }
+      }
+      state.value.dispose();
+    } finally {
+      if (promise.alive) promise.dispose();
     }
-    runPendingJobs();
-    const state = context.getPromiseState(promise);
-    promise.dispose();
-    if (state.type === 'pending')
-      return { error: 'Tool code did not settle.', output: logs.join('\n') };
-    if (state.type === 'rejected') {
-      const messageHandle = context.getProp(state.error, 'message');
-      const message = context.getString(messageHandle);
-      messageHandle.dispose();
-      state.error.dispose();
-      return { error: message || 'Tool code failed.', output: logs.join('\n') };
-    }
-    state.value.dispose();
-    await Promise.allSettled(pendingSettlements);
+    await Promise.all([...deferredPromises].map(({ settled }) => settled));
     return {
       output: logs.join('\n'),
       outputBytes: Buffer.byteLength(logs.join('\n')),
@@ -230,6 +244,9 @@ async function execute(code: string) {
       output: logs.join('\n'),
     };
   } finally {
+    pendingToolCalls.clear();
+    for (const deferred of deferredPromises) deferred.dispose();
+    deferredPromises.clear();
     context.dispose();
     runtime.dispose();
   }
