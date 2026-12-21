@@ -58,7 +58,7 @@ function holdsLock(): boolean {
 registerScheme();
 // Windows shows notifications only for the app id its Start menu shortcut carries, which the
 // installer sets to the bundle's id; Electron's own default id matches no shortcut.
-if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('com.jian.desktop');
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('app.usejian.desktop');
 
 let window: BrowserWindow | undefined;
 let quitting = false;

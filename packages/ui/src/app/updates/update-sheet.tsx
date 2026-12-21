@@ -13,7 +13,7 @@ import { UpdateEmblem } from './update-emblem';
 /**
  * The app's software update, as a sheet over the window: whether there is a release, its
  * download, "Restart to update" once it is ready, and what it brings. Closing it changes
- * nothing: a download goes on, and a ready release installs on quit.
+ * nothing: a download goes on, and a ready release waits for an explicit restart.
  */
 export function UpdateSheet({
   open,

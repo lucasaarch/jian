@@ -57,7 +57,7 @@ export type UpdateState =
       release: UpdateRelease;
       progress: DownloadProgress;
     }
-  /** Downloaded and verified: it installs on quit, or now on "Restart to update". */
+  /** Downloaded and verified: it installs on "Restart to update". */
   | { status: 'ready'; version: string; release: UpdateRelease }
   /**
    * Found, but this install cannot replace itself — a Linux package, which its package manager

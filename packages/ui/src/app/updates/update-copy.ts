@@ -23,7 +23,7 @@ export function headline(update: AppUpdate | undefined): { title: string; body: 
     case 'ready':
       return {
         title: `Jian ${update.release.version} is ready`,
-        body: 'Restart to update now, or it installs the next time you quit.',
+        body: 'Restart Jian to install it.',
       };
     case 'manual':
       return {

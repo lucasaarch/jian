@@ -37,10 +37,11 @@ function squirrelVerified(): { done: Promise<void>; stop: () => void } {
 /** electron-updater, against the GitHub releases electron-builder.yml names. */
 function githubUpdater(): Updater {
   const { autoUpdater } = electronUpdater;
-  // The flow decides when to download. What was downloaded installs on quit unless the owner
-  // restarted for it sooner.
+  // Match the V2 release channels and wait for an explicit restart before installing.
+  autoUpdater.allowPrerelease = app.getVersion().includes('-');
+  autoUpdater.autoInstallOnAppQuit = false;
+  // The desktop flow owns downloads so it can verify macOS updates before showing Restart.
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
   // Failures reach the flow through the promises; an 'error' event with no listener would throw.
   autoUpdater.on('error', () => {});
   return {
@@ -74,8 +75,7 @@ function githubUpdater(): Updater {
         verified?.stop();
       }
     },
-    // Silent, and started again after: the owner asked for a restart, not an installer.
-    install: () => autoUpdater.quitAndInstall(true, true),
+    install: () => autoUpdater.quitAndInstall(false, true),
   };
 }
 
@@ -104,7 +104,7 @@ export function appUpdates(deps: {
       if ((window?.isVisible() && window.isFocused()) || !Notification.isSupported()) return;
       const notice = new Notification({
         title: `Jian ${state.release.version} is ready`,
-        body: 'Restart to update now, or it installs the next time you quit.',
+        body: 'Restart Jian to install it.',
       });
       notice.on('click', deps.show);
       notice.show();

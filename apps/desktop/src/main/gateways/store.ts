@@ -15,7 +15,11 @@ export type StoredGateway = {
   addedAt: string;
 };
 
-const file = () => join(app.getPath('userData'), 'gateways.json');
+const gatewayFile = () => join(app.getPath('userData'), 'gateways.json');
+
+function isV2Gateway(entry: unknown): boolean {
+  return typeof entry === 'object' && entry !== null && 'name' in entry && !('addedAt' in entry);
+}
 
 /**
  * Whether tokens can be kept safely here. On Linux without a keyring, safeStorage would fall back
@@ -44,10 +48,16 @@ export class GatewayStore {
   private gateways: StoredGateway[] = [];
   private readonly tokens = new Map<string, string>();
   private own?: StoredGateway;
+  private storagePath = gatewayFile();
 
   async load(): Promise<void> {
     try {
-      const parsed: unknown = JSON.parse(await readFile(file(), 'utf8'));
+      let parsed: unknown = JSON.parse(await readFile(this.storagePath, 'utf8'));
+      if (Array.isArray(parsed) && parsed.some(isV2Gateway)) {
+        // V2 seals a connection object inside the token. Leave its list available to that app.
+        this.storagePath = join(app.getPath('userData'), 'gateways-v1.json');
+        parsed = JSON.parse(await readFile(this.storagePath, 'utf8'));
+      }
       this.gateways = Array.isArray(parsed) ? (parsed as StoredGateway[]) : [];
     } catch {
       this.gateways = [];
@@ -125,8 +135,8 @@ export class GatewayStore {
 
   /** Written beside, then renamed over, so a crash mid-write never loses the list. */
   private async save(): Promise<void> {
-    const temporary = `${file()}.${process.pid}.tmp`;
+    const temporary = `${this.storagePath}.${process.pid}.tmp`;
     await writeFile(temporary, `${JSON.stringify(this.gateways, null, 2)}\n`, { mode: 0o600 });
-    await rename(temporary, file());
+    await rename(temporary, this.storagePath);
   }
 }

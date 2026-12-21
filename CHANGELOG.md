@@ -4,6 +4,16 @@ Every release of Jian, newest first.
 
 <!-- Generated from docs/releases by scripts/changelog.mjs. Edit the release note, then run `make changelog`. -->
 
+## 1.15.1 — 2026-12-21
+
+Jian Desktop returns to the 1.15 release line through the updater used in the recent betas.
+
+### Upgrading
+
+* **Desktop beta:** When the update is ready, choose **Restart to update**. On Linux, an AppImage updates in place. If you installed Jian from a `.deb`, upgrade it through your package manager.
+* **Local gateway data:** Conversations and settings created in the V2 local gateway stay in its database. The 1.15 local gateway opens its own database.
+* **Remote gateways:** Reconnect any remote gateway you added in the V2 beta. Jian keeps the V2 connection list on disk.
+
 ## 1.15.0 — 2026-11-24
 
 Agents can leave commands running and forward a server's port to your computer, connector accounts can be renamed, and a server gateway checks for updates when you ask.
@@ -1958,3 +1968,13 @@ The gateway applies the new work and subagent database migrations when it starts
 ## 0.1.0 — 2026-09-29
 
 Welcome to Jian.
+
+## 0.1.0-beta.6 — 2026-12-21
+
+The desktop beta returns to Jian 1.15 through the updater already installed with beta.5.
+
+### Upgrading
+
+* Open Jian beta.5 and choose **Restart to update** when the download finishes. On Linux, an AppImage updates in place. If you installed Jian from a `.deb`, install the new `.deb` with your package manager.
+* The desktop beta connects to 1.15 gateways. Add any remote gateway you connected in the earlier beta again.
+* Conversations and settings created in the earlier beta's local gateway stay in its database. This release opens the 1.15 local database.

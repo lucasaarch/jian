@@ -19,10 +19,10 @@ export interface Updater {
 }
 
 /** How often a running app looks, in ms. */
-export const CHECK_EVERY_MS = 60 * 60 * 1000;
+export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 /**
  * How soon it looks again after GitHub could not be reached, or had no update files yet, in ms:
- * both pass on their own, and an hour is long to stay behind for either.
+ * both can pass on their own.
  */
 export const RETRY_MS = 30 * 60 * 1000;
 
@@ -41,7 +41,7 @@ const BUSY = new Set<UpdateState['status']>(['checking', 'available', 'downloadi
  * The app's own updates, as a state machine: idle → checking → latest, or → available →
  * downloading → ready → install, any step able to end in failed. A build from source has no
  * updater and stays unavailable. Nothing here interrupts the owner: a release downloads in the
- * background and installs on quit, or when the owner restarts for it.
+ * background and installs when the owner restarts for it.
  */
 export class UpdateFlow {
   private current: UpdateState;
@@ -74,7 +74,7 @@ export class UpdateFlow {
     return this.current;
   }
 
-  /** Checks now and keeps checking, every hour and sooner after a passing failure. */
+  /** Checks now and every six hours, or sooner after an offline or missing release. */
   start(): void {
     if (!this.deps.updater || this.started) return;
     this.started = true;

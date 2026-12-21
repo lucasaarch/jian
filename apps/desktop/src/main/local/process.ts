@@ -8,6 +8,7 @@ import {
   type PageInspectionInput,
 } from '@jian/contracts';
 import { app, Notification, type UtilityProcess, utilityProcess } from 'electron';
+import { bundledGatewayVersion } from '../gateways/rules';
 import { stablePort } from './address';
 import type { LocalCredentials } from './credentials';
 import { LocalLog } from './log';
@@ -76,7 +77,7 @@ export class LocalGateway {
         PORT: String(port),
         // Where the owner's browser comes back to after a GitHub or MCP sign-in.
         JIAN_PUBLIC_URL: `http://127.0.0.1:${port}`,
-        JIAN_VERSION: app.isPackaged ? app.getVersion() : '',
+        JIAN_VERSION: app.isPackaged ? bundledGatewayVersion(app.getVersion()) : '',
       },
     });
     this.child = child;

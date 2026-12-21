@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stamped, versionFromTag } from '../scripts/release-version.ts';
 import { mergeDirectory, mergeParts } from '../scripts/update-metadata.ts';
-import { compatible, releaseLine } from '../src/main/gateways/rules';
+import { bundledGatewayVersion, compatible, releaseLine } from '../src/main/gateways/rules';
 import { fromSource } from '../src/main/updates/flow';
 
 describe('the version a release tag gives the app', () => {
@@ -36,6 +36,13 @@ describe('the version a release tag gives the app', () => {
   it('leaves the repository’s own version a build from source, which never updates', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     expect(fromSource(true, manifest.version)).toBe(true);
+  });
+
+  it('connects the desktop transition beta to the 1.15 gateway line', () => {
+    const version = versionFromTag('v0.1.0-beta.6');
+    expect(bundledGatewayVersion(version)).toBe('1.15.0');
+    expect(compatible(version, '1.15.0')).toBe(true);
+    expect(compatible(version, '0.1.0-beta.5')).toBe(false);
   });
 });
 

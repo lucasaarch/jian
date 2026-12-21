@@ -26,18 +26,26 @@ if (!existsSync(join(root, `docs/releases/${version}.md`))) {
 execFileSync('node', [join(root, 'scripts/release-notes.mjs'), version], { stdio: 'ignore' });
 execFileSync('node', [join(root, 'scripts/changelog.mjs'), '--check'], { stdio: 'inherit' });
 
-if (git('branch', '--show-current') !== 'main') {
-  stop('Release from main.');
+const branch = git('branch', '--show-current');
+if (branch !== 'main' && branch !== 'jian-v1.15') {
+  stop('Release from main or jian-v1.15.');
+}
+if (
+  branch === 'jian-v1.15' &&
+  version !== '0.1.0-beta.6' &&
+  !/^1\.15\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)
+) {
+  stop('Release 1.15.x or the desktop transition beta from jian-v1.15.');
 }
 
 if (git('status', '--porcelain')) {
   stop('The working tree has changes: commit or stash them first.');
 }
 
-git('fetch', '--quiet', '--tags', 'origin', 'main');
+git('fetch', '--quiet', '--tags', 'origin', branch);
 
-if (git('rev-parse', 'HEAD') !== git('rev-parse', 'origin/main')) {
-  stop('main is not what origin/main is: pull or push first, so the tag names a published commit.');
+if (git('rev-parse', 'HEAD') !== git('rev-parse', 'FETCH_HEAD')) {
+  stop(`Push or pull ${branch} first so the tag names the commit on origin/${branch}.`);
 }
 
 if (git('tag', '--list', `v${version}`)) {
@@ -49,5 +57,7 @@ git('tag', '-a', `v${version}`, '-m', `Jian ${version}`);
 git('push', 'origin', `v${version}`);
 
 console.log(
-  `Tagged v${version}. The Publish workflow builds the image, publishes @jian-ai/remote-control@${version}, packages the desktop app, and creates the GitHub release.`,
+  version === '0.1.0-beta.6'
+    ? `Tagged v${version}. The Publish workflow packages the desktop app and creates the GitHub prerelease.`
+    : `Tagged v${version}. The Publish workflow builds the image, publishes @jian-ai/remote-control@${version}, packages the desktop app, and creates the GitHub release.`,
 );

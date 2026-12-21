@@ -1,6 +1,7 @@
 # Packages the app for macOS, Windows and Linux. Everything the app runs is bundled into out/ by
 # electron-vite, so no node_modules ship and nothing native is rebuilt.
-appId: com.jian.desktop
+# Keep the installed V2 beta identity so it can accept this build as an update.
+appId: app.usejian.desktop
 productName: Jian
 copyright: Copyright © Jian contributors
 directories:
