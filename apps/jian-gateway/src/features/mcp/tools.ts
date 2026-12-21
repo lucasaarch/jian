@@ -10,6 +10,7 @@ import { listMcpConnections } from './connections.js';
 
 const directOnlyTools = new Set([
   'browser_act',
+  'browser_actions',
   'browser_open',
   'browser_snapshot',
   'call_mcp_tool',
@@ -108,7 +109,7 @@ const call = defineTool(
 
 export const runToolCode = defineTool(
   'run_tool_code',
-  'Run JavaScript in an isolated QuickJS sandbox to call multiple MCP or Jian-native tools and filter, transform, or aggregate results. Discover Jian tools with jian.search_tools(query), inspect a full schema with jian.describe_tool(name), then call with jian.call(name, args). Use mcp.call(id, args) for MCP. Results are JSON strings; parse them with JSON.parse. No Node.js, filesystem, or arbitrary network access is available. Each nested call is validated and independently subject to GuardRail. Inspector browser tools must be called directly. Only console.log output is passed to the model.',
+  'Run JavaScript in an isolated QuickJS sandbox to call multiple MCP or Jian-native tools and filter, transform, or aggregate results. Discover Jian tools with jian.search_tools(query), inspect a full schema with jian.describe_tool(name), then call with jian.call(name, args). Use mcp.call(id, args) for MCP. Results are JSON strings; parse them with JSON.parse. No Node.js, filesystem, or arbitrary network access is available. Each nested call is validated against its tool schema. Inspector browser tools must be called directly. Only console.log output is passed to the model.',
   z.strictObject({ code: z.string().min(1).max(48_000) }),
   false,
   async (context, { code }) => {

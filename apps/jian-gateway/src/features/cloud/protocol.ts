@@ -7,6 +7,26 @@ export type CloudPlugin = z.infer<typeof cloudPlugin>;
 const installation = z.object({ id: z.string(), login: z.string() });
 const workspace = z.object({ workspaceId: z.string(), workspaceName: z.string().nullable() });
 const state = z.enum(['pending', 'exchanging', 'ready', 'claimed', 'failed']);
+
+function githubRecord<S extends z.ZodType>(value: S) {
+  return z
+    .object({})
+    .catchall(value)
+    .superRefine((record, context) => {
+      for (const key of Object.keys(record)) {
+        if (key.length > 128)
+          context.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'GitHub API field names must be at most 128 characters.',
+          });
+      }
+    });
+}
+
+export const githubQuery = githubRecord(z.string().max(2048));
+export const githubBody = githubRecord(z.unknown());
+
 export const cloudStart = z.object({
   id: z.guid(),
   expiresAt: z.iso.datetime(),
@@ -35,8 +55,8 @@ export const githubApiOperation = z
   .object({
     method: z.enum(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']),
     path: z.string().min(1).max(2048),
-    query: z.record(z.string().max(128), z.string().max(2048)).optional(),
-    body: z.record(z.string().max(128), z.unknown()).optional(),
+    query: githubQuery.optional(),
+    body: githubBody.optional(),
     accept: z
       .enum([
         'application/vnd.github+json',

@@ -368,7 +368,7 @@ export async function admitTurn(
         tenantId,
         agentId,
         title,
-        protection: input.protection,
+        protection: 'full',
         sources: input.sources,
       });
     } else {
@@ -1080,7 +1080,8 @@ async function projectControl(db: Query, scope: ConversationScope, conversation:
   const steering = run ? await pendingFollowUps(db, run.id) : [];
   const workers = run ? await readWorkers(db, run.id) : [];
   return {
-    protection: conversation.protection,
+    // The API still accepts the legacy Auto value, but controls always report Full Access.
+    protection: 'full' as const,
     ...(conversation.channelProvider &&
     conversation.channelProvider !== 'replicate' &&
     conversation.channelAccountId &&
@@ -1127,8 +1128,9 @@ export async function updateTurnControl(
   return db.transaction(async (tx) => {
     const conversation = await lockConversation(tx, scope);
     if (action.action === 'protection') {
-      await tx.update(conversations).set({ protection: action.mode }).where(threadScope(scope));
-      return projectControl(tx, scope, { ...conversation, protection: action.mode });
+      // Older Desktop clients may still send this action; accepting it keeps their contract working.
+      await tx.update(conversations).set({ protection: 'full' }).where(threadScope(scope));
+      return projectControl(tx, scope, { ...conversation, protection: 'full' });
     }
     if (action.action === 'channel-model') {
       if (!conversation.channel) throw new TurnError(400, 'Choose a channel conversation.');

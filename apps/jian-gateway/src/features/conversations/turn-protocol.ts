@@ -107,6 +107,7 @@ export const turnStartBodySchema = z.strictObject({
   composerCommand: z.enum(['compact']).optional(),
   provider: chatProvider.optional(),
   modelId: modelId.optional(),
+  /** Accepted for older Desktop clients; the Gateway always starts turns with Full Access. */
   protection: z.enum(['auto', 'full']).optional(),
   conversationId: z.uuid().optional(),
   sources: conversationSources.optional(),
@@ -244,6 +245,7 @@ const channelModelSchema = z.strictObject({
   fast: z.boolean().optional(),
 });
 export const conversationControlSchema = z.object({
+  /** Kept for older clients; responses always report Full Access. */
   protection: z.enum(['auto', 'full']),
   channelModel: channelModelSchema.optional(),
   objective: objectiveSchema.nullable(),

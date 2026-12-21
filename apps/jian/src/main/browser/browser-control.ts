@@ -4,6 +4,39 @@ import { addressFrom } from './address';
 import type { InspectorBrowser } from './inspector-browser';
 import { BrowserControlError, controlPage } from './page-control';
 
+const pageActions = ['click', 'hover', 'fill', 'select', 'press', 'scroll'];
+const navigationActions = ['back', 'forward', 'reload'];
+const pageKeys = [
+  'Enter',
+  'Tab',
+  'Escape',
+  'Space',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Backspace',
+];
+
+function validPageAction(value: unknown, allowNavigation = false) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const { action, key, direction, ref, text } = value as Record<string, unknown>;
+  return (
+    (pageActions.includes(String(action)) ||
+      (allowNavigation && navigationActions.includes(String(action)))) &&
+    (key === undefined || pageKeys.includes(String(key))) &&
+    (direction === undefined || direction === 'up' || direction === 'down') &&
+    (ref === undefined || (typeof ref === 'string' && ref.length > 0 && ref.length <= 64)) &&
+    (text === undefined || (typeof text === 'string' && text.length <= 8000)) &&
+    (action === 'scroll' ||
+      navigationActions.includes(String(action)) ||
+      typeof ref === 'string') &&
+    ((action !== 'fill' && action !== 'select') || typeof text === 'string') &&
+    (action !== 'press' || typeof key === 'string') &&
+    (action !== 'scroll' || direction === 'up' || direction === 'down')
+  );
+}
+
 export function validControl(value: unknown): value is InspectorCommand {
   if (!value || typeof value !== 'object') return false;
   const command = value as InspectorCommand;
@@ -29,35 +62,15 @@ export function validControl(value: unknown): value is InspectorCommand {
         (offset === undefined || (Number.isSafeInteger(offset) && offset >= 0))
       );
     }
-    case 'browser_act': {
-      const { action, key, direction, ref, text } = command.input;
+    case 'browser_act':
+      return validPageAction(command.input, true);
+    case 'browser_actions': {
+      const { actions: sequence } = command.input;
       return (
-        [
-          'click',
-          'hover',
-          'fill',
-          'select',
-          'press',
-          'scroll',
-          'back',
-          'forward',
-          'reload',
-        ].includes(action) &&
-        (key === undefined ||
-          [
-            'Enter',
-            'Tab',
-            'Escape',
-            'Space',
-            'ArrowUp',
-            'ArrowDown',
-            'ArrowLeft',
-            'ArrowRight',
-            'Backspace',
-          ].includes(key)) &&
-        (direction === undefined || direction === 'up' || direction === 'down') &&
-        string(ref, 64) &&
-        string(text, 8000)
+        Array.isArray(sequence) &&
+        sequence.length > 0 &&
+        sequence.length <= 8 &&
+        sequence.every((action) => validPageAction(action))
       );
     }
     default:
@@ -104,7 +117,7 @@ export async function controlBrowser(
             item.url.slice(0, 500),
         )
         .join('\n')
-        .slice(0, 12000),
+        .slice(0, 4000),
     };
   }
   if (!tab.url)
@@ -136,9 +149,27 @@ export async function controlBrowser(
     if (contents.isLoadingMainFrame())
       throw new BrowserControlError('The page is still loading. Inspect it again shortly.');
   }
+  async function settleAfterAction() {
+    // Let Chromium report a navigation started by the input before a sequence
+    // can send another action into the document being replaced.
+    await wait(75, undefined, { signal });
+    await settle();
+  }
 
   await settle();
-  if (command.tool === 'browser_open') return list();
+  if (command.tool === 'browser_open') {
+    const page = await pageSnapshot(contents, signal, check);
+    return {
+      result: [
+        list().result,
+        contents.getTitle().slice(0, 180),
+        contents.getURL().slice(0, 500),
+        page,
+      ]
+        .join('\n')
+        .slice(0, 20_000),
+    };
+  }
   if (command.tool === 'browser_act') {
     const { action } = command.input;
     if (action === 'back' || action === 'forward' || action === 'reload') {
@@ -149,13 +180,44 @@ export async function controlBrowser(
         return { error: 'There is no page in that direction.' };
       await browser.action(key, { type: 'command', command: action });
       await settle();
-      return list();
+      const page = await pageSnapshot(contents, signal, check);
+      return {
+        result: [
+          list().result,
+          contents.getTitle().slice(0, 180),
+          contents.getURL().slice(0, 500),
+          page,
+        ]
+          .join('\n')
+          .slice(0, 20_000),
+      };
     }
   }
   const url = contents.getURL();
+  const pageCheck = () => {
+    check();
+    if (contents.getURL() !== url || contents.isLoadingMainFrame())
+      throw new BrowserControlError('The page changed. Inspect it again to verify the outcome.');
+  };
+  const action = command.tool === 'browser_act' || command.tool === 'browser_actions';
   const text = await controlPage(
     contents,
     command,
+    action ? check : pageCheck,
+    signal,
+    action ? settleAfterAction : undefined,
+  );
+  check();
+  return {
+    result: [contents.getTitle().slice(0, 180), contents.getURL().slice(0, 500), text].join('\n'),
+  };
+}
+
+function pageSnapshot(contents: Electron.WebContents, signal: AbortSignal, check: () => void) {
+  const url = contents.getURL();
+  return controlPage(
+    contents,
+    { tool: 'browser_snapshot', input: {} },
     () => {
       check();
       if (contents.getURL() !== url || contents.isLoadingMainFrame())
@@ -163,9 +225,4 @@ export async function controlBrowser(
     },
     signal,
   );
-  check();
-  if (command.tool === 'browser_act') await settle();
-  return {
-    result: [contents.getTitle().slice(0, 180), contents.getURL().slice(0, 500), text].join('\n'),
-  };
 }

@@ -215,6 +215,7 @@ export function toolCaption(name: string): { active: string; complete: string } 
     case 'browser_snapshot':
       return { active: 'Reading the page', complete: 'Read the page' };
     case 'browser_act':
+    case 'browser_actions':
       return { active: 'Interacting with the page', complete: 'Interacted with the page' };
     case 'read_file':
       return { active: 'Reading files', complete: 'Read files' };

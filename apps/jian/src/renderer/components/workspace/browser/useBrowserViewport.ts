@@ -100,10 +100,10 @@ export function useBrowserViewport(
         revealTimer = setTimeout(() => setSnapshot(undefined), PAGE_RETURN_MS);
       }
       const bounds = {
-        x: Math.round(rect.x),
-        y: Math.round(rect.y),
-        width: Math.round(rect.width),
-        height: Math.round(rect.height),
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
       };
       if (
         bounds.x === previous?.x &&

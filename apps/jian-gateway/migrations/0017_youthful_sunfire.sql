@@ -1,0 +1,1 @@
+ALTER TYPE "jian"."gateway_change_resource" ADD VALUE 'artifacts' BEFORE 'usage';

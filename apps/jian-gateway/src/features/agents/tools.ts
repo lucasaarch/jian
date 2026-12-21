@@ -44,7 +44,7 @@ export const instructionTools = [
   ),
   defineTool(
     'update_instructions',
-    'Update your saved Instructions when the user requests a lasting behavior change. Read the current Instructions before editing, and match the exact passage for an edit. Changes apply on the next turn.',
+    'Edit the agent-wide Instructions shown in Edit Agent only when the user explicitly asks to change them. Use memory tools for durable user facts, preferences, decisions, and project context. Do not automatically save sensitive personal information about the user, and honor requests not to save or to forget information. Read the current Instructions before editing, and match the exact passage for an edit. Changes apply on the next turn.',
     update,
     true,
     async ({ tenantId, agentId, signal }, input) =>

@@ -25,7 +25,7 @@ export function useConversationControl(
   const options = conversationControlQuery(gatewayId, agentId, conversationId, working);
   const query = useQuery(options);
   const [draft, setDraft] = useState<DraftControl>();
-  const draftControl: DraftControl = draft?.focus === focus ? draft : { focus, protection: 'auto' };
+  const draftControl: DraftControl = draft?.focus === focus ? draft : { focus, protection: 'full' };
   const steering = useRef<SteeringAction | undefined>(undefined);
   const [sentDuringTurn, setSentDuringTurn] = useState<SteeringAction[]>([]);
   const acknowledgeSteering = useCallback((id: string) => {
@@ -47,7 +47,7 @@ export function useConversationControl(
     if (submitting.current) return false;
     if (!conversationId) {
       if (action.action !== 'protection') return false;
-      setDraft({ focus, protection: action.mode });
+      setDraft({ focus, protection: 'full' });
       return true;
     }
     submitting.current = true;
@@ -81,7 +81,7 @@ export function useConversationControl(
     data: query.data,
     sentDuringTurn,
     acknowledgeSteering,
-    protection: conversationId ? (query.data?.protection ?? 'auto') : draftControl.protection,
+    protection: conversationId ? 'full' : draftControl.protection,
     canUpdate: !conversationId || Boolean(query.data),
     pending: mutation.isPending,
     error: conversationId ? (mutation.error ?? query.error) : null,

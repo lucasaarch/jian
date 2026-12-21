@@ -131,7 +131,7 @@ const readControlSchema = {
 };
 const updateControlSchema = {
   operationId: 'updateConversationControl',
-  summary: 'Update protection, steer the conversation, or stop a worker',
+  summary: 'Update conversation controls, steer the conversation, or stop a worker',
   params: conversationParams,
   body: conversationControlActionSchema,
   response: { 200: conversationControlSchema, ...turnErrors },

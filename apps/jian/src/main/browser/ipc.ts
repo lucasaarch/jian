@@ -103,6 +103,12 @@ export function registerBrowserIpc(
       try {
         return await controlBrowser(browser, key, command, signal);
       } catch (error) {
+        if (!(error instanceof BrowserControlError)) {
+          console.error('[inspector-browser] Browser control failed.', {
+            tool: command.tool,
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+          });
+        }
         return {
           error:
             error instanceof BrowserControlError

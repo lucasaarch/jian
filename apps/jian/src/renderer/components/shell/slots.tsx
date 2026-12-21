@@ -1,5 +1,5 @@
 import { useIsPresent } from 'motion/react';
-import { type ReactNode, useContext, useLayoutEffect } from 'react';
+import { type ReactNode, useCallback, useContext, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ColumnContext, type ToolbarPlacement, useShell } from './shellContext';
 
@@ -17,10 +17,18 @@ function Column({
   const { columns, declare, closing } = useShell();
   const target = columns[name].body;
   const present = useIsPresent() || closing;
+  const closeRef = useRef(onClose);
+
+  useLayoutEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+
+  const close = useCallback(() => closeRef.current?.(), []);
+  const hasClose = onClose !== undefined;
 
   useLayoutEffect(
-    () => (present ? declare(name, veil, onClose) : undefined),
-    [declare, name, present, veil, onClose],
+    () => (present ? declare(name, veil, hasClose ? close : undefined) : undefined),
+    [close, declare, hasClose, name, present, veil],
   );
 
   return target && present

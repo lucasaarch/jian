@@ -112,19 +112,7 @@ export function ConversationFooter({
           onAttach={conversation.attach}
           onRemoveFile={conversation.removeFile}
         >
-          <ComposerControls
-            {...conversation.controls}
-            protection={conversation.control.protection}
-            protectionDisabled={
-              !conversation.control.canUpdate ||
-              conversation.control.pending ||
-              conversation.archived ||
-              Boolean(liveInput)
-            }
-            onProtection={(mode) =>
-              void conversation.control.update({ action: 'protection', mode })
-            }
-          />
+          <ComposerControls {...conversation.controls} />
         </Composer>
       </div>
     </section>

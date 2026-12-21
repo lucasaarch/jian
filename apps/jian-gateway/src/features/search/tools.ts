@@ -1,4 +1,4 @@
-/** Expose the configured provider through the turn's web search tool and Auto protection. */
+/** Expose the configured provider through the turn's web search tool. */
 import { z } from 'zod';
 import { defineTool } from '#gateway/features/runtime/tools.js';
 import { searchPublicWeb } from './search.js';

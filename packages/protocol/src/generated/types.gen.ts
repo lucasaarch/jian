@@ -13,10 +13,13 @@ export type GatewayEvent = {
 } | {
     type: 'change';
     cursor: string;
-    resource: 'agents' | 'providers' | 'conversations' | 'usage' | 'memories' | 'defaults';
+    resource: 'agents' | 'providers' | 'conversations' | 'artifacts' | 'usage' | 'memories' | 'defaults';
     action: 'created' | 'updated' | 'deleted';
     id?: string;
     agentId?: string;
+    conversationId?: string;
+    artifactId?: string;
+    focusArtifact?: boolean;
     notice?: 'completed' | 'waiting' | 'failed';
 };
 
@@ -44,11 +47,64 @@ export type LlmStreamEvent = {
     } | {
         tool: 'browser_act';
         input: {
-            action: 'click' | 'hover' | 'fill' | 'select' | 'press' | 'scroll' | 'back' | 'forward' | 'reload';
+            ref: string;
+            text?: string;
+            key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+            direction?: 'up' | 'down';
+            action: 'click' | 'hover';
+        } | {
+            ref: string;
+            text: string;
+            key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+            direction?: 'up' | 'down';
+            action: 'fill' | 'select';
+        } | {
+            ref: string;
+            text?: string;
+            key: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+            direction?: 'up' | 'down';
+            action: 'press';
+        } | {
+            ref?: string;
+            text?: string;
+            key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+            direction: 'up' | 'down';
+            action: 'scroll';
+        } | {
             ref?: string;
             text?: string;
             key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
             direction?: 'up' | 'down';
+            action: 'back' | 'forward' | 'reload';
+        };
+    } | {
+        tool: 'browser_actions';
+        input: {
+            actions: Array<{
+                ref: string;
+                text?: string;
+                key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                direction?: 'up' | 'down';
+                action: 'click' | 'hover';
+            } | {
+                ref: string;
+                text: string;
+                key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                direction?: 'up' | 'down';
+                action: 'fill' | 'select';
+            } | {
+                ref: string;
+                text?: string;
+                key: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                direction?: 'up' | 'down';
+                action: 'press';
+            } | {
+                ref?: string;
+                text?: string;
+                key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                direction: 'up' | 'down';
+                action: 'scroll';
+            }>;
         };
     };
 } | {
@@ -1232,11 +1288,64 @@ export type ClaimChannelBrowserResponses = {
             } | {
                 tool: 'browser_act';
                 input: {
-                    action: 'click' | 'hover' | 'fill' | 'select' | 'press' | 'scroll' | 'back' | 'forward' | 'reload';
+                    ref: string;
+                    text?: string;
+                    key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                    direction?: 'up' | 'down';
+                    action: 'click' | 'hover';
+                } | {
+                    ref: string;
+                    text: string;
+                    key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                    direction?: 'up' | 'down';
+                    action: 'fill' | 'select';
+                } | {
+                    ref: string;
+                    text?: string;
+                    key: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                    direction?: 'up' | 'down';
+                    action: 'press';
+                } | {
+                    ref?: string;
+                    text?: string;
+                    key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                    direction: 'up' | 'down';
+                    action: 'scroll';
+                } | {
                     ref?: string;
                     text?: string;
                     key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
                     direction?: 'up' | 'down';
+                    action: 'back' | 'forward' | 'reload';
+                };
+            } | {
+                tool: 'browser_actions';
+                input: {
+                    actions: Array<{
+                        ref: string;
+                        text?: string;
+                        key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                        direction?: 'up' | 'down';
+                        action: 'click' | 'hover';
+                    } | {
+                        ref: string;
+                        text: string;
+                        key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                        direction?: 'up' | 'down';
+                        action: 'fill' | 'select';
+                    } | {
+                        ref: string;
+                        text?: string;
+                        key: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                        direction?: 'up' | 'down';
+                        action: 'press';
+                    } | {
+                        ref?: string;
+                        text?: string;
+                        key?: 'Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Backspace';
+                        direction: 'up' | 'down';
+                        action: 'scroll';
+                    }>;
                 };
             };
         } | null;
@@ -7403,6 +7512,348 @@ export type ReadConversationDiffResponses = {
 };
 
 export type ReadConversationDiffResponse = ReadConversationDiffResponses[keyof ReadConversationDiffResponses];
+
+export type ListConversationArtifactsData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/artifacts';
+};
+
+export type ListConversationArtifactsErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type ListConversationArtifactsError = ListConversationArtifactsErrors[keyof ListConversationArtifactsErrors];
+
+export type ListConversationArtifactsResponses = {
+    /**
+     * Default Response
+     */
+    200: Array<{
+        id: string;
+        conversationId: string;
+        title: string;
+        type: 'html' | 'react' | 'markdown' | 'svg' | 'mermaid';
+        visibility: 'private' | 'public';
+        version: number;
+        publicPath: string | null;
+        createdAt: string;
+        updatedAt: string;
+    }>;
+};
+
+export type ListConversationArtifactsResponse = ListConversationArtifactsResponses[keyof ListConversationArtifactsResponses];
+
+export type GetConversationArtifactVersionData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+        artifactId: string;
+        version: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/artifacts/{artifactId}/versions/{version}';
+};
+
+export type GetConversationArtifactVersionErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetConversationArtifactVersionError = GetConversationArtifactVersionErrors[keyof GetConversationArtifactVersionErrors];
+
+export type GetConversationArtifactVersionResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        artifactId: string;
+        version: number;
+        content: string;
+        compiled?: string;
+        createdAt: string;
+    };
+};
+
+export type GetConversationArtifactVersionResponse = GetConversationArtifactVersionResponses[keyof GetConversationArtifactVersionResponses];
+
+export type GetConversationArtifactDocumentData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+        artifactId: string;
+        version: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/artifacts/{artifactId}/versions/{version}/document';
+};
+
+export type GetConversationArtifactDocumentErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetConversationArtifactDocumentError = GetConversationArtifactDocumentErrors[keyof GetConversationArtifactDocumentErrors];
+
+export type GetConversationArtifactDocumentResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        document: string;
+    };
+};
+
+export type GetConversationArtifactDocumentResponse = GetConversationArtifactDocumentResponses[keyof GetConversationArtifactDocumentResponses];
+
+export type SetConversationArtifactVisibilityData = {
+    body: {
+        visibility: 'private' | 'public';
+    };
+    path: {
+        agentId: string;
+        conversationId: string;
+        artifactId: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/artifacts/{artifactId}';
+};
+
+export type SetConversationArtifactVisibilityErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type SetConversationArtifactVisibilityError = SetConversationArtifactVisibilityErrors[keyof SetConversationArtifactVisibilityErrors];
+
+export type SetConversationArtifactVisibilityResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        id: string;
+        conversationId: string;
+        title: string;
+        type: 'html' | 'react' | 'markdown' | 'svg' | 'mermaid';
+        visibility: 'private' | 'public';
+        version: number;
+        publicPath: string | null;
+        createdAt: string;
+        updatedAt: string;
+    };
+};
+
+export type SetConversationArtifactVisibilityResponse = SetConversationArtifactVisibilityResponses[keyof SetConversationArtifactVisibilityResponses];
+
+export type GetPublishedArtifactData = {
+    body?: never;
+    path: {
+        token: string;
+    };
+    query?: never;
+    url: '/v1/public-artifacts/{token}';
+};
+
+export type GetPublishedArtifactErrors = {
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type GetPublishedArtifactError = GetPublishedArtifactErrors[keyof GetPublishedArtifactErrors];
+
+export type GetPublishedArtifactResponses = {
+    /**
+     * Default Response
+     */
+    200: string;
+};
+
+export type GetPublishedArtifactResponse = GetPublishedArtifactResponses[keyof GetPublishedArtifactResponses];
+
+export type PreviewConversationArtifactData = {
+    body?: never;
+    path: {
+        agentId: string;
+        conversationId: string;
+        artifactId: string;
+        version: string;
+    };
+    query?: never;
+    url: '/v1/agents/{agentId}/conversations/{conversationId}/artifacts/{artifactId}/versions/{version}/preview';
+};
+
+export type PreviewConversationArtifactErrors = {
+    /**
+     * Default Response
+     */
+    400: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    401: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    404: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    409: {
+        error: string;
+    };
+    /**
+     * Default Response
+     */
+    503: {
+        error: string;
+    };
+};
+
+export type PreviewConversationArtifactError = PreviewConversationArtifactErrors[keyof PreviewConversationArtifactErrors];
+
+export type PreviewConversationArtifactResponses = {
+    /**
+     * Default Response
+     */
+    200: string;
+};
+
+export type PreviewConversationArtifactResponse = PreviewConversationArtifactResponses[keyof PreviewConversationArtifactResponses];
 
 export type ListImageModelsData = {
     body?: never;

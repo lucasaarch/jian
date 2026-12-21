@@ -9,6 +9,7 @@ import {
   readWorkspaceText,
   WorkspaceError,
   walkWorkspace,
+  workspaceChildPath,
   workspaceInstructionsForPath,
   workspacePath,
   workspaceRoots,
@@ -76,10 +77,50 @@ function editText(
   return next;
 }
 
+function readFileChunk(
+  content: string,
+  input: { offset: number; limit: number; column?: number; characterLimit: number },
+) {
+  const allLines = content ? content.split(/\r?\n/) : [];
+  const lines = allLines.slice(input.offset - 1, input.offset - 1 + input.limit);
+  if (input.column && lines[0]) lines[0] = lines[0].slice(input.column - 1);
+
+  const chunk = lines.join('\n');
+  if (chunk.length <= input.characterLimit) {
+    return {
+      totalLines: allLines.length,
+      text: chunk,
+      truncated: false,
+      nextOffset:
+        input.offset - 1 + lines.length < allLines.length ? input.offset + lines.length : null,
+    };
+  }
+
+  const preview = chunk.slice(0, input.characterLimit);
+  const lastNewline = preview.lastIndexOf('\n');
+  if (lastNewline >= 0) {
+    const complete = preview.slice(0, lastNewline);
+    return {
+      totalLines: allLines.length,
+      text: complete,
+      truncated: true,
+      nextOffset: input.offset + complete.split('\n').length,
+    };
+  }
+
+  return {
+    totalLines: allLines.length,
+    text: preview,
+    truncated: true,
+    nextOffset: input.offset,
+    nextColumn: (input.column ?? 1) + preview.length,
+  };
+}
+
 const fileTools = [
   defineTool(
     'coding_workspace',
-    "List selected local roots. With authenticated workspace access and no selected folders, the user's home is the default; otherwise the private scratch workspace is used.",
+    "List selected local roots and their indexes. Tool paths are relative to a root: use path='.' for the root and rootIndex to select another root. With authenticated workspace access and no selected folders, the user's home is the default; otherwise the private scratch workspace is used.",
     z.strictObject({}),
     false,
     async (context) => ({
@@ -91,7 +132,7 @@ const fileTools = [
   ),
   defineTool(
     'list_directory',
-    'List files and subdirectories under a workspace root.',
+    'List files and subdirectories under a workspace root. Paths are relative to rootIndex; use path="." for that root. Symbolic links are listed but cannot be followed.',
     directory.extend({ limit, offset: z.number().int().nonnegative().optional() }),
     false,
     async (context, input) => {
@@ -101,32 +142,67 @@ const fileTools = [
       const offset = input.offset ?? 0,
         count = input.limit ?? 80;
       return {
-        entries: entries
-          .slice(offset, offset + count)
-          .map((entry) => ({ name: entry.name, kind: entry.isDirectory() ? 'directory' : 'file' })),
+        entries: entries.slice(offset, offset + count).map((entry) => ({
+          name: entry.name,
+          kind: entry.isSymbolicLink()
+            ? 'symbolic-link-unavailable'
+            : entry.isDirectory()
+              ? 'directory'
+              : 'file',
+        })),
         nextOffset: offset + count < entries.length ? offset + count : null,
       };
     },
   ),
   defineTool(
     'find_files',
-    'Find files by glob inside a selected workspace root.',
+    'Find files by glob inside a selected workspace root. Paths and globs are relative to rootIndex. The result marks when traversal was incomplete.',
     directory.extend({ glob: z.string().min(1).max(250), limit }),
     false,
     async (context, input) => {
       const root = await workspacePath(context, input.path ?? '.', input.rootIndex, 'directory');
       const files: string[] = [];
-      for await (const file of walkWorkspace(root, context.signal)) {
+      const skipped: string[] = [];
+      let skippedCount = 0;
+      const count = input.limit ?? 80;
+      let depthLimitReached = false;
+      let fileLimitReached = false;
+      let symbolicLinksSkipped = false;
+      const budget = { count: 2000 };
+      for await (const file of walkWorkspace(
+        root,
+        context.signal,
+        budget,
+        0,
+        () => {
+          depthLimitReached = true;
+        },
+        () => {
+          fileLimitReached = true;
+        },
+        (file) => {
+          symbolicLinksSkipped = true;
+          skippedCount++;
+          if (skipped.length < 20) skipped.push(relative(root, file));
+        },
+      )) {
         const name = relative(root, file);
         if (matchesGlob(name, input.glob)) files.push(name);
-        if (files.length >= (input.limit ?? 80)) break;
+        if (files.length > count) break;
       }
-      return { files };
+      return {
+        files: files.slice(0, count),
+        truncated:
+          files.length > count || depthLimitReached || fileLimitReached || symbolicLinksSkipped,
+        skippedSymbolicLinkCount: skippedCount,
+        skippedSymbolicLinks: skipped,
+        skippedSymbolicLinksOmitted: Math.max(0, skippedCount - skipped.length),
+      };
     },
   ),
   defineTool(
     'search_files',
-    'Search text files for a literal. Optionally filter by glob.',
+    'Search text files for a literal. Paths are relative to rootIndex. Returns skipped unreadable files and marks incomplete scans.',
     directory.extend({
       pattern: z.string().min(1).max(500),
       glob: z.string().min(1).max(250).optional(),
@@ -137,24 +213,75 @@ const fileTools = [
     async (context, input) => {
       const root = await workspacePath(context, input.path ?? '.', input.rootIndex, 'directory');
       const matches: { path: string; line: number; text: string }[] = [];
+      const skipped: { path: string; reason: string }[] = [];
+      let skippedCount = 0;
+      let depthLimitReached = false;
+      let fileLimitReached = false;
+      let matchLimitReached = false;
+      let symbolicLinksSkipped = false;
+      const count = input.limit ?? 30;
+      const budget = { count: 2000 };
+      const addSkipped = (path: string, reason: string) => {
+        skippedCount++;
+        if (skipped.length < 20) skipped.push({ path, reason });
+      };
       const needle = input.ignoreCase ? input.pattern.toLowerCase() : input.pattern;
-      for await (const file of walkWorkspace(root, context.signal)) {
+      for await (const file of walkWorkspace(
+        root,
+        context.signal,
+        budget,
+        0,
+        () => {
+          depthLimitReached = true;
+        },
+        () => {
+          fileLimitReached = true;
+        },
+        (file) => {
+          symbolicLinksSkipped = true;
+          addSkipped(relative(root, file), 'Symbolic links cannot be followed.');
+        },
+      )) {
         const name = relative(root, file);
         if (input.glob && !matchesGlob(name, input.glob)) continue;
-        const text = await readWorkspaceText(file).catch(() => undefined);
-        if (!text) continue;
-        for (const [index, line] of text.split(/\r?\n/).entries()) {
-          if ((input.ignoreCase ? line.toLowerCase() : line).includes(needle))
-            matches.push({ path: name, line: index + 1, text: line.slice(0, 750) });
-          if (matches.length >= (input.limit ?? 30)) return { matches, truncated: true };
+        let text: string;
+        try {
+          text = await readWorkspaceText(file);
+        } catch (error) {
+          addSkipped(
+            name,
+            error instanceof WorkspaceError ? error.message : 'Could not read the file.',
+          );
+          continue;
         }
+        for (const [index, line] of text.split(/\r?\n/).entries()) {
+          if ((input.ignoreCase ? line.toLowerCase() : line).includes(needle)) {
+            matches.push({ path: name, line: index + 1, text: line.slice(0, 750) });
+            if (matches.length > count) {
+              matchLimitReached = true;
+              break;
+            }
+          }
+        }
+        if (matchLimitReached) break;
       }
-      return { matches, truncated: false };
+      return {
+        matches: matches.slice(0, count),
+        truncated:
+          matchLimitReached ||
+          depthLimitReached ||
+          fileLimitReached ||
+          symbolicLinksSkipped ||
+          skippedCount > 0,
+        skippedCount,
+        skippedFiles: skipped,
+        skippedFilesOmitted: Math.max(0, skippedCount - skipped.length),
+      };
     },
   ),
   defineTool(
     'read_file',
-    'Read UTF-8 files, returning a digest for use in an edit and scoped ancestor AGENTS.md guidance for the file path.',
+    'Read UTF-8 files at paths relative to rootIndex. Returns totalLines and nextOffset so an empty chunk past the end is distinguishable from a read failure, plus a digest and scoped ancestor AGENTS.md guidance.',
     z.strictObject({
       paths: z.array(path).min(1).max(20),
       rootIndex,
@@ -175,17 +302,28 @@ const fileTools = [
             input.rootIndex,
           );
           const offset = input.offset ?? 1;
-          const lines = text.split(/\r?\n/).slice(offset - 1, offset - 1 + (input.limit ?? 100));
-          if (input.column && lines[0]) lines[0] = lines[0].slice(input.column - 1);
+          const chunk = readFileChunk(text, {
+            offset,
+            limit: input.limit ?? 100,
+            column: input.column,
+            characterLimit: Math.floor(24_000 / input.paths.length),
+          });
           files.push({
             path,
             digest: digest(text),
+            totalLines: chunk.totalLines,
+            nextOffset: chunk.nextOffset,
+            truncated: chunk.truncated,
+            ...('nextColumn' in chunk ? { nextColumn: chunk.nextColumn } : {}),
+            ...(offset > chunk.totalLines
+              ? { message: 'The requested offset is past the end of the file.' }
+              : {}),
             ...(workspaceInstructions.length ? { workspaceInstructions } : {}),
             ...(input.digestOnly
               ? {}
               : {
                   offset,
-                  text: lines.join('\n').slice(0, Math.floor(24_000 / input.paths.length)),
+                  text: chunk.text,
                 }),
           });
         } catch (error) {
@@ -337,13 +475,17 @@ const shellTools = [
   ),
   defineTool(
     'git_diff',
-    'Read the changes in the selected local checkout.',
+    'Read tracked changes in the selected local checkout. file is relative to path. Use git_status to identify untracked files, which Git does not include in a diff.',
     directory.extend({ staged: z.boolean().optional(), file: path.optional() }),
     false,
     async (context, input) => {
       const cwd = await workspacePath(context, input.path ?? '.', input.rootIndex, 'directory');
       const file = input.file
-        ? await workspacePath(context, input.file, input.rootIndex)
+        ? await workspacePath(
+            context,
+            workspaceChildPath(input.path ?? '.', input.file),
+            input.rootIndex,
+          )
         : undefined;
       return runWorkspaceProcess(
         context,

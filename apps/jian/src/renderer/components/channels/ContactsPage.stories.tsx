@@ -108,7 +108,7 @@ function mockContacts(empty = false, multiple = false) {
         steering: [],
         requests: [],
         runId: null,
-        protection: 'auto',
+        protection: 'full',
       });
     }
     if (pathname === '/gateways/fixture/v1/llm/agents/mira/conversations/contact-thread') {

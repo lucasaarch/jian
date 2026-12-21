@@ -1,0 +1,1 @@
+ALTER TABLE "jian"."gateway_change_events" ADD COLUMN "conversation_id" uuid;

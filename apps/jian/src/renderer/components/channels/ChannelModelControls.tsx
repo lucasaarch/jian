@@ -43,9 +43,6 @@ export function ChannelModelControls({
     <div className="channel-model-controls flex min-w-0 items-center gap-1">
       <ComposerControls
         side="bottom"
-        protection={control.protection}
-        protectionDisabled={disabled}
-        onProtection={(mode) => void control.update({ action: 'protection', mode })}
         models={catalog.data}
         model={model}
         findingModels={catalog.isPending || (!choice && defaults.isPending)}

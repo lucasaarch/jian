@@ -75,9 +75,10 @@ export function useTurnBrowser(composerFocus: number) {
           access.addEventListener('abort', stop, { once: true });
           try {
             reply = await bridge.control(key, requestId, command);
-          } catch {
+          } catch (error) {
+            const reason = error instanceof Error ? ` (${error.name})` : '';
             reply = {
-              error: 'The browser action could not be confirmed. Check the page before retrying.',
+              error: `The Desktop browser bridge failed${reason}. Check the page before retrying.`,
             };
           } finally {
             access.removeEventListener('abort', stop);

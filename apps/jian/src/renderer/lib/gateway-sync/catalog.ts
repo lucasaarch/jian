@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { preloadCatalog } from '../../api/catalog';
 import type { GatewayResource } from '../../api/gateway-events';
 
-type CatalogResource = Exclude<GatewayResource, 'memories'>;
+type CatalogResource = Exclude<GatewayResource, 'memories' | 'artifacts'>;
 
 import { agentsKey } from '../../queries/agents';
 import { conversationsKey } from '../../queries/conversations';

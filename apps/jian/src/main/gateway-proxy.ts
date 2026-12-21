@@ -1,3 +1,4 @@
+import { artifactContentSecurityPolicy } from '@jian/protocol/artifacts';
 import { desktopProxyRoutes } from '@jian/protocol/desktop-proxy';
 import { LOCAL_GATEWAY_ID, LOCAL_GATEWAY_UNAVAILABLE_HEADER } from '../shared/desktop';
 import { GATEWAY_CACHE_HEADER } from '../shared/gateway-cache';
@@ -167,22 +168,28 @@ function unavailableGateway(id: string): Response {
 function gatewayResponse(
   upstream: Response,
   body = upstream.body,
-  media?: 'image' | 'audio',
+  media?: 'image' | 'audio' | 'artifact',
 ): Response {
   return new Response(body, {
     status: upstream.status,
     headers: {
       'content-type': safeContentType(upstream.headers.get('content-type'), media),
       'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; sandbox",
+      'content-security-policy':
+        media === 'artifact'
+          ? artifactContentSecurityPolicy("'self'")
+          : "default-src 'none'; sandbox",
       'x-content-type-options': 'nosniff',
+      ...(media === 'artifact' ? { 'referrer-policy': 'no-referrer' } : {}),
     },
   });
 }
 
-function safeContentType(value: string | null, media?: 'image' | 'audio'): string {
+function safeContentType(value: string | null, media?: 'image' | 'audio' | 'artifact'): string {
   if (media === 'image' && value && /^image\/(png|jpeg|webp)$/i.test(value)) return value;
   if (media === 'audio' && value && /^audio\/(mpeg|wav)$/i.test(value)) return value;
+  if (media === 'artifact' && value && /^text\/html\s*(?:;|$)/i.test(value))
+    return 'text/html; charset=utf-8';
   // A remote response shares the app scheme, so it must never become executable app content.
   return value &&
     /^(application\/(?:json|problem\+json)|text\/(?:event-stream|plain))(?:\s*;|$)/i.test(value)

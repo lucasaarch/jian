@@ -71,6 +71,9 @@ function WorkspaceFrame({
   const { back, forward, canBack, canForward } = navigation;
   const preferredGateway =
     writableGateways.find(({ id }) => id === selected?.gatewayId) ?? writableGateways[0];
+  const selectedGateway = model.agentList.gateways.find(
+    ({ connection }) => connection.id === selected?.gatewayId,
+  )?.connection;
 
   return (
     <Shell
@@ -99,6 +102,7 @@ function WorkspaceFrame({
           agentId={selected.id}
           conversationId={conversationId}
           adoptDraft={Boolean(navigation.continuedFrom)}
+          shareBaseUrl={selectedGateway?.kind === 'remote' ? selectedGateway.url : undefined}
         />
       ) : null}
       <WorkspacePages view={pageView}>

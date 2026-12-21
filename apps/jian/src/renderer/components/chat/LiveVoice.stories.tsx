@@ -188,7 +188,7 @@ export const ToolbarCallAndVoiceNote: StoryObj<typeof meta> = {
         case `${agentPath}/conversations/${recordedConversation}/control`:
         case `/agents/${otherAgent.id}/conversations/${otherThread.id}/control`:
           return Response.json({
-            protection: 'auto',
+            protection: 'full',
             objective: null,
             runId: null,
             requests: [],

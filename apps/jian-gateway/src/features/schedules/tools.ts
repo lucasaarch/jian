@@ -1,4 +1,4 @@
-/** Schedule tools call the same scoped operations as the Desktop. Auto protects mutations. */
+/** Schedule tools call the same scoped operations as the Desktop. */
 import { z } from 'zod';
 import { defineTool } from '#gateway/features/runtime/tools.js';
 import { scheduleCreateSchema, schedulePatchSchema } from './protocol.js';

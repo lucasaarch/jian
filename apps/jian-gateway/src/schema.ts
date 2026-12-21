@@ -128,6 +128,7 @@ export const gatewayChangeResource = jian.enum('gateway_change_resource', [
   'providers',
   'defaults',
   'conversations',
+  'artifacts',
   'usage',
 ]);
 export const gatewayChangeAction = jian.enum('gateway_change_action', [
@@ -151,6 +152,9 @@ export const gatewayChangeEvents = jian.table(
     action: gatewayChangeAction('action').notNull(),
     id: uuid('resource_id'),
     agentId: uuid('agent_id'),
+    conversationId: uuid('conversation_id'),
+    artifactId: uuid('artifact_id'),
+    focusArtifact: boolean('focus_artifact').notNull().default(false),
     notice: text('notice').$type<'completed' | 'waiting' | 'failed'>(),
   },
   (table) => [primaryKey({ columns: [table.tenantId, table.cursor] })],
@@ -244,7 +248,7 @@ export const conversations = jian.table(
     tenantId: tenantId(),
     agentId: uuid('agent_id').notNull(),
     title: text('title'),
-    protection: conversationProtection('protection').notNull().default('auto'),
+    protection: conversationProtection('protection').notNull().default('full'),
     sources: jsonb('sources').$type<ConversationSources>(),
     contextSummary: text('context_summary'),
     contextSummaryThroughSequence: integer('context_summary_through_sequence'),
@@ -440,6 +444,18 @@ export const conversationMediaOrigin = jian.enum('conversation_media_origin', [
   'generated',
 ]);
 
+export const conversationArtifactType = jian.enum('conversation_artifact_type', [
+  'html',
+  'react',
+  'markdown',
+  'svg',
+  'mermaid',
+]);
+export const conversationArtifactVisibility = jian.enum('conversation_artifact_visibility', [
+  'private',
+  'public',
+]);
+
 /** Durable call history. The voice socket remains on the replica that admitted it. */
 export const liveCalls = jian.table(
   'live_calls',
@@ -513,6 +529,67 @@ export const conversationMedia = jian.table(
     ) OR (
       ${table.origin} = 'generated' AND ${table.toolId} IS NOT NULL AND ${table.content} IS NOT NULL
     )`,
+    ),
+  ],
+);
+
+/** Agent-authored documents shown beside one conversation, with an immutable version history. */
+export const conversationArtifacts = jian.table(
+  'conversation_artifacts',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    sourceToolId: uuid('source_tool_id').notNull().unique(),
+    title: text('title').notNull(),
+    type: conversationArtifactType('type').notNull(),
+    visibility: conversationArtifactVisibility('visibility').notNull().default('private'),
+    publicToken: text('public_token'),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index('conversation_artifacts_conversation_updated').on(
+      table.tenantId,
+      table.agentId,
+      table.conversationId,
+      table.updatedAt,
+    ),
+    uniqueIndex('conversation_artifacts_public_token')
+      .on(table.publicToken)
+      .where(sql`${table.publicToken} IS NOT NULL`),
+    foreignKey({
+      columns: [table.tenantId, table.agentId, table.conversationId],
+      foreignColumns: [conversations.tenantId, conversations.agentId, conversations.id],
+    }).onDelete('cascade'),
+    check('conversation_artifacts_version_positive', sql`${table.version} >= 1`),
+    check(
+      'conversation_artifacts_visibility_token',
+      sql`(${table.visibility} = 'private' AND ${table.publicToken} IS NULL) OR (${table.visibility} = 'public' AND ${table.publicToken} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** Source revisions are append-only; a tool call can create at most one revision. */
+export const conversationArtifactVersions = jian.table(
+  'conversation_artifact_versions',
+  {
+    artifactId: uuid('artifact_id')
+      .notNull()
+      .references(() => conversationArtifacts.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    toolId: uuid('tool_id').notNull().unique(),
+    content: text('content').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.artifactId, table.version] }),
+    check('conversation_artifact_versions_number_positive', sql`${table.version} >= 1`),
+    check(
+      'conversation_artifact_versions_content_size',
+      sql`length(${table.content}) BETWEEN 1 AND 400000`,
     ),
   ],
 );

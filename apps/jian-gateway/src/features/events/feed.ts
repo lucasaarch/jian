@@ -8,7 +8,11 @@ import { z } from 'zod';
 import type { Database } from '#gateway/database/default.js';
 import { createGatewayWakeup } from '#gateway/database/notifications.js';
 import type { GatewayChange } from '#gateway/features/events/changes.js';
-import { gatewayChangeEvents, gatewayEventCursors } from '#gateway/schema.js';
+import {
+  conversationArtifacts,
+  gatewayChangeEvents,
+  gatewayEventCursors,
+} from '#gateway/schema.js';
 
 const replayPageSize = 64;
 const heartbeatMs = 15_000;
@@ -28,6 +32,9 @@ type FeedEvent =
       action: GatewayChange['action'];
       id?: string;
       agentId?: string;
+      conversationId?: string;
+      artifactId?: string;
+      focusArtifact?: boolean;
       notice?: NonNullable<GatewayChange['notice']>;
     };
 
@@ -40,10 +47,21 @@ export const gatewayEventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('change'),
     cursor: z.string().regex(/^(0|[1-9][0-9]*)$/),
-    resource: z.enum(['agents', 'providers', 'conversations', 'usage', 'memories', 'defaults']),
+    resource: z.enum([
+      'agents',
+      'providers',
+      'conversations',
+      'artifacts',
+      'usage',
+      'memories',
+      'defaults',
+    ]),
     action: z.enum(['created', 'updated', 'deleted']),
     id: z.uuid().optional(),
     agentId: z.uuid().optional(),
+    conversationId: z.uuid().optional(),
+    artifactId: z.uuid().optional(),
+    focusArtifact: z.boolean().optional(),
     notice: z.enum(['completed', 'waiting', 'failed']).optional(),
   }),
 ]);
@@ -77,10 +95,14 @@ async function readReplayPage(
     )
     SELECT bounds.high_water::text, coalesce(bounds.replay_floor, bounds.high_water)::text
       AS replay_floor, page.cursor::text, page.resource, page.action, page.resource_id AS id,
-      page.agent_id AS "agentId", page.notice
+      page.agent_id AS "agentId",
+      coalesce(page.conversation_id, legacy_artifact.conversation_id) AS "conversationId",
+      page.artifact_id AS "artifactId",
+      page.focus_artifact AS "focusArtifact", page.notice
     FROM bounds
     LEFT JOIN LATERAL (
-      SELECT cursor, resource, action, resource_id, agent_id, notice
+      SELECT cursor, resource, action, resource_id, agent_id, conversation_id, artifact_id,
+        focus_artifact, notice
       FROM ${gatewayChangeEvents}
       WHERE tenant_id = ${tenantId}
         AND ${after ?? null}::bigint BETWEEN coalesce(bounds.replay_floor, bounds.high_water) AND bounds.high_water
@@ -88,6 +110,10 @@ async function readReplayPage(
         AND cursor <= coalesce(${through ?? null}::bigint, bounds.high_water)
       ORDER BY cursor LIMIT ${replayPageSize}
     ) page ON true
+    LEFT JOIN ${conversationArtifacts} AS legacy_artifact
+      ON page.resource = 'artifacts'
+      AND legacy_artifact.tenant_id = ${tenantId}
+      AND legacy_artifact.id = page.resource_id
     ORDER BY page.cursor
   `);
   const bounds = rows[0];
@@ -144,13 +170,30 @@ export async function* followGatewayEvents(
           // Older clients skip Defaults frames, but the stream still advances over those events.
           cursor = change.cursor;
           if (change.resource === 'defaults' && !includeDefaults) continue;
+          // Artifact rows from early builds used a resource older Desktop clients do not know.
+          // Recast them as conversation updates so those clients can still advance their cursor.
+          const legacyArtifact = change.resource === 'artifacts';
+          const conversationId = legacyArtifact
+            ? (change.conversationId ?? change.id)
+            : change.conversationId;
+          const artifactId = legacyArtifact
+            ? (change.artifactId ??
+              (change.conversationId && change.id !== change.conversationId
+                ? change.id
+                : undefined))
+            : change.artifactId;
+          const resource = legacyArtifact ? 'conversations' : change.resource;
+          const id = legacyArtifact ? conversationId : change.id;
           yield {
             type: 'change',
             cursor,
-            resource: change.resource,
+            resource,
             action: change.action,
-            ...(change.id ? { id: change.id } : {}),
+            ...(id ? { id } : {}),
             ...(change.agentId ? { agentId: change.agentId } : {}),
+            ...(conversationId ? { conversationId } : {}),
+            ...(artifactId ? { artifactId } : {}),
+            ...(change.focusArtifact && artifactId ? { focusArtifact: true } : {}),
             ...(change.notice ? { notice: change.notice } : {}),
           };
         }

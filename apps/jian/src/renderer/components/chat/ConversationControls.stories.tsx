@@ -5,7 +5,7 @@ import { ConversationControls } from './ConversationControls';
 const idle = {
   objective: null,
   runId: null,
-  protection: 'auto' as const,
+  protection: 'full' as const,
   workers: [],
   requests: [],
   steering: [],

@@ -1,0 +1,1 @@
+ALTER TABLE "jian"."gateway_change_events" ADD COLUMN "artifact_id" uuid;

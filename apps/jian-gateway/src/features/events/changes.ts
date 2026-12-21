@@ -12,7 +12,14 @@ const retainedChanges = 1024n;
 
 export type GatewayChange = Pick<
   typeof gatewayChangeEvents.$inferInsert,
-  'resource' | 'action' | 'id' | 'agentId' | 'notice'
+  | 'resource'
+  | 'action'
+  | 'id'
+  | 'agentId'
+  | 'conversationId'
+  | 'artifactId'
+  | 'focusArtifact'
+  | 'notice'
 >;
 
 // Recording committed changes

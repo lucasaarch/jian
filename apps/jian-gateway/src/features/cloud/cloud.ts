@@ -261,6 +261,21 @@ export async function runGitHubGraphQLOperation(
   });
 }
 
+async function readGitHubError(response: Response) {
+  try {
+    const parsed = z
+      .object({ error: z.string().min(1).max(512) })
+      .safeParse(JSON.parse(await readBoundedCloudResponse(response)));
+    if (!parsed.success) return undefined;
+    const message = parsed.data.error.trim();
+    return message.startsWith('github_') || message.startsWith('invalid_github_')
+      ? message
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Git receives a Cloud credential for the proxy; the GitHub grant remains in Jian Cloud. */
 export async function cloudGitProxyAccess(tenantId: string, accessToken?: string) {
   if (accessToken) return { token: accessToken, origin: cloudOrigin };
@@ -314,18 +329,23 @@ async function fetchCloud<Output>(
       redirect: 'error',
       signal: AbortSignal.timeout(10_000),
     });
-    if (response.status === 400) throw new JianCloudError(400, 'Jian Cloud rejected the request.');
+    const githubError = response.ok ? undefined : await readGitHubError(response);
+    if (response.status === 400)
+      throw new JianCloudError(400, githubError ?? 'Jian Cloud rejected the request.');
     if (response.status === 403)
       throw new JianCloudError(
         403,
-        'The GitHub connection does not have permission for this operation.',
+        githubError ?? 'The GitHub connection does not have permission for this operation.',
       );
     if (response.status === 404)
-      throw new JianCloudError(404, 'The Jian Cloud connection, flow, or plugin is unavailable.');
+      throw new JianCloudError(
+        404,
+        githubError ?? 'The Jian Cloud connection, flow, or plugin is unavailable.',
+      );
     if (response.status === 409)
       throw new JianCloudError(
         409,
-        'The Jian Cloud connection is not ready or needs reconnecting.',
+        githubError ?? 'The Jian Cloud connection is not ready or needs reconnecting.',
       );
     if (response.status === 429)
       throw new JianCloudError(429, 'Too many attempts. Try again in a moment.');

@@ -391,6 +391,34 @@ test('proxies generated PNGs without opening executable image types', async (t) 
   await svg?.body?.cancel();
 });
 
+test('serves artifact preview HTML only through its isolated proxy policy', async (t) => {
+  const previewPath =
+    '/v1/agents/11111111-1111-4111-8111-111111111111/conversations/22222222-2222-4222-8222-222222222222/artifacts/33333333-3333-4333-8333-333333333333/versions/2/preview';
+  const origin = await serve(t, (request, response) => {
+    assert.equal(request.url, previewPath);
+    assert.equal(request.headers.authorization, 'Bearer synthetic-token');
+    response
+      .writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'content-security-policy': 'default-src *; connect-src https:',
+      })
+      .end('<!doctype html><script>document.body.textContent = "preview";</script>');
+  });
+  const preview = await proxyGatewayRequest(
+    new Request(`jian://app/gateways/local${previewPath}`),
+    { target: () => ({ address: origin, token: 'synthetic-token' }) },
+  );
+  assert.equal(preview?.headers.get('content-type'), 'text/html; charset=utf-8');
+  const policy = preview?.headers.get('content-security-policy') ?? '';
+  assert.match(policy, /script-src 'unsafe-inline'/);
+  assert.match(policy, /connect-src 'none'/);
+  assert.match(policy, /frame-ancestors 'self'/);
+  assert.match(policy, /sandbox allow-scripts/);
+  assert.doesNotMatch(policy, /connect-src https:/);
+  assert.equal(preview?.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(await preview?.text(), /document\.body\.textContent/);
+});
+
 test('authenticates audio requests and only serves MP3 inline on the audio route', async (t) => {
   const audioPath = '/v1/media/audio/f9cebabc-c1b4-4887-a582-47108b09898b';
   const origin = await serve(t, (request, response) => {

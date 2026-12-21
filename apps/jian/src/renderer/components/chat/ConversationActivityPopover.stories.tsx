@@ -13,7 +13,7 @@ const meta = {
   component: ConversationActivityPopover,
   args: {
     control: {
-      protection: 'auto',
+      protection: 'full',
       objective: null,
       runId: 'run-1',
       workers: [],

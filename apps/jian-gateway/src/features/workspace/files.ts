@@ -52,6 +52,11 @@ function parts(path: string) {
   return entries;
 }
 
+/** Combine root-relative tool paths without normalizing away forbidden `..` segments. */
+export function workspaceChildPath(directory: string, path: string) {
+  return [...parts(directory), ...parts(path)].join('/');
+}
+
 export async function workspaceRoots(context: ToolContext) {
   if (config.TENANCY_MODE !== 'local' || context.tenantId !== 'local')
     throw new WorkspaceError('Local files are unavailable on this gateway.');
@@ -99,9 +104,23 @@ export async function workspaceGuidance(context: ToolContext) {
     // The caller reports truncation so skills are never silently hidden.
     const budget = { count: 10_000 };
     let depthLimitReached = false;
-    for await (const file of walkWorkspace(root, context.signal, budget, 0, () => {
-      depthLimitReached = true;
-    })) {
+    let fileLimitReached = false;
+    let symbolicLinksSkipped = false;
+    for await (const file of walkWorkspace(
+      root,
+      context.signal,
+      budget,
+      0,
+      () => {
+        depthLimitReached = true;
+      },
+      () => {
+        fileLimitReached = true;
+      },
+      () => {
+        symbolicLinksSkipped = true;
+      },
+    )) {
       const path = relative(root, file);
       const skill = /(?:^|\/)\.agents\/skills\/([a-z][a-z0-9_-]{0,63})\/SKILL\.md$/i.exec(path);
       if (!skill) continue;
@@ -112,7 +131,7 @@ export async function workspaceGuidance(context: ToolContext) {
       const description = /^description:\s*(.+)$/im.exec(summary)?.[1]?.trim() ?? '';
       skills.push({ name, description: description.slice(0, 300), rootIndex, path });
     }
-    if (budget.count < 0 || depthLimitReached) skillsTruncated = true;
+    if (fileLimitReached || depthLimitReached || symbolicLinksSkipped) skillsTruncated = true;
   }
 
   return { instructions: instructions.join('\n\n'), skills, skillsTruncated };
@@ -305,7 +324,7 @@ async function publishFile(
 
 export async function listWorkspaceDirectory(path: string) {
   return (await readdir(path, { withFileTypes: true }))
-    .filter((entry) => !privateName(entry.name) && !entry.isSymbolicLink())
+    .filter((entry) => !privateName(entry.name))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -315,6 +334,8 @@ export async function* walkWorkspace(
   budget = { count: 2000 },
   depth = 0,
   onDepthLimit?: () => void,
+  onBudgetLimit?: () => void,
+  onSymbolicLink?: (path: string) => void,
 ): AsyncGenerator<string> {
   if (depth > 20) {
     onDepthLimit?.();
@@ -322,14 +343,30 @@ export async function* walkWorkspace(
   }
   for (const entry of await listWorkspaceDirectory(path)) {
     signal.throwIfAborted();
-    if (--budget.count < 0) return;
+    if (budget.count <= 0) {
+      onBudgetLimit?.();
+      return;
+    }
+    budget.count--;
     const child = join(path, entry.name);
+    if (entry.isSymbolicLink()) {
+      onSymbolicLink?.(child);
+      continue;
+    }
     if (entry.isFile()) yield child;
     else if (
       entry.isDirectory() &&
       !['node_modules', 'dist', 'build', '.venv'].includes(entry.name)
     ) {
-      yield* walkWorkspace(child, signal, budget, depth + 1, onDepthLimit);
+      yield* walkWorkspace(
+        child,
+        signal,
+        budget,
+        depth + 1,
+        onDepthLimit,
+        onBudgetLimit,
+        onSymbolicLink,
+      );
     }
   }
 }

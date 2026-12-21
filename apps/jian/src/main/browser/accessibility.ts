@@ -5,6 +5,7 @@ type SnapshotInput = Extract<InspectorCommand, { tool: 'browser_snapshot' }>['in
 export type AXNode = {
   nodeId: string;
   backendDOMNodeId?: number;
+  frameId?: string;
   ignored?: boolean;
   childIds?: string[];
   role?: { value: string };
@@ -48,8 +49,9 @@ export function actionable(node: AXNode) {
   );
 }
 
-export type Target = { id: number; role: string; name: string };
+export type Target = { id: number; role: string; name: string; frameId?: string };
 export function matches(node: AXNode, target: Target) {
+  // Chromium often sets frameId only on each frame's AX root; hit tests enforce it for input.
   return (
     actionable(node) &&
     node.backendDOMNodeId === target.id &&
@@ -58,11 +60,20 @@ export function matches(node: AXNode, target: Target) {
   );
 }
 
+export function matchesTargetNode(node: AXNode, target: Target) {
+  // Hover can change an accessible name without replacing the control itself.
+  return (
+    actionable(node) && node.backendDOMNodeId === target.id && node.role?.value === target.role
+  );
+}
+
 // CDP returns nodes in breadth-first order. Follow the tree so a form label and
 // its field stay together. Do not include editable values or raw page markup.
-export function describePage(nodes: AXNode[], input: SnapshotInput) {
+export function describePage(nodes: AXNode[], input: SnapshotInput, defaultFrameId?: string) {
   const index = new Map(nodes.map((node) => [node.nodeId, node]));
-  const stack = nodes.length ? [nodes[0]] : [];
+  const stack: Array<{ node?: AXNode; frameId?: string }> = nodes.length
+    ? [{ node: nodes[0], frameId: defaultFrameId }]
+    : [];
   const prefix = `@${randomBytes(5).toString('hex')}:`;
   const refs = new Map<string, Target>();
   const filter = input.filter?.toLowerCase();
@@ -71,14 +82,16 @@ export function describePage(nodes: AXNode[], input: SnapshotInput) {
   let text = '';
   let lastLabel = '';
   while (stack.length) {
-    const node = stack.pop();
+    const entry = stack.pop();
+    const node = entry?.node;
     if (!node || !index.delete(node.nodeId)) continue;
+    const frameId = node.frameId ?? entry?.frameId ?? defaultFrameId;
     const role = node.role?.value ?? '';
     const editable =
       ['textbox', 'searchbox', 'spinbutton'].includes(role) || property(node, 'editable');
     for (let i = editable ? -1 : (node.childIds?.length ?? 0) - 1; i >= 0; i--) {
       const id = node.childIds?.[i];
-      if (id) stack.push(index.get(id));
+      if (id) stack.push({ node: index.get(id), frameId });
     }
     if (node.ignored || role === 'RootWebArea' || role === 'InlineTextBox') continue;
     const active = actionable(node);
@@ -109,10 +122,10 @@ export function describePage(nodes: AXNode[], input: SnapshotInput) {
     }
     if (active && node.backendDOMNodeId) {
       const ref = prefix + (refs.size + 1);
-      refs.set(ref, { id: node.backendDOMNodeId, role, name });
+      refs.set(ref, { id: node.backendDOMNodeId, role, name, frameId });
       text += `${ref} `;
     }
     text += `${label}\n`;
   }
-  return { refs, text: text.trim() || 'No matching items.' };
+  return { refs, text: text.trim() || 'No matching items.', count };
 }

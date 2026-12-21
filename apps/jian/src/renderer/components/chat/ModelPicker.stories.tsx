@@ -69,9 +69,6 @@ function CompactSettingsExample() {
         fast={fast}
         setFast={setFast}
         contextTokens={undefined}
-        protection="full"
-        protectionDisabled={false}
-        onProtection={() => {}}
       />
     </div>
   );
@@ -173,15 +170,10 @@ export const CompactSettings: StoryObj = {
   parameters: { layout: 'fullscreen' },
 };
 
-export const Protection: StoryObj<typeof meta> = {
+export const FullAccessOnly: StoryObj<typeof meta> = {
   beforeEach: CachedModelsWhileCodexLoads.beforeEach,
-  play: async ({ userEvent }) => {
+  play: async () => {
     const composer = within(screen.getByRole('region', { name: 'Conversation composer' }));
-    await userEvent.click(composer.getByRole('button', { name: 'Protection: Auto' }));
-    const menu = await screen.findByRole('menu');
-    await expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(2);
-    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Full Access' }));
-    await expect(composer.getByRole('button', { name: 'Protection: Full Access' })).toBeEnabled();
-    await waitFor(() => expect(menu).not.toBeInTheDocument());
+    await expect(composer.queryByRole('button', { name: /Protection:/ })).not.toBeInTheDocument();
   },
 };

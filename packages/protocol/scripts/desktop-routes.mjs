@@ -19,7 +19,7 @@ export function desktopRoutes(document) {
         path === '/v1/internal' ||
         path.startsWith('/v1/internal/') ||
         ((path === '/v1/local' || path.startsWith('/v1/local/')) && scope !== 'local') ||
-        (media !== null && (method !== 'get' || (media !== 'image' && media !== 'audio'))) ||
+        (media !== null && (method !== 'get' || !['image', 'audio', 'artifact'].includes(media))) ||
         (head !== false && (head !== true || method !== 'get'))
       ) {
         throw new Error(`Invalid desktop proxy policy for ${method} ${path}`);

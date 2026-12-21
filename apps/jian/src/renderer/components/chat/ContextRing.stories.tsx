@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, screen } from 'storybook/test';
+import { expect, screen, waitFor } from 'storybook/test';
 import { ContextRing } from './ContextRing';
 
 const meta = {
@@ -57,6 +57,8 @@ export const Breakdown: Story = {
     await expect(screen.getByText('Memories').parentElement?.parentElement).toHaveTextContent(
       '120 (5%)',
     );
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByText('Context usage')).not.toBeInTheDocument());
   },
 };
 
@@ -76,6 +78,8 @@ export const BeforeFirstRequest: Story = {
     await userEvent.click(screen.getByRole('button', { name: 'Context: 0% full' }));
     await expect(screen.getByText('No model request yet')).toBeInTheDocument();
     await expect(screen.getByText('0')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByText('No model request yet')).not.toBeInTheDocument());
   },
 };
 

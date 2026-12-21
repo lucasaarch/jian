@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { ConversationSource } from '#gateway/features/conversations/protocol.js';
-import { defineTool } from '#gateway/features/runtime/tools.js';
+import { defineTool, type ToolExecutionContext } from '#gateway/features/runtime/tools.js';
 import { cloudRequest, runGitHubApiOperation } from './cloud.js';
-import { githubApiOperation, githubConnection } from './protocol.js';
+import { githubApiOperation, githubBody, githubConnection, githubQuery } from './protocol.js';
 
 const connectionId = z.uuid().optional();
-const query = z.record(z.string().max(128), z.string().max(2048)).optional();
+const query = githubQuery.optional();
 const acceptSchema = z
   .enum([
     'application/vnd.github+json',
@@ -20,7 +20,7 @@ const writeInput = z.strictObject({
   method: z.enum(['POST', 'PATCH', 'PUT', 'DELETE']),
   path,
   query,
-  body: z.record(z.string().max(128), z.unknown()).optional(),
+  body: githubBody.optional(),
 });
 const reviewContextInput = z.strictObject({
   connectionId,
@@ -28,6 +28,18 @@ const reviewContextInput = z.strictObject({
   number: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   includeDiff: z.boolean().optional(),
 });
+const pullRequestRefInput = z.strictObject({
+  connectionId,
+  repository: z.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/),
+  number: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+});
+const reviewerNames = z.array(z.string().min(1).max(100)).min(1).max(100);
+const reviewerMutationInput = z.union([
+  pullRequestRefInput.extend({ reviewers: reviewerNames, teamReviewers: reviewerNames.optional() }),
+  pullRequestRefInput.extend({ reviewers: reviewerNames.optional(), teamReviewers: reviewerNames }),
+]);
+
+type ReviewerMutationInput = z.infer<typeof reviewerMutationInput>;
 
 export async function selectedGitHubConnection(
   tenantId: string,
@@ -122,6 +134,67 @@ function compactPullRequest(response: unknown) {
     .safeParse(data);
   if (!parsed.success) return data;
   return { ...parsed.data, body: parsed.data.body?.slice(0, 20_000) ?? null };
+}
+
+function compactReviewerMutation(response: unknown, input: ReviewerMutationInput) {
+  const envelope = z.object({ data: z.unknown() }).safeParse(response);
+  if (!envelope.success) return response;
+  const result = z
+    .object({
+      number: z.number().optional(),
+      html_url: z.string().optional(),
+      requested_reviewers: z.array(z.object({ login: z.string() })).optional(),
+      requested_teams: z.array(z.object({ slug: z.string() })).optional(),
+    })
+    .passthrough()
+    .safeParse(envelope.data.data);
+  if (!result.success) return response;
+  return {
+    repository: input.repository,
+    number: result.data.number ?? input.number,
+    ...(result.data.html_url ? { url: result.data.html_url } : {}),
+    requestedReviewers: result.data.requested_reviewers?.map(({ login }) => login) ?? [],
+    requestedTeams: result.data.requested_teams?.map(({ slug }) => slug) ?? [],
+  };
+}
+
+async function mutatePullRequestReviewers(
+  context: ToolExecutionContext,
+  input: ReviewerMutationInput,
+  method: 'POST' | 'DELETE',
+) {
+  const path = `/repos/${input.repository}/pulls/${input.number}/requested_reviewers`;
+  if (!sourceAllowsPath(context.sources, path))
+    return { error: 'This conversation is scoped to different GitHub repositories.' };
+
+  const accessToken = await context.cloudAccess?.();
+  const account = await selectedGitHubConnection(context.tenantId, input.connectionId, accessToken);
+  if (!account)
+    return {
+      error: 'Choose a connected GitHub installation first.',
+      connections: await cloudRequest(
+        context.tenantId,
+        'github',
+        '/connections',
+        z.array(githubConnection),
+        { accessToken },
+      ),
+    };
+
+  const response = await runGitHubApiOperation(
+    context.tenantId,
+    account.id,
+    githubApiOperation.parse({
+      method,
+      path,
+      body: {
+        ...(input.reviewers ? { reviewers: input.reviewers } : {}),
+        ...(input.teamReviewers ? { team_reviewers: input.teamReviewers } : {}),
+      },
+    }),
+    accessToken,
+  );
+  return compactReviewerMutation(response, input);
 }
 
 async function readPullRequestContext(
@@ -385,7 +458,7 @@ export const githubTools = [
   ),
   defineTool(
     'github_write',
-    'Create or update allowlisted GitHub issues, pull requests, reviews, comments, labels, reactions, files, Git objects, refs, statuses, and workflow reruns through Jian Cloud. Use a precise endpoint and JSON body. Every write requires Gateway authorization. Cloud rejects secrets endpoints, unlisted methods, and repositories outside the selected installation.',
+    'Create or update allowlisted GitHub issues, pull requests, reviews, comments, labels, reactions, files, Git objects, refs, statuses, and workflow reruns through Jian Cloud. Use request_pull_request_reviewers or remove_pull_request_reviewers for reviewer changes. Every write requires Gateway authorization. Cloud returns a specific error for operations outside its catalog and rejects repositories outside the selected installation.',
     writeInput,
     true,
     async (context, input) => {
@@ -415,5 +488,19 @@ export const githubTools = [
         accessToken,
       );
     },
+  ),
+  defineTool(
+    'request_pull_request_reviewers',
+    'Request GitHub review from user logins and/or team slugs on one pull request. Supply at least one of reviewers or teamReviewers. GitHub requires Pull requests: write, and requested users must be eligible collaborators. Requires authorization.',
+    reviewerMutationInput,
+    true,
+    (context, input) => mutatePullRequestReviewers(context, input, 'POST'),
+  ),
+  defineTool(
+    'remove_pull_request_reviewers',
+    'Remove requested user reviewers and/or team reviewers from one pull request. Supply at least one of reviewers or teamReviewers. Jian Cloud returns GitHub’s reason if the operation is unavailable or rejected. Requires authorization.',
+    reviewerMutationInput,
+    true,
+    (context, input) => mutatePullRequestReviewers(context, input, 'DELETE'),
   ),
 ];

@@ -18,6 +18,7 @@ declare module 'fastify' {
 
   interface FastifyContextConfig {
     tenantProvisioning?: boolean;
+    publicAccess?: boolean;
     useReplicaLease?: boolean;
   }
 }

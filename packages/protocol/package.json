@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/generated/index.ts",
     "./client": "./src/generated/client/index.ts",
-    "./desktop-proxy": "./src/generated/desktop-proxy.ts"
+    "./desktop-proxy": "./src/generated/desktop-proxy.ts",
+    "./artifacts": "./src/artifacts.ts"
   },
   "scripts": {
     "generate": "node scripts/generate.mjs",

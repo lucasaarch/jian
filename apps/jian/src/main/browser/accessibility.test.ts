@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type AXNode, describePage, matches } from './accessibility';
+import { type AXNode, describePage, matches, matchesTargetNode } from './accessibility';
 import { validControl } from './browser-control';
 
 const control: AXNode = {
@@ -41,6 +41,21 @@ test('refs expire across snapshots, replacement nodes, renamed controls and disa
   assert.ok(!matches({ ...control, name: { value: 'Delete' } }, target));
   assert.ok(
     !matches({ ...control, properties: [{ name: 'disabled', value: { value: true } }] }, target),
+  );
+});
+
+test('hover may rename a control without changing its target identity', () => {
+  const first = describePage(page, { filter: 'save' });
+  const target = Array.from(first.refs.values())[0];
+  assert.ok(target);
+  assert.ok(matchesTargetNode({ ...control, name: { value: 'Save changes' } }, target));
+  assert.ok(!matchesTargetNode({ ...control, backendDOMNodeId: 40 }, target));
+  assert.ok(!matchesTargetNode({ ...control, role: { value: 'link' } }, target));
+  assert.ok(
+    !matchesTargetNode(
+      { ...control, properties: [{ name: 'disabled', value: { value: true } }] },
+      target,
+    ),
   );
 });
 

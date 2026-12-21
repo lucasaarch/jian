@@ -61,6 +61,24 @@ function InspectorToolbarExample() {
   );
 }
 
+function NewChatInspectorExample() {
+  return (
+    <div className="h-dvh">
+      <Shell>
+        <Sidebar>
+          <p>Agents</p>
+        </Sidebar>
+        <ConversationInspector
+          gatewayId="local"
+          agentId="fixture"
+          conversationId={null}
+          adoptDraft
+        />
+      </Shell>
+    </div>
+  );
+}
+
 const meta = {
   title: 'Workspace/Conversation Inspector',
   component: ConversationInspector,
@@ -106,9 +124,11 @@ export const ToolbarItemReplacesBrowser: Story = {
     await userEvent.click(panel.getByRole('button', { name: 'Browser options' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Import cookies…' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Chrome' }));
-    await expect(
-      screen.getByText(/The agent can access sites using your signed-in sessions/),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        screen.getByText(/The agent can access sites using your signed-in sessions/),
+      ).toBeVisible(),
+    );
     await userEvent.click(screen.getByRole('button', { name: 'All sites' }));
     await expect(cookieImports).toEqual([
       { scope: '["local","fixture","chat"]', source: 'chrome' },
@@ -128,5 +148,17 @@ export const ToolbarItemReplacesBrowser: Story = {
     await userEvent.click(screen.getByRole('button', { name: 'Show browser' }));
     await expect(await panel.findByRole('textbox', { name: 'Address or search' })).toBeVisible();
     await expect(panel.queryByText('Details content')).not.toBeInTheDocument();
+  },
+};
+
+/** New chats keep the artifacts action available in the toolbar. */
+export const NewChatArtifacts: Story = {
+  args: { gatewayId: 'local', agentId: 'fixture', conversationId: null, adoptDraft: true },
+  render: () => <NewChatInspectorExample />,
+  play: async () => {
+    const artifacts = screen.getByRole('button', { name: 'Show artifacts' });
+    await expect(artifacts).toBeEnabled();
+    await userEvent.click(artifacts);
+    await waitFor(() => expect(screen.getByText('Start a conversation first')).toBeVisible());
   },
 };

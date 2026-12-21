@@ -21,6 +21,7 @@ import type {
 } from 'fastify';
 import type { ZodRoute } from './http/contracts.js';
 import { agentEndpoints } from './http/handlers/agents.js';
+import { artifactEndpoints } from './http/handlers/artifacts.js';
 import {
   answerBrowserEndpoint,
   channelBrowserEndpoints,
@@ -363,6 +364,36 @@ export function registerRoutes(app: FastifyInstance) {
     method: 'POST',
     url: '/v1/agents/:agentId/conversations/:conversationId/control',
     ...turnEndpoints.updateConversationControl,
+  });
+
+  const artifacts = tenantGroup('Artifacts');
+  const conversationArtifacts = '/v1/agents/:agentId/conversations/:conversationId/artifacts';
+  artifacts({ method: 'GET', url: conversationArtifacts, ...artifactEndpoints.list });
+  artifacts({
+    method: 'GET',
+    url: `${conversationArtifacts}/:artifactId/versions/:version`,
+    ...artifactEndpoints.version,
+  });
+  artifacts({
+    method: 'GET',
+    url: `${conversationArtifacts}/:artifactId/versions/:version/document`,
+    ...artifactEndpoints.document,
+  });
+  artifacts({
+    method: 'PATCH',
+    url: `${conversationArtifacts}/:artifactId`,
+    ...artifactEndpoints.visibility,
+  });
+  system({
+    method: 'GET',
+    url: '/v1/public-artifacts/:token',
+    config: { publicAccess: true },
+    ...artifactEndpoints.published,
+  });
+  artifacts({
+    method: 'GET',
+    url: `${conversationArtifacts}/:artifactId/versions/:version/preview`,
+    ...artifactEndpoints.preview,
   });
 
   const images = tenantGroup('Images');

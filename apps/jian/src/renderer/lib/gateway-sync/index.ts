@@ -6,6 +6,7 @@ import {
 } from '../../../shared/desktop';
 import { gatewayDeletionGroups } from '../../../shared/gateway-cache';
 import { hasCachedCatalog } from '../../api/catalog';
+import { conversationArtifactsKey } from '../../queries/artifacts';
 import {
   refreshConversationQueries,
   removeAgentConversations,
@@ -16,6 +17,7 @@ import { memoriesKey } from '../../queries/memories';
 import { useGatewaysStore } from '../../stores/gatewaysStore';
 import { isNewConversationTurn } from '../../stores/turnActivityStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { focusConversationArtifacts } from '../artifact-events';
 import { createRefreshQueue, gatewayResources } from './catalog';
 import { followGateway } from './feed';
 
@@ -111,6 +113,44 @@ export function startGatewaySync(bridge: DesktopBridge, client: QueryClient): ()
           if (event.resource === 'memories') {
             if (!feed.signal.aborted)
               void client.invalidateQueries({ queryKey: memoriesKey(id, event.agentId) });
+            return;
+          }
+          if (event.resource === 'conversations' && event.conversationId) {
+            if (!feed.signal.aborted && event.agentId) {
+              void client.invalidateQueries({
+                queryKey: conversationArtifactsKey(id, event.agentId, event.conversationId),
+              });
+              if (live && event.focusArtifact && event.artifactId)
+                focusConversationArtifacts({
+                  gatewayId: id,
+                  agentId: event.agentId,
+                  conversationId: event.conversationId,
+                  artifactId: event.artifactId,
+                });
+            }
+            return;
+          }
+          if (event.resource === 'artifacts') {
+            const legacyConversationId =
+              'conversationId' in event && typeof event.conversationId === 'string'
+                ? event.conversationId
+                : undefined;
+            if (!feed.signal.aborted && event.agentId && event.id) {
+              void client.invalidateQueries({
+                queryKey: conversationArtifactsKey(
+                  id,
+                  event.agentId,
+                  legacyConversationId ?? event.id,
+                ),
+              });
+              if (live && event.focusArtifact && legacyConversationId)
+                focusConversationArtifacts({
+                  gatewayId: id,
+                  agentId: event.agentId,
+                  conversationId: legacyConversationId,
+                  artifactId: event.id,
+                });
+            }
             return;
           }
           if (event.resource === 'defaults') {

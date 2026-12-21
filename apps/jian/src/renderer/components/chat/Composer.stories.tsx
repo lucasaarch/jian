@@ -101,12 +101,18 @@ export const CompactCommand: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const field = canvas.getByRole('textbox', { name: 'Message Nora' });
     await userEvent.type(field, '/comp');
-    await expect(
-      canvas.getByRole('listbox', { name: 'Composer commands and skills' }),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByRole('listbox', { name: 'Composer commands and skills' })).toBeVisible(),
+    );
     await userEvent.tab();
-    await expect(field).toHaveValue('/compact ');
-    await userEvent.type(field, 'foca no contexto');
+    await waitFor(() => {
+      expect(field).toHaveValue('/compact ');
+      expect(field).toHaveFocus();
+      expect((field as HTMLTextAreaElement).selectionStart).toBe('/compact '.length);
+    });
+    await userEvent.keyboard('{End}');
+    await userEvent.type(field, 'foca no contexto', { skipClick: true });
+    await expect(field).toHaveValue('/compact foca no contexto');
     await userEvent.keyboard('{Enter}');
     await expect(args.onSend).toHaveBeenCalledWith('/compact foca no contexto', 'compact');
   },

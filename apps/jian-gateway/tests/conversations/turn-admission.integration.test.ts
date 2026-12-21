@@ -65,7 +65,7 @@ test('turn admission is idempotent, tenant-scoped and fenced after lease recover
     requestId,
     provider: 'openai' as const,
     modelId: 'test-model',
-    protection: 'auto' as const,
+    protection: 'full' as const,
     messages: [{ role: 'user' as const, content: 'Remember this request.' }],
   };
 

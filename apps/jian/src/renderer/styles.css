@@ -38,6 +38,50 @@
   --radius-panel: 0.5rem;
   --radius-composer: 0.75rem;
   --font-hero: "Playfair Display", Georgia, serif;
+  --font-code: "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.artifact-source {
+  font-family: var(--font-code);
+  font-variant-ligatures: contextual;
+}
+
+.artifact-source .hljs-comment,
+.artifact-source .hljs-quote {
+  color: var(--muted);
+}
+
+.artifact-source .hljs-keyword,
+.artifact-source .hljs-selector-tag,
+.artifact-source .hljs-literal,
+.artifact-source .hljs-built_in {
+  color: var(--code-word);
+}
+
+.artifact-source .hljs-title,
+.artifact-source .hljs-section,
+.artifact-source .hljs-name,
+.artifact-source .hljs-attr,
+.artifact-source .hljs-attribute {
+  color: var(--code-name);
+}
+
+.artifact-source .hljs-string,
+.artifact-source .hljs-template-tag,
+.artifact-source .hljs-regexp,
+.artifact-source .hljs-symbol {
+  color: var(--code-text);
+}
+
+.artifact-source .hljs-number,
+.artifact-source .hljs-params,
+.artifact-source .hljs-meta {
+  color: var(--code-value);
+}
+
+.artifact-source .hljs-tag,
+.artifact-source .hljs-punctuation {
+  color: var(--code-tag);
 }
 
 :root {

@@ -21,6 +21,7 @@ import {
 import { addressFrom, webAddress } from './address';
 import { importCookies as importBrowserCookies, listCookieSources } from './cookie-import';
 import { loadFavicon } from './favicon';
+import { nativeBrowserBounds } from './layout';
 import { forgetSnapshot } from './page-control';
 import { BrowserPlaces } from './places';
 import { BrowserTabsFile, type SavedBrowserTabs } from './tabs-file';
@@ -379,17 +380,17 @@ export class InspectorBrowser {
       this.hideAttachedView();
       return;
     }
-    const { width, height } = window.getContentBounds();
-    const x = Math.max(0, Math.min(width, Math.round(bounds.x)));
-    const y = Math.max(0, Math.min(height, Math.round(bounds.y)));
-    const right = Math.min(width, Math.round(bounds.x + bounds.width));
-    const bottom = Math.min(height, Math.round(bounds.y + bounds.height));
-    if (right <= x || bottom <= y) {
+    const nativeBounds = nativeBrowserBounds(
+      bounds,
+      window.webContents.getZoomFactor(),
+      window.getContentBounds(),
+    );
+    if (!nativeBounds) {
       this.hideAttachedView();
       return;
     }
     const view = this.live(chat, tab);
-    view.setBounds({ x, y, width: right - x, height: bottom - y });
+    view.setBounds(nativeBounds);
     if (this.attached !== view) {
       this.detach();
       window.contentView.addChildView(view);

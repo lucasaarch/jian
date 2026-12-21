@@ -1,20 +1,13 @@
 import { Popover } from '@base-ui/react/popover';
-import { LockKeyholeOpen, ShieldCheck, Zap } from 'lucide-react';
+import { Zap } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import type { ConversationProtection } from '../../api/conversation-control';
 import type { MessageModelControls } from '../../hooks/chat/useAgentConversation';
 import { effortLabels } from '../../lib/chat/effort';
 import { ProviderMark } from '../providers/ProviderMark';
 import { popupSurface, popupTrigger } from '../ui/popup';
 import { Select } from '../ui/Select';
-import { ComposerChoice } from './ComposerChoice';
 import { ContextRing } from './ContextRing';
 import './model-settings.css';
-
-export const protectionChoices = [
-  { value: 'auto', label: 'Auto', icon: <ShieldCheck size={16} aria-hidden="true" /> },
-  { value: 'full', label: 'Full Access', icon: <LockKeyholeOpen size={16} aria-hidden="true" /> },
-] as const;
 
 export function ComposerControls({
   models,
@@ -28,18 +21,12 @@ export function ComposerControls({
   setFast,
   contextTokens,
   contextLimit = model?.contextWindow,
-  protection,
-  protectionDisabled,
-  onProtection,
   side = 'top',
   modelDisabled = false,
 }: Omit<MessageModelControls, 'contextLimit'> & {
   contextLimit?: number;
   side?: 'top' | 'bottom';
   modelDisabled?: boolean;
-  protection: ConversationProtection;
-  protectionDisabled: boolean;
-  onProtection: (mode: ConversationProtection) => void;
 }) {
   const still = useReducedMotion();
   const fade = { duration: still ? 0 : 0.14, ease: 'easeOut' as const };
@@ -59,14 +46,6 @@ export function ComposerControls({
         used={contextTokens?.used}
         limit={contextLimit}
         breakdown={contextTokens?.breakdown}
-      />
-      <ComposerChoice
-        label="Protection"
-        side={side}
-        choices={protectionChoices}
-        value={protection}
-        disabled={protectionDisabled}
-        onChange={onProtection}
       />
       <span role="status" className="sr-only">
         {findingModels ? 'Loading models' : ''}

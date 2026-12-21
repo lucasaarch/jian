@@ -1,4 +1,6 @@
 import '@fontsource/playfair-display/900.css';
+import '@fontsource/fira-code/400.css';
+import '@fontsource/fira-code/500.css';
 import type { Preview } from '@storybook/react-vite';
 import { type ReactNode, useLayoutEffect } from 'react';
 import { LiveVoiceLayer } from '../src/renderer/components/chat/LiveVoiceLayer';

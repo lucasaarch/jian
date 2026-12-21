@@ -26,6 +26,7 @@ function parseEvent(json: string): GatewayEvent {
     (event.resource === 'agents' ||
       event.resource === 'providers' ||
       event.resource === 'conversations' ||
+      event.resource === 'artifacts' ||
       event.resource === 'usage' ||
       event.resource === 'memories' ||
       event.resource === 'defaults') &&
@@ -39,6 +40,15 @@ function parseEvent(json: string): GatewayEvent {
       action: event.action,
       id: 'id' in event && typeof event.id === 'string' ? event.id : undefined,
       agentId: 'agentId' in event && typeof event.agentId === 'string' ? event.agentId : undefined,
+      conversationId:
+        'conversationId' in event && typeof event.conversationId === 'string'
+          ? event.conversationId
+          : undefined,
+      artifactId:
+        'artifactId' in event && typeof event.artifactId === 'string'
+          ? event.artifactId
+          : undefined,
+      ...('focusArtifact' in event && event.focusArtifact === true ? { focusArtifact: true } : {}),
       ...('notice' in event &&
       (event.notice === 'completed' || event.notice === 'waiting' || event.notice === 'failed')
         ? { notice: event.notice }

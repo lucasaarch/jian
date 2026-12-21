@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, Menu, nativeTheme, screen } from 'electron';
 import { APP_URL, type TrackpadScrollPhase } from '../shared/desktop';
+import { isAllowedArtifactPreviewNavigation } from './artifact-preview';
 import { readWindowState, restoreWindowBounds, saveWindowState } from './window-state';
 
 const minimum = { width: 760, height: 560 };
@@ -51,6 +52,14 @@ export function createMainWindow(): BrowserWindow {
   // Keep the preload attached to Jian. External links go through the desktop IPC.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+  // Artifact previews are sandboxed subframes; prevent their scripts from issuing
+  // top-level or frame navigations that could send artifact content to another host.
+  window.webContents.on('will-frame-navigate', (event) => {
+    if (event.isMainFrame) return;
+    const initiatedByMainFrame = event.initiator === window.webContents.mainFrame;
+    if (!isAllowedArtifactPreviewNavigation(event.url, initiatedByMainFrame))
+      event.preventDefault();
+  });
 
   window.webContents.on('context-menu', (_, { x, y }) => {
     Menu.buildFromTemplate([

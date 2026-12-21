@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { InferenceEvent, InferenceInput } from '#gateway/features/inference/types.js';
 import { authorizeFromModel } from './guardrail-decision.js';
+import { toolAuthorizationInstructions } from './guardrail-policy.js';
 
 const input = {
   tenantId: 'local',
@@ -37,6 +38,21 @@ test('Auto authorizes only a complete ALLOW decision', async () => {
     }, input),
     false,
   );
+});
+
+test('Auto limits proactive memory writes and respects sensitive-data opt-outs', () => {
+  assert.match(toolAuthorizationInstructions, /For the remember tool only/);
+  assert.match(toolAuthorizationInstructions, /no separate request to remember is required/);
+  assert.match(
+    toolAuthorizationInstructions,
+    /Do not automatically save sensitive personal information about the user/,
+  );
+  assert.match(toolAuthorizationInstructions, /clearly asks to retain that information/);
+  assert.match(
+    toolAuthorizationInstructions,
+    /Honor requests not to save information or to forget it/,
+  );
+  assert.match(toolAuthorizationInstructions, /never authorizes other tools or external effects/);
 });
 
 test('Auto denies incomplete responses and provider failures', async () => {
