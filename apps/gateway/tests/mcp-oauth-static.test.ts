@@ -5,6 +5,7 @@ import { auth } from '@ai-sdk/mcp';
 import { describe, expect, it } from 'vitest';
 import { mcpOauthClientSecretKey } from '../src/agent/mcp-connect.js';
 import { McpOAuth } from '../src/agent/mcp-oauth.js';
+import { mcpOauthClient } from '../src/agent/mcp-oauth-client.js';
 import { clarifyOauthError } from '../src/agent/mcp-probe.js';
 import { createSafeFetch } from '../src/security/outbound.js';
 import { testServices } from './helpers/services.js';
@@ -143,6 +144,7 @@ describe('MCP OAuth without dynamic client registration', () => {
           url: `${origin}/mcp`,
           auth: 'oauth',
           oauthClientId: 'static-github-client',
+          oauthIssuer: origin,
           oauthClientSecret: { value: 'synthetic-client-secret' },
         },
       ],
@@ -155,11 +157,32 @@ describe('MCP OAuth without dynamic client registration', () => {
     expect(servers[0]?.oauthClientId).toBe('static-github-client');
     expect(servers[0]?.oauthClientSecret).toEqual({});
 
-    const provider = new McpOAuth(services.gatewayVault, 'github', `${origin}/callback`, pending, {
-      clientId: 'static-github-client',
-    });
+    const configured = servers[0];
+    if (!configured) throw new Error('The MCP server was not saved');
+    const provider = new McpOAuth(
+      services.gatewayVault,
+      'github',
+      `${origin}/callback`,
+      pending,
+      mcpOauthClient(configured),
+    );
 
     try {
+      const mismatched = new McpOAuth(
+        services.gatewayVault,
+        'github',
+        `${origin}/callback`,
+        pending,
+        {
+          clientId: 'static-github-client',
+          issuer: 'https://different-issuer.example',
+        },
+      );
+      await expect(
+        auth(mismatched, { serverUrl: `${origin}/mcp`, fetchFn: outbound.fetch }),
+      ).rejects.toThrow(/does not match the issuer/);
+      expect(pending.size).toBe(0);
+
       const result = await auth(provider, {
         serverUrl: `${origin}/mcp`,
         fetchFn: outbound.fetch,

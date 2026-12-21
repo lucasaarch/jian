@@ -15,8 +15,8 @@ import { stageRuntime } from '../../gateway/src/artifacts/runtime.ts';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const gateway = join(root, 'apps', 'gateway');
 const target = fileURLToPath(new URL('../.gateway/', import.meta.url));
-/** Kept out of the bundle and installed beside it. */
-const native = ['sharp', '@electric-sql/pglite', '@lydell/node-pty'];
+/** Installed beside the bundle so native modules and Baileys' WASM keep their package paths. */
+const runtime = ['sharp', '@electric-sql/pglite', '@lydell/node-pty', 'baileys'];
 /**
  * Kept out and not installed: only a server's store and queue import them, and its browser with
  * what writes the PowerPoint file of a deck that browser drew, which this gateway refuses to.
@@ -45,7 +45,7 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node24',
-  external: [...native, ...unreached],
+  external: [...runtime, ...unreached],
   // Dependencies written as CommonJS still call require; an ES module has to make one.
   banner: {
     js: "import { createRequire as jianRequire } from 'node:module'; const require = jianRequire(import.meta.url);",
@@ -60,7 +60,7 @@ stageRuntime(join(target, 'dist', 'artifact-runtime'));
 // The versions the repository runs and tests with, installed for this platform and CPU.
 const version = (name) =>
   JSON.parse(readFileSync(join(gateway, 'node_modules', name, 'package.json'), 'utf8')).version;
-const dependencies = Object.fromEntries(native.map((name) => [name, version(name)]));
+const dependencies = Object.fromEntries(runtime.map((name) => [name, version(name)]));
 mkdirSync(target, { recursive: true });
 writeFileSync(
   join(target, 'package.json'),

@@ -30,14 +30,6 @@ const branch = git('branch', '--show-current');
 if (branch !== 'main' && branch !== 'jian-v1.15') {
   stop('Release from main or jian-v1.15.');
 }
-if (
-  branch === 'jian-v1.15' &&
-  version !== '0.1.0-beta.6' &&
-  !/^1\.15\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)
-) {
-  stop('Release 1.15.x or the desktop transition beta from jian-v1.15.');
-}
-
 if (git('status', '--porcelain')) {
   stop('The working tree has changes: commit or stash them first.');
 }
@@ -56,8 +48,4 @@ if (git('tag', '--list', `v${version}`)) {
 git('tag', '-a', `v${version}`, '-m', `Jian ${version}`);
 git('push', 'origin', `v${version}`);
 
-console.log(
-  version === '0.1.0-beta.6'
-    ? `Tagged v${version}. The Publish workflow packages the desktop app and creates the GitHub prerelease.`
-    : `Tagged v${version}. The Publish workflow builds the image, publishes @jian-ai/remote-control@${version}, packages the desktop app, and creates the GitHub release.`,
-);
+console.log(`Tagged v${version}. The Publish workflow will build and publish this release.`);

@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@jian/contracts": "workspace:*",
-    "@types/node": "^26.6.2",
-    "typescript": "^5.9.3"
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   }
 }

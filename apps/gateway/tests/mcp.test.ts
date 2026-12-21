@@ -17,6 +17,15 @@ import { createSafeFetch } from '../src/security/outbound.js';
 import { mockModel } from './helpers/model.js';
 import { testServices } from './helpers/services.js';
 
+function rpcReply(id: string | number, result: unknown): string {
+  const envelope = { jsonrpc: '2.0', id };
+  return JSON.stringify(
+    result === undefined
+      ? { ...envelope, error: { code: -32601, message: 'Method not found' } }
+      : { ...envelope, result },
+  );
+}
+
 it('omits empty values only for optional MCP arguments', () => {
   const schema = z.object({
     query: z.string().optional(),
@@ -105,9 +114,7 @@ it.each([false, true])(
         return;
       }
 
-      res
-        .writeHead(200, { 'Content-Type': 'application/json' })
-        .end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(rpcReply(message.id, result));
     });
 
     server.listen(0, '127.0.0.1');
@@ -381,9 +388,7 @@ it.each(['disconnect', 'isError', 'readOnlyError', 'validationError'])(
               }
             : undefined;
 
-      res
-        .writeHead(200, { 'Content-Type': 'application/json' })
-        .end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(rpcReply(message.id, result));
     });
 
     server.listen(0, '127.0.0.1');
@@ -644,9 +649,7 @@ it('reconnects after a closed MCP client instead of treating the call as uncerta
             }
           : undefined;
 
-    res
-      .writeHead(200, { 'Content-Type': 'application/json' })
-      .end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(rpcReply(message.id, result));
   });
 
   server.listen(0, '127.0.0.1');
@@ -929,9 +932,7 @@ it('cleans optional empty fields in the SDK JSON Schema before the MCP server va
       received = message.params.arguments;
       result = { content: [{ type: 'text', text: 'Complete diff' }] };
     }
-    res
-      .writeHead(200, { 'Content-Type': 'application/json' })
-      .end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(rpcReply(message.id, result));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -1016,9 +1017,7 @@ it('fits one step’s plain-text MCP results together, each keeping its end and 
                   },
                 ],
               };
-    res
-      .writeHead(200, { 'Content-Type': 'application/json' })
-      .end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(rpcReply(message.id, result));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');

@@ -785,7 +785,7 @@ test('list and find from odd spellings do not enter the refused folder', async (
   );
   if (process.platform === 'darwin') {
     problem(
-      await ask({ op: 'read', path: cfg.replace('cfg', 'CFG') + '/config.json', maxBytes: 99 }, [
+      await ask({ op: 'read', path: `${cfg.replace('cfg', 'CFG')}/config.json`, maxBytes: 99 }, [
         cfg,
       ]),
       'refused',
@@ -870,17 +870,14 @@ test('the fallback walk handles context lines and multibyte text across chunk ed
   writeFileSync(join(dir, 'a.txt'), `${filler}\nneedle one\nafter\nfar\nfar\nfar\nneedle two\n`);
   const answer = ok(await ask(searchOp(dir, { contextLines: 1 }), undefined, noRg()), 'search');
   const file = join(dir, 'a.txt');
-  assert.deepEqual(
-    answer.matches,
-    [
-      `${file}-1-${filler}`.slice(0, 0) + `${file}-1-${filler}`,
-      `${file}:2:needle one`,
-      `${file}-3-after`,
-      '--',
-      `${file}-6-far`,
-      `${file}:7:needle two`,
-    ].filter(Boolean),
-  );
+  assert.deepEqual(answer.matches, [
+    `${file}-1-${filler}`,
+    `${file}:2:needle one`,
+    `${file}-3-after`,
+    '--',
+    `${file}-6-far`,
+    `${file}:7:needle two`,
+  ]);
 });
 
 test('a long file name does not make a temp name too long', async () => {

@@ -11,6 +11,7 @@ export type McpDraft = {
   args: string;
   env: McpValue[];
   oauthClientId: string;
+  oauthIssuer: string;
   oauthClientSecret: string;
 };
 
@@ -31,6 +32,7 @@ export function draftOf(server?: McpServer): McpDraft {
     args: (server?.args ?? []).join(' '),
     env: server?.env ?? [],
     oauthClientId: server?.oauthClientId ?? '',
+    oauthIssuer: server?.oauthIssuer ?? '',
     oauthClientSecret: '',
   };
 }
@@ -51,6 +53,7 @@ const clean = (values: McpValue[]): McpValue[] =>
  */
 export function serverOf(draft: McpDraft, secretSaved: boolean): McpServer {
   const oauthClientId = draft.oauthClientId.trim();
+  const oauthIssuer = draft.oauthIssuer.trim();
   const oauthClientSecret = draft.oauthClientSecret.trim();
 
   return {
@@ -64,6 +67,7 @@ export function serverOf(draft: McpDraft, secretSaved: boolean): McpServer {
           ...(draft.auth === 'oauth' && oauthClientId
             ? {
                 oauthClientId,
+                ...(oauthIssuer ? { oauthIssuer } : {}),
                 ...(oauthClientSecret
                   ? { oauthClientSecret: { value: oauthClientSecret } }
                   : secretSaved

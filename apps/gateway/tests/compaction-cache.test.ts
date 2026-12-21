@@ -137,7 +137,7 @@ it.each([
     expect(summary.beta?.split(',')).toEqual(
       expect.arrayContaining([
         ...(before?.beta?.split(',') ?? []),
-        'mid-conversation-effort-2026-08-01',
+        'mid-conversation-output-config-2026-07-01',
       ]),
     );
   } else {

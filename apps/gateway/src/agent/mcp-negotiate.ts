@@ -76,7 +76,9 @@ export function shouldFallbackToLegacyInitialize(error: unknown): boolean {
  * Opens an MCP client with discovery first, then a legacy handshake when the peer refuses
  * modern serving. Modern-only and plain legacy servers keep working unchanged.
  */
-export async function createNegotiatedMcpClient(config: MCPClientConfig): Promise<MCPClient> {
+export async function createNegotiatedMcpClient(
+  config: Omit<MCPClientConfig, 'experimental_events'>,
+): Promise<MCPClient> {
   if (config.protocolVersionDiscovery === false) {
     return createMCPClient(config);
   }

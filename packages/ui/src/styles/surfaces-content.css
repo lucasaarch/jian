@@ -175,7 +175,7 @@
   /* The same, where each line is a row of its own. A row contains its margins, so the pull up
      goes on the row itself: inside it, the line would be clipped. */
   .history-row:has(> .chat-line.theirs:last-child)
-  + .history-row:has(> .chat-line.work:first-child) {
+    + .history-row:has(> .chat-line.work:first-child) {
     @apply -mt-2;
   }
   .history-row:has(+ .history-row > .chat-line.theirs:first-child) > .chat-line.work:last-child {

@@ -8,7 +8,7 @@ import { DeviceIntake } from '../src/channels/whatsapp/intake.js';
 import { readDownload } from '../src/channels/whatsapp/media.js';
 
 const later = () => new Promise((resolve) => setTimeout(resolve, 1));
-const keys = { cipherKey: randomBytes(32), iv: randomBytes(16) };
+const keys = { cipherKey: randomBytes(32), iv: randomBytes(16), macKey: randomBytes(32) };
 
 /** A media host on this machine, for Baileys' real download code to fail against. */
 async function mediaHost(answer: RequestListener) {
@@ -25,7 +25,6 @@ async function mediaHost(answer: RequestListener) {
   };
 }
 
-// Unpatched, this failure is an uncaught error: in production it ends the gateway.
 it('fails the one download when its connection drops halfway', async () => {
   const host = await mediaHost((_request, response) => {
     response.writeHead(200, { 'content-length': '4096' });

@@ -144,6 +144,7 @@ export class McpOAuth implements OAuthClientProvider {
 
       return {
         client_id: this.oauth.clientId,
+        ...(this.oauth.issuer ? { issuer: this.oauth.issuer } : {}),
         ...(clientSecret ? { client_secret: clientSecret } : {}),
       };
     }

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asSchema } from 'ai';
 import { afterAll, describe, expect, it } from 'vitest';
 import { profileTools } from '../src/agent/tools.js';
 import { sandboxAbi } from '../src/agent/workspace.js';
@@ -315,12 +316,9 @@ describe('running commands on the machine the gateway runs on', () => {
 
   it('refuses a relative path, which would mean whatever the worker happened to be in', async () => {
     const { tools } = await toolsFor(true);
-    const schema = (
-      tools.read_file as { inputSchema: { safeParse(i: unknown): { success: boolean } } }
-    ).inputSchema;
-
-    expect(schema.safeParse({ path: 'package.json' }).success).toBe(false);
-    expect(schema.safeParse({ path: '/etc/hosts' }).success).toBe(true);
+    const schema = asSchema(tools.read_file?.inputSchema);
+    expect((await schema.validate?.({ path: 'package.json' }))?.success).toBe(false);
+    expect((await schema.validate?.({ path: '/etc/hosts' }))?.success).toBe(true);
   });
 });
 

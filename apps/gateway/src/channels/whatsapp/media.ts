@@ -106,10 +106,8 @@ async function downloadAttachment(message: WAMessage): Promise<Buffer> {
 }
 
 /**
- * How long one attachment has to arrive, in ms. Baileys sets no limit of its own, and past this a
- * stalled download would hold its chat and one of the intake's few places. Its signal and the
- * failure of a connection mid-download reach us only through `patches/baileys@7.0.0-rc14.patch`;
- * without the patch, a dropped connection is an uncaught error that ends the gateway.
+ * How long an attachment has to arrive, in ms. The deadline frees the chat and its intake slot
+ * even if the media host stalls before returning a stream.
  */
 const DOWNLOAD_MS = 120_000;
 

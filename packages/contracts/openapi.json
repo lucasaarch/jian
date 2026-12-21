@@ -29714,6 +29714,10 @@
                         "minLength": 1,
                         "maxLength": 200
                       },
+                      "oauthIssuer": {
+                        "type": "string",
+                        "format": "uri"
+                      },
                       "oauthClientSecret": {
                         "type": "object",
                         "properties": {
@@ -29970,6 +29974,10 @@
                           "minLength": 1,
                           "maxLength": 200
                         },
+                        "oauthIssuer": {
+                          "type": "string",
+                          "format": "uri"
+                        },
                         "oauthClientSecret": {
                           "type": "object",
                           "properties": {
@@ -30122,6 +30130,10 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200
+                      },
+                      "oauthIssuer": {
+                        "type": "string",
+                        "format": "uri"
                       },
                       "oauthClientSecret": {
                         "type": "object",
@@ -30377,6 +30389,10 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200
+                      },
+                      "oauthIssuer": {
+                        "type": "string",
+                        "format": "uri"
                       },
                       "oauthClientSecret": {
                         "type": "object",
@@ -30897,6 +30913,10 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200
+                      },
+                      "oauthIssuer": {
+                        "type": "string",
+                        "format": "uri"
                       },
                       "oauthClientSecret": {
                         "type": "object",

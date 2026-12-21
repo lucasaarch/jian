@@ -43,6 +43,14 @@ export function isDevVersion(version: unknown): boolean {
 }
 
 /**
+ * The 1.15 transition starts at desktop beta.6. Earlier 0.1 betas use the V2 API.
+ */
+export function gatewayApiVersion(version: string): string {
+  const beta = /^v?0\.1\.0-beta\.(\d+)$/.exec(version);
+  return beta && Number(beta[1]) >= 6 ? '1.15.0' : version;
+}
+
+/**
  * Rule: a released worker may talk to a released gateway only when major.minor match
  * (patch and prerelease may differ). A gateway with no version (local `make dev`) skips the
  * gate so developers are not blocked. A released gateway rejects a dev/unknown worker.
@@ -78,7 +86,9 @@ export function versionsCompatible(
       message: `This ${hostWording().name} version (${localVersion ?? 'unknown'}) is not a valid release and cannot connect to gateway ${gateway.raw}.`,
     };
   }
-  if (local.major === gateway.major && local.minor === gateway.minor) {
+  const localApi = parseRelease(gatewayApiVersion(local.raw)) ?? local;
+  const gatewayApi = parseRelease(gatewayApiVersion(gateway.raw)) ?? gateway;
+  if (localApi.major === gatewayApi.major && localApi.minor === gatewayApi.minor) {
     return { ok: true, skipped: false, local: local.raw, gateway: gateway.raw };
   }
   return {

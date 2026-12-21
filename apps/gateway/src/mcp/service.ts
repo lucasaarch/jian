@@ -247,7 +247,8 @@ export class McpServers {
       draft.auth === 'oauth' &&
       saved?.auth === 'oauth' &&
       saved.url === draft.url &&
-      saved.oauthClientId === draft.oauthClientId;
+      saved.oauthClientId === draft.oauthClientId &&
+      saved.oauthIssuer === draft.oauthIssuer;
 
     if (signsIn && logins) {
       return logins.withAuthorization(
@@ -283,6 +284,11 @@ export class McpServers {
           await this.vault.discard(mcpValueSecret(server.name, kind, value.name), tx);
         }
       }
+    }
+
+    // An issuer change requires a new sign-in before the SDK can use the client again.
+    if (before.oauthIssuer !== server.oauthIssuer) {
+      await this.vault.discard(`${mcpSecret(server.name)}:oauth`, tx);
     }
 
     // Dropping the OAuth client-secret field (or leaving OAuth) clears the vault entry.

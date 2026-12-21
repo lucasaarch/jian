@@ -10,6 +10,7 @@ import type { createSafeFetch } from '../security/outbound.js';
 /** Pre-registered OAuth client when the authorization server has no registration endpoint. */
 export type McpOAuthClient = {
   clientId: string;
+  issuer?: string;
   /** Host env var that holds the client secret, when the owner did not type one into the vault. */
   secretFromEnv?: string;
 };

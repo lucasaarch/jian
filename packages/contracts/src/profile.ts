@@ -139,6 +139,10 @@ export const mcpSchema = z
      * this empty.
      */
     oauthClientId: z.string().trim().min(1).max(200).optional(),
+    /** Issuer that registered the client. Use the exact value from its OAuth metadata. */
+    oauthIssuer: endpointSchema
+      .refine((value) => !value.includes('?'), 'Use an issuer URL without a query')
+      .optional(),
     /** Optional secret for that client id. Required by GitHub OAuth Apps; public PKCE clients omit it. */
     oauthClientSecret: mcpOauthClientSecretSchema.optional(),
     /** The server's own names of tools the owner switched off: the agent is never offered them. */
@@ -163,7 +167,10 @@ export const mcpSchema = z
       ctx.addIssue({ code: 'custom', message: 'OAuth needs an HTTP server', path: ['auth'] });
     }
 
-    if (value.auth !== 'oauth' && (value.oauthClientId || value.oauthClientSecret)) {
+    if (
+      value.auth !== 'oauth' &&
+      (value.oauthClientId || value.oauthClientSecret || value.oauthIssuer)
+    ) {
       ctx.addIssue({
         code: 'custom',
         message: 'OAuth client credentials only apply when authentication is OAuth',

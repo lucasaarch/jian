@@ -8,13 +8,13 @@
  * cross.
  */
 
-import { Agent } from 'undici';
+import { Agent, fetch, type Response as UpstreamResponse } from 'undici';
 
 /**
  * How long the gateway may take before its first byte, in ms. fetch gives up after five minutes
  * by default, and the gateway may hold an OpenAI-style chat completion for ten while the agent
  * works: eleven leaves it room to answer, even when that answer is that it is still working.
- * The version matches the undici Node carries, so its fetch takes this dispatcher as its own.
+ * The fetch implementation and dispatcher come from the same Undici release.
  */
 const HEADERS_TIMEOUT_MS = 11 * 60_000;
 const dispatcher = new Agent({ headersTimeout: HEADERS_TIMEOUT_MS });
@@ -49,7 +49,7 @@ export function apiPath(segments: readonly string[]): string {
   return `/v1/${segments.map(encodeURIComponent).join('/')}`;
 }
 
-function connectionHeaders(headers: Headers): Set<string> {
+function connectionHeaders(headers: Pick<Headers, 'get'>): Set<string> {
   // `Connection: x-foo` makes `x-foo` hop-by-hop too.
   return new Set(
     (headers.get('connection') ?? '')
@@ -59,7 +59,10 @@ function connectionHeaders(headers: Headers): Set<string> {
   );
 }
 
-function passable(headers: Headers, drop: ReadonlySet<string>): Headers {
+function passable(
+  headers: Pick<Headers, 'get'> & Iterable<[string, string]>,
+  drop: ReadonlySet<string>,
+): Headers {
   const named = connectionHeaders(headers);
   const result = new Headers();
 
@@ -92,7 +95,7 @@ export async function forward(
 
   const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body;
 
-  let upstream: Response;
+  let upstream: UpstreamResponse;
 
   try {
     upstream = await fetch(target, {
@@ -107,7 +110,7 @@ export async function forward(
       signal: request.signal,
       dispatcher,
       ...(body ? { duplex: 'half' } : {}),
-    } as RequestInit);
+    });
   } catch (error) {
     if (request.signal.aborted) {
       throw error;
@@ -116,7 +119,9 @@ export async function forward(
     return Response.json({ error: 'The gateway is not reachable.' }, { status: 502 });
   }
 
-  return new Response(upstream.body, {
+  // Undici uses Node's Web Streams types. The server's Response consumes the same stream at runtime.
+  const upstreamBody = upstream.body as unknown as ReadableStream<Uint8Array> | null;
+  return new Response(upstreamBody, {
     status: upstream.status,
     statusText: upstream.statusText,
     headers: passable(upstream.headers, DECODED),

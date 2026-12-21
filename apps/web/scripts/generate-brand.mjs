@@ -13,18 +13,6 @@ const svg = (content, width, height = width) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${content}</svg>`;
 
 await mkdir(web, { recursive: true });
-await writeFile(
-  `${web}/jian.svg`,
-  svg(
-    `<title>Jian</title><rect width="96" height="96" fill="#050505"/><g fill="#f5f5f3">${bird}</g>`,
-    96,
-  ),
-);
-await writeFile(
-  `${web}/jian-mono.svg`,
-  svg(`<title>Jian</title><g fill="currentColor">${bird}</g>`, 96),
-);
-
 // Embed the font so README renderers do not depend on the viewer's installed typefaces.
 const font = await readFile(
   new URL(
@@ -46,8 +34,6 @@ const banner = svg(
   1440,
   480,
 );
-await writeFile(`${web}/readme-banner.svg`, banner);
-// Raster copy is portable across Markdown viewers that restrict SVG embedded fonts.
 await sharp(Buffer.from(banner)).png().toFile(`${web}/readme-banner.png`);
 
 // A phone keeps the panel on its home screen with this, drawn edge to edge as iOS expects.
@@ -68,7 +54,6 @@ faviconIco.writeUInt16LE(32, 12);
 faviconIco.writeUInt32LE(favicon.length, 14);
 faviconIco.writeUInt32LE(22, 18);
 favicon.copy(faviconIco, 22);
-await writeFile(`${web}/apple-touch-icon.png`, appleIcon);
 await writeFile(`${app}/apple-icon.png`, appleIcon);
 await writeFile(`${app}/icon.png`, favicon);
 await writeFile(`${app}/favicon.ico`, faviconIco);
@@ -80,4 +65,4 @@ const maskableIcon = svg(
   1024,
 );
 await sharp(Buffer.from(maskableIcon)).resize(512).png().toFile(`${web}/icon-maskable-512.png`);
-console.log('Jian: SVG logos, README banner and app icons generated.');
+console.log('Jian: README banner and app icons generated.');

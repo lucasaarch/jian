@@ -64,9 +64,13 @@ export function plan(paths, full = false) {
     else if (path.startsWith('packages/ui/')) enable('web', 'ui', 'desktop');
     else if (path.startsWith('apps/web/')) enable('web');
     else if (path.startsWith('apps/desktop/')) enable('desktop');
-    else if (path.startsWith('packages/contracts/')) enable(...nodeConsumers);
+    else if (path.startsWith('packages/contracts/') || path === 'packages/tsconfig.library.json')
+      enable(...nodeConsumers);
+    else if (path.startsWith('packages/browser-core/'))
+      enable('quality', 'gateway', 'postgres', 'desktop');
     else if (path.startsWith('packages/sdk/'))
       enable('quality', 'contracts', 'web', 'ui', 'desktop');
+    else if (path.startsWith('packages/remote-core/tests/')) enable('remote');
     else if (path.startsWith('packages/remote-core/')) {
       enable('remote', 'desktop');
       if (path.startsWith('packages/remote-core/native/')) enable('rust');
@@ -88,7 +92,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     CI_BASE: base,
     CI_HEAD: head,
     CI_PR: pr,
-    CI_FULL: full,
     CI_PASSED: passed,
     GITHUB_OUTPUT: output,
   } = process.env;
@@ -97,7 +100,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // This very commit already passed: nothing is selected, a full run included.
     if (passed === 'true') selected = plan([]);
     else if (
-      full === 'true' ||
       !/^[a-f0-9]{40}$/.test(base ?? '') ||
       /^0+$/.test(base) ||
       !/^[a-f0-9]{40}$/.test(head ?? '')

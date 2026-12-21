@@ -11,9 +11,7 @@ export const MAX_OBJECTIVE_CONTINUATIONS = 25;
 export const MAX_OBJECTIVE_CONTINUE_SUMMARY = 160;
 
 export type ObjectiveCommand =
-  | { action: 'set'; text: string }
-  | { action: 'done' }
-  | { action: 'cancel' };
+  { action: 'set'; text: string } | { action: 'done' } | { action: 'cancel' };
 
 /**
  * Standalone owner commands, same shape as `/ponytail` and `/caveman`.

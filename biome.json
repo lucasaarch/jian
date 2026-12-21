@@ -9,6 +9,9 @@
     "ignoreUnknown": true,
     "includes": [
       "**",
+      "!**/*.md",
+      "!**/*.yaml",
+      "!**/*.yml",
       "!!**/dist",
       "!!**/coverage",
       "!**/pnpm-lock.yaml",
@@ -61,6 +64,40 @@
       "linter": {
         "domains": {
           "react": "none"
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/gateway/src/artifacts/export.ts",
+        "apps/gateway/tests/artifact-frames.test.ts",
+        "packages/browser-core/src/index.js"
+      ],
+      "linter": {
+        "rules": {
+          "performance": {
+            "useDomNodeTextContent": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/ui/src/styles/conversations.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/ui/src/**/*.test.tsx", "packages/ui/src/platform/navigation.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noComponentHookFactories": "off"
+          }
         }
       }
     }

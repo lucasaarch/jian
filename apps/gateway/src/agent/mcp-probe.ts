@@ -16,6 +16,10 @@ export function clarifyOauthError(message: string): string {
       : 'The server answered with a web page instead of JSON, so it is not an MCP server or is failing. Check its address and try again.';
   }
 
+  if (/OAuth client credentials must be bound/i.test(message)) {
+    return 'Enter the issuer URL from the authorization server’s metadata in the OAuth issuer field, then sign in again.';
+  }
+
   if (/does not support dynamic client registration/i.test(message)) {
     return (
       'This auth server does not support dynamic client registration. ' +

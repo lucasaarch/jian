@@ -184,7 +184,7 @@ export async function compactPrompt(input: {
   const keepFrom =
     input.includeCurrent || (input.currentStartIndex !== undefined && currentBlock === 0)
       ? blocks.length
-      : Math.max(currentBlock < 0 ? 0 : currentBlock, blocks.length - 2);
+      : Math.max(0, currentBlock, blocks.length - 2);
   const older = blocks.slice(0, keepFrom).flat();
   if (!older.length || (input.currentStartIndex === undefined && older.length < 2))
     return undefined;

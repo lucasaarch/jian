@@ -300,6 +300,9 @@ export function createWhatsAppDeviceFactory(): DeviceFactory {
     const auth: AuthenticationState = {
       creds: session.creds,
       keys: {
+        async *listIds(type) {
+          yield* Object.keys(session.keys[type] ?? {});
+        },
         get: <T extends keyof SignalDataTypeMap>(type: T, ids: string[]) => {
           const bucket = session.keys[type];
           const found: { [id: string]: SignalDataTypeMap[T] } = {};

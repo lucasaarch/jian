@@ -5,7 +5,7 @@ import {
   type Run,
 } from '@jian/contracts';
 import { eq } from 'drizzle-orm';
-import webpush from 'web-push';
+import { generateVAPIDKeys, sendNotification } from 'web-push';
 import type { GatewayVault } from '../security/gateway-vault.js';
 import type { SessionReader } from '../sessions/port.js';
 import type { Store } from '../storage/database.js';
@@ -19,7 +19,7 @@ const TTL_SECONDS = 60 * 60;
 /** What a notification's text holds at most; a phone shows two lines of it anyway. */
 const BODY_CHARS = 180;
 
-type Send = typeof webpush.sendNotification;
+type Send = typeof sendNotification;
 type Notice = { title: string; body: string; url: string; tag: string };
 
 /**
@@ -34,7 +34,7 @@ export class PushNotifications {
     private readonly sessions: Pick<SessionReader, 'session'>,
     /** Who sends: push services want a page or an address to reach the sender at. */
     private readonly subject = 'mailto:owner@jian.invalid',
-    private readonly send: Send = webpush.sendNotification,
+    private readonly send: Send = sendNotification,
     private readonly clock: () => number = Date.now,
   ) {}
 
@@ -136,7 +136,7 @@ export class PushNotifications {
       const raced = await this.vault.read(KEYS, tx);
       if (raced) return JSON.parse(raced);
 
-      const keys = webpush.generateVAPIDKeys();
+      const keys = generateVAPIDKeys();
       await this.vault.put(KEYS, JSON.stringify(keys), tx);
       return keys;
     });

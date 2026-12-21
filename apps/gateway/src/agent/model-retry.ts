@@ -175,7 +175,8 @@ async function opened(
     held.push(part);
     // Headers arrived: the call is alive even before the model's first token.
     alive?.();
-    if (!PREAMBLE.has(part.type)) return { ...streamed, stream: replay(false) };
+    const metadata = part.type === 'custom' && part.kind === 'anthropic.message_start';
+    if (!metadata && !PREAMBLE.has(part.type)) return { ...streamed, stream: replay(false) };
   }
 }
 

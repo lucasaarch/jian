@@ -17,8 +17,7 @@ const OBSERVED_KEYS = 32;
 const VERDICT_THRESHOLD = 0.5;
 
 export type GroupDecision =
-  | { speak: true; turn: GroupTurn }
-  | { speak: false; reason: 'unaddressed' | 'budget' };
+  { speak: true; turn: GroupTurn } | { speak: false; reason: 'unaddressed' | 'budget' };
 
 type Participant = { profileId: string; name: string };
 

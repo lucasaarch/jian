@@ -1,8 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
-    tags: ['v*.*.*']
+    branches: [main, jian-v1.15]
   pull_request:
 permissions:
   contents: read
@@ -40,7 +39,7 @@ jobs:
       - run: node --test .github/scripts/ci-plan.test.mjs
       # Include earlier changes that have not passed CI yet, even after superseded runs cancel.
       - id: baseline
-        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
@@ -49,8 +48,7 @@ jobs:
             -f branch="$BRANCH" -f event=push -f status=success -f per_page=1 \
             --jq '.workflow_runs[0].head_sha // empty')" || base=''
           if [[ "$base" =~ ^[a-f0-9]{40}$ ]]; then echo "base=$base" >> "$GITHUB_OUTPUT"; fi
-      # A push of a commit CI already passed on a push, such as a release tag on main's last
-      # commit or a re-run, has nothing left to prove: every gate is skipped and check passes.
+      # A push of a commit CI already passed on a push skips every gate.
       # Pull requests are left out, since their runs test a merge with the base, not the commit.
       - id: passed
         if: github.event_name == 'push'
@@ -69,7 +67,6 @@ jobs:
           CI_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || steps.baseline.outputs.base }}
           CI_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           CI_PR: ${{ github.event_name == 'pull_request' }}
-          CI_FULL: ${{ startsWith(github.ref, 'refs/tags/') }}
         run: node .github/scripts/ci-plan.mjs
   triage:
     needs: changes
@@ -92,7 +89,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter jian --filter @jian/contracts... --filter @jian/sdk...
       - run: pnpm lint
       - run: pnpm changelog:check
       - if: needs.changes.outputs.contracts == 'true'
@@ -112,16 +109,19 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jian/contracts build
-      - run: pnpm exec biome check apps/gateway packages/contracts --error-on-warnings
-      - run: pnpm --filter @jian/gateway typecheck
+      - run: pnpm install --frozen-lockfile --filter jian --filter @jian/gateway...
+      - if: matrix.shard == '1/2'
+        run: pnpm --filter @jian/gateway build
+      - if: matrix.shard == '2/2'
+        run: pnpm --filter @jian/contracts build
+      - if: matrix.shard == '1/2'
+        run: pnpm exec biome check apps/gateway packages/contracts --error-on-warnings
+      - if: matrix.shard == '1/2'
+        run: pnpm --filter @jian/gateway typecheck
       - run: pnpm --filter @jian/gateway exec playwright install --with-deps chromium
       # Ubuntu's AppArmor refuses the user namespaces Chromium's own sandbox runs in.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm --filter @jian/gateway test --shard=${{ matrix.shard }}
-      - if: matrix.shard == '1/2'
-        run: pnpm --filter @jian/gateway build
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
@@ -133,7 +133,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter jian --filter @jian/web...
       - run: pnpm --filter @jian/contracts build
       - run: pnpm --filter @jian/sdk build
       - run: pnpm exec biome check apps/web packages/ui packages/sdk --error-on-warnings
@@ -157,7 +157,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter jian --filter @jian-ai/remote-control...
       - run: pnpm --filter @jian/contracts build
       - run: pnpm exec biome check apps/remote-control packages/remote-core --error-on-warnings
       - run: pnpm --filter @jian/remote-core typecheck
@@ -179,11 +179,13 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter jian --filter @jian/desktop... --filter @jian/gateway...
       - run: pnpm --filter @jian/contracts build
       - run: pnpm --filter @jian/sdk build
-      - run: pnpm exec biome check apps/desktop --error-on-warnings
-      - run: pnpm --filter @jian/desktop typecheck
+      - if: matrix.os == 'ubuntu-latest'
+        run: pnpm exec biome check apps/desktop --error-on-warnings
+      - if: matrix.os == 'ubuntu-latest'
+        run: pnpm --filter @jian/desktop typecheck
       - run: pnpm --filter @jian/desktop test
       - run: pnpm --filter @jian/desktop build
       - run: pnpm --filter @jian/desktop stage:gateway
@@ -234,7 +236,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter @jian/gateway...
       - run: pnpm run test:integration
   display:
     needs: changes

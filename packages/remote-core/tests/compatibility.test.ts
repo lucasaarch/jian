@@ -51,3 +51,9 @@ test('compatibilityError returns English guidance for a major.minor mismatch', (
   assert.match(message, /jian-remote update --version 0\.6\.0/);
   assert.equal(compatibilityError('0.6.2', '0.6.0'), null);
 });
+
+test('checks the API line for transition betas without accepting older V2 workers', () => {
+  assert.equal(versionsCompatible('0.1.0-beta.7', '1.15.0').ok, true);
+  assert.equal(versionsCompatible('1.15.0', '0.1.0-beta.7').ok, true);
+  assert.equal(versionsCompatible('0.1.0-beta.5', '0.1.0-beta.7').ok, false);
+});

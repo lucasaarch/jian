@@ -59,10 +59,7 @@ export function mcpActionKind(tool: unknown): ActionKind | undefined {
  * catastrophic; `run` lets actions through.
  */
 export type Protection =
-  | { mode: 'run' }
-  | { mode: 'pause' }
-  | { mode: 'guard' }
-  | { mode: 'decline'; reason: string };
+  { mode: 'run' } | { mode: 'pause' } | { mode: 'guard' } | { mode: 'decline'; reason: string };
 
 export const NO_APPROVER =
   'Not run: this conversation asks before acting, and nobody in it may approve. This is a protection setting, not a missing key or permission: say what you would do, and that the owner can let it act by setting this conversation to Auto, or by allowing this contact to approve in Jian.';

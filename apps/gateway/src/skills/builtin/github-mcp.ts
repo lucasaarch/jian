@@ -21,8 +21,9 @@ not the server and not raw \`git\`.
 ## Auth modes the owner may have configured
 
 - **HTTP + OAuth** (\`https://api.githubcopilot.com/mcp/\`) — the owner creates a GitHub OAuth App
-  (or GitHub App), sets its callback to this gateway MCP OAuth callback, enters the client id
-  and secret on the MCP server, then signs in from the panel (\`JIAN_PUBLIC_URL\` required).
+  (or GitHub App) with this gateway’s MCP OAuth callback. In Jian, the owner enters the client
+  id, secret and authorization server’s issuer URL, then signs in from the panel
+  (\`JIAN_PUBLIC_URL\` required).
   Preferred: validation errors usually include field detail. GitHub's auth server does not
   support dynamic client registration.
 - **stdio + PAT** — a local process with \`GITHUB_PERSONAL_ACCESS_TOKEN\`. Prefer the official

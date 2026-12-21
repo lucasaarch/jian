@@ -67,7 +67,7 @@ const github = {
       accountId: 12,
       login: 'harbor-labs',
       type: 'Organization',
-      connectedAt: '2026-11-01T00:00:00.000Z',
+      connectedAt: '2026-11-05T12:00:00.000Z',
     },
   ],
 };
@@ -78,7 +78,7 @@ const xAccount = {
   name: 'Harbor News',
   status: 'connected',
   missingScopes: [],
-  connectedAt: '2026-11-01T00:00:00.000Z',
+  connectedAt: '2026-11-05T12:00:00.000Z',
 };
 
 let root: Root | undefined;

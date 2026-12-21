@@ -96,7 +96,14 @@ export function McpFields({
     onChange: (list: McpValue[]) => change({ [kind]: list }),
   });
   const field = (
-    key: 'name' | 'url' | 'command' | 'args' | 'oauthClientId' | 'oauthClientSecret',
+    key:
+      | 'name'
+      | 'url'
+      | 'command'
+      | 'args'
+      | 'oauthClientId'
+      | 'oauthIssuer'
+      | 'oauthClientSecret',
   ) => ({
     value: draft[key],
     onChange: (event: { target: { value: string } }) => change({ [key]: event.target.value }),
@@ -173,6 +180,16 @@ export function McpFields({
                 placeholder="Iv1.… or OAuth App client id"
                 {...field('oauthClientId')}
               />
+              {draft.oauthClientId.trim() && (
+                <TextField
+                  label="OAuth issuer"
+                  hint="For clients with a secret, use the exact issuer URL from the authorization server’s metadata."
+                  type="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  {...field('oauthIssuer')}
+                />
+              )}
               <TextField
                 label="OAuth client secret"
                 hint="Required by GitHub OAuth Apps. Public PKCE clients leave this blank."

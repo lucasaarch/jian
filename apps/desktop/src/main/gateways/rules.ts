@@ -1,3 +1,5 @@
+import { gatewayApiVersion } from '@jian/remote-core';
+
 /**
  * What makes a gateway usable from this app, in rules with no Electron in them: the address the
  * owner typed, and whether the gateway's release speaks the same API as the panel built in here.
@@ -37,14 +39,9 @@ export function releaseLine(version: string | undefined): string | undefined {
  * keep that shape within a major.minor; across lines the app shows the mismatch instead.
  */
 export function compatible(appVersion: string, gatewayVersion: string | undefined): boolean {
-  const app = releaseLine(bundledGatewayVersion(appVersion));
-  const gateway = releaseLine(gatewayVersion);
+  const app = releaseLine(gatewayApiVersion(appVersion));
+  const gateway = gatewayVersion ? releaseLine(gatewayApiVersion(gatewayVersion)) : undefined;
   return !app || !gateway || app === gateway;
-}
-
-/** The transition beta carries the 1.15 API under the V2 updater's version. */
-export function bundledGatewayVersion(appVersion: string): string {
-  return appVersion === '0.1.0-beta.6' ? '1.15.0' : appVersion;
 }
 
 /**

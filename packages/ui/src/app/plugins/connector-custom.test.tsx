@@ -217,6 +217,34 @@ it('leaves an edit without saving it', async () => {
   expect(connection()?.textContent).toContain('https://tickets.example.test/mcp');
 });
 
+it('saves the OAuth issuer while keeping the stored client secret', async () => {
+  read.mcpServers.mockResolvedValue([
+    {
+      ...tickets,
+      auth: 'oauth',
+      oauthClientId: 'fixture-client',
+      oauthClientSecret: {},
+    },
+  ]);
+  await show('harbor_tickets');
+  await press('Edit', host);
+
+  const issuer = fields().find((input) =>
+    input.labels?.[0]?.textContent?.startsWith('OAuth issuer'),
+  );
+  expect(issuer).toBeDefined();
+  await type(issuer, 'https://login.example.test');
+  await press('Save', host);
+
+  expect(api.replaceMcpServers).toHaveBeenCalledWith([
+    expect.objectContaining({
+      oauthClientId: 'fixture-client',
+      oauthClientSecret: {},
+      oauthIssuer: 'https://login.example.test',
+    }),
+  ]);
+});
+
 it('goes on to the address of its new name when the server is renamed', async () => {
   await show('harbor_tickets', 'from=connectors');
 

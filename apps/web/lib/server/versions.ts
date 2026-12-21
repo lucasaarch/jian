@@ -7,7 +7,7 @@ const KEPT_MS = 30_000;
 const TIMEOUT_MS = 2_000;
 
 /** A published release, or nothing: a local build carries no version and is never compared. */
-export function release(value: string | undefined) {
+function release(value: string | undefined) {
   const version = value?.replace(/^v/, '');
   return version && RELEASE.test(version) && version !== '0.0.0-dev' ? version : undefined;
 }

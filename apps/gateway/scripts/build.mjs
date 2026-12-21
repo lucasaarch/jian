@@ -10,9 +10,6 @@ const run = (args) => execFileSync('pnpm', args, { cwd: root, stdio: 'inherit' }
 run(['--filter', '@jian/contracts', 'build']);
 run(['--filter', '@jian/gateway', 'build:server']);
 
-// A tree built before the split still holds the export; the gateway no longer reads it.
-await rm(new URL('../dist/ui/', import.meta.url), { recursive: true, force: true });
-
 // The notes travel with the build, so the panel can say what changed in the version it runs.
 const notes = new URL('../dist/release-notes/', import.meta.url);
 await rm(notes, { recursive: true, force: true });

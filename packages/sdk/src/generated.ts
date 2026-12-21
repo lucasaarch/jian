@@ -18951,6 +18951,8 @@ export interface operations {
                             fromEnv?: string;
                         }[];
                         oauthClientId?: string;
+                        /** Format: uri */
+                        oauthIssuer?: string;
                         oauthClientSecret?: {
                             value?: string;
                             fromEnv?: string;
@@ -19083,6 +19085,8 @@ export interface operations {
                             fromEnv?: string;
                         }[];
                         oauthClientId?: string;
+                        /** Format: uri */
+                        oauthIssuer?: string;
                         oauthClientSecret?: {
                             value?: string;
                             fromEnv?: string;
@@ -19130,6 +19134,8 @@ export interface operations {
                             fromEnv?: string;
                         }[];
                         oauthClientId?: string;
+                        /** Format: uri */
+                        oauthIssuer?: string;
                         oauthClientSecret?: {
                             value?: string;
                             fromEnv?: string;
@@ -19262,6 +19268,8 @@ export interface operations {
                             fromEnv?: string;
                         }[];
                         oauthClientId?: string;
+                        /** Format: uri */
+                        oauthIssuer?: string;
                         oauthClientSecret?: {
                             value?: string;
                             fromEnv?: string;
@@ -19547,6 +19555,8 @@ export interface operations {
                             fromEnv?: string;
                         }[];
                         oauthClientId?: string;
+                        /** Format: uri */
+                        oauthIssuer?: string;
                         oauthClientSecret?: {
                             value?: string;
                             fromEnv?: string;

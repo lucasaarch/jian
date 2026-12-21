@@ -1969,6 +1969,20 @@ The gateway applies the new work and subagent database migrations when it starts
 
 Welcome to Jian.
 
+## 0.1.0-beta.7 — 2026-12-21
+
+Jian updates its WhatsApp connection and refreshes the desktop and server dependencies.
+
+### WhatsApp
+
+* The gateway now uses Baileys 7.2.4 to connect to WhatsApp. In **Settings → Channels**, scan a new QR code if WhatsApp asks you to link the device again.
+
+### Upgrading
+
+* **Desktop beta:** Choose **Restart to update** after the download finishes. An AppImage updates in place. For a `.deb` installation, install the new `.deb` with your package manager.
+* **Servers:** Set `JIAN_VERSION=0.1.0-beta.7` and recreate both the gateway and web containers with that version.
+* **MCP OAuth:** If you use a pre-registered client with a secret and sign-in asks for an issuer, enter the issuer URL from your authorization server’s metadata in **OAuth issuer**, then sign in again.
+
 ## 0.1.0-beta.6 — 2026-12-21
 
 The desktop beta returns to Jian 1.15 through the updater already installed with beta.5.
