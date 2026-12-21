@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { DesktopUpdateState } from '../../../shared/desktop';
+import { UpdateProgress } from '../startup/UpdateProgress';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Page } from '../ui/Page';
@@ -100,6 +101,14 @@ function DesktopRelease() {
           {updateDescription}
         </p>
       ) : null}
+      {update.status === 'downloading' ? (
+        <div aria-live="polite">
+          <UpdateProgress
+            label={`Downloading version ${update.version}`}
+            percent={update.percent}
+          />
+        </div>
+      ) : null}
       {linkFailed ? (
         <p role="alert" className="text-sm text-bad">
           Could not open the releases page.
@@ -113,7 +122,7 @@ function getUpdateDescription(state: DesktopUpdateState): string | null {
   if (state.status === 'unsupported')
     return 'Automatic updates are available in installed versions.';
   if (state.status === 'up-to-date') return 'Jian is up to date.';
-  if (state.status === 'downloading') return `Downloading version ${state.version}.`;
+  if (state.status === 'downloading') return null;
   if (state.status === 'ready') return `Version ${state.version} is ready to install.`;
   if (state.status === 'error') return 'Could not check for updates. Try again.';
   return null;

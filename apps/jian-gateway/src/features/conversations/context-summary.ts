@@ -16,6 +16,7 @@ type SummaryModel = Pick<
   'tenantId' | 'provider' | 'accountId' | 'modelId' | 'abortSignal'
 >;
 type SequencedMessage = InferenceMessage & { contextSequence?: number };
+const summaryTimeoutMs = 90_000;
 
 /** Fold prior summary and older conversation records into one continuation note. */
 export async function summarizeConversationHistory(input: {
@@ -27,6 +28,7 @@ export async function summarizeConversationHistory(input: {
   contextWindow?: number;
   summaryInstruction?: string;
 }) {
+  const model = withSummaryDeadline(input.model);
   const transcript = input.messages
     .filter(
       (message) =>
@@ -45,7 +47,7 @@ export async function summarizeConversationHistory(input: {
   for (const [index, chunk] of chunks.entries()) {
     summaries.push(
       await requestSummary(
-        input.model,
+        model,
         chunk,
         input.turn,
         `history part ${index + 1}/${chunks.length}`,
@@ -56,7 +58,7 @@ export async function summarizeConversationHistory(input: {
   }
 
   return foldSummaries(
-    input.model,
+    model,
     [input.previousSummary, ...summaries].filter((summary): summary is string => Boolean(summary)),
     input.count,
     input.turn,
@@ -75,6 +77,7 @@ export async function summarizeToolActivity(
   label: string,
   contextWindow?: number,
 ) {
+  const summaryModel = withSummaryDeadline(model);
   const budget = summaryBudget(contextWindow);
   const chunks = splitByTokenBudget(source, count, budget.inputTokens);
   const summaries: string[] = [];
@@ -82,7 +85,7 @@ export async function summarizeToolActivity(
   for (const [index, chunk] of chunks.entries()) {
     summaries.push(
       await requestSummary(
-        model,
+        summaryModel,
         chunk,
         turn,
         `${label}, part ${index + 1}/${chunks.length}`,
@@ -91,7 +94,7 @@ export async function summarizeToolActivity(
     );
   }
 
-  return foldSummaries(model, summaries, count, turn, label, budget);
+  return foldSummaries(summaryModel, summaries, count, turn, label, budget);
 }
 
 async function foldSummaries(
@@ -104,6 +107,8 @@ async function foldSummaries(
   summaryInstruction?: string,
 ) {
   let combined = summaries.join('\n\n');
+  if (summaries.length === 1 && count(combined) <= budget.inputTokens) return combined;
+
   let fold = 1;
   while (count(combined) > budget.inputTokens) {
     const parts = splitByTokenBudget(combined, count, budget.inputTokens);
@@ -124,6 +129,14 @@ async function foldSummaries(
     fold++;
   }
   return requestSummary(model, combined, turn, label, budget.outputTokens, summaryInstruction);
+}
+
+function withSummaryDeadline(model: SummaryModel): SummaryModel {
+  const deadline = AbortSignal.timeout(summaryTimeoutMs);
+  return {
+    ...model,
+    abortSignal: model.abortSignal ? AbortSignal.any([model.abortSignal, deadline]) : deadline,
+  };
 }
 
 async function requestSummary(

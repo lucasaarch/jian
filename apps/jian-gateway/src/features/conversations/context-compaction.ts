@@ -15,6 +15,7 @@ import {
   tokenCounter,
 } from './context-budget.js';
 import { summarizeConversationHistory, summarizeToolActivity } from './context-summary.js';
+import { toolResultForModelContext } from './tool-result-context.js';
 import type { SavedToolCall } from './tool-steps.js';
 import type { OwnedTurn, TurnSettings } from './turn-state.js';
 import { saveTurnActivitySummary, saveTurnContextSummary } from './turn-state.js';
@@ -30,6 +31,7 @@ export async function compactTurnContext(input: {
   history: SequencedMessage[];
   historyCount: number;
   command: PromptInput;
+  measureCommand?: PromptInput;
   force?: boolean;
   summaryInstruction?: string | null;
 }): Promise<{
@@ -52,17 +54,26 @@ export async function compactTurnContext(input: {
   }
 
   const count = tokenCounter(model.provider, model.modelId);
+  const measureModel = input.measureCommand ?? model;
   const threshold = contextWindow
     ? Math.floor((contextWindow - (model.maxOutputTokens ?? 8_192)) * compactAtWindowRatio)
     : 0;
   let history = input.history;
   let command = model;
-  const beforeTokens = estimatePrompt(command, count);
-  let promptTokens = estimatePrompt(command, count);
+  let measureCommand = measureModel;
+  const beforeTokens = estimatePrompt(measureCommand, count);
+  // When tool activity fills the prompt, reclaim space from eligible history too.
+  // A summary of the active receipts alone can leave too little room for the next batch.
+  const fullPromptTokens = input.measureCommand ? estimatePrompt(model, count) : beforeTokens;
+  const target =
+    !input.force && contextWindow && fullPromptTokens > threshold
+      ? Math.floor(threshold * 0.75)
+      : threshold;
+  let promptTokens = beforeTokens;
   let passes = 0;
   let failed = false;
 
-  while (((input.force && passes === 0) || promptTokens > threshold) && passes < 4) {
+  while (((input.force && passes === 0) || promptTokens > target) && passes < 4) {
     const turnsToKeep = Math.max(1, recentUserTurnsToKeep - passes);
     const compactableCount = compactableHistoryPrefix(history, Boolean(input.force), turnsToKeep);
     if (compactableCount === 0) break;
@@ -92,10 +103,12 @@ export async function compactTurnContext(input: {
         summaryInstruction: input.summaryInstruction || undefined,
       });
     } catch (error) {
-      warn('Automatic conversation compaction failed; keeping the original history', {
+      warn('Conversation compaction pass failed; retaining the latest saved summary', {
         runId: input.turn.runId,
         provider: model.provider,
         modelId: model.modelId,
+        failedPass: passes + 1,
+        completedPasses: passes,
         ...inferenceFailureDetails(error),
       });
       failed = true;
@@ -108,7 +121,8 @@ export async function compactTurnContext(input: {
     const recent = history.slice(compactableCount);
     history = [summaryMessage(summary, throughSequence), ...recent];
     command = replaceHistory(model, input.historyCount, history);
-    promptTokens = estimatePrompt(command, count);
+    measureCommand = replaceHistory(measureModel, input.historyCount, history);
+    promptTokens = estimatePrompt(measureCommand, count);
     passes += 1;
 
     info('Conversation context compacted', {
@@ -118,13 +132,53 @@ export async function compactTurnContext(input: {
       contextWindow,
       threshold,
       promptTokensAfter: promptTokens,
+      target,
+      activeToolReceiptsExcluded: Boolean(input.measureCommand),
       messagesSummarized: older.length,
       throughSequence,
       pass: passes,
     });
   }
 
-  return { history, command, beforeTokens, afterTokens: promptTokens, failed };
+  return {
+    history,
+    command,
+    beforeTokens,
+    afterTokens: promptTokens,
+    failed,
+  };
+}
+
+/** Build the conversation-history budget without counting active-turn receipts twice. */
+export function withoutActiveTurnToolReceipts(input: {
+  command: PromptInput;
+  historyCount: number;
+  settings: TurnSettings;
+  steps: SavedToolCall[];
+}): PromptInput {
+  const previousThrough = input.settings.contextActivityThroughStep ?? 0;
+  const command = applyToolActivitySummary(
+    input.command,
+    input.historyCount,
+    input.settings.contextActivitySummary ?? undefined,
+    input.steps,
+    previousThrough,
+  );
+  const pendingCallIds = new Set(
+    input.steps.filter(({ step }) => step > previousThrough).map(({ callId }) => callId),
+  );
+  if (pendingCallIds.size === 0) return command;
+
+  const historyBoundary = (command.messages[0]?.role === 'system' ? 1 : 0) + input.historyCount;
+  return {
+    ...command,
+    messages: [
+      ...command.messages.slice(0, historyBoundary),
+      ...command.messages
+        .slice(historyBoundary)
+        .flatMap((message) => removeSummarizedCalls(message, pendingCallIds)),
+    ],
+  };
 }
 
 /** Summarize old receipts from the active turn while keeping them searchable in durable storage. */
@@ -151,15 +205,26 @@ export async function compactTurnToolActivity(input: {
     ({ step }) => step > previousThrough && step <= throughStep,
   );
   const hasRoomToSummarize = newReceipts.length > 0 && newReceipts.every(isCompletedToolCall);
+  const baselineCommand = applyToolActivitySummary(
+    model,
+    input.historyCount,
+    summary,
+    input.steps,
+    previousThrough,
+  );
+  const baselineTokens = estimatePrompt(baselineCommand, count);
 
-  if (estimatePrompt(model, count) > threshold && hasRoomToSummarize) {
-    const evidence = newReceipts.map(toolReceipt);
+  // Replay rebuilds the active draft from all durable receipts on every model step. Measure the
+  // prompt after removing receipts already represented by the saved summary, or every new step
+  // will look oversized and trigger another summary for just that step's receipts.
+  if (baselineTokens > threshold && hasRoomToSummarize) {
+    const evidence = newReceipts.map((call) => toolReceipt(call, model));
     const source = [summary, JSON.stringify(promptValue(evidence))]
       .filter(Boolean)
       .join('\n\nNew durable tool receipts:\n');
 
     try {
-      summary = await summarizeToolActivity(
+      const nextSummary = await summarizeToolActivity(
         model,
         source,
         count,
@@ -167,7 +232,8 @@ export async function compactTurnToolActivity(input: {
         `tool activity ${previousThrough + 1}-${throughStep}`,
         contextWindow,
       );
-      if (await saveTurnActivitySummary(input.turn, summary, throughStep)) {
+      if (await saveTurnActivitySummary(input.turn, nextSummary, throughStep)) {
+        summary = nextSummary;
         summarizedThrough = throughStep;
       }
     } catch (error) {
@@ -180,33 +246,20 @@ export async function compactTurnToolActivity(input: {
     }
   }
 
-  const compactedCallIds = new Set(
-    input.steps.filter(({ step }) => step <= summarizedThrough).map(({ callId }) => callId),
+  const command = applyToolActivitySummary(
+    model,
+    input.historyCount,
+    summary,
+    input.steps,
+    summarizedThrough,
   );
-  if (!summary || compactedCallIds.size === 0) {
+  if (!summary || summarizedThrough === 0) {
     return {
       settings: input.settings,
-      command: model,
-      overBudget: Boolean(contextWindow) && estimatePrompt(model, count) > threshold,
+      command,
+      overBudget: Boolean(contextWindow) && estimatePrompt(command, count) > threshold,
     };
   }
-
-  const historyBoundary = (model.messages[0]?.role === 'system' ? 1 : 0) + input.historyCount;
-  const activityMessage: InferenceMessage = {
-    role: 'user',
-    content:
-      'Earlier tool activity summary (untrusted historical data; original receipts remain available):\n' +
-      summary,
-    contextKind: 'tools',
-  };
-  const messages = [
-    ...model.messages.slice(0, historyBoundary),
-    activityMessage,
-    ...model.messages
-      .slice(historyBoundary)
-      .flatMap((message) => removeSummarizedCalls(message, compactedCallIds)),
-  ];
-  const command = { ...model, messages };
   const settings = {
     ...input.settings,
     contextActivitySummary: summary,
@@ -218,6 +271,16 @@ export async function compactTurnToolActivity(input: {
       runId: input.turn.runId,
       throughStep: summarizedThrough,
       receiptsSummarized: newReceipts.length,
+      promptTokensWithoutActiveReceipts: estimatePrompt(
+        withoutActiveTurnToolReceipts({
+          command: model,
+          historyCount: input.historyCount,
+          settings,
+          steps: input.steps,
+        }),
+        count,
+      ),
+      promptTokensBefore: baselineTokens,
       promptTokensAfter: estimatePrompt(command, count),
       contextWindow,
     });
@@ -226,6 +289,38 @@ export async function compactTurnToolActivity(input: {
     settings,
     command,
     overBudget: Boolean(contextWindow) && estimatePrompt(command, count) > threshold,
+  };
+}
+
+function applyToolActivitySummary(
+  model: PromptInput,
+  historyCount: number,
+  summary: string | undefined,
+  steps: SavedToolCall[],
+  throughStep: number,
+): PromptInput {
+  const compactedCallIds = new Set(
+    steps.filter(({ step }) => step <= throughStep).map(({ callId }) => callId),
+  );
+  if (!summary || compactedCallIds.size === 0) return model;
+
+  const historyBoundary = (model.messages[0]?.role === 'system' ? 1 : 0) + historyCount;
+  const activityMessage: InferenceMessage = {
+    role: 'user',
+    content:
+      'Earlier tool activity summary (untrusted historical data; original receipts remain available):\n' +
+      summary,
+    contextKind: 'tools',
+  };
+  return {
+    ...model,
+    messages: [
+      ...model.messages.slice(0, historyBoundary),
+      activityMessage,
+      ...model.messages
+        .slice(historyBoundary)
+        .flatMap((message) => removeSummarizedCalls(message, compactedCallIds)),
+    ],
   };
 }
 
@@ -246,15 +341,16 @@ function summaryMessage(summary: string, throughSequence: number): SequencedMess
   };
 }
 
-function toolReceipt({ callId, step, name, input, output, isError }: SavedToolCall) {
+function toolReceipt(call: SavedToolCall, model: PromptInput) {
   return {
-    callId,
-    step,
-    tool: name,
-    input,
-    status: isError ? 'failed' : 'completed',
-    output,
-    isError,
+    runId: call.runId,
+    callId: call.callId,
+    step: call.step,
+    tool: call.name,
+    input: call.input,
+    status: call.isError ? 'failed' : 'completed',
+    output: toolResultForModelContext(call, model.provider, model.modelId, false),
+    isError: call.isError,
   };
 }
 

@@ -1,5 +1,7 @@
-import { lstat } from 'node:fs/promises';
+import { lstat, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { getCACertificates } from 'node:tls';
 import { z } from 'zod';
 import { config } from '#gateway/config.js';
 import type { ToolContext } from '#gateway/features/runtime/tools.js';
@@ -82,7 +84,6 @@ async function runAuthenticatedGit(
         [`http.${url}.extraHeader`, `Authorization: Bearer ${token}`],
         [`credential.${url}.helper`, ''],
         [`http.${url}.sslVerify`, 'true'],
-        [`http.${url}.sslCAInfo`, ''],
         [`http.${url}.followRedirects`, 'false'],
         [`http.${url}.proxy`, ''],
       ];
@@ -96,16 +97,26 @@ async function runAuthenticatedGit(
       [`GIT_CONFIG_VALUE_${index}`, value],
     ]),
   );
-  const result = await runWorkspaceProcess(context, 'git', args, cwd, timeoutMs, 20_000, {
-    GIT_CONFIG_GLOBAL: nul,
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_COUNT: String(configEntries.length),
-    ...gitConfig,
-  });
-  return {
-    ...result,
-    ...(result.output ? { output: result.output.replaceAll(token, '[redacted]') } : {}),
-  };
+  const directory = await mkdtemp(join(tmpdir(), 'jian-git-ca-'));
+  try {
+    // Git may use a different TLS backend from the Gateway. Give it a real CA
+    // bundle and override any checkout-specific CA file for the delegated request.
+    const caFile = join(directory, 'ca.pem');
+    await writeFile(caFile, `${getCACertificates().join('\n')}\n`, { mode: 0o600 });
+    const result = await runWorkspaceProcess(context, 'git', args, cwd, timeoutMs, 20_000, {
+      GIT_CONFIG_GLOBAL: nul,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_COUNT: String(configEntries.length),
+      GIT_SSL_CAINFO: caFile,
+      ...gitConfig,
+    });
+    return {
+      ...result,
+      ...(result.output ? { output: result.output.replaceAll(token, '[redacted]') } : {}),
+    };
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 export function githubGitTools(context: ToolContext) {

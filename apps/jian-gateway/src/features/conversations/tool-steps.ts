@@ -12,6 +12,7 @@ import {
   addUsage,
   appendFrames,
   type ConversationScope,
+  type FrameInput,
   lockWritableTurn,
   type OwnedTurn,
 } from '#gateway/features/conversations/turn-state.js';
@@ -21,6 +22,7 @@ import type {
   InferenceToolResult,
 } from '#gateway/features/inference/types.js';
 import { conversationToolCalls as calls, conversationRuns as runs } from '#gateway/schema.js';
+import { toolResultForModelContext } from './tool-result-context.js';
 
 type Usage = Extract<TurnStreamEvent, { type: 'usage' }>['usage'];
 export type SavedToolCall = typeof calls.$inferSelect;
@@ -66,7 +68,7 @@ export async function saveToolBatch(
     await appendFrames(
       tx,
       turn.runId,
-      entries.map((call) => progressFrame(call, 'queued')),
+      entries.map((call) => ({ frame: progressFrame(call, 'queued'), toolCallRowId: call.id })),
     );
     return true;
   });
@@ -86,13 +88,28 @@ function progressFrame(
 }
 
 function resultFrame(
-  call: Pick<SavedToolCall, 'callId' | 'name' | 'output' | 'isError'>,
+  call: Pick<SavedToolCall, 'callId' | 'name' | 'output' | 'isError' | 'runId'>,
+  model?: { provider: string; modelId: string },
+  keepRecoveryPage = true,
 ): InferenceToolResult {
   return {
     type: 'tool-result',
     toolCallId: call.callId,
     toolName: call.name,
-    output: call.output,
+    output: model
+      ? toolResultForModelContext(
+          {
+            callId: call.callId,
+            runId: call.runId,
+            name: call.name,
+            output: call.output,
+            isError: call.isError,
+          },
+          model.provider,
+          model.modelId,
+          keepRecoveryPage,
+        )
+      : call.output,
     ...(call.isError ? { isError: true } : {}),
   };
 }
@@ -116,7 +133,9 @@ export async function beginTool(
       .returning({ id: calls.id });
     if (!started) return false;
 
-    const frames: TurnStreamEvent[] = reportProgress ? [progressFrame(call, 'running')] : [];
+    const frames: FrameInput[] = reportProgress
+      ? [{ frame: progressFrame(call, 'running'), toolCallRowId: call.id }]
+      : [];
     if (command)
       frames.push({
         type: 'browser-request',
@@ -140,7 +159,8 @@ async function recordOutcome(
     .set({ ...outcome, output: outcome.output ?? null, status: 'done' })
     .where(and(eq(calls.id, callId), eq(calls.runId, runId), eq(calls.status, 'running')))
     .returning();
-  if (saved) await appendFrames(tx, runId, [resultFrame(saved)]);
+  if (saved)
+    await appendFrames(tx, runId, [{ frame: resultFrame(saved), toolCallRowId: saved.id }]);
   return Boolean(saved);
 }
 
@@ -222,10 +242,15 @@ export async function readToolStep(id: string) {
 }
 
 /** Preserve provider order across batches without adding duplicate messages to stored history. */
-export function replayToolSteps(draft: string, steps: SavedToolCall[]) {
+export function replayToolSteps(
+  draft: string,
+  steps: SavedToolCall[],
+  model: { provider: string; modelId: string },
+) {
   const messages: InferenceMessage[] = [];
   let offset = 0;
 
+  const latestStep = steps.at(-1)?.step;
   for (const step of groupByStep(steps)) {
     const at = step[0]?.textOffset ?? offset;
     const text = draft.slice(offset, at);
@@ -233,7 +258,10 @@ export function replayToolSteps(draft: string, steps: SavedToolCall[]) {
       role: 'assistant',
       content: [...(text ? [{ type: 'text' as const, text }] : []), ...step.map(callFrame)],
     });
-    messages.push({ role: 'tool', content: step.map(resultFrame) });
+    messages.push({
+      role: 'tool',
+      content: step.map((call) => resultFrame(call, model, call.step === latestStep)),
+    });
     offset = at;
   }
   return { messages, offset, suffix: draft.slice(offset) };
@@ -265,7 +293,7 @@ export function toolHistoryParts(draft: string, calls: SavedToolCall[]) {
           ? callFrame(call)
           : progressFrame(call, call.status === 'running' ? 'running' : 'queued'),
       ),
-      ...batch.filter(({ status }) => status === 'done').map(resultFrame),
+      ...batch.filter(({ status }) => status === 'done').map((call) => resultFrame(call)),
     );
     offset = at;
   }

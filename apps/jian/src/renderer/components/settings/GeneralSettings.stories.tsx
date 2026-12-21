@@ -56,7 +56,11 @@ export const DesktopPreferencesAndUpdates: StoryObj<typeof meta> = {
       value: {
         appVersion: async () => '2.0.0',
         appUpdateState: async () => ({ status: 'idle' }),
-        checkForAppUpdates: async () => updateListener?.({ status: 'ready', version: '2.1.0' }),
+        checkForAppUpdates: async () => {
+          updateListener?.({ status: 'downloading', version: '2.1.0', percent: 42 });
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          updateListener?.({ status: 'ready', version: '2.1.0' });
+        },
         installAppUpdate: fn<DesktopBridge['installAppUpdate']>(),
         onAppUpdateStateChange: (listener) => {
           updateListener = listener;
@@ -110,6 +114,9 @@ export const DesktopPreferencesAndUpdates: StoryObj<typeof meta> = {
     await expect(openLink).toHaveBeenCalledWith('https://github.com/lucasaarch/jian/releases');
 
     await userEvent.click(canvas.getByRole('button', { name: 'Check for updates' }));
+    const progress = await canvas.findByRole('progressbar', { name: 'Jian update download' });
+    await expect(progress).toHaveAttribute('aria-valuenow', '42');
+    await expect(canvas.getByText('42%')).toBeInTheDocument();
     await waitFor(() =>
       expect(canvas.getByText('Version 2.1.0 is ready to install.')).toBeInTheDocument(),
     );

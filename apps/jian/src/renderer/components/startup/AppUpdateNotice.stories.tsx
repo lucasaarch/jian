@@ -43,3 +43,16 @@ export const DownloadedUpdate: StoryObj<typeof meta> = {
     await waitFor(() => expect(installAppUpdate).toHaveBeenCalledOnce());
   },
 };
+
+export const DownloadingUpdate: StoryObj<typeof meta> = {
+  args: {
+    bridge: {
+      appUpdateState: async () => ({ status: 'downloading', version: '0.2.0-beta.1', percent: 42 }),
+      installAppUpdate: async () => installAppUpdate(),
+      onAppUpdateStateChange: () => () => {},
+    } satisfies Pick<
+      DesktopBridge,
+      'appUpdateState' | 'installAppUpdate' | 'onAppUpdateStateChange'
+    >,
+  },
+};

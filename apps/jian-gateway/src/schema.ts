@@ -309,6 +309,8 @@ export const conversationRuns = jian.table(
     totalTokens: integer('total_tokens'),
     cachedInputTokens: integer('cached_input_tokens'),
     costUsd: doublePrecision('cost_usd'),
+    contextActivitySummary: text('context_activity_summary'),
+    contextActivityThroughStep: integer('context_activity_through_step').notNull().default(0),
   },
   (table) => [
     unique('conversation_runs_request').on(table.tenantId, table.agentId, table.requestId),

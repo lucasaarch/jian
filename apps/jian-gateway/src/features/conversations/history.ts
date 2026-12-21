@@ -68,6 +68,7 @@ async function historyPageIds(
   tenantId: string,
   conversationId: string,
   beforeSequence: number | undefined,
+  limit = maxConversationMessages,
 ) {
   const messages = conversationMessages;
   const tools = conversationToolCalls;
@@ -97,7 +98,7 @@ async function historyPageIds(
       ),
     )
     .orderBy(desc(messages.sequence))
-    .limit(maxConversationMessages);
+    .limit(limit);
 
   const ids: string[] = [];
   let bytes = 0;
@@ -349,6 +350,7 @@ export async function readConversation(
   agentId: string,
   conversationId: string,
   before?: string,
+  limit = maxConversationMessages,
 ): Promise<ConversationMessage[] | null> {
   await requireAgent(db, tenantId, agentId);
   const scope = conversationScope(tenantId, agentId, conversationId);
@@ -377,7 +379,7 @@ export async function readConversation(
     beforeSequence = cursor.sequence;
   }
 
-  const pageIds = await historyPageIds(db, tenantId, conversationId, beforeSequence);
+  const pageIds = await historyPageIds(db, tenantId, conversationId, beforeSequence, limit);
   if (!pageIds.length) return [];
 
   const rows = await db

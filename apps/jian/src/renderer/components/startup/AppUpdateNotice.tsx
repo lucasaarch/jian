@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { DesktopBridge, DesktopUpdateState } from '../../../shared/desktop';
 import { ToastAction, toast } from '../ui/Toaster';
+import { UpdateProgress } from './UpdateProgress';
 
 const updateToastId = 'desktop-app-update';
 type UpdateBridge = Pick<
@@ -19,7 +20,9 @@ export function AppUpdateNotice({ bridge }: { bridge: UpdateBridge }) {
       if (state.status === 'downloading') {
         toast.loading('Downloading Jian update', {
           id: updateToastId,
-          description: `Version ${state.version} · ${state.percent}%`,
+          description: (
+            <UpdateProgress label={`Version ${state.version}`} percent={state.percent} />
+          ),
           action: <ToastAction loading>Downloading update</ToastAction>,
           duration: Number.POSITIVE_INFINITY,
           dismissible: false,

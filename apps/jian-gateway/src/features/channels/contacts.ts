@@ -261,7 +261,7 @@ async function appendGroupContext(
   type: ChannelRow['type'],
   message: Incoming,
 ) {
-  const conversationId = await contactConversation(tx, contact, type);
+  const conversationId = await getOrCreateContactConversation(tx, contact, type);
   const { tenantId, agentId } = contact;
   await lockConversation(tx, { tenantId, agentId, conversationId });
   const [last] = await tx
@@ -291,7 +291,8 @@ async function appendGroupContext(
   });
 }
 
-async function contactConversation(
+/** Call while the contact row is locked; a missing or archived thread is replaced. */
+export async function getOrCreateContactConversation(
   tx: JianTransaction,
   contact: ContactRow,
   type: ChannelRow['type'],
@@ -370,7 +371,7 @@ export async function queueChannelMessages() {
         .orderBy(asc(inbox.createdAt), asc(inbox.id))
         .limit(1);
       if (!next) continue;
-      const conversationId = await contactConversation(tx, contact, type);
+      const conversationId = await getOrCreateContactConversation(tx, contact, type);
       const [settings] = await tx
         .select({
           provider: conversations.channelProvider,

@@ -72,6 +72,7 @@ export type TurnReference = {
 };
 export type OwnedTurn = ConversationScope & { runId: string; ownerId: string };
 export type TurnSettings = typeof settings.$inferSelect;
+export type FrameInput = TurnStreamEvent | { frame: TurnStreamEvent; toolCallRowId: string };
 
 const leaseMs = 12_000;
 const tenantRunLimit = 8;
@@ -157,16 +158,44 @@ async function activeRun(db: Query, scope: ConversationScope) {
  * caller must already own the run row lock or have inserted the run in this
  * transaction. This also applies to browser replies received by another replica.
  */
-export async function appendFrames(tx: JianTransaction, runId: string, events: TurnStreamEvent[]) {
+export async function appendFrames(tx: JianTransaction, runId: string, events: FrameInput[]) {
   const [last] = await tx
     .select({ sequence: max(frames.sequence) })
     .from(frames)
     .where(eq(frames.runId, runId));
   const next = (last?.sequence ?? 0) + 1;
-  await tx
-    .insert(frames)
-    .values(events.map((event, index) => ({ runId, sequence: next + index, event })));
+  await tx.insert(frames).values(
+    events.map((input, index) => {
+      const { frame, toolCallRowId } =
+        'frame' in input
+          ? { frame: input.frame, toolCallRowId: input.toolCallRowId }
+          : { frame: input, toolCallRowId: undefined };
+      return {
+        runId,
+        sequence: next + index,
+        event: persistFrame(frame, toolCallRowId),
+      };
+    }),
+  );
   await notifyGatewayReaders(tx, turnTopic(runId));
+}
+
+/** Tool call rows own their inputs and outcomes; replay events keep references instead. */
+function persistFrame(event: TurnStreamEvent, toolCallRowId?: string): Record<string, unknown> {
+  if (event.type !== 'tool-call' && event.type !== 'tool-result') return event;
+  if (!toolCallRowId)
+    throw new Error(`Tool frame ${event.toolCallId} has no saved call reference.`);
+  const reference = { ...event } as unknown as Record<string, unknown>;
+  reference.callRowId = toolCallRowId;
+  delete reference.toolName;
+  if (event.type === 'tool-call') {
+    delete reference.input;
+    reference.inputRef = true;
+  } else {
+    delete reference.output;
+    reference.outputRef = true;
+  }
+  return reference;
 }
 
 async function appendMessages(
@@ -454,7 +483,11 @@ export async function readTurnCloudAccess(runId: string) {
 }
 
 /** Restore the saved summary and every complete message after its sequence cursor. */
-export async function readTurnHistory(turn: OwnedTurn, queuedVoiceMessageId: string | null) {
+export async function readTurnHistory(
+  turn: OwnedTurn,
+  queuedVoiceMessageId: string | null,
+  model: { provider: string; modelId: string },
+) {
   // A delegated voice turn can predate text already saved while its response was streaming.
   const deliveredHistory = queuedVoiceMessageId
     ? sql`AND id <> ${queuedVoiceMessageId}`
@@ -497,7 +530,7 @@ export async function readTurnHistory(turn: OwnedTurn, queuedVoiceMessageId: str
   // A retained tail must begin at a user turn, never in the middle of an assistant answer.
   const firstUser = selected.findIndex(({ role }) => role === 'user');
   const completeHistory = firstUser > 0 ? selected.slice(firstUser) : selected;
-  const withTools = await withHistoricalToolCalls(completeHistory, turn, turn.runId);
+  const withTools = await withHistoricalToolCalls(completeHistory, turn, turn.runId, model);
   return context?.summary
     ? [
         {
@@ -554,7 +587,12 @@ export async function saveTurnActivitySummary(
         and(eq(settings.runId, turn.runId), lt(settings.contextActivityThroughStep, throughStep)),
       )
       .returning({ runId: settings.runId });
-    return Boolean(saved);
+    if (!saved) return false;
+    await tx
+      .update(runs)
+      .set({ contextActivitySummary: summary, contextActivityThroughStep: throughStep })
+      .where(eq(runs.id, turn.runId));
+    return true;
   });
 }
 
@@ -901,7 +939,7 @@ export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
       })
       .where(threadScope(turn));
 
-    const events: TurnStreamEvent[] = [];
+    const events: FrameInput[] = [];
     const unconfirmed = await tx
       .update(conversationToolCalls)
       .set({
@@ -915,11 +953,14 @@ export async function settleSegment(turn: OwnedTurn, result: SegmentResult) {
       .returning();
     for (const call of unconfirmed) {
       events.push({
-        type: 'tool-result',
-        toolCallId: call.callId,
-        toolName: call.name,
-        output: call.output,
-        isError: true,
+        frame: {
+          type: 'tool-result',
+          toolCallId: call.callId,
+          toolName: call.name,
+          output: call.output,
+          isError: true,
+        },
+        toolCallRowId: call.id,
       });
     }
     if (Object.values(usage).some((value) => value !== null)) events.push({ type: 'usage', usage });
@@ -1021,7 +1062,57 @@ export async function readRunFrames(scope: AgentScope & { runId: string }, after
   const events = rows.flatMap(({ sequence, event }) =>
     sequence !== null && event ? [{ sequence, event: event as TurnStreamEvent }] : [],
   );
-  return { status: run.status, events };
+  const referencedCalls = events.flatMap(({ event }) => {
+    const stored = event as unknown as Record<string, unknown>;
+    const needsInput = stored.type === 'tool-call' && stored.inputRef === true;
+    const needsOutput = stored.type === 'tool-result' && stored.outputRef === true;
+    if (!needsInput && !needsOutput) return [];
+    if (typeof stored.callRowId !== 'string')
+      throw new Error(`Tool frame ${String(stored.toolCallId)} has no saved call reference.`);
+    return [stored.callRowId];
+  });
+  const callsById = referencedCalls.length
+    ? await db
+        .select({
+          id: conversationToolCalls.id,
+          callId: conversationToolCalls.callId,
+          name: conversationToolCalls.name,
+          input: conversationToolCalls.input,
+          output: conversationToolCalls.output,
+        })
+        .from(conversationToolCalls)
+        .where(
+          and(
+            eq(conversationToolCalls.runId, scope.runId),
+            inArray(conversationToolCalls.id, referencedCalls),
+          ),
+        )
+    : [];
+  const callById = new Map(callsById.map((call) => [call.id, call]));
+  return {
+    status: run.status,
+    events: events.map(({ sequence, event }) => {
+      const stored = event as unknown as Record<string, unknown>;
+      const needsInput = stored.type === 'tool-call' && stored.inputRef === true;
+      const needsOutput = stored.type === 'tool-result' && stored.outputRef === true;
+      if (!needsInput && !needsOutput) return { sequence, event };
+      const callRowId = stored.callRowId as string;
+      const call = callById.get(callRowId);
+      if (!call || call.callId !== stored.toolCallId)
+        throw new Error(`Tool call ${stored.toolCallId as string} is missing from its saved call.`);
+      const reference = { ...stored };
+      delete reference.callRowId;
+      delete reference.inputRef;
+      delete reference.outputRef;
+      reference.toolName = call.name;
+      if (needsInput) reference.input = call.input;
+      if (needsOutput) reference.output = call.output;
+      return {
+        sequence,
+        event: reference as unknown as TurnStreamEvent,
+      };
+    }),
+  };
 }
 
 export async function requireReadableRun(scope: AgentScope & { runId: string }) {

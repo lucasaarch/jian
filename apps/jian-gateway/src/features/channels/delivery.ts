@@ -54,6 +54,13 @@ function approvedContact() {
   return and(eq(contacts.status, 'approved'), eq(contacts.aiReplies, true));
 }
 
+function deliverableContact() {
+  return and(
+    eq(contacts.status, 'approved'),
+    or(eq(contacts.aiReplies, true), sql`${inbox.externalId} LIKE 'jian:outbound:%'`),
+  );
+}
+
 export async function runChannelJob(job: ClaimedJob, signal: AbortSignal): Promise<JobOutcome> {
   const [row] = await db
     .select({ message: inbox, channel: channels })
@@ -139,7 +146,7 @@ async function readyReplies(whatsappIds: string[]) {
         eq(inbox.deliveryState, 'ready'),
         eq(channels.connection, 'connected'),
         activeChannel(),
-        approvedContact(),
+        deliverableContact(),
         connectedLocally(whatsappIds),
       ),
     )
@@ -207,7 +214,7 @@ async function sendReply(
           eq(channels.tenantId, job.tenantId),
           eq(channels.connection, 'connected'),
           activeChannel(),
-          approvedContact(),
+          deliverableContact(),
         ),
       )
       .for('update');
@@ -235,7 +242,7 @@ async function sendReply(
           eq(inbox.deliveryState, 'sending'),
           eq(channels.generation, channel?.generation ?? row.channel.generation),
           activeChannel(),
-          approvedContact(),
+          deliverableContact(),
         ),
       );
     if (!allowed) throw new Error('Channel delivery authorization was revoked.');

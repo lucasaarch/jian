@@ -8,7 +8,8 @@ import { LocalLog } from './local-log';
 const RETRY_MS = [1_000, 5_000, 15_000, 60_000] as const;
 // On Windows, creating the first database can take more than 30 seconds before migrations.
 const START_TIMEOUT_MS = process.platform === 'win32' ? 90_000 : 30_000;
-const STOP_TIMEOUT_MS = 8_000;
+const STOP_TIMEOUT_MS = 30_000;
+const RESTART_TIMEOUT_MS = START_TIMEOUT_MS + STOP_TIMEOUT_MS + 3_000;
 
 export class LocalGateway {
   readonly token = randomBytes(32).toString('base64url');
@@ -22,6 +23,11 @@ export class LocalGateway {
   private paused = false;
   private failures = 0;
   private logOpen: Promise<void> | undefined;
+  private readonly readyWaiters = new Set<{
+    resolve(): void;
+    reject(error: Error): void;
+    timer: ReturnType<typeof setTimeout>;
+  }>();
 
   constructor(private readonly onStateChange: (state: GatewayState) => void) {}
 
@@ -107,13 +113,23 @@ export class LocalGateway {
       clearTimeout(deadline);
       this.address = message.address;
       this.setState('ready');
+      this.resolveReadyWaiters();
       this.failures = 0;
     });
-    child.on('exit', () => {
+    child.on('exit', (code) => {
       clearTimeout(deadline);
+      this.log.write(
+        `Local gateway process exited with code ${code}.\n`,
+        code === 0 ? 'stdout' : 'stderr',
+      );
       if (this.child !== child) return;
       this.child = undefined;
       this.address = undefined;
+      this.rejectReadyWaiters(
+        new Error(
+          'The local gateway process exited before it became ready. Open gateway logs for details.',
+        ),
+      );
       if (!this.paused) this.scheduleRestart();
     });
   }
@@ -128,10 +144,13 @@ export class LocalGateway {
   }
 
   async restart(): Promise<void> {
+    this.log.write('Restart requested. Stopping the current local gateway.\n', 'stdout');
     await this.stop();
     this.failures = 0;
     this.paused = false;
     await this.start();
+    await this.waitUntilReady();
+    this.log.write('Local gateway restart completed.\n', 'stdout');
   }
 
   stop(): Promise<void> {
@@ -157,6 +176,10 @@ export class LocalGateway {
         resolve();
       };
       const force = setTimeout(() => {
+        this.log.write(
+          `Local gateway did not stop within ${STOP_TIMEOUT_MS} ms; terminating its process.\n`,
+          'stderr',
+        );
         child.kill();
         forced = setTimeout(() => {
           child.removeListener('exit', done);
@@ -164,8 +187,59 @@ export class LocalGateway {
         }, 2_000);
       }, STOP_TIMEOUT_MS);
       child.once('exit', done);
-      child.postMessage('stop');
+      this.log.write('Requested a graceful local gateway shutdown.\n', 'stdout');
+      try {
+        child.postMessage('stop');
+      } catch (error) {
+        clearTimeout(force);
+        this.log.write(
+          'Could not send a graceful shutdown message; terminating the process.\n',
+          'stderr',
+        );
+        child.kill();
+        forced = setTimeout(() => {
+          child.removeListener('exit', done);
+          reject(error);
+        }, 2_000);
+      }
     });
+  }
+
+  private waitUntilReady(): Promise<void> {
+    if (this.gatewayState === 'ready') return Promise.resolve();
+
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const waiter = [...this.readyWaiters].find((item) => item.timer === timer);
+        if (!waiter) return;
+        this.readyWaiters.delete(waiter);
+        reject(
+          new Error(
+            'The local gateway did not become ready in time. Open gateway logs for details.',
+          ),
+        );
+        // Startup timeout begins a graceful stop. Keep the restart request pending through that
+        // stop and its forced-termination window so a retry cannot race a live utility process.
+      }, RESTART_TIMEOUT_MS);
+      timer.unref();
+      this.readyWaiters.add({ resolve, reject, timer });
+    });
+  }
+
+  private resolveReadyWaiters() {
+    for (const waiter of this.readyWaiters) {
+      clearTimeout(waiter.timer);
+      waiter.resolve();
+    }
+    this.readyWaiters.clear();
+  }
+
+  private rejectReadyWaiters(error: Error) {
+    for (const waiter of this.readyWaiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(error);
+    }
+    this.readyWaiters.clear();
   }
 }
 

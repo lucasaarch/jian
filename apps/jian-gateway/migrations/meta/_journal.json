@@ -155,6 +155,13 @@
       "when": 1797857336897,
       "tag": "0021_public_venus",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797883100392,
+      "tag": "0022_lonely_boomer",
+      "breakpoints": true
     }
   ]
 }

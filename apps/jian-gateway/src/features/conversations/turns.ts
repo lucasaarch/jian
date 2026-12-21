@@ -29,6 +29,7 @@ import { collectWorkerFindings, resumeWorkers } from '#gateway/features/autonomy
 import {
   compactTurnContext,
   compactTurnToolActivity,
+  withoutActiveTurnToolReceipts,
 } from '#gateway/features/conversations/context-compaction.js';
 import { initialConversationTitle } from '#gateway/features/conversations/titles.js';
 import {
@@ -385,9 +386,10 @@ async function runSegment(
     sources: sources.data,
     cloudAccess: () => readTurnCloudAccess(turn.runId),
   };
+  const selectedModel = modelSelection(run);
   const [tools, loadedHistory] = await Promise.all([
     toolsForTurn(context, work.inspectorBrowser),
-    readTurnHistory(turn, work.queuedVoiceMessageId),
+    readTurnHistory(turn, work.queuedVoiceMessageId, selectedModel),
     resumeWorkers(context),
   ]);
   let history = loadedHistory;
@@ -408,7 +410,7 @@ async function runSegment(
     work.reasoningEffort === 'ultra'
       ? 'Use independent workers when they can materially improve the analysis. Review their findings before you answer.'
       : '';
-  const model = { tenantId: turn.tenantId, ...modelSelection(run) };
+  const model = { tenantId: turn.tenantId, ...selectedModel };
   const supportedEfforts = allowedReasoningEfforts(model.provider, model.modelId);
   const effort =
     work.reasoningEffort === 'ultra'
@@ -435,7 +437,7 @@ async function runSegment(
       steps = await readToolSteps(draft.id);
     }
 
-    const replay = replayToolSteps(draft.text, steps);
+    const replay = replayToolSteps(draft.text, steps, modelSelection(run));
     const modelHistory = [...history, ...replay.messages];
     const attachments = await inspectRecentFiles(context, steps);
     if (attachments.length) modelHistory.push({ role: 'user', content: attachments });
@@ -480,11 +482,20 @@ async function runSegment(
       abortSignal: signal,
       maxRetries: 0,
     };
+    const measureCommand = work.forceContextCompaction
+      ? undefined
+      : withoutActiveTurnToolReceipts({
+          command,
+          historyCount: history.length,
+          settings: activitySettings,
+          steps,
+        });
     const compacted = await compactTurnContext({
       turn,
       history,
       historyCount: history.length,
       command,
+      measureCommand,
       force: work.forceContextCompaction,
       summaryInstruction: work.forceContextCompaction ? work.referenceContext : undefined,
     });
@@ -493,7 +504,9 @@ async function runSegment(
     if (work.forceContextCompaction) {
       const compactedHistory = compacted.afterTokens < compacted.beforeTokens;
       const note = compacted.failed
-        ? 'I could not compact this context because the summary request failed. The original conversation and saved tool results remain intact; try /compact again later.'
+        ? compactedHistory
+          ? `I compacted part of this context from about ${compacted.beforeTokens.toLocaleString()} to ${compacted.afterTokens.toLocaleString()} estimated tokens, but a later summary request failed. The original conversation and saved tool results remain intact; try /compact again later.`
+          : 'I could not compact this context because the summary request failed. The original conversation and saved tool results remain intact; try /compact again later.'
         : compactedHistory
           ? `Compacted older conversation context from about ${compacted.beforeTokens.toLocaleString()} to ${compacted.afterTokens.toLocaleString()} estimated tokens. The transcript and saved tool results are still available.`
           : 'There was no older conversation history to compact yet. The current request and recent turns are kept in full.';
@@ -534,6 +547,7 @@ async function runSegment(
       }
       return result;
     }
+
     if (!(await saveToolBatch(turn, draft.id, result.offset, result.calls, result.usage)))
       return interrupted();
   }

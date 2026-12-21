@@ -12,6 +12,7 @@ import { browserTools } from '#gateway/features/browser/tools.js';
 import { cloudConfigured } from '#gateway/features/cloud/cloud.js';
 import { cloudTools } from '#gateway/features/cloud/tools.js';
 import { contextHistoryTools } from '#gateway/features/conversations/tool-history.js';
+import { conversationTools } from '#gateway/features/conversations/tools.js';
 import type { InferenceMessage } from '#gateway/features/inference/types.js';
 import { recentCallContext } from '#gateway/features/live-voice/history.js';
 import { liveVoiceTools } from '#gateway/features/live-voice/tools.js';
@@ -65,6 +66,7 @@ export async function toolsForTurn(
     ...media,
     ...utilityTools,
     runToolCode,
+    ...conversationTools,
     ...contextHistoryTools,
     ...liveVoiceTools(context),
     ...(thread && !thread.channel ? scheduleTools : []),
