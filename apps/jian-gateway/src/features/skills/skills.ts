@@ -3,7 +3,7 @@
  * workspace API and runtime tools share the same version checks. Agents can
  * hide workspace skills on their own turns. Built-ins follow tool availability.
  */
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt } from 'drizzle-orm';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { db } from '#gateway/database/default.js';
@@ -242,17 +242,41 @@ export async function searchableSkills(scope: Scope, tools: ReadonlySet<string>)
 }
 
 export async function loadActiveSkill(scope: Scope, name: string, tools: ReadonlySet<string>) {
-  const builtin = builtinSkills.find((skill) => skill.name === name);
-  if (builtin) return tools.has(builtin.tool) ? builtin : undefined;
+  return (await loadActiveSkills(scope, [name], tools)).get(name);
+}
+
+/** Resolve several active skills in batched database queries for conversation context rebuilds. */
+export async function loadActiveSkills(
+  scope: Scope,
+  names: readonly string[],
+  tools: ReadonlySet<string>,
+) {
+  const requested = new Set(names);
+  const activeBuiltins = builtinSkills.filter(
+    ({ name, tool }) => requested.has(name) && tools.has(tool),
+  );
+  const storedNames = [...requested].filter((name) => !builtinSkillNames.has(name));
+  if (!storedNames.length) return new Map(activeBuiltins.map((skill) => [skill.name, skill]));
 
   const [rows, hidden] = await Promise.all([
     db
       .select()
       .from(skills)
-      .where(and(skillScope(scope.tenantId, name), eq(skills.available, true))),
+      .where(
+        and(
+          eq(skills.tenantId, scope.tenantId),
+          inArray(skills.name, storedNames),
+          eq(skills.available, true),
+        ),
+      ),
     disabledNames(scope),
   ]);
-  return hidden.has(name) ? undefined : rows[0];
+  const active = new Map<string, (typeof builtinSkills)[number] | SkillRow>();
+  for (const skill of activeBuiltins) active.set(skill.name, skill);
+  for (const skill of rows) {
+    if (!hidden.has(skill.name)) active.set(skill.name, skill);
+  }
+  return active;
 }
 
 /** Read the current document, an exact revision, or history capped at 100 saved revisions. */

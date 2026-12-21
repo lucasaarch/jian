@@ -15,12 +15,14 @@ import {
 } from '#gateway/features/schedules/protocol.js';
 import { WorkspaceError } from '#gateway/features/workspace/files.js';
 import * as log from '#gateway/logger.js';
+import { toolResultByteLimit } from './tool-output.js';
 
 export const failed = (error: string): ToolOutcome => ({ output: { error }, isError: true });
 
 export function checkedOutput(value: unknown): ToolOutcome {
   const json = JSON.stringify(value ?? null);
-  if (Buffer.byteLength(json) > 64_000) return failed('The tool result exceeded the output limit.');
+  if (Buffer.byteLength(json) > toolResultByteLimit)
+    return failed('The tool result exceeded the output limit.');
 
   const output: unknown = JSON.parse(json);
   const isError = typeof output === 'object' && output !== null && 'error' in output;

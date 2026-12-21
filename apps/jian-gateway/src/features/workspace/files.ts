@@ -160,8 +160,12 @@ export async function workspaceInstructionsForPath(
 }
 
 /** Read one discovered skill only when an agent selects it for the current task. */
-export async function readWorkspaceSkill(context: ToolContext, name: string) {
-  const { skills } = await workspaceGuidance(context);
+export async function readWorkspaceSkill(
+  context: ToolContext,
+  name: string,
+  guidance?: Awaited<ReturnType<typeof workspaceGuidance>>,
+) {
+  const { skills } = guidance ?? (await workspaceGuidance(context));
   // Root order follows the user's selected folders, so duplicate names resolve predictably.
   const skill = skills.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
   if (!skill) return undefined;
