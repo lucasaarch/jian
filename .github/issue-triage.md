@@ -63,7 +63,7 @@ Input, output, network time, retries and generation budgets remain bounded.
 Only sanitized public content is used in bounded diagnostics; credentials are
 redacted. Full original input is checked before any safe candidate excerpts.
 
-`pnpm test:tooling` runs the offline core, runner and actual workflow-shell tests.
+`pnpm test:triage` runs the offline core, runner and actual workflow-shell tests.
 It is part of `pnpm check`, including hash-drift validation. Tests cover native
 organization metadata and complete publication for personal repositories without
 native fields. They use synthetic credentials and do not call Google or write to
@@ -78,7 +78,9 @@ item's edit history.
 
 Only people's items are translated automatically: an app's pull request or Issue is left
 as it is, though an administrator may dispatch one by hand. `edited` runs only when the
-title or body changed. A separate PR workflow signals changes. The translator verifies the PR using the GitHub API and never checks out contributor code. Writes made
+title or body changed. The workflow uses `pull_request_target` so it can write to a fork's
+pull request, and for that reason it never checks out pull request code: it reads the title
+and body through the API, and they are never expanded in a workflow expression. Writes made
 with `GITHUB_TOKEN` start no workflow, so a translation does not trigger another one.
 
 `translate-core.mjs` holds the masking and validation both workflows share, so the triage

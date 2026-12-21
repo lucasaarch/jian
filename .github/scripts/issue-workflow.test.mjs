@@ -285,6 +285,23 @@ test('literal opened context stores only eleven trusted metadata keys and reject
     }
   }));
 
+test('old PR automation is removed and CI gate and essential jobs are unchanged', () => {
+  for (const path of [
+    '.github/workflows/gemini-pilot.yml',
+    '.github/pilot.md',
+    ...['core.mjs', 'run.mjs', 'config.json'].map((f) => `.github/scripts/pilot-${f}`),
+    '.github/scripts/pilot.test.mjs',
+  ]) {
+    assert.throws(() => readFileSync(join(root, path)));
+  }
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  assert.ok(manifest.scripts.check.includes('pnpm test:triage'));
+  assert.equal(
+    manifest.scripts['test:triage'],
+    'node --test .github/scripts/issue-*.test.mjs .github/scripts/translate-*.test.mjs scripts/updater.test.mjs',
+  );
+});
+
 test('literal manual ID resolution is bounded, read-only and never logs source bodies', () =>
   fixture((dir) => {
     const build = script(step(jobs(source()).collect, 'Build trusted Issue context'));

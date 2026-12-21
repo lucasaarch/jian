@@ -1,47 +1,88 @@
-# Jian V2
+# Jian
 
-## Repository scope
+Self-hosted agent gateway. One trusted owner per installation. Memories, conversations and identity
+are per agent; files are shared.
+TypeScript on Node 24+, Fastify, PostgreSQL, pg-boss.
 
-| Project | Workspace package | Owns |
-| --- | --- | --- |
-| [Jian Desktop](apps/jian) | `@jian/app` | Electron main and preload, the React renderer, the Inspector, and the local gateway lifecycle |
-| [Jian Gateway](apps/jian-gateway) | `@jian/gateway` | Agents, conversations, tools, channels, HTTP and streaming APIs, jobs, and persistence |
+```text
+apps/gateway/         HTTP API, agent runtime, workers
+apps/web/             Next.js host of the panel, in front of the gateway
+apps/desktop/         Electron host of the panel, with its local gateway and native browser
+apps/remote-control/  Published npm worker, the CLI around remote-core
+packages/ui/          Every screen, the glass kit, styles and client, for both hosts
+packages/remote-core/ The machine worker: polling, shell, Computer Use, native helpers
+packages/contracts/   Zod schemas, the source of the HTTP contract
+packages/sdk/         Generated client
+docs/releases/        One note per release; the only documentation kept
+.agents/skills/       How to do the detailed work below
+```
 
-These are the two active projects. Keep reusable UI in the Desktop renderer. Do not import, re-export, bundle, or depend on `packages/ui` or Jian V1 code, styles, assets, or tooling. Use a legacy checkout only as a behavioral reference when the task calls for it.
+Products share contracts, never each other's internals.
 
-Desktop and Gateway communicate through the Gateway API. Keep their internals private to each app. [`@jian/protocol`](packages/protocol) holds the generated client and Desktop route metadata. Update the Gateway route schemas and run `pnpm protocol:generate` when the exported contract changes. Verify the generated output with `pnpm protocol:check`.
+## Commands
 
-## Development skills
+`make` lists every target, and anything that touches Docker lives there.
 
-Read the skills that match the task before editing. Use both review skills when a requested review spans Desktop and Gateway.
+```bash
+make install && make setup   # dependencies, then .env with local credentials
+make db-up && make dev       # gateway on :4310, panel on :3000
+pnpm --filter @jian/desktop dev --watch   # the desktop app; a main process change restarts it
+make check                   # everything CI checks, slowly
+make preview-up PR=157       # a pull request on Cubeship, to try; preview-down deletes it
+make release VERSION=1.2.3   # only when asked; needs docs/releases/1.2.3.md
+```
 
-| Task | Skill |
-| --- | --- |
-| Build or change renderer pages, layouts, or components | [jian-frontend](.agents/skills/jian-frontend/SKILL.md) |
-| Review and fix an existing Desktop page, component, or flow | [jian-frontend-review](.agents/skills/jian-frontend-review/SKILL.md) |
-| Review and fix an existing Gateway module, endpoint, job, or flow | [jian-gateway-review](.agents/skills/jian-gateway-review/SKILL.md) |
-| Change implementation logic or refactor for maintainability | [jian-code-readability](.agents/skills/jian-code-readability/SKILL.md) |
-| Add or update Stories or behavior tests | [jian-testing](.agents/skills/jian-testing/SKILL.md) |
+## Rules
 
-## Working agreements
+**UI**
+- The glass kit is the only visual language. Build with `packages/ui/src/kit` and its tokens; what
+  it lacks is added to it, not drawn in place. Read the `glass-kit` skill before UI work.
+- Every icon-only button in a bar is the kit's `iconButton`: round, no ground or border until
+  hovered. More than a few go behind one `Ellipsis` menu.
+- Every screen shares one anatomy (`kit/page-layout.tsx`): settings, schedules, Artifacts, pull
+  requests, activity, skills, memories. One width, heading, sticky toolbar, sections,
+  `surfaceCard`, all on one edge. A page in the chat's place, never an overlay; only settings
+  swap the sidebar. Read the `page-anatomy` skill before adding or changing a screen.
+- All UI lives in `packages/ui`, with relative imports. A host only supplies what it alone has.
+- A change on desktop or web is a change on both. Adapt it to the other host in the same work, or
+  say why it cannot apply. Read the `desktop-and-web` skill.
+- No UI file over 600 lines. Read the `ui-components` skill.
 
-- Find the closest existing implementation before editing. Match established UI patterns, reuse components for equivalent interactions, and keep feature-specific data and actions in the feature. Validate visual consistency in the rendered UI.
-- Write for human maintainers. Keep the main flow readable, extract distinct responsibilities, and reuse helpers for rules that should change together. Explain important invariants and decisions in short comments. Use English for code, product copy, repository docs, and fixtures.
-- Have a separate subagent review each completed Jian implementation before reporting it done. Use [jian-code-readability](.agents/skills/jian-code-readability/SKILL.md) and the relevant development skills, then address the findings and rerun the affected checks.
-- Declare and export a feature's model tools from its `tools.ts`. Use the runtime's `defineTool` for Gateway handlers and Desktop Inspector commands. Keep application operations and transport details in the modules that own them.
-- Preserve existing data and the contracts callers rely on. Check scope and ownership where the Gateway reads, writes, or emits data. For stateful operations, account for retries, concurrent work, and partial failure where applicable. Add new migrations for schema changes and verify upgrades against representative existing data.
-- Prefer typed PostgreSQL columns for structured data, especially fields used in filters, joins, ordering, indexes, or constraints. Reserve `jsonb` for payloads with a genuinely variable shape, such as external documents read and written as a unit.
-- Generate database migrations from the schema definitions. In the Gateway, edit `apps/jian-gateway/src/schema.ts` first and run `pnpm --filter @jian/gateway db:generate`. Review the generated SQL, snapshot, and journal together. Never create a standalone migration by hand.
-- Keep agent protection modes to Auto and Full Access. In Auto, evaluate actions in the context of the user's request and return a rejected tool result when the GuardRail blocks a call. Keep bundled agent instructions aligned with the tools and behavior they describe.
-- Use synthetic fixtures and disposable services for verification. Keep credentials and private content out of logs, tests, and examples. Preserve the user's working changes and keep edits scoped to the task.
+**Writing**
+- English only in the product: UI, gateway messages, built-in skills, docs, fixtures. Examples use
+  fictional names and tests use synthetic credentials.
+- Release notes are written for people, through the `release-notes` skill, which runs `humanizer`.
+- Comments say why a rule exists, what it guarantees, its units and its traps, not what the code
+  says.
 
-## Local verification
+**Code**
+- Change Zod schemas, never a generated file. Published migrations are immutable. Read the
+  `contracts-and-migrations` skill.
+- The agent is told only what it can do in that run: a tool, skill or reply never points at a tool
+  the run does not have.
+- Built-in skills are what the agent believes about Jian. A change to a tool, a screen or how Jian
+  behaves updates the skill that describes it in the same work. Read the `built-in-skills` skill.
+- Biome formats and lints: two spaces, single quotes, semicolons, 100 columns. Keep modules small.
 
-Run commands from the repository root with Node 24 or newer and the pnpm version pinned in [`package.json`](package.json). Install with `pnpm install --frozen-lockfile`. Use `pnpm dev` for Desktop or `pnpm dev:gateway` for a standalone Gateway.
+**Tests and verification**
+- Test authorization, isolation, persistence, concurrency, delivery and failures with external
+  effects. No tests that mirror the implementation, count internal calls or chase coverage.
+- Check what the change touches. Do not run `make check` for small changes or close the owner's
+  running app to test; CI validates pushes, and the owner validates by hand.
+- Report what did not run. Configuring CI is not running it, and a passing test does not show that
+  a screen looks right.
 
-- Run the checks that cover the change before pushing. Use `pnpm check` for the full local suite and [the CI workflow](.github/workflows/ci.yml) for platform-specific commands and settings.
-- For renderer changes, add colocated Stories for new components and update affected Stories. Run the affected tests locally with `pnpm --filter @jian/app test-storybook --maxWorkers=2 <story-filter>`. Use `pnpm test:storybook` for the full Storybook suite.
-- For Gateway behavior, exercise the affected entry point with disposable services when needed. Run `pnpm --filter @jian/gateway typecheck` and `pnpm --filter @jian/gateway build` to validate the package.
-- Assert stable behavior at the component or caller boundary. Check layout, colors, spacing, and incidental copy through rendered review. Exercise real PostgreSQL, Redis, or OS adapters on disposable targets when the behavior depends on them.
+**Git**
+- Commit, push or release only when asked.
+- No AI attribution anywhere: no `Co-Authored-By` trailer or "Generated with" line for any tool, in
+  commits or pull requests.
 
-Report what you verified and any relevant checks you could not run.
+## Traps
+
+- A gateway route outside `/v1` needs a handler on both hosts (`apps/web`, and `FORWARDED` in
+  `apps/desktop/src/main/protocol.ts`). The gateway does not serve the panel.
+- The gateway has no hot reload: after changing it, restart it (**Restart local gateway** in the
+  palette).
+- `POSTGRES_PASSWORD` applies only when the volume is created. A recreated `.env` fails with
+  `28P01`; `ALTER USER` fixes it without losing data.
+- Unit tests need no Docker and no provider. Persistence tests need `TEST_DATABASE_URL`.

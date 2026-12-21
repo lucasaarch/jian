@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+**/tests
+**/coverage
+work
+secrets
+
+**/.next
+**/out
+**/tsconfig.tsbuildinfo

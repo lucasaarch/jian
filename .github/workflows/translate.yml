@@ -1,14 +1,18 @@
-# Issues are translated after edits. Pull requests only signal that metadata changed;
-# this workflow runs from the default branch and verifies the signal against the GitHub API.
-# Never check out PR code or use artifacts, output, or caches from the signal workflow.
+# Keeps what people write in English after it is opened: edited Issues, opened and edited pull
+# requests. The Issue triage translates an Issue as it opens.
+#
+# pull_request_target is what lets this write to a fork's pull request, and it hands the run a
+# secret. Nothing here may run or read the pull request's code: every checkout is pinned to the
+# workflow's own commit, and the title and body are read through the API, never expanded in an
+# expression.
 name: Translate
-run-name: ${{ format('translate:{0}:{1}', github.event_name, github.event.issue.number || inputs.number || github.event.workflow_run.id) }}
+run-name: ${{ format('translate:{0}:{1}', github.event_name, github.event.issue.number || github.event.pull_request.number || inputs.number) }}
 on:
   issues:
     types: [edited]
-  workflow_run:
-    workflows: [Translate PR Signal]
-    types: [completed]
+  pull_request_target:
+    branches: [main]
+    types: [opened, edited]
   workflow_dispatch:
     inputs:
       kind:
@@ -30,7 +34,7 @@ permissions: {}
 # No cancelling, so a write is never cut in half. GitHub keeps only the latest pending run, so a
 # run of quick edits ends in the running one and the last.
 concurrency:
-  group: translate-${{ github.repository }}-${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.number || format('{0}-{1}', github.event.workflow_run.head_repository.id, github.event.workflow_run.head_branch) }}
+  group: translate-${{ github.repository }}-${{ github.event.issue.number || github.event.pull_request.number || inputs.number }}
   cancel-in-progress: false
 
 env:
@@ -45,7 +49,7 @@ env:
 
 jobs:
   collect:
-    if: ${{ github.repository == 'lucasaarch/jian' && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.run_attempt == 1 && (github.event_name == 'issues' && github.event.action == 'edited' && github.event.issue.user.type == 'User' && github.event.sender.type == 'User' && (github.event.changes.title || github.event.changes.body) || github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt == 1 || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.repository == 'lucasaarch/jian' && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.run_attempt == 1 && (github.event_name == 'issues' && github.event.action == 'edited' && github.event.issue.user.type == 'User' && github.event.sender.type == 'User' && (github.event.changes.title || github.event.changes.body) || github.event_name == 'pull_request_target' && github.event.pull_request.user.type == 'User' && github.event.sender.type == 'User' && (github.event.action == 'opened' || github.event.changes.title || github.event.changes.body) || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -72,7 +76,7 @@ jobs:
           cd .github/scripts
           sha256sum -c - <<'HASHES' > /dev/null
           43f8dded9e93d7df3ae7a4dd8e6172f5398443b0a4e4c3b834254a03d209b46a  translate-core.mjs
-          e46f97496ddee5eab967e22d178b57c825a7eacb70267e41d474910fb0bb132e  translate-run.mjs
+          ae0186793b7ad62b62792e10467ec2b8e89b8e32b843a4fdc27ed57139b79928  translate-run.mjs
           61ed677903694403c4b7b87a265f127c3180800d2b962bfd781e65f98f59ccc0  translate-config.json
           HASHES
       - name: Collect verified public metadata
@@ -114,7 +118,7 @@ jobs:
           done
           sha256sum -c - <<'HASHES' > /dev/null
           43f8dded9e93d7df3ae7a4dd8e6172f5398443b0a4e4c3b834254a03d209b46a  translate-core.mjs
-          e46f97496ddee5eab967e22d178b57c825a7eacb70267e41d474910fb0bb132e  translate-run.mjs
+          ae0186793b7ad62b62792e10467ec2b8e89b8e32b843a4fdc27ed57139b79928  translate-run.mjs
           61ed677903694403c4b7b87a265f127c3180800d2b962bfd781e65f98f59ccc0  translate-config.json
           HASHES
       - name: Generate translation
@@ -158,7 +162,7 @@ jobs:
           cd .github/scripts
           sha256sum -c - <<'HASHES' > /dev/null
           43f8dded9e93d7df3ae7a4dd8e6172f5398443b0a4e4c3b834254a03d209b46a  translate-core.mjs
-          e46f97496ddee5eab967e22d178b57c825a7eacb70267e41d474910fb0bb132e  translate-run.mjs
+          ae0186793b7ad62b62792e10467ec2b8e89b8e32b843a4fdc27ed57139b79928  translate-run.mjs
           61ed677903694403c4b7b87a265f127c3180800d2b962bfd781e65f98f59ccc0  translate-config.json
           HASHES
       - name: Prepare fresh directory

@@ -14,7 +14,6 @@ import {
 
 const config = JSON.parse(await readFile(new URL('./translate-config.json', import.meta.url)));
 const workflow = '.github/workflows/translate.yml';
-const relayWorkflow = '.github/workflows/translate-pr-signal.yml';
 const generationStep = 'Generate translation';
 const contextKeys = [
   'repo',
@@ -31,8 +30,6 @@ const contextKeys = [
   'dryRun',
   'id',
   'contentHash',
-  'sourceHead',
-  'sourceRepoId',
 ];
 
 // Three outcomes. 'refused' is the translator doing its job, a text left as it is, and ends green:
@@ -55,7 +52,7 @@ function githubURL(path, query = {}) {
   const prefix = `/repos/${config.repositories[0]}`;
   if (
     !path.startsWith(prefix) ||
-    !/^(?:|\/issues\/[1-9]\d*|\/pulls(?:\/[1-9]\d*)?|\/collaborators\/[A-Za-z0-9-]+\/permission|\/actions\/workflows\/translate\.yml\/runs|\/actions\/runs\/[1-9]\d*(?:\/attempts\/[1-9]\d*\/jobs)?)$/.test(
+    !/^(?:|\/issues\/[1-9]\d*|\/pulls\/[1-9]\d*|\/collaborators\/[A-Za-z0-9-]+\/permission|\/actions\/workflows\/translate\.yml\/runs|\/actions\/runs\/[1-9]\d*(?:\/attempts\/[1-9]\d*\/jobs)?)$/.test(
       path.slice(prefix.length),
     )
   )
@@ -76,11 +73,7 @@ async function read(path, transport, token, query) {
     try {
       response = await request(
         url,
-        {
-          method: 'GET',
-          headers: headers(token),
-          signal: AbortSignal.timeout(30000),
-        },
+        { method: 'GET', headers: headers(token), signal: AbortSignal.timeout(30000) },
         transport,
         [200],
       );
@@ -99,6 +92,8 @@ const itemPath = (c) => `${root(c)}/${c.kind === 'pull' ? 'pulls' : 'issues'}/${
 /** This very run, as GitHub records it, is the workflow it claims to be. */
 async function verifyRun(c, transport, token) {
   const run = await read(`${root(c)}/actions/runs/${c.runId}`, transport, token);
+  // A run's head fields describe the pull request under pull_request_target, so the checks stay on
+  // what identifies the run itself.
   if (
     run?.id !== c.runId ||
     run.path !== workflow ||
@@ -111,80 +106,6 @@ async function verifyRun(c, transport, token) {
     fail('RUN_ORIGIN_REFUSED');
 }
 
-/** Resolve an unprivileged signal using only GitHub metadata, never its files or outputs. */
-async function pullFromRelay(env, event, transport, token) {
-  const id = event.workflow_run?.id;
-  if (
-    event.action !== 'completed' ||
-    !positive(id) ||
-    !config.repositories.includes(env.TRANSLATE_REPOSITORY)
-  )
-    return null;
-  const repo = env.TRANSLATE_REPOSITORY;
-  const run = await read(`/repos/${repo}/actions/runs/${id}`, transport, token);
-  const owner = run.head_repository?.owner?.login;
-  const repoId = run.head_repository?.id;
-  if (
-    run.id !== id ||
-    run.path !== relayWorkflow ||
-    run.repository?.full_name !== repo ||
-    run.event !== 'pull_request' ||
-    run.status !== 'completed' ||
-    run.conclusion !== 'success' ||
-    run.run_attempt !== 1 ||
-    run.actor?.type !== 'User' ||
-    !/^[A-Za-z0-9-]+$/.test(run.actor?.login ?? '') ||
-    !/^[A-Za-z0-9-]+$/.test(owner ?? '') ||
-    !positive(repoId) ||
-    !/^[a-f0-9]{40}$/.test(run.head_sha ?? '') ||
-    typeof run.head_branch !== 'string' ||
-    !run.head_branch ||
-    run.head_branch.length > 255
-  )
-    return null;
-
-  const jobs = await read(`/repos/${repo}/actions/runs/${id}/attempts/1/jobs`, transport, token);
-  if (
-    !Array.isArray(jobs.jobs) ||
-    !jobs.jobs.some(
-      (job) =>
-        job.name === 'signal' &&
-        job.conclusion === 'success' &&
-        job.steps?.some(
-          (step) => step.name === 'Signal metadata update' && step.conclusion === 'success',
-        ),
-    )
-  )
-    return null;
-
-  // workflow_run can omit pull_requests for forks. Ask for candidates under the exact
-  // source owner/ref and require a unique PR with the same repository identity and commit.
-  const pulls = await read(`/repos/${repo}/pulls`, transport, token, {
-    state: 'open',
-    base: env.TRANSLATE_DEFAULT_BRANCH,
-    head: `${owner}:${run.head_branch}`,
-    per_page: '10',
-  });
-  if (!Array.isArray(pulls) || pulls.length >= 10) return null;
-  const matches = pulls.filter(
-    (pr) =>
-      positive(pr.number) &&
-      positive(pr.id) &&
-      pr.base?.repo?.full_name === repo &&
-      pr.base?.ref === env.TRANSLATE_DEFAULT_BRANCH &&
-      pr.head?.repo?.id === repoId &&
-      pr.head?.ref === run.head_branch &&
-      pr.head?.sha === run.head_sha,
-  );
-  if (matches.length !== 1) return null;
-  return {
-    item: matches[0],
-    actor: run.actor.login,
-    head: run.head_sha,
-    repoId,
-  };
-}
-
 /** The item now, with the permission a manual run was asked by. */
 async function fresh(c, transport, token) {
   const repo = await read(root(c), transport, token),
@@ -193,14 +114,6 @@ async function fresh(c, transport, token) {
     c.event === 'manual' || c.event === 'manualdry'
       ? (await read(`${root(c)}/collaborators/${c.actor}/permission`, transport, token)).permission
       : undefined;
-  if (
-    c.eventName === 'workflow_run' &&
-    (item.base?.repo?.full_name !== c.repo ||
-      item.head?.repo?.id !== c.sourceRepoId ||
-      item.head?.sha !== c.sourceHead)
-  ) {
-    return { item, decision: refused('CHANGED') };
-  }
   return {
     item,
     decision: eligibility(c, repo, item, permission, config.repositories),
@@ -259,63 +172,50 @@ async function withinBudget(c, transport, token) {
   return month < config.maxMonthlyGenerations && hour < config.maxHourlyGenerations;
 }
 
-function runScope(env) {
-  return {
-    repo: env.TRANSLATE_REPOSITORY,
-    eventName: env.TRANSLATE_EVENT_NAME,
-    ref: env.TRANSLATE_REF,
-    defaultBranch: env.TRANSLATE_DEFAULT_BRANCH,
-    workflowSha: env.SOURCE_SHA,
-    runId: Number(env.TRANSLATE_RUN_ID),
-    runAttempt: Number(env.TRANSLATE_RUN_ATTEMPT),
-  };
-}
-
-function validateRunScope(c) {
-  if (
-    !config.repositories.includes(c?.repo) ||
-    !['issues', 'workflow_run', 'workflow_dispatch'].includes(c.eventName) ||
-    typeof c.defaultBranch !== 'string' ||
-    c.ref !== `refs/heads/${c.defaultBranch}` ||
-    !/^[a-f0-9]{40}$/.test(c.workflowSha) ||
-    !positive(c.runId) ||
-    c.runAttempt !== 1
-  )
-    fail('CONTEXT_REFUSED');
-}
-
-function contextFrom(env, event, relay) {
+function contextFrom(env, event) {
   const manual = env.TRANSLATE_EVENT_NAME === 'workflow_dispatch',
     dryRun = env.TRANSLATE_DRY_RUN === 'true',
-    kind = manual ? env.TRANSLATE_KIND : env.TRANSLATE_EVENT_NAME === 'issues' ? 'issue' : 'pull',
-    item = kind === 'issue' ? event.issue : relay?.item,
+    kind = manual
+      ? env.TRANSLATE_KIND
+      : env.TRANSLATE_EVENT_NAME === 'issues'
+        ? 'issue'
+        : env.TRANSLATE_EVENT_NAME === 'pull_request_target'
+          ? 'pull'
+          : null,
+    item = kind === 'issue' ? event.issue : event.pull_request,
     number = manual ? Number(env.TRANSLATE_NUMBER) : item?.number,
     c = {
-      ...runScope(env),
+      repo: env.TRANSLATE_REPOSITORY,
       kind,
       number,
-      event: manual ? (dryRun ? 'manualdry' : 'manual') : relay ? 'edited' : event.action,
-      actor: relay?.actor ?? env.TRANSLATE_ACTOR,
+      event: manual ? (dryRun ? 'manualdry' : 'manual') : event.action,
+      eventName: env.TRANSLATE_EVENT_NAME,
+      ref: env.TRANSLATE_REF,
+      defaultBranch: env.TRANSLATE_DEFAULT_BRANCH,
+      workflowSha: env.SOURCE_SHA,
+      runId: Number(env.TRANSLATE_RUN_ID),
+      runAttempt: Number(env.TRANSLATE_RUN_ATTEMPT),
+      actor: env.TRANSLATE_ACTOR,
       dryRun,
     };
   if (!manual) c.id = item?.id;
-  if (relay) Object.assign(c, { sourceHead: relay.head, sourceRepoId: relay.repoId });
   validateContext(c);
   return c;
 }
 
 function validateContext(c) {
-  validateRunScope(c);
   if (
+    !config.repositories.includes(c?.repo) ||
     !['issue', 'pull'].includes(c.kind) ||
     !positive(c.number) ||
-    !['edited', 'manual', 'manualdry'].includes(c.event) ||
-    (c.eventName === 'workflow_run'
-      ? c.kind !== 'pull' ||
-        c.event !== 'edited' ||
-        !/^[a-f0-9]{40}$/.test(c.sourceHead ?? '') ||
-        !positive(c.sourceRepoId)
-      : c.sourceHead !== undefined || c.sourceRepoId !== undefined) ||
+    !['edited', 'opened', 'manual', 'manualdry'].includes(c.event) ||
+    (c.event === 'opened' && c.kind !== 'pull') ||
+    !['issues', 'pull_request_target', 'workflow_dispatch'].includes(c.eventName) ||
+    typeof c.defaultBranch !== 'string' ||
+    c.ref !== `refs/heads/${c.defaultBranch}` ||
+    !/^[a-f0-9]{40}$/.test(c.workflowSha) ||
+    !positive(c.runId) ||
+    c.runAttempt !== 1 ||
     !/^[A-Za-z0-9-]+(?:\[bot\])?$/.test(c.actor) ||
     typeof c.dryRun !== 'boolean' ||
     c.dryRun !== (c.event === 'manualdry') ||
@@ -335,18 +235,12 @@ function storedContext(raw) {
 /** Admits the run: nothing here costs a generation or holds a credential that could write. */
 export async function collect(env, transport = createTransport()) {
   if (!config.enabled) return refused('DISABLED');
-  validateRunScope(runScope(env));
   const stat = await lstat(env.GITHUB_EVENT_PATH);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 3 * 1024 * 1024)
     fail('CONTEXT_REFUSED');
   const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, 'utf8')),
+    c = contextFrom(env, event),
     token = env.GITHUB_TOKEN;
-  const relay =
-    env.TRANSLATE_EVENT_NAME === 'workflow_run'
-      ? await pullFromRelay(env, event, transport, token)
-      : undefined;
-  if (relay === null) return refused('RELAY_REFUSED');
-  const c = contextFrom(env, event, relay);
   await verifyRun(c, transport, token);
   const { item, decision } = await fresh(c, transport, token);
   if (decision.state !== 'ready') return decision;
@@ -390,10 +284,7 @@ export async function infer(env, outputPath, transport = createTransport()) {
   const base = `https://generativelanguage.googleapis.com/v1beta/models/${config.model}`,
     options = {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': env.GEMINI_API_KEY,
-      },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
     };
   const count = await request(
     `${base}:countTokens`,

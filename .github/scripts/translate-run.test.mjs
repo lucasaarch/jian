@@ -9,40 +9,9 @@ import { collect, infer, publish, runCLI } from './translate-run.mjs';
 const NOW = Date.parse('2026-11-15T12:00:00Z');
 const root = 'https://api.github.com/repos/lucasaarch/jian';
 const sha = 'a'.repeat(40);
-const relay = {
-  id: 501,
-  path: '.github/workflows/translate-pr-signal.yml',
-  event: 'pull_request',
-  status: 'completed',
-  conclusion: 'success',
-  run_attempt: 1,
-  actor: { login: 'person', type: 'User' },
-  repository: { full_name: 'lucasaarch/jian' },
-  head_sha: sha,
-  head_branch: 'work',
-  head_repository: { id: 10, owner: { login: 'fork-owner' } },
-  pull_requests: [],
-};
-const base = { ref: 'main', repo: { full_name: 'lucasaarch/jian' } };
-const head = { sha, ref: 'work', repo: { id: 10 } };
-const signal = {
-  name: 'signal',
-  conclusion: 'success',
-  steps: [{ name: 'Signal metadata update', conclusion: 'success' }],
-};
-const relayEvent = { action: 'completed', workflow_run: { id: 501 } };
 
 /** A GitHub and a Gemini in memory; every test reads what reached them, never how it got there. */
-function world({
-  kind = 'pull',
-  item: change = {},
-  event = 'opened',
-  runs = [],
-  jobs = {},
-  relayChange = {},
-  pullList,
-  signalJob = signal,
-} = {}) {
+function world({ kind = 'pull', item: change = {}, event = 'opened', runs = [], jobs = {} } = {}) {
   const item = {
     number: 7,
     id: 70,
@@ -50,7 +19,7 @@ function world({
     title: 'fix(ui): corrige o botão',
     body: '## Resumo\r\n\r\n- [ ] Rodei os testes\r\n\r\nCorrige #12, como @maintainer pediu.',
     user: { login: 'person', type: 'User' },
-    ...(kind === 'pull' ? { base, head } : {}),
+    ...(kind === 'pull' ? { base: { ref: 'main' } } : {}),
     ...change,
   };
   const state = {
@@ -99,10 +68,7 @@ function world({
         candidates: [
           {
             finishReason: state.finish,
-            content: {
-              role: 'model',
-              parts: [{ text: JSON.stringify(state.answer(prompt)) }],
-            },
+            content: { role: 'model', parts: [{ text: JSON.stringify(state.answer(prompt)) }] },
           },
         ],
       });
@@ -125,18 +91,11 @@ function world({
         default_branch: 'main',
       });
     if (path === `${root}/${route}/7`) return json(state.item);
-    if (path === `${root}/actions/runs/501`) return json({ ...relay, ...relayChange });
-    if (path === `${root}/actions/runs/501/attempts/1/jobs`) return json({ jobs: [signalJob] });
-    if (path === `${root}/pulls`) {
-      assert.equal(u.searchParams.get('head'), 'fork-owner:work');
-      assert.equal(u.searchParams.get('base'), 'main');
-      return json(pullList ?? [state.item]);
-    }
     if (path === `${root}/actions/runs/500`)
       return json({
         id: 500,
         path: state.runConclusionPath,
-        event: state.eventName ?? (kind === 'pull' ? 'workflow_run' : 'issues'),
+        event: state.eventName ?? (kind === 'pull' ? 'pull_request_target' : 'issues'),
         run_attempt: 1,
         status: 'in_progress',
         actor: { login: 'person' },
@@ -146,9 +105,7 @@ function world({
       assert.equal(u.searchParams.get('created'), '>=2026-11-01');
       const page = Number(u.searchParams.get('page')),
         size = Number(u.searchParams.get('per_page'));
-      return json({
-        workflow_runs: runs.slice((page - 1) * size, page * size),
-      });
+      return json({ workflow_runs: runs.slice((page - 1) * size, page * size) });
     }
     const jobsPath = /\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs$/.exec(path);
     if (jobsPath) return json({ jobs: jobs[`${jobsPath[1]}/${jobsPath[2]}`] ?? [] });
@@ -165,17 +122,12 @@ function setup(t, w, change = {}) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const eventPath = join(dir, 'event.json'),
     item = w.kind === 'pull' ? 'pull_request' : 'issue';
-  writeFileSync(
-    eventPath,
-    JSON.stringify(
-      w.kind === 'pull' ? relayEvent : { action: w.event, [item]: { number: 7, id: 70 } },
-    ),
-  );
+  writeFileSync(eventPath, JSON.stringify({ action: w.event, [item]: { number: 7, id: 70 } }));
   const env = {
     GITHUB_EVENT_PATH: eventPath,
     GITHUB_TOKEN: 'synthetic-reader',
     TRANSLATE_REPOSITORY: 'lucasaarch/jian',
-    TRANSLATE_EVENT_NAME: w.kind === 'pull' ? 'workflow_run' : 'issues',
+    TRANSLATE_EVENT_NAME: w.kind === 'pull' ? 'pull_request_target' : 'issues',
     TRANSLATE_REF: 'refs/heads/main',
     TRANSLATE_DEFAULT_BRANCH: 'main',
     TRANSLATE_ACTOR: 'person',
@@ -242,13 +194,8 @@ test('an edited Issue goes through its own route, and no label or comment is tou
 });
 
 test('text already in English costs one answer and writes nothing', async (t) => {
-  const w = world({
-    item: { title: 'fix(ui): the button', body: 'The button fails.' },
-  });
-  w.state.answer = (prompt) => ({
-    ...JSON.parse(prompt),
-    needsTranslation: false,
-  });
+  const w = world({ item: { title: 'fix(ui): the button', body: 'The button fails.' } });
+  w.state.answer = (prompt) => ({ ...JSON.parse(prompt), needsTranslation: false });
   const { inferred, artifact } = await pipeline(t, w);
   assert.deepEqual(inferred, { state: 'refused', reason: 'ALREADY_ENGLISH' });
   assert.throws(() => statSync(join(artifact, 'artifact.json')));
@@ -258,7 +205,7 @@ test('text already in English costs one answer and writes nothing', async (t) =>
 for (const [name, change, expected] of [
   ['an app', { user: { login: 'mia-jian[bot]', type: 'Bot' } }, 'NOT_ELIGIBLE'],
   ['a closed item', { state: 'closed' }, 'NOT_ELIGIBLE'],
-  ['another base', { base: { ref: 'release' } }, 'RELAY_REFUSED'],
+  ['another base', { base: { ref: 'release' } }, 'NOT_ELIGIBLE'],
   ['a possible secret', { body: 'A chave é password: hunter2' }, 'UNSAFE_SOURCE'],
   ['text too large', { body: 'a'.repeat(5000) }, 'TOO_LARGE'],
 ]) {
@@ -334,16 +281,9 @@ test('an edit after the translation was made is never overwritten by it', async 
 
 test('a translation that loses a protected token is refused and writes nothing', async (t) => {
   const w = world();
-  w.state.answer = () => ({
-    title: 'Fixed',
-    body: 'Fixed.',
-    needsTranslation: true,
-  });
+  w.state.answer = () => ({ title: 'Fixed', body: 'Fixed.', needsTranslation: true });
   const { inferred, artifact } = await pipeline(t, w);
-  assert.deepEqual(inferred, {
-    state: 'refused',
-    reason: 'INVALID_TRANSLATION',
-  });
+  assert.deepEqual(inferred, { state: 'refused', reason: 'INVALID_TRANSLATION' });
   assert.throws(() => statSync(join(artifact, 'artifact.json')));
 });
 
@@ -413,10 +353,7 @@ const step = (started, conclusion = 'success') => ({
   conclusion,
 });
 test('generations this hour exhaust the budget, quietly', async (t) => {
-  const runs = Array.from({ length: 10 }, (_, i) => ({
-      id: i + 1,
-      run_attempt: 1,
-    })),
+  const runs = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, run_attempt: 1 })),
     jobs = Object.fromEntries(runs.map((run) => [`${run.id}/1`, [{ steps: [step(NOW - 60000)] }]])),
     w = world({ runs, jobs }),
     { env } = setup(t, w);
@@ -427,10 +364,7 @@ test('generations this hour exhaust the budget, quietly', async (t) => {
 });
 
 test('generations this month exhaust the budget', async (t) => {
-  const runs = Array.from({ length: 100 }, (_, i) => ({
-      id: i + 1,
-      run_attempt: 1,
-    })),
+  const runs = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, run_attempt: 1 })),
     jobs = Object.fromEntries(
       runs.map((run) => [`${run.id}/1`, [{ steps: [step(NOW - 86400000)] }]]),
     ),
@@ -438,17 +372,11 @@ test('generations this month exhaust the budget', async (t) => {
     { env } = setup(t, w);
   assert.equal((await collect(env, w.transport)).reason, 'BUDGET_EXHAUSTED');
   // Reading all of them proves this was the count, and not a history too long to read.
-  assert.equal(
-    w.state.reads.filter((path) => path.endsWith('/jobs') && !path.includes('/501/')).length,
-    100,
-  );
+  assert.equal(w.state.reads.filter((path) => path.endsWith('/jobs')).length, 100);
 });
 
 test('one generation under the month limit still fits', async (t) => {
-  const runs = Array.from({ length: 99 }, (_, i) => ({
-      id: i + 1,
-      run_attempt: 1,
-    })),
+  const runs = Array.from({ length: 99 }, (_, i) => ({ id: i + 1, run_attempt: 1 })),
     jobs = Object.fromEntries(
       runs.map((run) => [`${run.id}/1`, [{ steps: [step(NOW - 86400000)] }]]),
     ),
@@ -469,10 +397,7 @@ test('a month too long to read refuses instead of spending blindly', async (t) =
 });
 
 test('a generation hidden behind a later attempt still counts', async (t) => {
-  const runs = Array.from({ length: 10 }, (_, i) => ({
-      id: i + 1,
-      run_attempt: 2,
-    })),
+  const runs = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, run_attempt: 2 })),
     jobs = Object.fromEntries(
       runs.flatMap((run) => [
         [`${run.id}/1`, [{ steps: [step(NOW - 60000)] }]],
@@ -490,10 +415,7 @@ test('runs refused at the gate, and steps that were skipped, spend no budget', a
       run_attempt: 1,
       conclusion: 'skipped',
     })),
-    idle = Array.from({ length: 20 }, (_, i) => ({
-      id: i + 100,
-      run_attempt: 1,
-    })),
+    idle = Array.from({ length: 20 }, (_, i) => ({ id: i + 100, run_attempt: 1 })),
     jobs = Object.fromEntries(
       idle.map((run) => [`${run.id}/1`, [{ steps: [step(NOW - 60000, 'skipped')] }]]),
     ),
@@ -501,10 +423,7 @@ test('runs refused at the gate, and steps that were skipped, spend no budget', a
     { env } = setup(t, w);
   assert.equal((await collect(env, w.transport)).state, 'ready');
   // The gate's refusals cost no read, so a busy month of bot pull requests stays cheap.
-  assert.equal(
-    w.state.reads.filter((path) => path.endsWith('/jobs') && !path.includes('/501/')).length,
-    idle.length,
-  );
+  assert.equal(w.state.reads.filter((path) => path.endsWith('/jobs')).length, idle.length);
 });
 
 const manualEnv = (change = {}) => ({
@@ -546,7 +465,7 @@ function cli(t, args, fixture, env = {}) {
     summary = join(dir, 'summary');
   writeFileSync(fake, fixture);
   const event = join(dir, 'event.json');
-  writeFileSync(event, JSON.stringify(relayEvent));
+  writeFileSync(event, JSON.stringify({ action: 'opened', pull_request: { number: 7, id: 70 } }));
   const result = spawnSync(process.execPath, [script, ...args], {
     encoding: 'utf8',
     env: {
@@ -557,7 +476,7 @@ function cli(t, args, fixture, env = {}) {
       GITHUB_EVENT_PATH: event,
       GITHUB_TOKEN: 'synthetic-reader',
       TRANSLATE_REPOSITORY: 'lucasaarch/jian',
-      TRANSLATE_EVENT_NAME: 'workflow_run',
+      TRANSLATE_EVENT_NAME: 'pull_request_target',
       TRANSLATE_REF: 'refs/heads/main',
       TRANSLATE_DEFAULT_BRANCH: 'main',
       TRANSLATE_ACTOR: 'person',
@@ -579,10 +498,7 @@ globalThis.fetch = async (url) => {
   const path = new URL(url).pathname.replace('/repos/lucasaarch/jian', '');
   const json = (data) => new Response(JSON.stringify(data));
   if (path === '') return json({ full_name: 'lucasaarch/jian', private: false, visibility: 'public', default_branch: 'main' });
-  if (path === '/actions/runs/500') return json({ id: 500, path: '.github/workflows/translate.yml', event: 'workflow_run', run_attempt: 1, status: 'in_progress', repository: { full_name: 'lucasaarch/jian' } });
-  if (path === '/actions/runs/501') return json(${JSON.stringify(relay)});
-  if (path === '/actions/runs/501/attempts/1/jobs') return json({ jobs: [${JSON.stringify(signal)}] });
-  if (path === '/pulls') return json([${JSON.stringify(item)}]);
+  if (path === '/actions/runs/500') return json({ id: 500, path: '.github/workflows/translate.yml', event: 'pull_request_target', run_attempt: 1, status: 'in_progress', repository: { full_name: 'lucasaarch/jian' } });
   if (path === '/pulls/7') return json(${JSON.stringify(item)});
   if (path.endsWith('/runs')) return json({ workflow_runs: [] });
   return new Response('{}', { status: 404 });
@@ -594,8 +510,7 @@ const openPull = {
   title: 'Falha',
   body: 'Corpo',
   user: { login: 'person', type: 'User' },
-  base,
-  head,
+  base: { ref: 'main' },
 };
 
 test('a refusal ends the step green and says why; nothing about the text reaches the output', (t) => {
@@ -618,48 +533,8 @@ test('an admitted run hands on metadata only', (t) => {
 });
 
 test('something broken ends the step red', (t) => {
-  const result = cli(t, ['collect'], fixture(openPull), {
-    TRANSLATE_REF: 'refs/heads/other',
-  });
+  const result = cli(t, ['collect'], fixture(openPull), { TRANSLATE_REF: 'refs/heads/other' });
   assert.equal(result.status, 1);
   assert.equal(result.output, 'ready=false\n');
   assert.equal(result.summary, 'Translation: CONTEXT_REFUSED\n');
-});
-
-test('refuses a run from another workflow before translating', async (t) => {
-  const w = world({ relayChange: { path: '.github/workflows/ci.yml' } });
-  const { env } = setup(t, w);
-  assert.deepEqual(await collect(env, w.transport), {
-    state: 'refused',
-    reason: 'RELAY_REFUSED',
-  });
-  assert.equal(w.state.generations, 0);
-});
-
-test('refuses a fork signal if the pull request head has moved', async (t) => {
-  const w = world({ item: { head: { ...head, sha: 'b'.repeat(40) } } });
-  const { env } = setup(t, w);
-  assert.deepEqual(await collect(env, w.transport), {
-    state: 'refused',
-    reason: 'RELAY_REFUSED',
-  });
-});
-
-test('a relay whose filtering job was skipped never starts translation', async (t) => {
-  const w = world({ signalJob: { ...signal, conclusion: 'skipped' } });
-  const { env } = setup(t, w);
-  assert.deepEqual(await collect(env, w.transport), {
-    state: 'refused',
-    reason: 'RELAY_REFUSED',
-  });
-  assert.equal(w.state.generations, 0);
-});
-
-test('the same commit on a different fork does not select a pull request', async (t) => {
-  const w = world({ item: { head: { ...head, repo: { id: 11 } } } });
-  const { env } = setup(t, w);
-  assert.deepEqual(await collect(env, w.transport), {
-    state: 'refused',
-    reason: 'RELAY_REFUSED',
-  });
 });

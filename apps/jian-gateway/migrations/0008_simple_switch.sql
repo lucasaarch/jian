@@ -1,2 +1,0 @@
-ALTER TABLE "jian"."conversation_runs" ADD COLUMN "retry_at" timestamp with time zone;--> statement-breakpoint
-ALTER TABLE "jian"."conversation_runs" ADD COLUMN "retry_count" integer DEFAULT 0 NOT NULL;

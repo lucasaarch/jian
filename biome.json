@@ -9,12 +9,18 @@
     "ignoreUnknown": true,
     "includes": [
       "**",
+      "!**/*.md",
+      "!**/*.yaml",
+      "!**/*.yml",
       "!!**/dist",
       "!!**/coverage",
-      "!!**/.worktrees",
       "!**/pnpm-lock.yaml",
-      "!packages/protocol/src/generated",
-      "!apps/jian-gateway/migrations"
+      "!packages/sdk/src/generated.ts",
+      "!apps/gateway/migrations",
+      "!packages/contracts/openapi.json",
+      "!!**/.next",
+      "!!apps/web/out",
+      "!apps/web/next-env.d.ts"
     ]
   },
   "formatter": {
@@ -46,10 +52,52 @@
   },
   "overrides": [
     {
-      "includes": ["apps/jian/**/*.css"],
+      "includes": ["apps/web/**/*.css", "apps/desktop/**/*.css", "packages/ui/**/*.css"],
       "css": {
         "parser": {
           "tailwindDirectives": true
+        }
+      }
+    },
+    {
+      "includes": ["apps/gateway/**"],
+      "linter": {
+        "domains": {
+          "react": "none"
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/gateway/src/artifacts/export.ts",
+        "apps/gateway/tests/artifact-frames.test.ts",
+        "packages/browser-core/src/index.js"
+      ],
+      "linter": {
+        "rules": {
+          "performance": {
+            "useDomNodeTextContent": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/ui/src/styles/conversations.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/ui/src/**/*.test.tsx", "packages/ui/src/platform/navigation.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noComponentHookFactories": "off"
+          }
         }
       }
     }

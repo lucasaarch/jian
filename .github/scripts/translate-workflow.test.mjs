@@ -6,7 +6,6 @@ import test from 'node:test';
 
 const root = resolve(import.meta.dirname, '../..');
 const source = readFileSync(join(root, '.github/workflows/translate.yml'), 'utf8');
-const signal = readFileSync(join(root, '.github/workflows/translate-pr-signal.yml'), 'utf8');
 const scripts = ['translate-core.mjs', 'translate-run.mjs', 'translate-config.json'];
 const digest = (file) =>
   createHash('sha256')
@@ -24,15 +23,9 @@ const job = (name) => {
 test('it runs on an edited Issue and on an opened or edited pull request, and on nothing else', () => {
   assert.match(
     source,
-    /^on:\n {2}issues:\n {4}types: \[edited\]\n {2}workflow_run:\n {4}workflows: \[Translate PR Signal\]\n {4}types: \[completed\]\n {2}workflow_dispatch:/m,
+    /^on:\n {2}issues:\n {4}types: \[edited\]\n {2}pull_request_target:\n {4}branches: \[main\]\n {4}types: \[opened, edited\]\n {2}workflow_dispatch:/m,
   );
-  assert.doesNotMatch(source, /^ {2}(?:pull_request(?:_target)?|issue_comment|push):/m);
-  assert.match(
-    signal,
-    /^on:\n {2}pull_request:\n {4}branches: \[main\]\n {4}types: \[opened, edited\]/m,
-  );
-  assert.match(signal, /^permissions: \{\}$/m);
-  assert.doesNotMatch(signal, /^\s*(?:uses|env):|secrets\.[A-Z_]/m);
+  assert.doesNotMatch(source, /^ {2}(?:pull_request|issue_comment|push):/m);
   assert.match(source, /dry_run:[\s\S]*?type: boolean\n {8}default: true/);
 });
 
@@ -43,19 +36,15 @@ test('the gate admits only people, and an edit only when the title or body chang
   assert.match(gate, /github\.run_attempt == 1/);
   assert.match(
     gate,
-    /github\.event\.workflow_run\.event == 'pull_request'.*github\.event\.workflow_run\.conclusion == 'success'/,
-  );
-  assert.match(
-    gate,
     /github\.event\.issue\.user\.type == 'User' && github\.event\.sender\.type == 'User' && \(github\.event\.changes\.title \|\| github\.event\.changes\.body\)/,
   );
   assert.match(
-    signal,
+    gate,
     /github\.event\.pull_request\.user\.type == 'User' && github\.event\.sender\.type == 'User' && \(github\.event\.action == 'opened' \|\| github\.event\.changes\.title \|\| github\.event\.changes\.body\)/,
   );
 });
 
-test('trusted translation never touches the pull request code or expands what its author wrote', () => {
+test('pull_request_target never touches the pull request code or expands what its author wrote', () => {
   const checkouts = source.match(/actions\/checkout@[^\n]*\n {8}with:\n {10}ref: [^\n]+/g);
   assert.equal(checkouts.length, 2);
   for (const checkout of checkouts)

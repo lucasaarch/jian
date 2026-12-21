@@ -27,4 +27,4 @@ We will acknowledge reports as soon as practical, investigate them, and coordina
 
 ## Scope
 
-This policy covers the Jian desktop app, gateway, and repository. For vulnerabilities in third-party dependencies, report through the dependency's own security process as well and include the advisory reference when notifying Jian.
+This policy covers the Jian repository, its published container image, and the software maintained here. For vulnerabilities in third-party dependencies, report through the dependency's own security process as well and include the advisory reference when notifying Jian.

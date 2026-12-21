@@ -1,1 +1,0 @@
-ALTER TABLE "jian"."conversation_run_settings" ADD COLUMN "force_context_compaction" boolean DEFAULT false NOT NULL;

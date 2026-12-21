@@ -1,1 +1,0 @@
-ALTER TABLE "jian"."gateway_change_events" ADD COLUMN "focus_artifact" boolean DEFAULT false NOT NULL;
