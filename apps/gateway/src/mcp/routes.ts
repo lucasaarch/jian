@@ -22,9 +22,9 @@ const page = (title: string, detail: string) =>
   `<body style="font-family:system-ui;padding:3rem"><h1>${title}</h1><p>${detail}</p>`;
 
 export function registerMcpRoutes(app: FastifyInstance, deps: McpRouteServices): void {
-  app.get('/v1/mcp-servers', async () => deps.mcp.list());
+  app.get('/v1/mcp-servers', async () => deps.mcp.listCatalog());
 
-  app.put('/v1/mcp-servers', async (request) => deps.mcp.replace(request.body));
+  app.put('/v1/mcp-servers', async (request) => deps.mcp.replace(request.body, true));
 
   app.post('/v1/mcp-servers/check', async (request) =>
     deps.mcp.checkDraft(request.body, deps.fetcher, deps.mcpLogins),

@@ -6,6 +6,11 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT_DIR="${1:-$HERE/bin/linux}"
+case "${2:-all}" in
+  all) ARCHES=(x64 arm64) ;;
+  x64|arm64) ARCHES=("$2") ;;
+  *) echo "Usage: $0 [output-directory] [x64|arm64|all]" >&2; exit 1 ;;
+esac
 
 if ! command -v rustup >/dev/null; then
   echo "build-linux.sh needs rustup (https://rustup.rs)." >&2
@@ -15,25 +20,20 @@ fi
 # musl, linked statically: the binary needs no libc, libX11 or libxcb from the distro it runs
 # on. Every dependency is pure Rust, so nothing needs a C cross compiler, and rust-lld, which
 # ships with every rustup toolchain, links both targets from any host.
-TARGETS=(x86_64-unknown-linux-musl aarch64-unknown-linux-musl)
-rustup target add "${TARGETS[@]}" >/dev/null
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
-
-for target in "${TARGETS[@]}"; do
-  cargo build --release --locked --manifest-path "$HERE/Cargo.toml" --target "$target"
-done
 
 TARGET_DIR="$(cargo metadata --format-version 1 --no-deps --manifest-path "$HERE/Cargo.toml" \
   | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
 mkdir -p "$OUT_DIR"
-# The release profile strips symbols already; the copy only renames to Node's CPU names.
-install -m 755 "$TARGET_DIR/x86_64-unknown-linux-musl/release/computer-helper" \
-  "$OUT_DIR/computer-helper-x64"
-install -m 755 "$TARGET_DIR/aarch64-unknown-linux-musl/release/computer-helper" \
-  "$OUT_DIR/computer-helper-arm64"
 
-echo "Built Linux helpers in $OUT_DIR"
-if command -v file >/dev/null; then
-  file "$OUT_DIR/computer-helper-x64" "$OUT_DIR/computer-helper-arm64"
-fi
+for arch in "${ARCHES[@]}"; do
+  case "$arch" in
+    x64) target=x86_64-unknown-linux-musl ;;
+    arm64) target=aarch64-unknown-linux-musl ;;
+  esac
+  rustup target add "$target" >/dev/null
+  cargo build --release --locked --manifest-path "$HERE/Cargo.toml" --target "$target"
+  install -m 755 "$TARGET_DIR/$target/release/computer-helper" "$OUT_DIR/computer-helper-$arch"
+  echo "Built Linux $arch helper: $OUT_DIR/computer-helper-$arch"
+done

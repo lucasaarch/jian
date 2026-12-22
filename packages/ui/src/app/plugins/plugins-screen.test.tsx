@@ -141,26 +141,26 @@ const search = async (text: string) => {
 
 const tickets = { name: 'harbor_tickets', transport: 'http', url: 'https://tickets.example.test' };
 
-it('marks what Jian provides as verified, and a server the owner added as custom', async () => {
+it('lists only the eight supported connectors even with a saved custom server', async () => {
   read.githubIntegration.mockResolvedValue({ ...none, callbackUrl: githubCallback });
+  read.xIntegration.mockResolvedValue({ ...none, callbackUrl: xCallback });
   read.mcpServers.mockResolvedValue([tickets]);
 
   await show();
   await press('Connectors', host);
 
-  const github = row('GitHub');
-  expect(github?.querySelector('[aria-label="Verified"]')).not.toBeNull();
-  expect(github?.textContent).toContain('Connector · By GitHub');
-  expect(github?.textContent).not.toContain('Connected');
-  // A catalog entry says who makes the service, which is not always its name.
-  expect(row('Trello')?.textContent).toContain('Connector · By Atlassian');
-
-  const custom = row('harbor_tickets');
-  expect(custom?.querySelector('[aria-label="Verified"]')).toBeNull();
-  expect(custom?.textContent).toContain('Connector · Custom');
-  expect(custom?.textContent).toContain('https://tickets.example.test');
-  expect(names('Connected')).toEqual(['harbor_tickets']);
-  expect(names('Available')).toContain('GitHub');
+  expect(names('Available').sort()).toEqual([
+    'ClickUp',
+    'ElevenLabs',
+    'GitHub',
+    'HeyGen',
+    'Higgsfield',
+    'Linear',
+    'Notion',
+    'X',
+  ]);
+  expect(row('GitHub')?.querySelector('[aria-label="Verified"]')).not.toBeNull();
+  expect(names('Connected')).toEqual([]);
 });
 
 it("counts a server saved at an app's address as that app, never as a custom connector", async () => {
@@ -184,7 +184,7 @@ it("counts a server saved at an app's address as that app, never as a custom con
   await show();
   await press('Connectors', host);
 
-  expect(names('Connected').sort()).toEqual(['AWS', 'Atlassian', 'Notion']);
+  expect(names('Connected')).toEqual(['Notion']);
   expect(names()).not.toContain('docs');
   expect(names()).not.toContain('atlassian');
   expect(names()).not.toContain('aws_prod');
@@ -196,26 +196,14 @@ it("counts a server saved at an app's address as that app, never as a custom con
   expect(dialogs()).toEqual([]);
 });
 
-it('shows a few connectors on All, the connected first, and the rest behind Show all', async () => {
+it('lists connected apps first on All', async () => {
   read.mcpServers.mockResolvedValue([
-    { name: 'stripe', transport: 'http', url: 'https://mcp.stripe.com', auth: 'oauth' },
+    { name: 'notion', transport: 'http', url: 'https://mcp.notion.com/mcp', auth: 'oauth' },
   ]);
-
   await show();
-
-  // Stripe is far down the catalog; connected, it leads.
-  expect(names('Connectors')).toHaveLength(8);
-  expect(names()[0]).toBe('Stripe');
-  expect(row('Stripe')?.textContent).toContain('Connected');
-
-  await press('Show all', host);
-  expect(names('Connected')).toEqual(['Stripe']);
-  expect(names('Available').length).toBeGreaterThan(8);
-  expect(button('Show all', host)).toBeUndefined();
-
-  await press('Skills', host);
-  expect(rows()).toEqual([]);
-  expect(host.textContent).toContain('No skills yet.');
+  expect(names('Connectors')).toHaveLength(6);
+  expect(names()[0]).toBe('Notion');
+  expect(row('Notion')?.textContent).toContain('Connected');
 });
 
 it('lists only the connectors this gateway can finish connecting', async () => {
@@ -248,9 +236,6 @@ it('narrows the connectors by search alone, with no filter of their own', async 
   // By what a connector gives, not only its name; a search is not cut to the first few.
   await search('pull requests');
   expect(names()).toEqual(['GitHub']);
-  // A custom connector by where it is, which is what its row says of it.
-  await search('tickets.example');
-  expect(names()).toEqual(['harbor_tickets']);
   await search('nothing like this');
   expect(names()).toEqual([]);
   expect(host.textContent).toContain('No plugin matches.');
@@ -271,7 +256,7 @@ it('opens the Connectors tab an address names', async () => {
 
   await show();
 
-  expect(names('Available').length).toBeGreaterThan(8);
+  expect(names('Available')).toHaveLength(6);
 });
 
 it('keeps the skills readable when the connectors could not be read', async () => {
@@ -285,43 +270,12 @@ it('keeps the skills readable when the connectors could not be read', async () =
   expect(host.textContent).toContain('No skills yet.');
 });
 
-it('adds a custom connector from Add, at the end of the list the gateway keeps', async () => {
-  const linear = { name: 'linear', transport: 'http', url: 'https://mcp.linear.app/mcp' };
-  read.mcpServers.mockResolvedValue([tickets, linear]);
-
+it('keeps skill actions in the Add menu', async () => {
   await show();
-  expect(dialogs()).toEqual([]);
   await press('Add', host);
-  await press('Custom connector');
-
-  const form = await vi.waitFor(() => {
-    const found = document.querySelector('[role="dialog"] form');
-    if (!found) throw new Error('no form');
-    return found;
-  });
-  const [name, url] = [...form.querySelectorAll('input')];
-  if (!name || !url) throw new Error('no fields');
-  await type(name, 'lantern_notes');
-  await type(url, 'https://notes.example.test/mcp');
-  await act(async () =>
-    document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')?.click(),
-  );
-
-  expect(api.replaceMcpServers).toHaveBeenCalledWith([
-    tickets,
-    linear,
-    {
-      name: 'lantern_notes',
-      transport: 'http',
-      auth: 'none',
-      url: 'https://notes.example.test/mcp',
-      headers: [],
-      args: [],
-      env: [],
-    },
-  ]);
-  // And on to the page of the server just added, opened from All.
-  expect(address.push).toHaveBeenCalledWith('/agents/a1/plugins/connectors/custom%3Alantern_notes');
+  expect(button('Create skill')).toBeDefined();
+  expect(button('Import skill')).toBeDefined();
+  expect(button('Custom connector')).toBeUndefined();
 });
 
 it('says on its row that GitHub is connected, and leads the list with it', async () => {

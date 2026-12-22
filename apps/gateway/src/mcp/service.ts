@@ -22,6 +22,9 @@ import { GATEWAY_SCOPE, type GatewayVault } from '../security/gateway-vault.js';
 import type { Queryable, Store } from '../storage/database.js';
 import { listMcpServers, replaceMcpServers } from './repository.js';
 
+const inCatalog = (server: { transport?: string; url?: string | undefined }) =>
+  server.transport === 'http' && mcpAppOf(server.url) !== undefined;
+
 /** One value on its way to the vault, still carrying which server and which slot it came from. */
 type TypedMcpValue = { server: string; kind: 'header' | 'env'; name: string; value: string };
 
@@ -87,6 +90,10 @@ export class McpServers {
     return listMcpServers(reader);
   }
 
+  async listCatalog(): Promise<McpServer[]> {
+    return (await this.list()).filter(inCatalog);
+  }
+
   async server(name: string): Promise<McpServer> {
     const server = (await this.list()).find((item) => item.name === name);
 
@@ -100,11 +107,19 @@ export class McpServers {
    * server is edited without retyping a credential the panel cannot show; a server or a header
    * that leaves the list takes its secrets with it.
    */
-  async replace(input: unknown): Promise<McpServer[]> {
+  async replace(input: unknown, catalogOnly = false): Promise<McpServer[]> {
     const { servers } = mcpServerListInputSchema.parse(input);
+
+    if (catalogOnly && servers.some((server) => !inCatalog(server))) {
+      throw new GatewayError(400, 'Select a connector from the Jian catalog');
+    }
 
     return this.store.transaction(GATEWAY_SCOPE, async (tx) => {
       const previous = await this.list(tx);
+      const retired = catalogOnly ? previous.filter((server) => !inCatalog(server)) : [];
+      if (retired.some((server) => servers.some((next) => next.name === server.name))) {
+        throw new GatewayError(409, 'The connector name belongs to a saved connection');
+      }
       const { stored, values, oauthSecrets } = stripMcpValues(servers);
 
       for (const { server, kind, name, value } of values) {
@@ -120,12 +135,12 @@ export class McpServers {
       }
 
       for (const stale of previous) {
-        if (!stored.some((server) => server.name === stale.name)) {
+        if (!retired.includes(stale) && !stored.some((server) => server.name === stale.name)) {
           await this.discardValues(stale, tx);
         }
       }
 
-      await replaceMcpServers(tx, stored, new Date(this.clock()));
+      await replaceMcpServers(tx, [...stored, ...retired], new Date(this.clock()));
 
       return stored;
     });

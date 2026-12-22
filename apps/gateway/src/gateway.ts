@@ -228,16 +228,20 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
   // socket a worker still holds open has to be told, not just left to find out from a missing row.
   services.profiles.useBeforeDelete((profileId, tx) => channels.revokeAll(profileId, tx));
 
-  const runtime = new AgentRuntime(services, undefined, {
-    gatewayVault,
-    github,
-    x: new XTools(x, new XClient(xTokens, outbound.fetch), services.media, store),
-    ...(mcpLogins ? { mcpOAuth: mcpLogins.provider } : {}),
-    codexLogin,
-    outbound,
-    pulls: services.pulls,
-    storeArtifact: (run, toolName, output) => coordination.storeArtifact(run, toolName, output),
-  });
+  const runtime = new AgentRuntime(
+    { ...services, mcp: { list: () => services.mcp.listCatalog() } },
+    undefined,
+    {
+      gatewayVault,
+      github,
+      x: new XTools(x, new XClient(xTokens, outbound.fetch), services.media, store),
+      ...(mcpLogins ? { mcpOAuth: mcpLogins.provider } : {}),
+      codexLogin,
+      outbound,
+      pulls: services.pulls,
+      storeArtifact: (run, toolName, output) => coordination.storeArtifact(run, toolName, output),
+    },
+  );
   services.runs.useCancellation((id) => runtime.cancel(id));
 
   const queue =

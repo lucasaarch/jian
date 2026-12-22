@@ -2,7 +2,7 @@
 
 import { Menu } from '@base-ui/react/menu';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Cable, ChevronDown, Download, PenLine } from 'lucide-react';
+import { ArrowRight, ChevronDown, Download, PenLine } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { filterSkills } from '../../components/skills/skill-items';
 import { SKILL_LIMIT } from '../../components/skills/skill-list';
@@ -27,14 +27,7 @@ import { useProfileId } from '../../lib/workspace';
 import { usePathname, useRouter, useSearchParams } from '../../platform/navigation';
 import { returnedConnector } from '../web-addresses';
 import { ConnectorIcon } from './connector-icon';
-import {
-  type Connector,
-  connectorMeta,
-  connectorsOf,
-  isVerified,
-  narrowConnectors,
-} from './connectors';
-import { AddConnector } from './custom-connector';
+import { type Connector, connectorMeta, connectorsOf, narrowConnectors } from './connectors';
 import { type PluginItem, PluginList, PluginSection } from './plugin-list';
 import { SkillOverlays, usePluginSkills } from './plugin-skills';
 import { SkillsTab, skillRow } from './skills-tab';
@@ -56,7 +49,7 @@ const rowOf = (connector: Connector): PluginItem => ({
   id: connector.id,
   icon: <ConnectorIcon connector={connector} />,
   name: connector.name,
-  verified: isVerified(connector),
+  verified: true,
   description: connector.description,
   meta: connectorMeta(connector),
   ...(connector.connected ? { status: 'Connected' } : {}),
@@ -73,8 +66,7 @@ function ShowAll({ onClick }: { onClick: () => void }) {
 }
 
 /**
- * What the agents can be given, in place of the chat: the connectors, which are Jian's own apps
- * and the MCP servers the owner adds by hand, and the skills, written here, by an agent, or
+ * What the agents can be given, in place of the chat: the connectors and the skills, written here, by an agent, or
  * imported, beside the ones built into Jian. A page of the kit's one anatomy: a search narrows
  * the rows and the tabs choose the kind, the only two ways to narrow it, and a row opens the
  * page of what it names. Both belong to the installation, so every agent shows the same; the page goes with
@@ -94,7 +86,6 @@ export function PluginsScreen() {
   const asked = params.get('tab');
   const [tab, setTab] = useState<Tab>(isTab(asked) ? asked : 'all');
   const [query, setQuery] = useState('');
-  const [adding, setAdding] = useState(false);
 
   // An address that names a tab opens it, also when the screen is already up.
   useEffect(() => {
@@ -170,14 +161,6 @@ export function PluginsScreen() {
               <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
                 <Menu.Popup className={menuPopup}>
                   <MenuEntry
-                    icon={<Cable size={14} />}
-                    // Its form is written into the saved servers, so it waits for them.
-                    disabled={!connectorsReady}
-                    onClick={() => setAdding(true)}
-                  >
-                    Custom connector
-                  </MenuEntry>
-                  <MenuEntry
                     icon={<PenLine size={14} />}
                     disabled={skills.full}
                     onClick={skills.create}
@@ -233,15 +216,8 @@ export function PluginsScreen() {
         ) : (
           <>
             {shown.length > 0 && (
-              <PluginSection
-                title="Connectors"
-                action={
-                  shown.length > few(shown).length && (
-                    <ShowAll onClick={() => choose('connectors')} />
-                  )
-                }
-              >
-                <PluginList label="Connectors" items={few(shown).map(rowOf)} onOpen={show} />
+              <PluginSection title="Connectors">
+                <PluginList label="Connectors" items={shown.map(rowOf)} onOpen={show} />
               </PluginSection>
             )}
             {(shownSkills.length > 0 || skillsFailed) && (
@@ -266,14 +242,6 @@ export function PluginsScreen() {
           </>
         )}
       </PageBody>
-      {connectorsReady && (
-        <AddConnector
-          open={adding}
-          onOpenChange={setAdding}
-          // Saved, it has a page of its own, which is where it is read and changed from now on.
-          onAdded={(name) => show(`custom:${name}`)}
-        />
-      )}
       <SkillOverlays {...skills.overlays} />
     </div>
   );

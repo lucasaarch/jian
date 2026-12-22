@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { GatewayError } from '../core/errors.js';
-import type { McpServerReader } from '../mcp/port.js';
+import type { McpServers } from '../mcp/service.js';
 import type { SkillLibrary } from './library.js';
 import type { Skills } from './service.js';
 
@@ -8,7 +8,7 @@ type SkillRouteServices = {
   /** Absent in a gateway built without an outbound client; import is then refused. */
   skills?: Skills;
   skillLibrary: SkillLibrary;
-  mcp: McpServerReader;
+  mcp: Pick<McpServers, 'listCatalog'>;
 };
 
 type SkillParams = { name: string };
@@ -58,5 +58,5 @@ export function registerSkillRoutes(app: FastifyInstance, deps: SkillRouteServic
   // The instructions travel with the list: the owner cannot edit a built-in, so reading it is
   // the only way to know what their agents were told. Listed against the installation's
   // servers: what a run lends itself, such as GitHub's, is not shown here.
-  app.get('/v1/built-in-skills', async () => library.builtin(await deps.mcp.list()));
+  app.get('/v1/built-in-skills', async () => library.builtin(await deps.mcp.listCatalog()));
 }

@@ -41,12 +41,11 @@ In the main sidebar, in place of the chat: what every agent is given, in tabs, w
 - **Connectors**: the apps and MCP servers every agent reaches, each on its own page, where it
   is connected and changed. Jian's catalog ones are marked verified. GitHub and X are Jian's
   own, with accounts to connect; one this gateway cannot offer, as one with no
-  \`JIAN_PUBLIC_URL\`, is not listed. The others, such as Linear, Notion, Stripe and Supabase,
-  are each service's own MCP server: Connect saves it and opens its sign-in. Its page lists its
+  \`JIAN_PUBLIC_URL\`, is not listed. Linear, ClickUp, Notion, ElevenLabs, HeyGen and Higgsfield
+  each use the service's own MCP server: Connect saves it and opens its sign-in. Its page lists its
   accounts, each an MCP server named after the account that signed in ("linear_octo"), or
   numbered ("linear_2") when the service cannot say who, with Sign in, Rename, Remove and Add
-  account; its tools cannot be switched off. A custom one is an MCP server the owner adds, with
-  Edit, a connection test, sign-in and tool switches.
+  account.
 - **Skills**: one library shared by every agent. The built-in ones are Jian's, marked verified;
   the others, up to 60, were written by the owner or an agent, or imported from GitHub, as each
   row says. Add creates or imports one. A skill opens on its own page: instructions, source,
