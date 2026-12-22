@@ -5,12 +5,13 @@
  * blocker — which is why the dialog still shows both.
  */
 export async function handOff(login: { verificationUrl?: string; userCode?: string }) {
-  const copied = login.userCode
-    ? await navigator.clipboard.writeText(login.userCode).then(
-        () => true,
-        () => false,
-      )
-    : false;
+  const copied =
+    login.userCode && navigator.clipboard
+      ? await navigator.clipboard.writeText(login.userCode).then(
+          () => true,
+          () => false,
+        )
+      : false;
 
   if (login.verificationUrl) window.open(login.verificationUrl, '_blank', 'noopener,noreferrer');
 

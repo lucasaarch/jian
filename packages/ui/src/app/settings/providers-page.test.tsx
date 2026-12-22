@@ -272,3 +272,20 @@ it('moves a Jev switch at once, and puts it back when the gateway refuses', asyn
   await act(async () => refuse(new Error('Jev did not answer.')));
   expect(learning()?.getAttribute('aria-checked')).toBe('true');
 });
+
+it('opens ChatGPT device sign-in when the clipboard is unavailable', async () => {
+  const { handOff } = await import('../../components/providers/codex-login');
+  const clipboard = vi
+    .spyOn(navigator, 'clipboard', 'get')
+    .mockReturnValue(undefined as unknown as Clipboard);
+  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  const verificationUrl = 'https://auth.openai.com/codex/device';
+
+  try {
+    await expect(handOff({ verificationUrl, userCode: 'ABCD-1234' })).resolves.toBe(false);
+    expect(open).toHaveBeenCalledWith(verificationUrl, '_blank', 'noopener,noreferrer');
+  } finally {
+    clipboard.mockRestore();
+    open.mockRestore();
+  }
+});

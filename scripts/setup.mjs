@@ -17,7 +17,7 @@ JIAN_TIME_ZONE=
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
 ANTHROPIC_API_TOKEN=
-GEMINI_API_TOKEN=
+GEMINI_API_KEY=
 `;
 try {
   await writeFile(new URL('../.env', import.meta.url), contents, { mode: 0o600, flag: 'wx' });

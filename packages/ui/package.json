@@ -35,6 +35,7 @@
     "simple-icons": "16.41.0",
     "sonner": "^2.0.8",
     "thinking-orbs": "0.3.2",
+    "three": "^0.187.0",
     "zustand": "^5.1.0"
   },
   "peerDependencies": {
@@ -45,6 +46,7 @@
     "@types/canvas-confetti": "1.9.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.187.0",
     "happy-dom": "^21.0.4",
     "knip": "^6.57.0",
     "react": "19.3.1",

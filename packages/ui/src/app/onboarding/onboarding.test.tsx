@@ -3,6 +3,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NewProfile, Profile, Provider } from '../../lib/api';
+import { decodeBot } from '../../lib/bot/descriptor';
 import { keys } from '../../lib/query/keys';
 import { useOnboarding } from '../../lib/stores/onboarding';
 import { memoryNavigation } from '../../platform/navigation';
@@ -10,10 +11,13 @@ import { profile } from '../../test/fixtures';
 import { ChatsApp } from '../chats';
 import { GeneralSettings } from '../general-settings';
 
+vi.mock('../../components/avatar/BotAvatar', () => ({ BotAvatar: () => null }));
+
 // Browser motion is exercised in the showcase; happy-dom cannot cancel native animations.
 vi.mock('motion/react', () => ({
   LayoutGroup: ({ children }: { children: ReactNode }) => children,
   useIsPresent: () => true,
+  useReducedMotion: () => true,
   AnimatePresence: ({ children }: { children: ReactNode }) => children,
   motion: {
     h1: ({ children, className }: { children: ReactNode; className: string }) => (
@@ -129,7 +133,6 @@ afterEach(() => {
 async function mount(
   cache = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }),
   extra?: ReactNode,
-  welcomes = false,
 ) {
   const node = document.createElement('div');
   document.body.append(node);
@@ -141,7 +144,7 @@ async function mount(
   await act(async () => {
     root.render(
       <QueryClientProvider client={cache}>
-        <ChatsApp welcomes={welcomes} />
+        <ChatsApp />
         {extra}
       </QueryClientProvider>,
     );
@@ -171,7 +174,10 @@ async function type(label: string, value: string) {
   const element = [...document.querySelectorAll('label')].find(
     (item) => item.textContent === label,
   );
-  const input = document.getElementById(element?.htmlFor ?? '') as HTMLInputElement;
+  const input = (document.getElementById(element?.htmlFor ?? '') ??
+    [...document.querySelectorAll('input')].find(
+      (item) => item.getAttribute('aria-label') === label,
+    )) as HTMLInputElement;
   expect(input).toBeTruthy();
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
@@ -180,27 +186,12 @@ async function type(label: string, value: string) {
 }
 async function shape() {
   await press('Meet your agent');
-  await type('Name', 'Mira');
-  await press('Research partner');
+  await press('Continue');
+  await type('Agent name', 'Mira');
 }
 
-it('shows Welcome on the first visit even with an existing agent, then remembers completion', async () => {
+it('opens the workspace on first visit when the gateway already has an agent', async () => {
   agents = [profile];
-  providers = [provider];
-  const first = await mount();
-  expect(document.querySelector('[aria-label="Welcome to Jian"]')).not.toBeNull();
-  await press('Meet your agent');
-  await press(`Continue with ${profile.name}`);
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 550)));
-  await settle();
-  expect(agents).toEqual([profile]);
-  first.unmount();
-  // Rehydration represents a new app launch, with only the completed preference persisted.
-  const stored = localStorage.getItem('jian-onboarding');
-  expect(JSON.parse(stored ?? '{}').state.completed).toBe(true);
-  useOnboarding.setState({ completed: false });
-  localStorage.setItem('jian-onboarding', stored ?? '');
-  await useOnboarding.persist.rehydrate();
   await mount();
   expect(document.querySelector('[aria-label="Welcome to Jian"]')).toBeNull();
   expect(document.body.textContent).toContain('First conversation');
@@ -235,6 +226,7 @@ it('requires a connected provider and reuses the provider connection request', a
   await mount();
   await press('Meet your agent');
   expect(document.body.textContent).toContain('Give it a mind.');
+  expect(document.body.textContent).not.toContain('Back');
   expect(
     [...document.querySelectorAll('button')].find((item) => item.textContent?.trim() === 'Continue')
       ?.disabled,
@@ -248,8 +240,9 @@ it('requires a connected provider and reuses the provider connection request', a
     secret: 'synthetic-api-key',
     credential: 'key',
   });
+  expect(document.body.textContent).toContain('Give it a mind.');
   await press('Continue');
-  expect(document.body.textContent).toContain('Make it yours.');
+  expect(document.body.textContent).toContain('Your agent');
 });
 
 it('resumes from gateway providers after leaving, even with a persisted empty cache', async () => {
@@ -264,8 +257,9 @@ it('resumes from gateway providers after leaving, even with a persisted empty ca
   cache.setQueryData(keys.providers, []);
   await mount(cache);
   await press('Meet your agent');
-  expect(document.body.textContent).toContain('Make it yours.');
-  expect(document.body.textContent).not.toContain('Give it a mind.');
+  expect(document.body.textContent).toContain('Give it a mind.');
+  await press('Continue');
+  expect(document.body.textContent).toContain('Your agent');
 });
 
 it('does not treat a revoked provider as connected', async () => {
@@ -284,9 +278,13 @@ for (const mode of ['local', 'server'] as const) {
     await press('Create agent');
     expect(api.createProfile).toHaveBeenCalledWith({
       name: 'Mira',
-      summary: 'From open questions to clear understanding.',
-      instructions: expect.stringContaining('Distinguish facts from assumptions'),
-      avatar: null,
+      instructions: 'Help the user with their requests.',
+      avatar: expect.stringMatching(/^data:image\/png;base64,/),
+    });
+    expect(decodeBot(api.createProfile.mock.calls[0]?.[0].avatar)).toMatchObject({
+      shape: 'orb',
+      color: 'pearl',
+      eyes: 'pill',
     });
     if (mode === 'server') {
       expect(document.body.textContent).toContain('Take the conversation with you.');
@@ -305,13 +303,11 @@ for (const mode of ['local', 'server'] as const) {
   });
 }
 
-it('retains the draft on Back and allows a failed creation to be retried', async () => {
+it('retains the draft after failed creation so it can be retried', async () => {
   providers = [provider];
   await mount();
   await shape();
-  await press('Back');
-  await press('Meet your agent');
-  expect(document.querySelector<HTMLInputElement>('input[placeholder="Mira"]')?.value).toBe('Mira');
+  expect(document.body.textContent).not.toContain('Back');
   api.createProfile.mockRejectedValueOnce(new Error('Gateway unavailable'));
   await press('Create agent');
   expect(document.body.textContent).toContain('Gateway unavailable');
@@ -338,7 +334,7 @@ it('completes with reduced motion without waiting for an animation callback', as
   expect(document.body.textContent).toContain('First conversation');
 });
 
-it('resumes unfinished onboarding with the saved agent after leaving optional setup', async () => {
+it('opens the saved agent directly after leaving optional setup', async () => {
   providers = [provider];
   api.health.mockResolvedValue({ status: 'ok', mode: 'server', version: '1.0.0' });
   const first = await mount();
@@ -347,10 +343,6 @@ it('resumes unfinished onboarding with the saved agent after leaving optional se
   expect(document.body.textContent).toContain('Take the conversation with you.');
   first.unmount();
   await mount();
-  await press('Meet your agent');
-  await press('Continue with Mira');
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 550)));
-  await settle();
   expect(document.querySelector('[aria-label="Welcome to Jian"]')).toBeNull();
   expect(document.body.textContent).toContain('First conversation');
   expect(agents.map((agent) => agent.name)).toEqual(['Mira']);
@@ -373,7 +365,6 @@ it('keeps a created agent when opening its chat fails and retries only the hando
 });
 
 const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
-const welcomeLasts = 1_900;
 
 it('holds the mark until the agents are known, without drawing the app behind it', async () => {
   useOnboarding.setState({ completed: true });
@@ -398,54 +389,12 @@ it('gives up the mark when the gateway never answers, for the way to another', a
   expect(document.body.textContent).toContain('Conversations');
 });
 
-it('greets on launch, lands on a new chat, and does not greet again in that window', async () => {
-  useOnboarding.setState({ completed: true });
+it('keeps the chat requested at launch when an agent already exists', async () => {
   agents = [profile];
-  memoryNavigation.go(`/agents/${profile.id}/sessions/earlier`);
-  const first = await mount(undefined, undefined, true);
-  expect(document.body.textContent).toContain('Welcome back.');
-  expect(document.body.textContent).toContain(`${profile.name} has been waiting for you.`);
-
-  await wait(welcomeLasts);
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions?new&arriving`);
-  expect(document.body.textContent).toContain('First conversation');
-
-  first.unmount();
-  await mount(undefined, undefined, true);
-  expect(document.body.textContent).not.toContain('Welcome back.');
-});
-
-it('keeps a place asked for while the welcome played', async () => {
-  useOnboarding.setState({ completed: true });
-  agents = [profile];
-  memoryNavigation.go(`/agents/${profile.id}/sessions`);
-  await mount(undefined, undefined, true);
-
-  await act(async () => memoryNavigation.go(`/agents/${profile.id}/sessions/from-a-notification`));
-  await wait(welcomeLasts);
-
+  memoryNavigation.go(`/agents/${profile.id}/sessions/from-a-notification`);
+  await mount();
   expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions/from-a-notification`);
-  expect(document.body.textContent).toContain('First conversation');
-});
-
-it('does not let a chat that cannot be read hold the welcome', async () => {
-  useOnboarding.setState({ completed: true });
-  agents = [profile];
-  api.activities.mockRejectedValue(new Error('Gateway unavailable'));
-  await mount(undefined, undefined, true);
-
-  await wait(welcomeLasts);
-
-  expect(document.body.textContent).not.toContain('Welcome back.');
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions?new&arriving`);
-});
-
-it('does not greet an owner with no agent, nor after they create their first', async () => {
-  useOnboarding.setState({ completed: true });
-  await mount(undefined, undefined, true);
-
-  expect(document.body.textContent).not.toContain('Welcome back.');
-  expect(document.body.textContent).toContain('A place for your next agent');
+  expect(document.querySelector('[aria-label="Welcome to Jian"]')).toBeNull();
 });
 
 it('makes another agent in the identity scene, skipping what only a first run asks', async () => {
@@ -458,10 +407,9 @@ it('makes another agent in the identity scene, skipping what only a first run as
 
   await act(async () => useOnboarding.getState().create());
   await settle();
-  expect(document.body.textContent).toContain('Make it yours.');
+  expect(document.body.textContent).toContain('Your agent');
 
-  await type('Name', 'Mira');
-  await press('Research partner');
+  await type('Agent name', 'Mira');
   await press('Create agent');
   expect(api.createProfile).toHaveBeenCalledOnce();
   expect(document.body.textContent).not.toContain('Take the conversation with you.');
@@ -482,7 +430,7 @@ it('leaves the identity scene with Escape, back where the owner was, with no but
   await mount();
   await act(async () => useOnboarding.getState().create());
   await settle();
-  expect(document.body.textContent).toContain('Make it yours.');
+  expect(document.body.textContent).toContain('Your agent');
   expect(document.body.textContent).not.toContain('Back');
 
   await act(async () => {
@@ -490,7 +438,7 @@ it('leaves the identity scene with Escape, back where the owner was, with no but
   });
   await settle();
 
-  expect(document.body.textContent).not.toContain('Make it yours.');
+  expect(document.body.textContent).not.toContain('Your agent');
   expect(document.body.textContent).toContain('First conversation');
   expect(memoryNavigation.current()).toBe(chat);
   expect(api.createProfile).not.toHaveBeenCalled();
@@ -515,8 +463,8 @@ it('keeps the way back on a phone, which has no Escape', async () => {
   await act(async () => useOnboarding.getState().create());
   await settle();
 
-  await press('Back');
-  expect(document.body.textContent).not.toContain('Make it yours.');
+  await press('Cancel');
+  expect(document.body.textContent).not.toContain('Your agent');
   expect(api.createProfile).not.toHaveBeenCalled();
 });
 

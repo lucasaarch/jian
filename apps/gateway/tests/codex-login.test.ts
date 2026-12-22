@@ -66,3 +66,27 @@ it('renews a rotating OAuth token once for concurrent runs', async () => {
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(await services.gatewayVault.read(providerSecret(provider.id))).toContain('second-refresh');
 });
+
+it('lets the owner retry after OpenAI sends an invalid device challenge', async () => {
+  const services = await testServices();
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response('<html>Unavailable</html>'))
+    .mockResolvedValueOnce(
+      Response.json({ user_code: 'ABCD-1234', device_auth_id: 'device-1', interval: '5' }),
+    );
+  const login = new CodexLogin(services, services.gatewayVault, fetcher);
+
+  try {
+    await expect(login.start()).rejects.toMatchObject({
+      statusCode: 502,
+      message: 'OpenAI returned an invalid login challenge',
+    });
+    await expect(login.start()).resolves.toMatchObject({
+      status: 'pending',
+      userCode: 'ABCD-1234',
+    });
+  } finally {
+    login.stop();
+  }
+});

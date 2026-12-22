@@ -4,13 +4,6 @@ import type { ModelCatalog, ProviderModel, ReasoningEffort } from '../../lib/api
 /** The vendors the panel offers, each with what it is and the host variable it falls back to. */
 export const providers = [
   {
-    kind: 'openrouter',
-    name: 'OpenRouter',
-    description: 'One account, many models.',
-    symbol: '⇄',
-    variables: 'OPENROUTER_API_KEY',
-  },
-  {
     kind: 'anthropic',
     name: 'Anthropic',
     description: 'Claude models for your agents.',
@@ -22,7 +15,7 @@ export const providers = [
     name: 'Gemini',
     description: "Google's Gemini models.",
     symbol: '✦',
-    variables: 'GEMINI_API_TOKEN',
+    variables: 'GEMINI_API_KEY',
   },
   {
     kind: 'openai',
@@ -33,7 +26,7 @@ export const providers = [
   },
   {
     kind: 'groq',
-    name: 'Groq',
+    name: 'GroqCloud',
     description: 'Fast Whisper transcription for incoming audio, with a free tier.',
     symbol: 'G',
     variables: 'GROQ_API_KEY',
@@ -44,20 +37,6 @@ export const providers = [
     description: 'Grok models from xAI.',
     symbol: 'X',
     variables: 'XAI_API_KEY',
-  },
-  {
-    kind: 'ollama',
-    name: 'Ollama',
-    description: 'Run local models through Ollama.',
-    symbol: '◉',
-    variables: '',
-  },
-  {
-    kind: 'openai-compatible',
-    name: 'Custom OpenAI-compatible server',
-    description: 'Connect another server that exposes the OpenAI API.',
-    symbol: '⌘',
-    variables: '',
   },
 ] as const;
 
@@ -105,7 +84,7 @@ export const roles = [
   {
     key: 'audio',
     label: 'Incoming audio',
-    hint: 'Voice notes and audio files share this model. Gemini also describes relevant sounds; Whisper, from OpenAI, Groq or your own server, transcribes the speech.',
+    hint: 'Voice notes and audio files share this model. Gemini also describes relevant sounds; Whisper, from OpenAI, or GroqCloud, transcribes the speech.',
     runtime: true,
     tools: false,
   },
@@ -133,7 +112,9 @@ export const efforts: Array<{ value: ReasoningEffort; label: string }> = [
 
 /** A live provider carries its own key: revoking it takes the key with it. */
 export const usableProviders = (catalog: ModelCatalog) =>
-  catalog.providers.filter((provider) => !provider.revokedAt);
+  catalog.providers.filter(
+    (provider) => !provider.revokedAt && providers.some(({ kind }) => provider.kind === kind),
+  );
 
 export const modelLabel = (model: ProviderModel, catalogued = true) =>
   `${model.displayName ?? model.id}${model.known || !catalogued ? '' : ' · capabilities unknown'}`;

@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import { ChatNotices } from '../components/notifications/chat-notices';
 import { Sessions } from '../components/sessions';
 import { Action } from '../kit';
@@ -41,7 +41,6 @@ import { GatewayUpdate } from './gateway-update';
 import { Onboarding } from './onboarding';
 import { Farewell } from './onboarding/farewell';
 import { StageHandoff } from './onboarding/handoff';
-import { rememberWelcome, Welcome, welcomed } from './onboarding/welcome';
 import { usePanelUsage } from './panel-usage';
 import { PhoneBar } from './phone-bar';
 import { ConnectorPage } from './plugins/connector-page';
@@ -64,18 +63,12 @@ const LOADING_PATIENCE = 15_000;
  * open the Inspector; a phone has none, the Inspector there being a sheet over the chat.
  */
 export function ChatsApp({
-  welcomes = false,
   thisMachine,
   header,
   corner,
 }: {
   /** The computer the panel runs on, for a host that can reach it. */
   thisMachine?: ThisMachine | undefined;
-  /**
-   * Welcomes the owner on opening, landing on a new chat: an app that is launched. A page's address
-   * may name what it was opened for, so a browser goes straight there.
-   */
-  welcomes?: boolean;
   header?: ReactNode;
   corner?: ReactNode;
 }) {
@@ -85,8 +78,6 @@ export function ChatsApp({
   const profileId = useProfileId();
   const read = useProfiles();
   const profiles = read.data;
-  const lastProfile = useLastProfile((state) => state.profileId);
-  const [owed, setOwed] = useState(() => welcomes && !welcomed());
   const known = profiles?.some((profile) => profile.id === profileId) ?? false;
   // Until an agent is open there is nothing to list, unless there is no agent at all.
   const loading = !profiles || (profiles.length > 0 && !known);
@@ -116,7 +107,11 @@ export function ChatsApp({
 
   const creating = onboarding.creating;
   const onboardingUp =
-    Boolean(profiles) && (!onboarding.completed || onboarding.requested || creating);
+    profiles !== undefined &&
+    (creating ||
+      onboarding.requested ||
+      Boolean(onboardingAgent) ||
+      (!onboarding.completed && profiles.length === 0));
   // Not known yet, with nothing kept from before. A failed read leaves it to the app, which says
   // so; a gateway that never answers does too in time, as the mark covers the way to another.
   const [patient, setPatient] = useState(true);
@@ -125,32 +120,8 @@ export function ChatsApp({
     return () => clearTimeout(timer);
   }, []);
   const booting = !profiles && !read.isError && patient;
-  const welcomeBack =
-    owed && !onboardingUp
-      ? (profiles?.find((profile) => profile.id === profileId) ??
-        profiles?.find((profile) => profile.id === lastProfile) ??
-        profiles?.[0])
-      : undefined;
-  // Coming back is only worth saying to someone with an agent to come back to.
-  useEffect(() => {
-    if (owed && profiles && !welcomeBack) {
-      rememberWelcome();
-      setOwed(false);
-    }
-  }, [owed, profiles, welcomeBack]);
-  // Opened for something — a notification, the tray — while the welcome played: that place stays.
-  const openedOn = useRef(pathname);
-  const location = useRef(pathname);
-  location.current = pathname;
-  const finishWelcome = useCallback(
-    (profile: Profile) => {
-      if (location.current === openedOn.current) adopt(profile, 'sessions?new&arriving');
-      setOwed(false);
-    },
-    [adopt],
-  );
   const departed = onboarding.departed;
-  const staged = onboardingUp || booting || Boolean(welcomeBack) || Boolean(departed);
+  const staged = onboardingUp || booting || Boolean(departed);
   const setShowing = onboarding.setShowing;
   const createAgent = onboarding.create;
   const covered = usePageCovering();
@@ -174,8 +145,6 @@ export function ChatsApp({
             <Farewell agent={departed} done={onboarding.seenOff} />
           ) : booting ? (
             <LoadingMark label="Loading agents" />
-          ) : welcomeBack ? (
-            <Welcome profile={welcomeBack} finish={finishWelcome} />
           ) : onboardingUp ? (
             <Onboarding
               saved={onboardingAgent}

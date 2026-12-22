@@ -31,11 +31,8 @@ import type { UpdateFlow } from './updates/flow';
 import { serveUpdates } from './updates/ipc';
 import { createWindow, reveal } from './window';
 
-// From source the app keeps its own folder beside the installed one: its own lock, local gateway
-// and saved gateways, so both run at once and neither reads the other's data.
-if (!app.isPackaged) app.setPath('userData', join(app.getPath('appData'), 'Jian Dev'));
-
-// One app, one window: a second launch only brings the first one forward.
+// Both builds use Jian's Electron data directory. The lock keeps the local database and its
+// credentials under one Desktop process at a time.
 if (!holdsLock()) app.exit(0);
 
 /**

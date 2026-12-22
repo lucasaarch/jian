@@ -13,9 +13,9 @@ const LETTER = 0.78;
 const settle = [0.23, 1, 0.32, 1] as const;
 
 /** The font size that lets the longest word fill the column and no more. */
-const sizeFor = (words: string[]) => {
+const sizeFor = (words: string[], maximum = 7.5) => {
   const longest = Math.max(1, ...words.map((word) => [...word].length));
-  return `clamp(2.25rem, calc(100cqi / ${(longest * LETTER).toFixed(2)}), 7.5rem)`;
+  return `clamp(2.25rem, calc(100cqi / ${(longest * LETTER).toFixed(2)}), ${maximum}rem)`;
 };
 
 const heading =
@@ -33,10 +33,12 @@ export function AgentHero({
   summary,
   handoffId,
   blank,
+  variant = 'default',
 }: {
   name: string;
   avatar?: string | null;
   summary?: string;
+  variant?: 'default' | 'chat';
   /** Only the first-run hero shares its position across the onboarding and the new chat. */
   handoffId?: string;
   /** What a hero being written shows, dimmed, before anything is typed; it then follows each key. */
@@ -47,6 +49,7 @@ export function AgentHero({
 
   const Surface = handoffId ? motion.div : 'div';
   const words = name.trim().split(/\s+/);
+  const description = summary?.trim();
   const shared = (part: string) =>
     handoffId
       ? {
@@ -59,15 +62,23 @@ export function AgentHero({
   return (
     <div className="flex w-full flex-col items-center gap-6 [container-type:inline-size]">
       <Surface {...shared('face')}>
-        <AgentFace name={name} avatar={avatar} size={5} />
+        <AgentFace
+          name={name}
+          avatar={avatar}
+          size={variant === 'chat' ? 6 : 5}
+          interactive={variant === 'chat'}
+        />
       </Surface>
       <Surface {...shared('identity')} className="grid max-w-full justify-items-center gap-3">
-        <h2 className={`${heading} text-ink`} style={{ fontSize: sizeFor(words) }}>
+        <h2
+          className={`${heading} text-ink`}
+          style={{ fontSize: sizeFor(words, variant === 'chat' ? 5.5 : undefined) }}
+        >
           {words.join('\n')}
         </h2>
-        <p className="max-w-md text-center text-sm leading-relaxed text-muted">
-          {summary?.trim() || 'Ask anything, or hand over something to get done.'}
-        </p>
+        {description && (
+          <p className="max-w-md text-center text-sm leading-relaxed text-muted">{description}</p>
+        )}
       </Surface>
     </div>
   );

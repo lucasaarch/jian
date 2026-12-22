@@ -5,7 +5,6 @@ import type { SectionActions } from '../../components/props';
 import type { Credential } from '../../components/providers/accounts';
 import { anthropicCredentials } from '../../components/providers/catalog';
 import {
-  addressHint,
   type ProviderEntry,
   providerRequest,
   secretHint,
@@ -16,7 +15,7 @@ import type { Provider } from '../../lib/api';
 import type { AnthropicAs } from './provider-dialog';
 
 /**
- * Connects an account: its credential, its address for a server of the owner's, and the name
+ * Connects an account with its credential and the name
  * the owner knows it by. Anthropic asks which of its two credentials it is, unless the line it
  * was opened from already says. The account added becomes the one runs use, as connecting always
  * did. The form is drawn again on each opening, so nothing typed outlives a cancel.
@@ -41,10 +40,8 @@ export function ConnectForm({
   done: () => void;
   actions: SectionActions;
 }) {
-  const server = entry.kind === 'openai-compatible' || entry.kind === 'ollama';
   const [credential, setCredential] = useState<Credential>(as?.credential ?? 'key');
   const name = as?.name ?? entry.name;
-  const [baseURL, setBaseURL] = useState(entry.kind === 'ollama' ? 'http://localhost:11434' : '');
   const [label, setLabel] = useState('');
   const [secret, setSecret] = useState('');
   const [error, setError] = useState('');
@@ -53,7 +50,7 @@ export function ConnectForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
-    const request = providerRequest(entry, { secret, baseURL, credential, label });
+    const request = providerRequest(entry, { secret, credential, label });
     if ('error' in request) {
       setError(request.error);
       return;
@@ -84,26 +81,13 @@ export function ConnectForm({
           </small>
         </div>
       )}
-      {server && (
-        <TextField
-          label="Address"
-          hint={addressHint(entry)}
-          type="url"
-          required
-          placeholder={
-            entry.kind === 'ollama' ? 'http://localhost:11434' : 'https://server.example/v1'
-          }
-          value={baseURL}
-          onChange={(event) => setBaseURL(event.target.value)}
-        />
-      )}
       <TextField
         label={as ? (as.credential === 'subscription' ? 'Token' : 'API key') : secretLabel(entry)}
-        hint={secretHint(entry, environment)}
+        hint={secretHint(environment)}
         type="password"
         autoComplete="off"
         spellCheck={false}
-        required={!server}
+        required
         value={secret}
         onChange={(event) => setSecret(event.target.value)}
       />

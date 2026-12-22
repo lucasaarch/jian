@@ -356,7 +356,14 @@ jobs:
           fi
       - name: Stage @jian-ai/remote-control
         working-directory: apps/remote-control
-        run: npm stage publish --access public
+        run: |
+          version="${GITHUB_REF_NAME%%+*}"
+          case "$version" in
+            *-beta|*-beta.*) tag=beta ;;
+            *-*) tag=next ;;
+            *) tag=latest ;;
+          esac
+          npm stage publish --access public --tag "$tag"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
