@@ -30,11 +30,13 @@ const titled = (label: string, keys?: string) => (keys ? `${label} (${keys})` : 
  */
 export function SidebarBar({
   leading,
+  desktopLayout = false,
   history,
   trailing,
   shortcuts = {},
 }: {
   leading?: ReactNode;
+  desktopLayout?: boolean;
   history?: History;
   /** What the host keeps at the bar's other end: the web's way into settings. */
   trailing?: ReactNode;
@@ -52,32 +54,31 @@ export function SidebarBar({
   const toggle = useLayout((state) => state.toggle);
   const search = useChatSearch((state) => state.setOpen);
 
+  const sidebarToggle = (
+    <button
+      type="button"
+      // A phone's sidebar is the screen itself; there is nothing to put it away beside.
+      className={`${iconButton} phone:hidden`}
+      onClick={() => toggle('chatList')}
+      aria-label={collapsed ? 'Show the sidebar' : 'Hide the sidebar'}
+      aria-expanded={!collapsed}
+      title={titled(collapsed ? 'Show the sidebar' : 'Hide the sidebar', bound.sidebar)}
+    >
+      <PanelLeft size={15} />
+    </button>
+  );
+
   return (
-    <div className="flex h-full shrink-0 items-center gap-0.5 pr-2 over-sidebar:w-(--sidebar-width) phone:w-full!">
+    <div
+      className={`flex shrink-0 items-center phone:w-full! ${
+        desktopLayout
+          ? 'h-7 gap-2 pr-3 over-sidebar:w-[calc(var(--rail-width)+var(--sidebar-width))]'
+          : 'h-full gap-0.5 pr-2 over-sidebar:w-(--sidebar-width)'
+      }`}
+    >
       {leading}
-      <button
-        type="button"
-        // A phone's sidebar is the screen itself; there is nothing to put it away beside.
-        className={`${iconButton} phone:hidden`}
-        onClick={() => toggle('chatList')}
-        aria-label={collapsed ? 'Show the sidebar' : 'Hide the sidebar'}
-        aria-expanded={!collapsed}
-        title={titled(collapsed ? 'Show the sidebar' : 'Hide the sidebar', bound.sidebar)}
-      >
-        <PanelLeft size={15} />
-      </button>
-      <button
-        type="button"
-        className={iconButton}
-        onClick={() => search(true)}
-        aria-label="Search chats"
-        title={titled('Search chats', bound.search)}
-      >
-        <Search size={15} />
-      </button>
       {history && (
         <>
-          <span className="min-w-2 flex-1" />
           <button
             type="button"
             className={iconButton}
@@ -100,6 +101,17 @@ export function SidebarBar({
           </button>
         </>
       )}
+      {!desktopLayout && sidebarToggle}
+      <button
+        type="button"
+        className={`${iconButton} ${desktopLayout ? 'ml-auto' : ''}`}
+        onClick={() => search(true)}
+        aria-label="Search chats"
+        title={titled('Search chats', bound.search)}
+      >
+        <Search size={15} />
+      </button>
+      {desktopLayout && sidebarToggle}
       {trailing && (
         <>
           {!history && <span className="min-w-2 flex-1" />}

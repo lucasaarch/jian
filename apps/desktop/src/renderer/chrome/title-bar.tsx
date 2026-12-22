@@ -19,10 +19,14 @@ export function TitleBar({ gateway }: { gateway?: GatewaySummary }) {
   const mac = desktop().platform === 'darwin';
   const staged = useStageShowing();
   const memory = gateway ? navigationFor(gateway.id) : undefined;
-  // Read to follow the navigation, so back and forward come alive as it moves.
-  useSyncExternalStore(memory?.subscribe ?? idle, memory?.current ?? (() => ''));
-  const canBack = memory?.canGoBack() ?? false;
-  const canForward = memory?.canGoForward() ?? false;
+  const canBack = useSyncExternalStore(
+    memory?.subscribe ?? idle,
+    () => memory?.canGoBack() ?? false,
+  );
+  const canForward = useSyncExternalStore(
+    memory?.subscribe ?? idle,
+    () => memory?.canGoForward() ?? false,
+  );
 
   useEffect(() => {
     if (!memory) return;
@@ -54,10 +58,11 @@ export function TitleBar({ gateway }: { gateway?: GatewaySummary }) {
       <div aria-hidden="true" className={`${drag} absolute inset-x-0 top-0 h-(--title-bar)`} />
       {/* Nothing to put away, search or go back to while the onboarding is up: only the window's own. */}
       {!staged && (
-        <header className="absolute top-0 left-0 z-30 flex h-(--title-bar) select-none">
+        <header className="absolute top-0 left-0 z-30 flex h-(--title-bar) pt-2 select-none">
           <SidebarBar
             // Room for the traffic lights, which macOS draws over this end of the bar.
-            leading={<div className={mac ? 'w-19 shrink-0' : 'w-1.5 shrink-0'} />}
+            leading={<div className={mac ? 'w-17 shrink-0' : 'w-3 shrink-0'} />}
+            desktopLayout
             shortcuts={shortcuts}
             {...(memory
               ? {

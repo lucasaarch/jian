@@ -215,7 +215,7 @@ export function History({
                   near(event.currentTarget);
                 }}
               >
-                <div className="message-list">
+                <div className="message-list" role="log" aria-label="Conversation" aria-live="off">
                   {!loading && more && <Earlier earlier={earlier} onRead={read} />}
                   {loading ? (
                     <HistorySkeleton />

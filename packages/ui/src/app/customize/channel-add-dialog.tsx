@@ -1,8 +1,9 @@
 'use client';
 
 import { type FormEvent, useState } from 'react';
-import { Action, Overlay, OverlayActions, Segmented, TextField } from '../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading, Segmented, TextField } from '../../kit';
 import type { ChannelType, NewChannel } from '../../lib/api';
+import { useGatewayMode } from '../../lib/gateway-mode';
 import { ChannelTitle } from './channel-title';
 
 /** The kinds' names where four must fit across a form. */
@@ -92,6 +93,8 @@ function AddForm({
 }) {
   const [type, setType] = useState<ChannelType>(first);
   const [botToken, setBotToken] = useState('');
+  const [webhookBaseUrl, setWebhookBaseUrl] = useState('');
+  const local = useGatewayMode() === 'local';
   const [provider, setProvider] = useState<EmailProvider>('resend');
   const [apiKey, setApiKey] = useState('');
   const [accountId, setAccountId] = useState('');
@@ -104,7 +107,12 @@ function AddForm({
     let request: NewChannel = { type };
     if (type === 'telegram') {
       if (!botToken.trim()) return setError('Enter the Telegram bot token.');
-      request = { type, botToken: botToken.trim() };
+      if (local && !webhookBaseUrl.trim()) return setError('Enter the public HTTPS address.');
+      request = {
+        type,
+        botToken: botToken.trim(),
+        ...(local ? { webhookBaseUrl: webhookBaseUrl.trim() } : {}),
+      };
     } else if (type === 'email') {
       const key = apiKey.trim();
       const mail = address.trim();
@@ -125,12 +133,14 @@ function AddForm({
 
   return (
     <form className="grid w-full gap-5 p-7" onSubmit={(event) => void submit(event)}>
-      <header className="grid gap-1.5 pr-10">
-        <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-          <ChannelTitle type={type} />
-        </h2>
-        <p className="text-sm leading-relaxed text-muted">{what[type]}</p>
-      </header>
+      <OverlayHeading>
+        <div className="grid gap-1.5">
+          <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+            <ChannelTitle type={type} />
+          </h2>
+        </div>
+      </OverlayHeading>
+      <p className="text-sm leading-relaxed text-muted">{what[type]}</p>
       {available.length > 1 && (
         <Segmented
           label="Channel"
@@ -152,6 +162,16 @@ function AddForm({
           required
           value={botToken}
           onChange={(event) => setBotToken(event.target.value)}
+        />
+      )}
+      {type === 'telegram' && local && (
+        <TextField
+          label="Public webhook URL"
+          hint="Use the HTTPS address that forwards Telegram requests to this gateway."
+          type="url"
+          required
+          value={webhookBaseUrl}
+          onChange={(event) => setWebhookBaseUrl(event.target.value)}
         />
       )}
       {type === 'email' && (

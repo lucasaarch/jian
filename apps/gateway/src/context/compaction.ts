@@ -1,4 +1,3 @@
-import type { CompactAt, ContextPolicy } from '@jian/contracts';
 import type { FinishReason, JSONValue } from 'ai';
 import { type LanguageModel, type LanguageModelUsage, type ModelMessage, streamText } from 'ai';
 import { blocksOf, fitPrompt, promptText, tokenCounter } from './budget.js';
@@ -49,30 +48,12 @@ export const SEGMENT_SUMMARY_CEILING = 32_000;
  */
 export const SEGMENT_TOKENS = 120_000;
 
-/**
- * The size past which the older turns are summarised, in the model's tokens at the measured
- * scale, for what the model can take in after its answer's room (`limit`): 95% of what fits at
- * the hard edge, about 83% of `limit`. A point the owner set is held to `auto`'s: past it the
- * request would be cut to fit before a summary could be written.
- */
-export const compactionThreshold = (limit: number, at: CompactAt = 'auto') => {
-  const auto = Math.round((limit * COMPACT_AT) / LIMIT_MARGIN);
-  return at === 'auto' ? auto : Math.min(at, auto);
-};
+/** Older turns are summarised at 95% of the hard edge, after reserving room for the answer. */
+export const compactionThreshold = (limit: number) =>
+  Math.round((limit * COMPACT_AT) / LIMIT_MARGIN);
 
-export const needsCompaction = (tokens: number, limit: number, at?: CompactAt) =>
-  tokens > compactionThreshold(limit, at);
-
-/**
- * Where a run on this policy compacts, in tokens, and whether that is the point the owner set:
- * one set past `auto` for this model is held there, and is then not what the owner chose.
- */
-export function compactionPoint(
-  policy: Pick<ContextPolicy, 'inputTokens' | 'outputTokens' | 'compactAt'>,
-) {
-  const tokens = compactionThreshold(policy.inputTokens - policy.outputTokens, policy.compactAt);
-  return { tokens, set: policy.compactAt !== 'auto' && tokens === policy.compactAt };
-}
+export const needsCompaction = (tokens: number, limit: number) =>
+  tokens > compactionThreshold(limit);
 
 /**
  * How much smaller the messages must come out of a summary for it to be worth its call. Anything

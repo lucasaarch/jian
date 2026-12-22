@@ -5,7 +5,6 @@ import { deferTools, profileTools, TOOL_GROUPS } from '../src/agent/tools.js';
 const base = profileSchema.parse({
   name: 'Miku',
   instructions: 'Answer briefly.',
-  summary: 'Assistant',
   allowShell: true,
 });
 

@@ -230,12 +230,7 @@ function Arrival({
 
   return (
     <div className="mx-auto grid w-full max-w-md justify-items-center gap-8 py-6">
-      <AgentHero
-        name={profile.name}
-        avatar={profile.avatar}
-        summary={profile.summary}
-        handoffId={profile.id}
-      />
+      <AgentHero name={profile.name} avatar={profile.avatar} handoffId={profile.id} />
       <p className="text-center text-sm text-muted">
         Your agent is ready. Say hello, or give it something to do.
       </p>

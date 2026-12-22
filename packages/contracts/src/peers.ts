@@ -13,12 +13,11 @@ export const AGENT_SESSION_CHANNEL = 'agent';
 
 /**
  * Everything one agent may learn about another. Instructions, identity, memories, sessions
- * and history stay behind the profile wall; what an agent does is the owner's summary.
+ * and history stay private to each profile.
  */
 export const agentCardSchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
-  summary: z.string(),
 });
 
 export const agentCallSchema = z.strictObject({

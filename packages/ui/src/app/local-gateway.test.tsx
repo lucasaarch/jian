@@ -25,7 +25,6 @@ async function render(ui: React.ReactNode, mode: 'local' | 'server') {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const client = agentClient({ profile, slices: { contacts: [], sessions: [] } });
   client.setQueryData(keys.gateway, { status: 'ok', version: '1.4.0', mode });
-  // On its chats: the agent's bare address would ask for its Activity.
   memoryNavigation.go(`/agents/${profile.id}/sessions`);
   const host = document.createElement('div');
   document.body.append(host);
@@ -44,32 +43,30 @@ async function render(ui: React.ReactNode, mode: 'local' | 'server') {
 const labels = (selector: string) =>
   [...document.querySelectorAll(selector)].map((item) => item.textContent?.trim());
 
-it("sends the old addresses of an agent's skills on to Plugins, which every agent shares", async () => {
+it('sends old items addresses to the corresponding agent page', async () => {
   await render(<AgentOverlays profileId={profile.id} />, 'server');
 
-  for (const old of ['customize/skills', 'customize']) {
+  for (const [old, page] of [
+    ['customize/skills', 'skills'],
+    ['customize', 'skills'],
+    ['customize/memories', 'memories'],
+  ] as const) {
     await act(async () => memoryNavigation.go(`/agents/${profile.id}/${old}`));
 
-    expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/plugins?tab=skills`);
+    expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/${page}`);
     // No page of the agent's settings opens for them any more.
     expect(useAgentOverlay.getState().settings).toBeUndefined();
   }
 });
 
 for (const mode of ['local', 'server'] as const) {
-  it(`offers channels in the agent's settings only on a server (${mode})`, async () => {
+  it(`offers channels in the agent's settings (${mode})`, async () => {
     useAgentOverlay.getState().openSettings('channels');
     await render(<AgentOverlays profileId={profile.id} />, mode);
     const dialog = document.querySelector('[data-app-page]');
 
-    if (mode === 'server') {
-      expect(labels('nav button')).toContain('Channels');
-      expect(dialog?.querySelector('section h1')?.textContent).toBe('Channels');
-    } else {
-      // Asked for by name, it lands on Identity on this computer's gateway, which has none.
-      expect(labels('nav button')).not.toContain('Channels');
-      expect(dialog?.querySelector('section h1')?.textContent).toBe('Identity');
-    }
+    expect(labels('nav button')).toContain('Channels');
+    expect(dialog?.querySelector('section h1')?.textContent).toBe('Channels');
     act(() => useAgentOverlay.getState().closeSettings());
   });
 

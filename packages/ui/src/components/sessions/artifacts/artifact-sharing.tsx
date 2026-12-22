@@ -15,6 +15,7 @@ import {
   menuPopup,
   Overlay,
   OverlayActions,
+  OverlayHeading,
   TextField,
 } from '../../../kit';
 import type { SessionArtifact } from '../../../lib/api';
@@ -181,16 +182,18 @@ function PasswordForm({
         if (saved) close();
       }}
     >
-      <div className="grid gap-1.5 pr-10">
-        <h2 className="text-lg font-semibold tracking-tight">
-          {replacing ? 'Change password' : 'Add a password'}
-        </h2>
-        <p className="text-sm leading-relaxed text-muted">
-          {replacing
-            ? 'Whoever opens the link types the new one, also those who already opened it.'
-            : 'Whoever opens the link types it before they see the Artifact.'}
-        </p>
-      </div>
+      <OverlayHeading>
+        <div className="grid gap-1.5">
+          <h2 className="text-lg font-semibold tracking-tight">
+            {replacing ? 'Change password' : 'Add a password'}
+          </h2>
+        </div>
+      </OverlayHeading>
+      <p className="text-sm leading-relaxed text-muted">
+        {replacing
+          ? 'Whoever opens the link types the new one, also those who already opened it.'
+          : 'Whoever opens the link types it before they see the Artifact.'}
+      </p>
       <TextField
         label="Password"
         type="password"

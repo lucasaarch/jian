@@ -124,13 +124,10 @@ describe('deleting a profile', () => {
 });
 
 describe('profile configuration changes', () => {
-  it('preserves the summary and the model on a name-only edit', async () => {
+  it('preserves instructions and the model on a name-only edit', async () => {
     const services = await testServices();
 
-    const profile = await services.profiles.createProfile({
-      ...profileInput,
-      summary: 'Looks after deliveries.',
-    });
+    const profile = await services.profiles.createProfile(profileInput);
 
     const updated = await services.profiles.updateProfile(profile.id, {
       expectedVersion: 1,
@@ -138,8 +135,7 @@ describe('profile configuration changes', () => {
     });
 
     expect(updated.model).toEqual(profile.model);
-    // The only thing other profiles ever see of this one, and every screen edits something else.
-    expect(updated.summary).toBe('Looks after deliveries.');
+    expect(updated.instructions).toBe(profile.instructions);
   });
 
   it('keeps, replaces and clears the picture, and keeps its bytes out of the model context', async () => {

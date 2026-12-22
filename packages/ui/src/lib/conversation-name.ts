@@ -23,7 +23,15 @@ export function conversationName(
     return profiles.find((item) => item.id === session.peerProfileId)?.name ?? stored ?? 'Agent';
   }
   if (['whatsapp', 'telegram', 'email'].includes(session.channel)) {
-    return contactOf(session, contacts)?.displayName ?? stored ?? 'Unknown contact';
+    const name = contactOf(session, contacts)?.displayName ?? stored;
+    if (
+      session.channel === 'whatsapp' &&
+      name &&
+      /@(?:lid|c\.us|s\.whatsapp\.net|g\.us)$/i.test(name)
+    ) {
+      return 'Unknown contact';
+    }
+    return name ?? 'Unknown contact';
   }
   return session.title ?? 'Untitled conversation';
 }

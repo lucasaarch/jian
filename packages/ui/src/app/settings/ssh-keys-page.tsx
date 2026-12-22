@@ -8,6 +8,7 @@ import {
   ConfirmDialog,
   Overlay,
   OverlayActions,
+  OverlayHeading,
   SettingsGroup,
   SettingsPageSkeleton,
   SettingsRow,
@@ -171,12 +172,14 @@ function NewKey({
         <PublicKey title={title} sshKey={created} done={() => close(false)} />
       ) : (
         <form onSubmit={submit} className="grid w-full gap-5 p-7">
-          <header className="grid gap-1 pr-10">
-            <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-            <p className="text-sm text-muted">
-              The gateway makes an Ed25519 key and keeps its private part encrypted.
-            </p>
-          </header>
+          <OverlayHeading>
+            <div className="grid gap-1">
+              <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+            </div>
+          </OverlayHeading>
+          <p className="text-sm text-muted">
+            The gateway makes an Ed25519 key and keeps its private part encrypted.
+          </p>
           <TextField
             label="Key name"
             hint="A label that tells you where this key is used."
@@ -204,17 +207,19 @@ function NewKey({
 function PublicKey({ title, sshKey, done }: { title: string; sshKey: SshKey; done: () => void }) {
   return (
     <div className="grid w-full gap-5 p-7">
-      <header className="grid gap-1 pr-10">
-        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-        <p className="text-sm text-muted">
-          Add this public key to the Git or SSH service that should trust your agents.
-        </p>
-      </header>
+      <OverlayHeading>
+        <div className="grid gap-1">
+          <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+        </div>
+      </OverlayHeading>
+      <p className="text-sm text-muted">
+        Add this public key to the Git or SSH service that should trust your agents.
+      </p>
       <CopyCommand value={sshKey.publicKey} label="Copy public key" />
       <p className="font-mono text-xs text-muted">{sshKey.fingerprint}</p>
       <OverlayActions>
         <Action tone="primary" onClick={done}>
-          Done
+          OK
         </Action>
       </OverlayActions>
     </div>

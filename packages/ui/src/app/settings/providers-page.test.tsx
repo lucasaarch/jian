@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { GatewayApi, Profile, Provider } from '../../lib/api';
 import { AgentCache, type AgentSlices } from '../../test/agent';
+import { enterConfirmation } from '../../test/confirmation';
 import { ProvidersPage } from './providers-page';
 
 const actions = vi.hoisted(() => ({ api: {} as GatewayApi }));
@@ -157,7 +158,7 @@ it('renames an account', async () => {
   expect(renameProviderAccount).toHaveBeenCalledWith(home.id, 'Personal');
 });
 
-it('asks before removing an account, and wants the name typed for the last one', async () => {
+it('asks for the account name before removing each account', async () => {
   const revokeProvider = vi.fn(async () => ({}));
   const view = await render({ revokeProvider });
 
@@ -166,11 +167,13 @@ it('asks before removing an account, and wants the name typed for the last one',
   await settled(() => Boolean(view.button('Remove account', lastDialog())));
   // The active one goes: the newest left takes over, and the question says so.
   expect(lastDialog()?.textContent).toContain('Runs move to Home');
+  expect(view.button('Remove account', lastDialog())?.disabled).toBe(true);
+  await enterConfirmation();
   await act(async () => view.button('Remove account', lastDialog())?.click());
   expect(revokeProvider).toHaveBeenCalledWith(work.id);
 
   // The last account disconnects the provider, so its name is typed first.
-  await act(async () => view.button('Close', lastDialog())?.click());
+  await act(async () => view.button('OK', lastDialog())?.click());
   await act(async () => view.button('Configure Anthropic')?.click());
   await choose(view, 'Account 1', 'Remove');
   await settled(() => Boolean(view.button('Remove account', lastDialog())));

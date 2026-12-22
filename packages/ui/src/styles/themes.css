@@ -15,6 +15,7 @@
   --accent-hover: #dededb;
   --accent-soft: #202020;
   --on-accent: #050505;
+  --info: oklch(0.7 0.15 253);
   --good: #84d6ae;
   --good-soft: #10251b;
   --warn: #efc479;
@@ -50,6 +51,7 @@
   --accent-hover: #3d3d39;
   --accent-soft: #ecece8;
   --on-accent: #ffffff;
+  --info: oklch(0.49 0.18 254);
   --good: #237a51;
   --good-soft: #e3f3eb;
   --warn: #93620c;

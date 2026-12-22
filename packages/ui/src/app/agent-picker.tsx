@@ -3,12 +3,13 @@
 import { Bot, Plus, Settings2 } from 'lucide-react';
 import { Suspense, useRef, useState } from 'react';
 import { AgentFace, HoverTip, Picker, PickerAction, PickerRow } from '../kit';
-import { agentPath } from '../lib/navigation';
+import { agentItemsPath, agentPath } from '../lib/navigation';
 import { useContacts } from '../lib/query/agent';
 import { useProfiles } from '../lib/query/profile';
 import { useAgentOverlay } from '../lib/stores/agent-overlay';
 import { useProfileId } from '../lib/workspace';
 import { useRouter } from '../platform/navigation';
+import { AgentEditMenu } from './agent-edit-menu';
 import { WaitingCount } from './agent-overlays';
 
 const gear =
@@ -20,6 +21,8 @@ const gear =
  */
 function SettingsButton() {
   const open = useAgentOverlay((state) => state.openSettings);
+  const edit = useAgentOverlay((state) => state.openEditor);
+  const profileId = useProfileId();
   const pending = useContacts().filter((contact) => contact.status === 'pending').length;
   return (
     <HoverTip tip="Agent settings">
@@ -27,7 +30,10 @@ function SettingsButton() {
         type="button"
         aria-label="Agent settings"
         className={gear}
-        onClick={() => open(pending > 0 ? 'channels' : 'identity')}
+        onClick={() => {
+          if (pending > 0) open('channels');
+          else if (profileId) edit(profileId);
+        }}
       >
         <Settings2 size={15} />
         {pending > 0 && (
@@ -48,7 +54,7 @@ export function AgentPicker({ createAgent }: { createAgent: () => void }) {
   const profiles = useProfiles().data ?? [];
   const profileId = useProfileId();
   const router = useRouter();
-  const openSettings = useAgentOverlay((state) => state.openSettings);
+  const edit = useAgentOverlay((state) => state.openEditor);
   const [open, setOpen] = useState(false);
   // The whole row: the list opens over it, as wide as it.
   const row = useRef<HTMLDivElement>(null);
@@ -64,47 +70,53 @@ export function AgentPicker({ createAgent }: { createAgent: () => void }) {
         ref={row}
         className="flex items-center rounded-lg transition-colors hover:bg-glass-hover has-data-popup-open:bg-glass-press"
       >
-        <div className="min-w-0 flex-1">
-          <Picker
-            label="Agent"
-            shape="row"
-            anchor={row}
-            open={open}
-            onOpenChange={setOpen}
-            trigger={
-              <>
-                {current ? (
-                  <AgentFace name={current.name} avatar={current.avatar} size={1.75} />
-                ) : (
-                  <span className="grid size-7 place-items-center text-muted">
-                    <Bot size={16} />
-                  </span>
-                )}
-                <span className="truncate">{current?.name ?? 'No agent'}</span>
-              </>
-            }
-            footer={
-              <PickerAction icon={<Plus size={15} />} onClick={close(createAgent)}>
-                Create an agent
-              </PickerAction>
-            }
-          >
-            {profiles.map((profile) => (
-              <PickerRow
-                key={profile.id}
-                leading={<AgentFace name={profile.name} avatar={profile.avatar} />}
-                label={profile.name}
-                selected={profile.id === profileId}
-                onPick={close(() => router.push(agentPath(profile.id, 'sessions')))}
-                onSettings={close(() => {
-                  // Another agent's settings are opened from that agent, which is what they edit.
-                  if (profile.id !== profileId) router.push(agentPath(profile.id, 'sessions'));
-                  openSettings();
-                })}
-              />
-            ))}
-          </Picker>
-        </div>
+        <AgentEditMenu
+          onEdit={() => current && edit(current.id)}
+          onPage={(page) => current && router.push(agentItemsPath(current.id, page))}
+          onMaintenance={(kind) =>
+            current && useAgentOverlay.getState().confirmMaintenance(current.id, kind)
+          }
+          disabled={!current}
+          trigger={
+            <div className="min-w-0 flex-1">
+              <Picker
+                label="Agent"
+                shape="row"
+                anchor={row}
+                open={open}
+                onOpenChange={setOpen}
+                trigger={
+                  <>
+                    {current ? (
+                      <AgentFace name={current.name} avatar={current.avatar} size={1.75} />
+                    ) : (
+                      <span className="grid size-7 place-items-center text-muted">
+                        <Bot size={16} />
+                      </span>
+                    )}
+                    <span className="truncate">{current?.name ?? 'No agent'}</span>
+                  </>
+                }
+                footer={
+                  <PickerAction icon={<Plus size={15} />} onClick={close(createAgent)}>
+                    Create an agent
+                  </PickerAction>
+                }
+              >
+                {profiles.map((profile) => (
+                  <PickerRow
+                    key={profile.id}
+                    leading={<AgentFace name={profile.name} avatar={profile.avatar} />}
+                    label={profile.name}
+                    selected={profile.id === profileId}
+                    onPick={close(() => router.push(agentPath(profile.id, 'sessions')))}
+                    onSettings={close(() => edit(profile.id))}
+                  />
+                ))}
+              </Picker>
+            </div>
+          }
+        />
         {current && (
           <Suspense fallback={null}>
             <SettingsButton />

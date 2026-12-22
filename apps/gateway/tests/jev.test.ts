@@ -283,7 +283,7 @@ describe('the ask_jev tool', () => {
 });
 
 describe('a memory on a subject already kept', () => {
-  it('is held once with the existing key, then saved when the agent insists', async () => {
+  it('requires explicit disambiguation before creating a similar memory', async () => {
     const f = await fixture();
 
     await f.services.memories.remember(f.profile.id, {
@@ -311,7 +311,8 @@ describe('a memory on a subject already kept', () => {
       'dentist-appointment',
     ]);
 
-    await call(tools.remember, input);
+    expect(await call(tools.remember, input)).toHaveProperty('held');
+    await call(tools.remember, { ...input, distinctFrom: 'dentist-appointment' });
 
     expect(
       (await f.services.memories.memories(f.profile.id)).map((memory) => memory.key).sort(),

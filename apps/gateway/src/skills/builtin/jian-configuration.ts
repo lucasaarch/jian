@@ -6,9 +6,8 @@ export const jianConfiguration: Skill = {
     'Use when asked where to find or change something in Jian: a setting, model, provider, channel, connector, MCP server, machine, schedule, memory or skill, or how to update a server gateway.',
   instructions: `# Where things are in Jian
 
-The owner configures everything in the panel, the same in the desktop app and on the web. Name the
-shortest path, and do not imply you can change an owner-only setting yourself. The command palette
-(Cmd+Shift+P, Ctrl+Shift+P outside macOS) reaches most of what follows by name.
+Give the shortest path in the desktop or web panel. Only the owner changes settings.
+The palette (Cmd+Shift+P, Ctrl+Shift+P outside macOS) finds most pages.
 
 ## Settings
 
@@ -36,7 +35,7 @@ Shared by the whole installation.
 
 ## Plugins
 
-In the main sidebar, in place of the chat: what every agent is given, in tabs, with a search.
+Open Plugins from the workspace rail on wide layouts or from the chat list on a phone. Connectors and skills are shared by every agent.
 
 - **Connectors**: the apps and MCP servers every agent reaches, each on its own page, where it
   is connected and changed. Jian's catalog ones are marked verified. GitHub and X are Jian's
@@ -46,25 +45,26 @@ In the main sidebar, in place of the chat: what every agent is given, in tabs, w
   accounts, each an MCP server named after the account that signed in ("linear_octo"), or
   numbered ("linear_2") when the service cannot say who, with Sign in, Rename, Remove and Add
   account.
-- **Skills**: one library shared by every agent. The built-in ones are Jian's, marked verified;
-  the others, up to 60, were written by the owner or an agent, or imported from GitHub, as each
-  row says. Add creates or imports one. A skill opens on its own page: instructions, source,
-  version, a switch for every agent at once and, unless built-in, Edit and Delete. An imported
-  one updates from GitHub there.
+- **Skills**: a shared library. Built-ins are verified. Add creates or imports a skill.
+  Open one for instructions, source, version and the global switch. Custom skills (up to 60)
+  also offer Edit and Delete. Imported skills can update from GitHub there.
 
 ## Agent settings
 
-One agent's own, from the agent chooser at the foot of the sidebar. Like Settings, it takes the
-whole window, its pages listed where the sidebar was.
+From the agent menu on desktop or web:
 
-- **Identity**: name, picture, instructions, summary for the team and boundaries, and Compact
-  conversations: whether its conversations are summarised near the model's limit, the default,
-  or at a size the owner sets. See \`managing-context\`.
-- **Memories**: this agent's, as a list with a search and tabs for Permanent and Flash (temporary
-  ones). A row opens its page: Edit, links, projects, and Forget under More.
-- **Secrets**: keys and logins its commands may use (\`machine-tools\`).
-- **Channels**: on a server gateway, WhatsApp, Telegram, Email and API Server, with contact
-  approvals and groups. Email goes through Resend or Cloudflare, chosen when it is connected,
+- **Edit agent** changes name and instructions. Use Customize beside the avatar, then Save.
+- **Reset** clears chats, memories and activity. **Delete** removes the agent.
+  Both require its name. Copy puts it on the clipboard.
+- **Memories**: drag to rotate, middle-drag to pan, scroll or pinch to zoom. Under Filters, click an available
+  type to filter or clear. Hover for 1.5s to preview a point. Click for sources, history, links, pins and edits.
+  More offers merge and forget. Search filters by project, source or date. Use + to add a memory.
+  Memories on a reply explains recall.
+- **Skills** opens the same library.
+
+- **Channels**: WhatsApp and Telegram on every gateway, with contact approvals and groups.
+  On a local gateway, Telegram needs a public HTTPS address that forwards to Jian. Server
+  gateways also offer Email and API Server. Email goes through Resend or Cloudflare, chosen when it is connected,
   with JIAN_PUBLIC_URL set so the provider can reach the gateway. Resend takes an API key with
   full access and an address on a domain verified there with receiving on and its MX record;
   Jian registers the webhook. Cloudflare takes an API token, the account ID and an address of
@@ -77,7 +77,7 @@ whole window, its pages listed where the sidebar was.
 
 ## In the conversation
 
-- **Schedules**, at the top of the sidebar, in place of the chat: the repeating ones and the
+- **Schedules**, in the workspace rail on wide layouts: the repeating ones and the
   single times, searched by name or instruction. New schedule writes one; a line opens it in
   full, to change, pause, run now or remove.
 - **Artifacts**, below Schedules, in place of the chat: every Artifact you made, whatever the
@@ -92,8 +92,6 @@ whole window, its pages listed where the sidebar was.
   pull requests of every connected account in place of the chat. Review there hands one to an
   agent; Review settings choose the reviewing agent, its instructions, and whether new pull
   requests are reviewed on their own through the GitHub App's webhook.
-- **Activity**, last at the top of the sidebar, in place of the chat: tokens, runs and
-  estimated cost. For your own full figures, see \`activity\`.
 - **Renaming**: right-click a conversation in the sidebar, or use the palette, to rename a chat
   or a person on WhatsApp or Telegram. A chat is named by you from its first message until the
   owner renames it; a group keeps the name its members gave it.
@@ -101,6 +99,10 @@ whole window, its pages listed where the sidebar was.
   repositories, and where it runs.
 - **Model, effort and protection** are chosen in the composer, for that chat. New chats start with
   the last one picked.
+- **Agent activity** shows what the agent is doing and the target when the gateway knows it.
+  The owner can expand it to see completed tool results and sources.
+- **Message actions**: the owner can react, reply, or copy below an agent response. The read
+  receipt appears below the owner's message.
 - **Stopping you**: while you work, the send button becomes Stop when the box is empty; what the
   owner writes meanwhile still reaches you this turn.
 - **Back to the latest message**: scrolled up, a down-arrow button returns to the end; a

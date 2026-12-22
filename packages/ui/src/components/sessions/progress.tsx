@@ -2,13 +2,13 @@
 
 import type { OrbState } from 'thinking-orbs';
 import type { Message, Profile, Run, ToolStep } from '../../lib/api';
-import { Markdown } from '../ui/markdown';
 import { RefineFrame } from '../ui/refine-frame';
+import { agentActivity } from './activity-labels';
 import { AgentLine } from './conversation/agent-line';
+import { AnswerMarkdown } from './conversation/answer-markdown';
 import { drawnBox } from './media';
 import { attemptsText, RetryCountdown } from './retry-countdown';
 import { ThoughtLine } from './thought-line';
-import { toolLabel } from './tool-labels';
 import { traceOf } from './trace';
 
 /** The orb's animation for each tool: looking things up, working with its hands, or asking. */
@@ -28,7 +28,10 @@ const toolOrbs: Record<string, OrbState> = {
  * What the agent is on, in a few words, and the orb that goes with it: the same in the list of
  * conversations and in the open one, since both read the same run.
  */
-export function statusOf(run: Pick<Run, 'status' | 'progress'>): {
+export function statusOf(
+  run: Pick<Run, 'status' | 'progress'>,
+  steps: ToolStep[] = [],
+): {
   label: string;
   state: OrbState;
   tool: boolean;
@@ -40,16 +43,10 @@ export function statusOf(run: Pick<Run, 'status' | 'progress'>): {
   // Waiting to try the model again outranks the tool it last used: that tool is over.
   if (run.status !== 'queued' && progress?.reconnecting)
     return { label: 'Reconnecting to the model', state: 'connecting', tool: false };
-  const tool =
-    progress?.phase === 'tool'
-      ? progress.tool
-        ? toolLabel(progress.tool, progress.mcp)
-        : 'Using a tool'
-      : undefined;
+  const tool = progress?.phase === 'tool' || steps.some((step) => step.status === 'running');
 
   return {
-    label:
-      run.status === 'queued' ? 'Starting' : tool ? tool : progress?.text ? 'Writing' : 'Thinking',
+    label: agentActivity(run, steps),
     state:
       run.status === 'queued'
         ? 'breathing'
@@ -77,7 +74,7 @@ export function LiveThought({
   steps: ToolStep[];
   startedAt: string;
 }) {
-  const { label, state, tool } = statusOf(run);
+  const { label, state, tool } = statusOf(run, steps);
   const reconnecting = run.status !== 'queued' ? run.progress?.reconnecting : undefined;
   const queued = run.status === 'queued' ? run.progress?.queued : undefined;
   // Words written before the call failed stay where they are; the line says why nothing follows.
@@ -210,8 +207,8 @@ export function LiveTurn({
       }
       text={
         writing ? (
-          <div className="chat-text markdown streaming">
-            <Markdown text={progress?.text ?? ''} breaks streaming />
+          <div className="chat-text answer-text streaming">
+            <AnswerMarkdown text={progress?.text ?? ''} streaming writing />
           </div>
         ) : null
       }

@@ -104,6 +104,13 @@ async function forward(
   const verdict = frameRequest(path, request.headers);
   if (verdict === 'refuse') return new Response('Forbidden', { status: 403 });
 
+  // The local entry remains visible across startup and restarts, before it has a listening URL.
+  if (gateway.local && !gateway.url)
+    return Response.json({ error: 'The local gateway is not ready.' }, { status: 503 });
+  const origin = URL.parse(gateway.url);
+  if (!origin || (origin.protocol !== 'http:' && origin.protocol !== 'https:'))
+    return Response.json({ error: 'The gateway address is invalid.' }, { status: 502 });
+
   const headers = new Headers(request.headers);
   for (const name of DROPPED_REQUEST) headers.delete(name);
   if (verdict === 'sign') headers.set('authorization', `Bearer ${store.token(gateway)}`);
@@ -111,7 +118,7 @@ async function forward(
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
   const gone = new AbortController();
-  const host = new URL(gateway.url).host;
+  const host = origin.host;
   const asked = `${request.method} ${path}`;
   const startedAt = Date.now();
   let late = false;

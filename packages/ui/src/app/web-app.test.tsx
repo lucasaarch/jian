@@ -4,16 +4,20 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { keys } from '../lib/query/keys';
+import { useAgentOverlay } from '../lib/stores/agent-overlay';
 import { useOnboarding } from '../lib/stores/onboarding';
 import { memoryNavigation } from '../platform/navigation';
 import { agentClient } from '../test/agent';
-import { profile } from '../test/fixtures';
+import { librarySkills, profile } from '../test/fixtures';
 import { goTo } from '../test/route';
 import { WebApp } from './web-app';
 
-beforeEach(() =>
-  useOnboarding.setState({ completed: true, requested: false, departed: undefined }),
-);
+beforeEach(() => {
+  useOnboarding.setState({ completed: true, requested: false, departed: undefined });
+  useAgentOverlay.setState({ settings: undefined, editingId: undefined, maintenance: undefined });
+  gateway.skills.mockResolvedValue(librarySkills);
+  gateway.profiles.mockResolvedValue([profile]);
+});
 
 // The screen's own pieces stand in for themselves; what is under test is where they open.
 vi.mock('../components/sessions', () => ({
@@ -23,16 +27,29 @@ vi.mock('./gateway-pages', () => ({
   GatewayPage: ({ page }: { page: string }) => <p>Gateway page {page}</p>,
   GatewayPageWaiting: () => null,
 }));
+vi.mock('./artifacts/artifacts-screen', () => ({ ArtifactsScreen: () => <p>Artifacts page</p> }));
+vi.mock('./schedules/schedules-screen', () => ({ SchedulesScreen: () => <p>Schedules page</p> }));
 vi.mock('./plugins/plugins-screen', () => ({ PluginsScreen: () => <p data-plugins>Plugins</p> }));
 vi.mock('./plugins/connector-page', () => ({
   ConnectorPage: ({ id }: { id: string }) => <p data-connector>Connector {id}</p>,
 }));
 vi.mock('../components/notifications/chat-notices', () => ({ ChatNotices: () => null }));
 vi.mock('../lib/query/stream', () => ({ useEventStream: () => {} }));
-const gateway = vi.hoisted(() => ({ deleteProfile: vi.fn() }));
+const gateway = vi.hoisted(() => ({
+  deleteProfile: vi.fn(),
+  profiles: vi.fn(),
+  createSkill: vi.fn(),
+  importSkill: vi.fn(),
+  skills: vi.fn(),
+}));
 vi.mock('../lib/query/client', () => ({
   panelApi: () => ({
     deleteProfile: gateway.deleteProfile,
+    profiles: gateway.profiles,
+    skills: gateway.skills,
+    createSkill: gateway.createSkill,
+    importSkill: gateway.importSkill,
+    builtinSkills: async () => [],
     health: async () => ({ status: 'ok', version: '1.4.0', mode: 'server' }),
     releases: async () => ({ version: '1.4.0', behind: 0, notes: [], updates: [], unseen: [] }),
     repository: async () => ({ stars: 12 }),
@@ -103,6 +120,24 @@ const pressEscape = () =>
     dialog()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
   );
 
+async function chooseAgentAction(name: string) {
+  const agent = document.querySelector('button[aria-label="Agent"]');
+  expect(agent).toBeDefined();
+  await act(async () => {
+    agent?.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }),
+    );
+  });
+  const remove = await vi.waitFor(() => {
+    const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent?.trim() === name,
+    );
+    if (!entry) throw new Error(`${name} is missing from the agent context menu`);
+    return entry;
+  });
+  await act(async () => remove.click());
+}
+
 it('opens Settings on the page its address names, over the agent’s chats', async () => {
   const host = await render('/settings/models');
 
@@ -160,33 +195,39 @@ it('keeps the address on the settings page open, and goes back to the chat on cl
   expect(memoryNavigation.current()).toBe(chat);
 });
 
-it('opens an agent’s settings over the chat, and Escape closes them where it was', async () => {
-  await render(chat);
+const editDialog = () =>
+  [...document.querySelectorAll('[role="dialog"]')].find((item) =>
+    item.textContent?.includes('Edit agent'),
+  );
 
-  // The gear is in the agent picker, beside each agent.
-  await press('Agent');
-  await press(`${profile.name} settings`);
+it('edits an agent in a dialog over the current chat', async () => {
+  await render(chat);
+  await press('Agent settings');
 
   expect(memoryNavigation.current()).toBe(chat);
-  expect(dialog()?.textContent).toContain('Danger zone');
+  expect(editDialog()?.textContent).toContain('Instructions');
+  expect(editDialog()?.textContent).not.toContain('Summary');
+  expect(editDialog()?.textContent).not.toContain('Boundaries');
+  expect(editDialog()?.textContent).not.toContain('Danger zone');
+  expect(editDialog()?.textContent).not.toContain('Compact conversations');
 
   await act(async () =>
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     ),
   );
-  expect(dialog()).toBeNull();
+  expect(editDialog()).toBeUndefined();
   expect(memoryNavigation.current()).toBe(chat);
 });
 
-it('opens the settings an old address asked for, and goes on to the agent’s chats', async () => {
+it('opens the edit dialog from a legacy agent settings address', async () => {
   await render(`/agents/${profile.id}/settings`);
 
-  expect(dialog()?.textContent).toContain('Danger zone');
+  expect(editDialog()?.textContent).toContain('Instructions');
   expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions`);
 });
 
-it('opens the next agent’s chats once this one is deleted from its settings', async () => {
+it('deletes from the agent context menu and then opens the next agent’s chats', async () => {
   // Chats fade out behind the farewell, which happy-dom would never finish.
   MotionGlobalConfig.skipAnimations = true;
   const other = { ...profile, id: '7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', name: 'Harbor Desk' };
@@ -202,9 +243,10 @@ it('opens the next agent’s chats once this one is deleted from its settings', 
       activities: [],
     },
   });
-  await render(`/agents/${profile.id}/settings`, client);
+  await render(chat, client);
 
-  await press('Delete');
+  await chooseAgentAction('Delete');
+  expect(gateway.deleteProfile).not.toHaveBeenCalled();
   const phrase = [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].at(-1);
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
@@ -225,13 +267,151 @@ it('opens the next agent’s chats once this one is deleted from its settings', 
   MotionGlobalConfig.skipAnimations = false;
 });
 
-it('sends a browser without a session to sign in', async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryDefaults(keys.profiles, {
-    queryFn: async () => {
-      throw new Error('Owner session required');
+it('opens private memories in the chat pane from the agent menu', async () => {
+  const client = agentClient({
+    profile,
+    slices: {
+      sessions: sessions as never,
+      projects: [],
+      channels: [],
+      contacts: [],
+      activities: [],
     },
   });
+  client.setQueryData(keys.memories(profile.id), [
+    {
+      key: 'green-tea',
+      content: 'Prefers green tea.',
+      version: 1,
+      links: [],
+      projectIds: [],
+      updatedAt: profile.updatedAt,
+    },
+  ]);
+
+  const host = await render(chat, client);
+  await chooseAgentAction('Memories');
+  const path = `/agents/${profile.id}/memories`;
+  expect(memoryNavigation.current()).toBe(path);
+  expect(host.querySelector('main h1')?.textContent).toBe('Memories');
+  expect(host.querySelector('[data-conversation]')).toBeNull();
+  expect(host.querySelector('[data-chat-sidebar]')).not.toBeNull();
+  expect(dialog()).toBeNull();
+  const item = [...host.querySelectorAll('button')].find((button) =>
+    button.textContent?.includes('green-tea'),
+  );
+  expect(item).toBeDefined();
+  await act(async () => item?.click());
+  expect(memoryNavigation.current()).toBe(`${path}?memory=green-tea`);
+  expect(host.querySelector('main')?.textContent).toContain('Prefers green tea.');
+});
+
+it('lists the complete catalog and keeps the agent sidebar when opening any skill', async () => {
+  const client = agentClient({
+    profile,
+    slices: {
+      sessions: sessions as never,
+      projects: [],
+      channels: [],
+      contacts: [],
+      activities: [],
+    },
+  });
+  client.setQueryData(keys.skills, librarySkills);
+  client.setQueryData(keys.builtinSkills, [
+    {
+      name: 'web-research',
+      description: 'Search public pages.',
+      instructions: 'Read first.',
+      enabled: true,
+    },
+  ]);
+  const host = await render(chat, client);
+  await chooseAgentAction('Skills');
+  const path = `/agents/${profile.id}/skills`;
+  expect(memoryNavigation.current()).toBe(path);
+  const main = host.querySelector('main');
+  expect(main?.textContent).toContain('trip-planning');
+  expect(main?.textContent).toContain('invoice-check');
+  expect(main?.textContent).toContain('standup-notes');
+  expect(main?.textContent).toContain('web-research');
+  expect(main?.textContent).toContain('Built-in');
+  expect(host.querySelector('[data-conversation]')).toBeNull();
+  const item = [...(main?.querySelectorAll('button') ?? [])].find((button) =>
+    button.textContent?.includes('web-research'),
+  );
+  expect(item).toBeDefined();
+  await act(async () => item?.click());
+  expect(memoryNavigation.current()).toBe(`${path}/web-research`);
+  expect(host.querySelector('[data-chat-sidebar]')).not.toBeNull();
+  expect(host.querySelector('main')?.textContent).toContain('Read first.');
+  await press('Skills');
+  expect(memoryNavigation.current()).toBe(path);
+});
+
+it('creates and imports skills from Add and opens their details under Skills', async () => {
+  const path = `/agents/${profile.id}/skills`;
+  const created = {
+    ...librarySkills[1],
+    name: 'new-skill',
+    description: 'Do a task.',
+    instructions: 'Read it.',
+  };
+  gateway.createSkill.mockImplementationOnce(async () => {
+    gateway.skills.mockResolvedValue([...librarySkills, created]);
+    return created;
+  });
+  const imported = { ...created, name: 'imported-skill' };
+  gateway.importSkill.mockImplementationOnce(async () => {
+    gateway.skills.mockResolvedValue([...librarySkills, created, imported]);
+    return [imported];
+  });
+  await render(path);
+
+  async function add(name: string) {
+    await press('Add');
+    const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent?.trim() === name,
+    );
+    expect(entry).toBeDefined();
+    await act(async () => entry?.click());
+  }
+  async function fill(selector: string, value: string) {
+    const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+    if (!field) throw new Error(`Missing ${selector}`);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field) as object, 'value')?.set?.call(
+        field,
+        value,
+      );
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  await add('Create skill');
+  await fill('input[name="name"]', 'new-skill');
+  await fill('input[name="description"]', 'Do a task.');
+  await fill('textarea[name="instructions"]', 'Read it.');
+  await press('Create');
+  await vi.waitFor(() => expect(memoryNavigation.current()).toBe(`${path}/new-skill`));
+  expect(gateway.createSkill).toHaveBeenCalledWith({
+    name: 'new-skill',
+    description: 'Do a task.',
+    instructions: 'Read it.',
+  });
+  await press('Skills');
+
+  await add('Import skill');
+  const repository = 'https://github.com/example/skills/tree/main/example';
+  await fill('[role="dialog"] input[type="url"]', repository);
+  await press('Import');
+  await vi.waitFor(() => expect(memoryNavigation.current()).toBe(`${path}/imported-skill`));
+  expect(gateway.importSkill).toHaveBeenCalledWith(repository);
+});
+
+it('sends a browser without a session to sign in', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  gateway.profiles.mockRejectedValue(new Error('Owner session required'));
   await render(chat, client);
 
   expect(memoryNavigation.current()).toBe('/sign-in');
@@ -256,13 +436,41 @@ it('shows a phone the chats first, and the conversation once one is opened', asy
   expect(host.querySelector('nav[aria-label="Chats"]')).not.toBeNull();
 });
 
-it('opens the agent’s Activity at its own address, which was its Overview', async () => {
+it('opens the bare agent address on chats', async () => {
   await render(`/agents/${profile.id}`);
-
-  // A screen in the chat's place now, with an address of its own, not a page of settings.
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/activity`);
+  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions`);
   expect(dialog()).toBeNull();
-  expect(document.querySelector('section[aria-labelledby="activity-title"] h1')?.textContent).toBe(
-    'Activity',
-  );
+});
+
+it('switches between workspace pages and returns to the open thread from the rail', async () => {
+  const host = await render(chat);
+  const rail = host.querySelector('nav[aria-label="Workspace"]');
+  expect(
+    [...(rail?.querySelectorAll('button') ?? [])].map((button) =>
+      button.getAttribute('aria-label'),
+    ),
+  ).toEqual(['Agents', 'Artifacts', 'Schedules', 'Plugins']);
+
+  const go = async (name: string, path: string) => {
+    await act(async () =>
+      rail?.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)?.click(),
+    );
+    expect(memoryNavigation.current()).toBe(path);
+  };
+  await press('Hide the sidebar');
+  expect(host.querySelector('nav[aria-label="Chats"]')).toBeNull();
+  expect(host.querySelector('nav[aria-label="Workspace"]')).toBe(rail);
+  await go('Artifacts', `/agents/${profile.id}/artifacts`);
+  await go('Schedules', `/agents/${profile.id}/schedules`);
+  expect(memoryNavigation.canGoBack()).toBe(true);
+  await act(async () => memoryNavigation.back());
+  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/artifacts`);
+  expect(memoryNavigation.canGoForward()).toBe(true);
+  await act(async () => memoryNavigation.forward());
+  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/schedules`);
+  await go('Plugins', `/agents/${profile.id}/plugins`);
+  expect(host.querySelector('nav[aria-label="Chats"]')).toBeNull();
+  await go('Agents', chat);
+  await press('Show the sidebar');
+  expect(host.querySelector('nav[aria-label="Chats"]')).not.toBeNull();
 });

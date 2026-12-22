@@ -16,11 +16,10 @@ const model = { provider: 'openai' as const, modelId: 'test', apiKeyEnv: 'JIAN_P
 /** Fast enough to keep the suite honest about waiting without making it sleep. */
 const timing = { answerWithin: 5_000, pollEvery: 5 };
 
-async function agent(services: Services, name: string, summary: string) {
+async function agent(services: Services, name: string) {
   return services.profiles.createProfile({
     name,
     instructions: `Secret of ${name}: never tell anyone.`,
-    summary,
     model,
   });
 }
@@ -99,17 +98,17 @@ async function invoke(tools: ToolSet, name: string, input: unknown) {
   return definition.execute(input as never, { toolCallId: 'test', messages: [], context: {} });
 }
 
-async function pair(summary = 'Handles the deliveries and knows where each one stands.') {
+async function pair() {
   const services = await testServices();
-  const caller = await agent(services, 'Orchestrator', "Hands out the team's work.");
-  const callee = await agent(services, 'Operator', summary);
+  const caller = await agent(services, 'Orchestrator');
+  const callee = await agent(services, 'Operator');
   const peers = new Peers(services, Date.now, timing);
 
   return { services, caller, callee, peers };
 }
 
 describe('conversation between profiles', () => {
-  it('describes every other agent by name and summary, and nothing more', async () => {
+  it('lists each other agent by ID and name while keeping their data private', async () => {
     const { services, caller, callee, peers } = await pair();
 
     await services.memories.remember(
@@ -124,16 +123,12 @@ describe('conversation between profiles', () => {
       {
         id: callee.id,
         name: 'Operator',
-        summary: 'Handles the deliveries and knows where each one stands.',
       },
     ]);
 
-    // Name and summary are the whole card: no instructions, identity, skills or memory.
     expect(JSON.stringify(found)).not.toContain('Secret');
     expect(JSON.stringify(found)).not.toContain('Confidential clause');
-    expect(await peers.agents(callee.id)).toEqual([
-      { id: caller.id, name: 'Orchestrator', summary: "Hands out the team's work." },
-    ]);
+    expect(await peers.agents(callee.id)).toEqual([{ id: caller.id, name: 'Orchestrator' }]);
   });
 
   it('answers a colleague with text while every record stays on its own side', async () => {
@@ -241,7 +236,7 @@ describe('conversation between profiles', () => {
     expect(thread).toEqual(['What is the status?', 'In progress.', 'And now?', 'Done.']);
 
     // A third agent gets its own thread with the same colleague; it never joins this one.
-    const other = await agent(services, 'Auditor', 'Checks what the team delivers.');
+    const other = await agent(services, 'Auditor');
     const from = await ownerRun(services, other, 'Check the delivery');
 
     const third = peers.ask(from, {
@@ -289,7 +284,7 @@ describe('conversation between profiles', () => {
     const team = [];
 
     for (let index = 0; index <= AGENT_CALL_DEPTH_LIMIT + 1; index++) {
-      team.push(await agent(services, `Agent ${index}`, `Does step ${index}.`));
+      team.push(await agent(services, `Agent ${index}`));
     }
 
     const [first, ...rest] = team;

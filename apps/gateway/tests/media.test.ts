@@ -275,6 +275,7 @@ import type { InlineMedia } from '@jian/contracts';
 import type { ModelMessage } from 'ai';
 import { Channels } from '../src/channels/service.js';
 import { readWhatsAppContent } from '../src/channels/whatsapp/media.js';
+import { CHECKPOINT, TURN_CONTEXT } from '../src/context/markers.js';
 import { mediaIdsIn } from '../src/media/repository.js';
 import { Media } from '../src/media/service.js';
 import { ModelCatalog } from '../src/providers/catalog-source.js';
@@ -702,6 +703,21 @@ it('shows an image to the conversation model itself, whatever was once saved for
     mediaType: 'image/png',
   });
   expect(called).not.toHaveBeenCalled();
+});
+
+it('does not treat activity and checkpoint quotes as new attachments', async () => {
+  const f = await mediaFixture(readsImages(['text', 'image']));
+  const run = await imageRun(f);
+  const activity = `${TURN_CONTEXT}\n\nCurrent activities: ${JSON.stringify([{ input: run.input }])}`;
+  const summary = `${CHECKPOINT}\n${run.input}`;
+  const messages: ModelMessage[] = [activity, summary, run.input].map((content) => ({
+    role: 'user',
+    content,
+  }));
+  await f.services.media.prepare(messages, run, AbortSignal.timeout(1000));
+  expect(messages[0]?.content).toBe(activity);
+  expect(messages[1]?.content).toBe(summary);
+  expect(messages[2]?.content).toContainEqual({ type: 'file', data: png, mediaType: 'image/png' });
 });
 
 it('will not show a conversation what belongs to another one', async () => {

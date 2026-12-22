@@ -1,10 +1,10 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { X } from 'lucide-react';
 import {
   createContext,
   type ReactNode,
+  type Ref,
   useContext,
   useId,
   useLayoutEffect,
@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { watchSize } from '../lib/watch-size';
-import { FloatingActions } from './action';
+import { OverlayForm } from './action';
 
 /**
  * On a phone a room or a page fills the screen, clear of the status bar and home indicator; with
@@ -23,31 +23,37 @@ import { FloatingActions } from './action';
 const fullScreen =
   'phone:inset-x-0 phone:top-(--visible-top,0px) phone:h-(--visible-height,100%) phone:w-full phone:max-h-none phone:translate-0 phone:rounded-none phone:border-0 phone:bg-canvas phone:pt-[env(safe-area-inset-top)] phone:pb-(--home-inset)';
 
-/**
- * Where what floats in a form or a page stands: the same 1.75rem as the padding of what they hold
- * (`p-7`), so every edge in the pane lines up.
- */
-const PANE_EDGE = 'inset-x-7';
-
 const sizes = {
   // A room of pages lays its sidebar and page side by side, each filling the height.
-  settings: `flex h-[min(44rem,calc(100dvh-6rem))] w-[min(60rem,calc(100vw-3rem))] overflow-hidden ${fullScreen}`,
-  // A form and a page scroll inside the pane, so what floats in its corners is placed from the
-  // pane's own edges: placed inside what scrolls, it would sit a scrollbar further from the right.
+  settings: `flex flex-col h-[min(44rem,calc(100dvh-6rem))] w-[min(60rem,calc(100vw-3rem))] overflow-hidden ${fullScreen}`,
   // A form rises from the bottom on a phone, where the thumb is, as tall as it needs; over the
   // keyboard while it is open, or its fields would be under the keys with no way to scroll to them.
   form: 'flex flex-col max-h-[calc(100dvh-6rem)] w-[min(36rem,calc(100vw-3rem))] overflow-hidden phone:top-auto phone:bottom-(--keyboard-inset,0px) phone:left-0 phone:w-full phone:max-h-[calc(var(--visible-height,100dvh)-env(safe-area-inset-top)-1rem)] phone:translate-0 phone:rounded-b-none phone:pb-(--home-inset)',
   page: `flex flex-col max-h-[calc(100dvh-6rem)] w-[min(44rem,calc(100vw-3rem))] overflow-hidden ${fullScreen}`,
+  palette:
+    'glass fixed flex max-h-[80dvh] flex-col top-[14vh] left-1/2 w-[min(34rem,calc(100vw-3rem))] -translate-x-1/2 overflow-hidden rounded-2xl text-ink',
+  media: 'fixed inset-x-0 top-0 flex h-(--app-height,100dvh) flex-col text-white',
+  presentation: 'fixed inset-0 flex flex-col overflow-hidden bg-black text-white',
 };
 
-/** Where the overlay around them floats its actions; undefined outside of one. */
+const pane =
+  'glass-strong fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[1.375rem] text-ink';
+const fade =
+  'transition-opacity duration-200 motion-reduce:transition-none starting:opacity-0 data-ending-style:opacity-0 data-starting-style:opacity-0';
+const shrink =
+  'transition-[opacity,scale] duration-200 motion-reduce:transition-none starting:opacity-0 starting:scale-[0.98] data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0';
+
+const HeadingSlot = createContext<HTMLElement | null | undefined>(undefined);
 const ActionsSlot = createContext<HTMLElement | null | undefined>(undefined);
 
-/**
- * What an overlay's form or page does, afloat at the bottom of the pane however it is scrolled.
- * Written where the form is, as its state is there; a submit button goes on submitting that form.
- * A `flex-1` span between them sends what follows to the right, where they all go otherwise.
- */
+/** A dialog can put a richer heading in the shared header. */
+export function OverlayHeading({ children }: { children: ReactNode }) {
+  const slot = useContext(HeadingSlot);
+  if (slot === undefined) return children;
+  return slot && createPortal(children, slot);
+}
+
+/** Places actions in the footer and associates submit buttons with their form. */
 export function OverlayActions({ children }: { children: ReactNode }) {
   const slot = useContext(ActionsSlot);
   const marker = useRef<HTMLSpanElement>(null);
@@ -68,9 +74,7 @@ export function OverlayActions({ children }: { children: ReactNode }) {
       ) : (
         slot &&
         createPortal(
-          <FloatingActions.Provider value={form ? { form } : {}}>
-            {children}
-          </FloatingActions.Provider>,
+          <OverlayForm.Provider value={form ? { form } : {}}>{children}</OverlayForm.Provider>,
           slot,
         )
       )}
@@ -78,92 +82,125 @@ export function OverlayActions({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * A pane of glass over the app, the app blurred behind it: where settings live. Escape, the
- * close button or a click outside it closes it; the app keeps its place underneath. Settings
- * leave out the button, as their layout has its own way back.
- */
+/** The shared modal shell. The content scrolls between its title and actions. */
 export function Overlay({
   open,
   onOpenChange,
+  onOpenChangeComplete,
   title,
-  closeButton = true,
   size = 'settings',
+  popupRef,
+  initialFocus,
+  dismissible = true,
+  onClick,
+  onKeyDown,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Read by assistive technology; a layout inside draws its own heading. */
+  onOpenChangeComplete?: (open: boolean) => void;
+  /** Accessible name and default visible title. */
   title: string;
-  closeButton?: boolean;
   /**
    * `settings`, a room of pages; `form`, as wide as one form and as tall as it is; `page`, one
    * page of settings with no pages beside it.
    */
   size?: keyof typeof sizes;
+  popupRef?: Ref<HTMLDivElement>;
+  dismissible?: boolean;
+  initialFocus?: Dialog.Popup.Props['initialFocus'];
+  onClick?: Dialog.Popup.Props['onClick'];
+  onKeyDown?: Dialog.Popup.Props['onKeyDown'];
   children: ReactNode;
 }) {
   const page = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
-  // A scrollbar takes its width from what scrolls, which would leave the content a scrollbar short
-  // of what floats over it. The content is let out by exactly that much, under the scrollbar, into
-  // its own padding: it keeps its width and lines up, however long it runs.
+  const [heading, setHeading] = useState<HTMLDivElement | null>(null);
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const centered = size === 'form' || size === 'page' || size === 'settings';
+  const scroll = size === 'form' || size === 'page' || size === 'palette';
+  const backdrop =
+    size === 'media'
+      ? 'bg-black/88 backdrop-blur-[6px]'
+      : size === 'palette'
+        ? 'bg-black/10'
+        : size === 'presentation'
+          ? 'bg-black'
+          : 'bg-black/25 backdrop-blur-[3px]';
+  const inset = centered ? 'px-7' : 'px-4';
   useLayoutEffect(() => {
     const scroller = page.current;
-    if (!slot || !scroller || !content.current) return;
-    const measure = () =>
-      scroller.style.setProperty(
-        '--overlay-scrollbar',
-        `${scroller.offsetWidth - scroller.clientWidth}px`,
-      );
-    measure();
-    return watchSize(measure, scroller, content.current);
-  }, [slot]);
+    if (!footer || !scroll || !scroller) return;
+    const align = () => {
+      // Both edges reserve a gutter. Use that space as part of the content's existing inset.
+      const gutter = (scroller.offsetWidth - scroller.clientWidth) / 2;
+      scroller.style.setProperty('--overlay-gutter', `${gutter}px`);
+    };
+    align();
+    return watchSize(align, scroller);
+  }, [footer, scroll]);
+
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next || dismissible) onOpenChange(next);
+      }}
+      onOpenChangeComplete={onOpenChangeComplete}
+    >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[3px] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Backdrop className={`fixed inset-0 z-40 ${backdrop} ${fade}`} />
         <Dialog.Popup
+          ref={popupRef}
+          onClick={onClick}
+          onKeyDown={onKeyDown}
           // A page is read from its top: focus on its first link or its button at the end would
           // open it scrolled down to it, and focus here lets the keys scroll it. A form and a room
           // start on their first control.
-          {...(size === 'page' ? { initialFocus: page } : {})}
-          className={`group/overlay glass-strong fixed top-1/2 left-1/2 z-50 ${sizes[size]} -translate-x-1/2 -translate-y-1/2 rounded-[1.375rem] text-ink outline-none transition-[opacity,scale] duration-200 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0`}
+          initialFocus={
+            initialFocus ??
+            ((interaction) => {
+              if (size === 'page' || interaction === 'touch') return page.current;
+              return (
+                page.current?.querySelector<HTMLElement>(
+                  'input:not([type="hidden"]):not([hidden]):enabled, textarea:enabled, select:enabled, button:enabled, a[href]',
+                ) ?? true
+              );
+            })
+          }
+          className={`group/overlay z-50 ${centered ? pane : ''} ${sizes[size]} outline-none ${size === 'presentation' ? fade : shrink}`}
         >
-          <Dialog.Title className="sr-only">{title}</Dialog.Title>
-          <ActionsSlot.Provider value={slot}>
-            {size === 'settings' ? (
-              children
-            ) : (
+          <HeadingSlot.Provider value={heading}>
+            <ActionsSlot.Provider value={footer}>
+              <header
+                data-overlay-header
+                className={`group/heading flex shrink-0 items-start gap-3 border-b border-glass-edge py-3 ${inset} ${size === 'media' ? 'pt-[calc(var(--title-bar,0px)+0.75rem)]' : ''}`}
+              >
+                <div className="min-w-0 flex-1 self-center">
+                  <Dialog.Title className="text-lg font-semibold tracking-tight group-has-[[data-overlay-heading]:not(:empty)]/heading:sr-only">
+                    {title}
+                  </Dialog.Title>
+                  <div ref={setHeading} data-overlay-heading />
+                </div>
+              </header>
               <div
+                data-overlay-content
                 ref={page}
                 tabIndex={-1}
-                // Room after the end for the actions afloat, so nothing has to stay under them, and
-                // what scrolls fades out before it reaches them, above where that room starts.
-                className="scroll-inset min-h-0 grow overflow-x-hidden overflow-y-auto outline-none group-has-[[data-overlay-actions]>*]/overlay:pb-14 group-has-[[data-overlay-actions]>*]/overlay:[mask-image:linear-gradient(to_bottom,black_calc(100%-5.25rem),transparent_calc(100%-3.125rem))]"
+                className={`min-h-0 min-w-0 flex-1 outline-none ${scroll ? 'scroll-inset overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable_both-edges]' : 'overflow-hidden'}`}
               >
-                <div ref={content} className="mr-[calc(-1*var(--overlay-scrollbar,0px))]">
-                  {children}
-                </div>
+                {scroll ? (
+                  <div className="mx-[calc(-1*var(--overlay-gutter,0px))]">{children}</div>
+                ) : (
+                  children
+                )}
               </div>
-            )}
-          </ActionsSlot.Provider>
-          {size !== 'settings' && (
-            <div
-              ref={setSlot}
-              data-overlay-actions
-              className={`pointer-events-none absolute z-10 flex flex-wrap items-center justify-end gap-2 empty:hidden [&>:not(span)]:pointer-events-auto ${PANE_EDGE} bottom-7 phone:bottom-[max(1.75rem,var(--home-inset))]`}
-            />
-          )}
-          {closeButton && (
-            <Dialog.Close
-              aria-label="Close"
-              className={`absolute z-10 grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink ${size === 'settings' ? 'top-3.5 right-3.5 phone:top-[calc(env(safe-area-inset-top)+0.875rem)]' : 'glass top-6.5 right-7 phone:top-[calc(env(safe-area-inset-top)+1.625rem)]'}`}
-            >
-              <X size={16} />
-            </Dialog.Close>
-          )}
+              <footer
+                ref={setFooter}
+                data-overlay-footer
+                className={`flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-glass-edge py-3 empty:hidden ${inset}`}
+              />
+            </ActionsSlot.Provider>
+          </HeadingSlot.Provider>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

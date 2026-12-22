@@ -1,13 +1,11 @@
 'use client';
 
 import {
-  Activity,
   AlarmClock,
   Blocks,
   Brain,
   Compass,
   Globe,
-  KeyRound,
   MessagesSquare,
   Plus,
   Search,
@@ -25,9 +23,8 @@ import {
 } from '../../components/sessions/inspector-host';
 import { AgentFace } from '../../kit/face';
 import type { Profile } from '../../lib/api';
-import { useGatewayMode } from '../../lib/gateway-mode';
 import {
-  activityPath,
+  agentItemsPath,
   agentPath,
   artifactsPath,
   newChatPath,
@@ -56,7 +53,6 @@ export function useAgentCommands({
   createAgent: () => void;
 }): void {
   const router = useRouter();
-  const server = useGatewayMode() === 'server';
   const browser = useBrowserOffer();
   const commands = useMemo<AppCommand[]>(() => {
     if (!profiles) return [];
@@ -123,16 +119,6 @@ export function useAgentCommands({
           ]
         : []),
       {
-        id: 'overview',
-        group: 'Agent',
-        keys: { key: 'o', shift: true, alt: true },
-        title: 'Activity',
-        detail: current.name,
-        keywords: ['overview', 'usage', 'stats', 'dashboard', 'costs', 'tokens'],
-        icon: <Activity size={15} />,
-        run: place(activityPath(current.id)),
-      },
-      {
         id: 'schedules',
         group: 'Agent',
         keys: { key: 's', shift: true, alt: true },
@@ -190,8 +176,7 @@ export function useAgentCommands({
         detail: current.name,
         keywords: ['agent', 'skill', 'abilities', 'plugins', 'library', 'import'],
         icon: <Sparkles size={15} />,
-        // Every agent's, so a tab of Plugins and no longer a page of this agent's settings.
-        run: place(pluginsPath(current.id, 'skills')),
+        run: place(agentItemsPath(current.id, 'skills')),
       },
       {
         id: 'memories',
@@ -201,41 +186,27 @@ export function useAgentCommands({
         detail: current.name,
         keywords: ['agent', 'memory', 'remember', 'facts'],
         icon: <Brain size={15} />,
-        run: () => useAgentOverlay.getState().openSettings('memories'),
+        run: place(agentItemsPath(current.id, 'memories')),
       },
       {
-        id: 'secrets',
+        id: 'channels',
         group: 'Agent',
-        title: 'Secrets',
+        keys: { key: 'c', shift: true, alt: true },
+        title: 'Channels',
         detail: current.name,
-        keywords: ['agent', 'secret', 'api key', 'token', 'password', 'login', 'credential'],
-        icon: <KeyRound size={15} />,
-        run: () => useAgentOverlay.getState().openSettings('secrets'),
+        keywords: ['agent', 'whatsapp', 'telegram', 'email', 'api', 'connect'],
+        icon: <MessagesSquare size={15} />,
+        run: () => useAgentOverlay.getState().openSettings('channels'),
       },
-      // A server's alone: on this computer's gateway there is no such page.
-      ...(server
-        ? [
-            {
-              id: 'channels',
-              group: 'Agent' as const,
-              keys: { key: 'c', shift: true, alt: true },
-              title: 'Channels',
-              detail: current.name,
-              keywords: ['agent', 'whatsapp', 'telegram', 'email', 'api', 'connect'],
-              icon: <MessagesSquare size={15} />,
-              run: () => useAgentOverlay.getState().openSettings('channels'),
-            },
-          ]
-        : []),
       {
         id: 'agent-settings',
         group: 'Agent',
         keys: { key: 'a', shift: true, alt: true },
-        title: 'Agent settings',
+        title: 'Edit agent',
         detail: current.name,
         keywords: ['identity', 'name', 'instructions', 'reset', 'delete', 'agent'],
         icon: <UserCog size={15} />,
-        run: () => useAgentOverlay.getState().openSettings(),
+        run: () => useAgentOverlay.getState().openEditor(current.id),
       },
       ...profiles
         .filter((profile) => profile.id !== id)
@@ -250,6 +221,6 @@ export function useAgentCommands({
       create,
       onboarding,
     ];
-  }, [profiles, current, createAgent, router, server, browser.offered, browser.open]);
+  }, [profiles, current, createAgent, router, browser.offered, browser.open]);
   useCommands('agent', commands);
 }

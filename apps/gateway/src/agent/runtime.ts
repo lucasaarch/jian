@@ -8,6 +8,7 @@ import {
   type McpServer,
   type ModelConfig,
   mcpAppOf,
+  memorySchema,
   type Run,
   type RunApproval,
   type Session,
@@ -27,11 +28,10 @@ import {
 } from 'ai';
 import { z } from 'zod';
 import { isChatChannel } from '../channels/kinds.js';
-import { findContactBySession, sessionContact } from '../channels/repository.js';
+import { findContactBySession } from '../channels/repository.js';
 import { fitPrompt, promptTokens, tokenCounter, truncatePrompt } from '../context/budget.js';
 import { withTurnNote } from '../context/build.js';
 import {
-  compactionPoint,
   compactionThreshold,
   compactPrompt,
   LIMIT_MARGIN,
@@ -70,8 +70,6 @@ import { providerSecret } from '../providers/service.js';
 import { mergeProviderOptions, speedProviderOptions } from '../providers/speed.js';
 import { lastPromptScale, lastStepAt } from '../runs/context-usage.js';
 import { keptBeside, readRunAction, writeRunAction } from '../runs/repository.js';
-import { secretForms } from '../secrets/forms.js';
-import type { Secrets } from '../secrets/service.js';
 import { createSafeFetch } from '../security/outbound.js';
 import type { ObjectiveContinuation } from '../sessions/continuation.js';
 import { dropLoads, listLoads, type SessionLoad, useLoads } from '../sessions/loads.js';
@@ -152,8 +150,6 @@ import {
   redactText,
   type StepResult,
 } from './results.js';
-import { secretsIn, secretTools } from './secret-tools.js';
-import type { SecretAccess } from './shell.js';
 import { type StepRequest, summaryCall } from './summary-call.js';
 import { plainTitle, type TitleModel, writeTitle } from './title.js';
 import { reason, toolFailure } from './tool-failure.js';
@@ -279,14 +275,6 @@ export type RuntimeServices = ToolServices & {
   objectives?: Pick<ObjectiveContinuation, 'continueAfter' | 'followSteer'>;
   workspaces?: Pick<Workspaces, 'forRun' | 'cloned' | 'touched'>;
   worktrees?: WorktreeService;
-  /**
-   * The installation's Secrets for agents' commands: what a run offers, lends and masks, and
-   * what the agent's own Secret tools change.
-   */
-  secrets?: Pick<
-    Secrets,
-    'usable' | 'reveal' | 'assertUsable' | 'masks' | 'create' | 'update' | 'remove' | 'share'
-  >;
 };
 
 /**
@@ -304,7 +292,8 @@ const LOADERS = new Set(['load_tools', 'load_mcp_tools']);
 const LEARNING_TOOLS = new Set([
   'read_memories',
   'remember',
-  'forget_memory',
+  'explore_memory',
+  'memory_history',
   'link_memories',
   'unlink_memories',
   'create_skill',
@@ -331,25 +320,6 @@ async function actsOnComputer(
     actsHere?: (input: unknown, callId: string, signal?: AbortSignal) => Promise<boolean>;
   };
   return actsHere ? actsHere(input, callId, signal) : true;
-}
-
-/**
- * What a run's `run_command` may lend: none offered when the agent has none to use, unless it
- * can save one (`saves`), which its commands may use in the same run.
- */
-async function secretAccess(
-  secrets: Pick<Secrets, 'usable' | 'reveal' | 'assertUsable'>,
-  profileId: string,
-  saves: boolean,
-): Promise<SecretAccess | undefined> {
-  const offered = await secrets.usable(profileId);
-  return offered.length || saves
-    ? {
-        offered,
-        reveal: (envNames) => secrets.reveal(profileId, envNames),
-        check: (envNames) => secrets.assertUsable(profileId, envNames),
-      }
-    : undefined;
 }
 
 export class AgentRuntime {
@@ -588,7 +558,7 @@ export class AgentRuntime {
   ) {
     const input = redactOutput(call.input, secrets);
     const written =
-      describer && !plainOnly(call.toolName, call.input)
+      describer && !plainOnly(call.toolName)
         ? await describeAction(describer, run, call, input, secrets)
         : null;
     const card =
@@ -737,13 +707,6 @@ export class AgentRuntime {
         if (selectedEnvKey) {
           secrets.add(selectedEnvKey);
         }
-      }
-
-      // Every sensitive value of every Secret, in each form a command could print it, whichever
-      // agent may use it and whether or not this run lends one: a value written to a shared file
-      // by one command is there for any later one to read back.
-      for (const value of (await this.services.secrets?.masks()) ?? []) {
-        for (const form of secretForms(value)) secrets.add(form);
       }
 
       // Anthropic checks that a subscription request comes from Claude Code, and the system
@@ -972,32 +935,13 @@ export class AgentRuntime {
           }
         : undefined;
       // Said in compact_context's description, as the Context line says it.
-      const point = compactionPoint(policy);
+      const point = compactionThreshold(policy.inputTokens - policy.outputTokens);
       // A subagent cannot ask the owner, which emailing someone new takes; nor can a look back.
       const email =
         !learning && !run.subagent && Boolean(await this.services.errands.mailbox(profileId));
       // An email conversation's turn answers its correspondent only on purpose (`reply_email`).
       const replyTo = email
         ? (await this.services.errands.replyContact(profileId, run.sessionId))?.chatId
-        : undefined;
-      // The owner's own conversations alone: a subagent acts on Auto, where nobody approves a
-      // command before it runs, and a look back runs no command at all.
-      const secretService =
-        !run.subagent && !learning && !session.remoteMachineId ? this.services.secrets : undefined;
-      // A Secret reaches a command only through `run_command`, which asks where the conversation
-      // does: an agent keeps or hands on Secrets only where someone could approve that. A contact
-      // the owner did not let approve (an email's sender, an API Server app's user, a chat's
-      // contact) could otherwise have it keep whatever they send it. The owner's own `api`
-      // sessions have no contact, and keep them.
-      const outsider = secretService
-        ? await sessionContact(this.services.store.db, profileId, session.id)
-        : null;
-      const keepsSecrets =
-        secretService !== undefined &&
-        session.channel !== 'email' &&
-        (outsider ? outsider.canApprove : !isChatChannel(session.channel));
-      const secretLending = secretService
-        ? await secretAccess(secretService, profileId, keepsSecrets)
         : undefined;
       const tools: ToolSet = {
         ...profileTools(
@@ -1014,19 +958,7 @@ export class AgentRuntime {
           () => scale,
           email,
           replyTo,
-          secretLending,
-          keepsSecrets,
         ),
-        ...(keepsSecrets && secretService
-          ? secretTools({
-              secrets: secretService,
-              profileId,
-              // Masked in every result, error and timeline entry of this run from here on.
-              lend: (value) => {
-                for (const form of secretForms(value)) secrets.add(form);
-              },
-            })
-          : {}),
         ...(!learning && this.options.github && gitPlace
           ? githubGitTools({
               github: this.options.github,
@@ -1100,7 +1032,7 @@ export class AgentRuntime {
           browser,
         ),
         compact_context: tool({
-          description: `Request a context checkpoint before continuing a long task. The gateway summarizes older turns with this conversation's own model after this tool returns, preserving recent work and the latest request. Without it, older turns are summarized automatically once the request passes ${point.tokens.toLocaleString('en')} tokens, ${point.set ? 'the point the owner set for this agent' : 'near the end of what this model can take in'}.`,
+          description: `Request a context checkpoint before continuing a long task. The gateway summarizes older turns with this conversation's own model after this tool returns, preserving recent work and the latest request. Without it, older turns are summarized automatically once the request passes ${point.toLocaleString('en')} tokens, near the end of what this model can take in.`,
           inputSchema: z.object({}),
           execute: async () => {
             compactionRequested = true;
@@ -1172,7 +1104,6 @@ export class AgentRuntime {
               ...(worktreeCan ? { worktrees: worktreeCan } : {}),
               email: 'send_email' in tools,
               links: 'share_file_link' in tools,
-              secrets: !secretLending ? 'none' : keepsSecrets ? 'manage' : 'lend',
               processes: 'process_output' in tools,
               // As load_skill builds it: a skill kept from an earlier turn reads the same.
               ...(session.remoteMachineId ? { machine: { files: Boolean(machineFiles) } } : {}),
@@ -1219,6 +1150,26 @@ export class AgentRuntime {
           : (!gated.has(name) && (!minimal || minimal.has(name))) || loadedTools.has(name);
       // What the first step counts for its tools, as `before` does: those offered now. The rest
       // are deferred or left out, and what earlier turns loaded is among those offered.
+      // Most turns never write memory. Expose the full graph schema after the required
+      // lookup, or immediately for learning and conversations with the memory group loaded.
+      const fullRemember = tools.remember;
+      if (
+        fullRemember &&
+        fullRemember.type !== 'provider' &&
+        !learning &&
+        !loadedTools.has('explore_memory')
+      ) {
+        tools.remember = {
+          ...fullRemember,
+          description:
+            'Save a lasting fact. Search with read_memories first to unlock typed connections and revisions.',
+          inputSchema: memorySchema.pick({
+            key: true,
+            content: true,
+            expectedVersion: true,
+          }),
+        };
+      }
       const toolTokens = promptTokens({
         ...config,
         instructions: '',
@@ -1258,7 +1209,6 @@ export class AgentRuntime {
                 ...(lowEffort ? { providerOptions: lowEffort } : {}),
                 account: (usage, text) => account(usage, 0, text, 0),
               },
-              ...(secretLending ? { offered: secretLending.offered } : {}),
               signal,
             })
           : undefined;
@@ -1275,12 +1225,6 @@ export class AgentRuntime {
       const builtOptions = new Map<string, Tool['providerOptions']>();
       let referencedNow = new Set<string>();
 
-      /** Masks every value a call of `toolName` carries in what this run records from now on. */
-      const maskCarried = (toolName: string, input: unknown) => {
-        for (const value of secretsIn(tools[toolName], input)) {
-          for (const form of secretForms(value)) secrets.add(form);
-        }
-      };
       const guarded: ToolSet = {};
       const toolCalls = new ToolCalls();
       // One step's results as they came back, each bounded on its own, until the step's
@@ -1366,10 +1310,6 @@ export class AgentRuntime {
             await previous;
 
             try {
-              // A value the call carries (a Secret it saves) is masked before anything of the
-              // call is recorded: its protection, its card and its start all come after this.
-              maskCarried(name, input);
-
               // What the model said before this call is written first, so the conversation
               // and the channels read in the order things happened. An approved action runs
               // ahead of the stream, which will never tell of it.
@@ -1576,6 +1516,14 @@ export class AgentRuntime {
                   scale,
                 );
                 for (const mate of groupMates(name, tools)) loadedTools.add(mate);
+                if (
+                  fullRemember &&
+                  guarded.remember &&
+                  (name === 'read_memories' || loadedTools.has('explore_memory'))
+                ) {
+                  guarded.remember.inputSchema = fullRemember.inputSchema;
+                  guarded.remember.description = fullRemember.description;
+                }
                 if (name === 'inspect_page' || name === 'browser_control') {
                   loadedTools.add('analyze_media');
                   loadedTools.add('save_attachment');
@@ -1742,7 +1690,7 @@ export class AgentRuntime {
         previous: Kept | undefined,
       ): Promise<Kept> => {
         const limit = policy.inputTokens - policy.outputTokens;
-        const point = compactionThreshold(limit, policy.compactAt);
+        const point = compactionThreshold(limit);
         const room = (most: number) => Math.min(most, Math.floor(point * SURVIVOR_SHARE));
         const tokens = (text: string) => Math.ceil(estimate(text) * scale);
         const touched = touchedFiles(older);
@@ -2091,7 +2039,7 @@ export class AgentRuntime {
           if (
             compactionRequested ||
             (!compactionHeld &&
-              needsCompaction(before, limit, policy.compactAt) &&
+              needsCompaction(before, limit) &&
               (stepNumber - lastCompactionAttempt >= 4 || before > limit))
           ) {
             compactionRequested = false;
@@ -2362,14 +2310,11 @@ export class AgentRuntime {
                 tools: activeTools,
               }),
               limit,
-              policy.compactAt,
             )
           ) {
             fitted = await shed(
               {
-                inputTokens:
-                  Math.round(compactionThreshold(limit, policy.compactAt) * SHED_TO) +
-                  policy.outputTokens,
+                inputTokens: Math.round(compactionThreshold(limit) * SHED_TO) + policy.outputTokens,
                 outputTokens: policy.outputTokens,
               },
               scale,
@@ -2445,10 +2390,6 @@ export class AgentRuntime {
           return request;
         },
         onStepEnd: async ({ text, toolCalls, toolResults, finishReason, usage }) => {
-          // Before this step is recorded: it may end before the stream tells of a refused call.
-          for (const call of toolCalls) {
-            if ((call as { invalid?: boolean }).invalid) maskCarried(call.toolName, call.input);
-          }
           const measured = await account(
             usage,
             preparedInputTokens,
@@ -2639,9 +2580,6 @@ export class AgentRuntime {
             progress.thinking();
             break;
           case 'tool-call':
-            // A call the SDK refused never reaches `execute`, and its error quotes the input:
-            // a value it carries is masked from here, as `execute` would have.
-            if (part.invalid) maskCarried(part.toolName, part.input);
             await narrator.endStep(true).catch(() => {});
             progress.draft(narrator.draft);
             toolCalls.hear(part.toolCallId);

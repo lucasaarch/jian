@@ -3,15 +3,14 @@
 import { ArrowLeft, ArrowUp } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useAppearance } from '../lib/appearance';
-import { useLayout } from '../lib/stores/layout';
 import { FloatButton } from './float-button';
 import { iconButton } from './icon-button';
 
 /*
  * The one anatomy of every screen that is read or edited in the conversation's place (schedules,
  * Artifacts, pull requests, activity) or inside a kit `Page` (settings, skills, memories): a
- * column under the title bar, one width for all, a heading, an optional toolbar that stays in
- * view as the column scrolls, then sections of cards. Every edge in it is the column's: the
+ * column under the title bar, one width for all, a heading, an optional toolbar, then sections
+ * of cards. Every edge in it is the column's: the
  * heading, a section's title and a card all start on the same line, so nothing stands a few
  * pixels in from the rest. A table lies in a card too. `.agents/skills/page-anatomy` says how a
  * new screen is built of it.
@@ -29,11 +28,7 @@ const TO_TOP_AFTER_PX = 96;
 /**
  * The scrolling column of such a screen, 60rem at most on every one of them: a screen of rows
  * and one of cards side by side are as wide, so going from one to another nothing jumps. It runs
- * up under the host's title bar, which has nothing of its own over a page: what scrolls away
- * goes out at the window's top, uncovered, until the toolbar gets there and docks in the bar's
- * place (`PageToolbar`). On a phone the title bar has buttons across it, so the page starts under
- * it instead. The room above the heading is the column's, not the scroller's: a sticky box stops
- * at its scroller's padding.
+ * up under the host's title bar. On a phone the page starts below the host bar.
  */
 export function PageBody({
   label,
@@ -53,18 +48,7 @@ export function PageBody({
   useEffect(() => {
     const page = scroller.current;
     if (!page) return;
-    // A toolbar docked at the top, with the page scrolling under it, takes its ground and line;
-    // until it gets there it has neither, and covers nothing. Set on the element, not through
-    // React state, so scrolling renders nothing; a toolbar drawn anew picks it up at the next
-    // scroll, which narrowing the list also causes when it shortens the page.
-    const mark = () => {
-      const top = page.getBoundingClientRect().top;
-      for (const bar of page.querySelectorAll<HTMLElement>('[data-page-toolbar]')) {
-        const docked = page.scrollTop > 0 && bar.getBoundingClientRect().top - top < 1;
-        bar.toggleAttribute('data-docked', docked);
-      }
-      setScrolled(page.scrollTop > TO_TOP_AFTER_PX);
-    };
+    const mark = () => setScrolled(page.scrollTop > TO_TOP_AFTER_PX);
     mark();
     page.addEventListener('scroll', mark, { passive: true });
     return () => page.removeEventListener('scroll', mark);
@@ -172,22 +156,10 @@ export function BackLink({
 
 /**
  * The row under the heading that narrows what the screen shows: a search that takes the room
- * left, then its filters. Controls in it are 2rem tall, as the heading's actions are. Scrolled up
- * to the top, it docks in the title bar's place, as tall as it, and only then takes a ground and
- * a line across the page (`page-toolbar`) for what it narrows to scroll away under. The room it
- * keeps around its controls is taken back from the gap around it.
+ * left, then its filters and actions. Controls in it are 2rem tall, as the heading's actions are.
  */
 export function PageToolbar({ children }: { children: ReactNode }) {
-  const away = useLayout((state) => state.chatList);
-  return (
-    <div
-      data-page-toolbar
-      data-sidebar-away={away || undefined}
-      className="page-toolbar sticky top-0 z-20 -my-[max(0px,calc((var(--chrome-top,0px)-2rem)/2))] flex min-h-(--chrome-top,0px) min-w-0 flex-wrap items-center gap-2 py-1 phone:-my-2 phone:min-h-0 phone:py-2"
-    >
-      {children}
-    </div>
-  );
+  return <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>;
 }
 
 /** A section's quiet title, with a note or a control that changes it at the right. */

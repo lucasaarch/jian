@@ -2,30 +2,17 @@
 
 import { GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Activity,
-  AlarmClock,
-  Blocks,
-  Bot,
-  GitPullRequest,
-  Mail,
-  MessageSquare,
-  Shapes,
-  SquarePen,
-  Terminal,
-} from 'lucide-react';
+import { AlarmClock, Blocks, Bot, GitPullRequest, Mail, Shapes, Terminal } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useRef } from 'react';
 import { choiceOfSession } from '../components/sessions/workspace-choice';
 import { TelegramLogo, WhatsAppLogo } from '../components/ui';
-import type { Session } from '../lib/api';
+import type { Profile, Session } from '../lib/api';
 import { conversationName } from '../lib/conversation-name';
 import { useGatewayMode } from '../lib/gateway-mode';
 import {
-  activityPath,
   agentPath,
   artifactsPath,
   newChatPath,
-  onActivity,
   onArtifacts,
   onPlugins,
   onPulls,
@@ -63,7 +50,7 @@ import { WorktreeLoss } from './worktree-loss';
 
 /** What a conversation is at a glance: the app's own chat, or the channel it came through. */
 function conversationIcon(session: Session) {
-  if (session.channel === GATEWAY_SESSION_CHANNEL) return <MessageSquare size={14} />;
+  if (session.channel === GATEWAY_SESSION_CHANNEL) return null;
   const kind = channelKind(session.channel);
   if (kind === 'whatsapp') return <WhatsAppLogo size={13} />;
   if (kind === 'telegram') return <TelegramLogo size={13} />;
@@ -73,7 +60,7 @@ function conversationIcon(session: Session) {
 }
 
 /**
- * The chats of the agent in use, down the window's side: a new chat at the top, then Recent, a
+ * The chats of the agent in use, down the window's side: Recent, a
  * folder for each project and one for the chats on none, and each channel the agent is reached
  * on. Put away, it leaves the conversation the whole width; `data-chat-sidebar` tells the bar
  * above it so.
@@ -137,10 +124,14 @@ export function ChatSidebar({
   profileId,
   loading = false,
   footer,
+  threadTree,
 }: {
   profileId?: string;
   /** What sits at its foot whatever it lists: the agent in use. */
   footer?: ReactNode;
+  threadTree?:
+    | ((profileId?: string, rows?: ReactNode, profiles?: Profile[]) => ReactNode)
+    | undefined;
   /** No agent is open yet, though one is coming: the sections' shape stands in for them. */
   loading?: boolean;
 }) {
@@ -166,20 +157,20 @@ export function ChatSidebar({
         <Suspense
           fallback={
             <>
-              <NewChat />
-              <SidebarSkeleton />
+              {!threadTree && <SidebarPlaces />}
+              {threadTree ? threadTree() : <SidebarSkeleton />}
             </>
           }
         >
-          <AgentSidebar profileId={profileId} />
+          <AgentSidebar profileId={profileId} threadTree={threadTree} />
         </Suspense>
       ) : (
         <>
-          <NewChat />
-          {loading && <SidebarSkeleton />}
+          {!threadTree && <SidebarPlaces />}
+          {threadTree ? threadTree() : loading && <SidebarSkeleton />}
         </>
       )}
-      <div className="mt-auto">{footer}</div>
+      {footer && <div className="mt-auto">{footer}</div>}
       {!phone && <SidebarResizer />}
     </nav>
   );
@@ -193,14 +184,14 @@ const tile =
   'flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] text-muted transition-colors active:bg-glass-press disabled:opacity-50';
 
 /**
- * The top of the sidebar: a new chat — an action, never shown as the one open — and the agent's
+ * Places above the chat list: the agent's
  * Schedules, then every Artifact it made and the Plugins it can use, each in the chat's place. On
  * a server with GitHub connected, the pull requests, which take the chat's place too: GitHub can
- * only reach a gateway with a public address. Its Activity, also in the chat's place, is always
- * last. On a phone the places are one row, so the chats get the screen; a new chat is in the
+ * only reach a gateway with a public address. The rail holds Schedules, Artifacts and Plugins
+ * on wide layouts. On a phone the places are one row and a new chat is in the
  * bar above (web-app.tsx), where every phone screen keeps it (phone-bar.tsx).
  */
-function NewChat({ profileId }: { profileId?: string }) {
+function SidebarPlaces({ profileId }: { profileId?: string }) {
   const router = useRouter();
   const phone = usePhone();
   const server = useGatewayMode() === 'server';
@@ -222,7 +213,6 @@ function NewChat({ profileId }: { profileId?: string }) {
           },
         ]
       : []),
-    { name: 'Activity', icon: Activity, path: activityPath, on: onActivity },
   ];
   const go = (path: (id: string) => string) =>
     profileId ? () => router.push(path(profileId)) : undefined;
@@ -246,30 +236,38 @@ function NewChat({ profileId }: { profileId?: string }) {
       </div>
     );
 
+  if (!pulls || !profileId) return null;
+
   return (
     <div className="grid gap-px px-2 pt-2 pb-5">
-      <button type="button" onClick={go(newChatPath)} disabled={!profileId} className={action}>
-        <SquarePen size={15} className="text-muted" aria-hidden="true" />
-        New chat
-      </button>
-      {places.map(({ name, icon: Icon, path, on }) => (
-        <button
-          key={name}
-          type="button"
-          onClick={go(path)}
-          disabled={!profileId}
-          aria-current={on(pathname) ? 'page' : undefined}
-          className={action}
-        >
-          <Icon size={15} className="text-muted" aria-hidden="true" />
-          {name}
-        </button>
-      ))}
+      {places
+        .filter(({ path }) => path === pullsPath)
+        .map(({ name, icon: Icon, path, on }) => (
+          <button
+            key={name}
+            type="button"
+            onClick={go(path)}
+            disabled={!profileId}
+            aria-current={on(pathname) ? 'page' : undefined}
+            className={action}
+          >
+            <Icon size={15} className="text-muted" aria-hidden="true" />
+            {name}
+          </button>
+        ))}
     </div>
   );
 }
 
-function AgentSidebar({ profileId }: { profileId: string }) {
+function AgentSidebar({
+  profileId,
+  threadTree,
+}: {
+  profileId: string;
+  threadTree?:
+    | ((profileId?: string, rows?: ReactNode, profiles?: Profile[]) => ReactNode)
+    | undefined;
+}) {
   const sessions = useSessions();
   const projects = useProjects();
   const channels = useChannels();
@@ -302,9 +300,10 @@ function AgentSidebar({ profileId }: { profileId: string }) {
   const open = (id: string) =>
     router.push(agentPath(profileId, `sessions/${encodeURIComponent(id)}`));
 
-  const row = (session: Session, inProject: boolean) => (
+  const row = (session: Session, inProject: boolean, compact = false) => (
     <ChatRow
       key={session.id}
+      compact={compact}
       // Under its project's heading, a chat not yet named is only a new chat.
       name={conversationName(session, {
         projects: inProject ? [] : projects,
@@ -327,9 +326,24 @@ function AgentSidebar({ profileId }: { profileId: string }) {
     />
   );
 
+  if (threadTree) {
+    const ordered = sessions.toSorted(
+      (a, b) => Number(b.pinned) - Number(a.pinned) || lastAt(b).localeCompare(lastAt(a)),
+    );
+    return threadTree(
+      profileId,
+      ordered.length ? (
+        <ul className="grid gap-px">{ordered.map((session) => row(session, false, true))}</ul>
+      ) : (
+        <p className="flex min-h-7 items-center px-2 text-xs text-muted">No chats yet.</p>
+      ),
+      profiles,
+    );
+  }
+
   return (
     <>
-      <NewChat profileId={profileId} />
+      <SidebarPlaces profileId={profileId} />
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-2 pb-4">
         {chatSections({ sessions, projects, channels }).map((section) =>
           section.kind === 'recent' ? (

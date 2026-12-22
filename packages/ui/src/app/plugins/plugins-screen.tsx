@@ -1,15 +1,11 @@
 'use client';
 
-import { Menu } from '@base-ui/react/menu';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, ChevronDown, Download, PenLine } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { filterSkills } from '../../components/skills/skill-items';
-import { SKILL_LIMIT } from '../../components/skills/skill-list';
 import {
   Action,
-  MenuEntry,
-  menuPopup,
   PageBody,
   PageHeading,
   PageToolbar,
@@ -29,7 +25,7 @@ import { returnedConnector } from '../web-addresses';
 import { ConnectorIcon } from './connector-icon';
 import { type Connector, connectorMeta, connectorsOf, narrowConnectors } from './connectors';
 import { type PluginItem, PluginList, PluginSection } from './plugin-list';
-import { SkillOverlays, usePluginSkills } from './plugin-skills';
+import { SkillAddMenu, SkillOverlays, usePluginSkills } from './plugin-skills';
 import { SkillsTab, skillRow } from './skills-tab';
 
 type Tab = 'all' | 'connectors' | 'skills';
@@ -152,28 +148,11 @@ export function PluginsScreen() {
             onValueChange={setQuery}
           />
           <Segmented label="Show" value={tab} options={TABS} onChange={choose} />
-          <Menu.Root>
-            <Menu.Trigger render={<Action tone="outline" size="field" />}>
-              Add
-              <ChevronDown size={14} aria-hidden="true" />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-                <Menu.Popup className={menuPopup}>
-                  <MenuEntry
-                    icon={<PenLine size={14} />}
-                    disabled={skills.full}
-                    onClick={skills.create}
-                  >
-                    {skills.full ? `Create skill (library full at ${SKILL_LIMIT})` : 'Create skill'}
-                  </MenuEntry>
-                  <MenuEntry icon={<Download size={14} />} onClick={skills.startImport}>
-                    Import skill
-                  </MenuEntry>
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
+          <SkillAddMenu
+            full={skills.full}
+            create={skills.create}
+            startImport={skills.startImport}
+          />
         </PageToolbar>
         {tab !== 'skills' && servers.isError && !servers.data ? (
           <div className="grid justify-items-start gap-3">

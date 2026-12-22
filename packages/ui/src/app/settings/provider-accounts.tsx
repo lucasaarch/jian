@@ -108,7 +108,7 @@ export function AccountList({
         open={asking}
         onOpenChange={setAsking}
         title={`Remove ${removing ? accountName(removing) : ''}?`}
-        {...(last && removing ? { phrase: accountName(removing) } : {})}
+        phrase={removing ? accountName(removing) : ''}
         action="Remove account"
         busy={busy}
         run={async () => {

@@ -38,7 +38,6 @@ export const useSessions = () => useSuspenseQuery(queries.sessions(useAgentId())
 export const useProjects = () => useSuspenseQuery(queries.projects(useAgentId())).data;
 export const useChannels = () => useSuspenseQuery(queries.channels(useAgentId())).data;
 export const useContacts = () => useSuspenseQuery(queries.contacts(useAgentId())).data;
-export const useMemories = () => useSuspenseQuery(queries.memories(useAgentId())).data;
 export const useActivities = () => useSuspenseQuery(queries.activities(useAgentId())).data;
 const useModelDefaults = () => useSuspenseQuery(queries.modelDefaults()).data;
 export const useGroups = () => useSuspenseQuery(queries.groups()).data;

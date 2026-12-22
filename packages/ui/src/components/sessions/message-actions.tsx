@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { HoverTip } from '../../kit';
 import type { Message } from '../../lib/api';
+import { RecallAction } from '../memories/recall-action';
 
 const quick = ['👍', '👎', '❤️', '😂', '🎉'];
 const extra = [
@@ -126,6 +127,9 @@ export function MessageActions({
             </Popover.Positioner>
           </Popover.Portal>
         </Popover.Root>
+      )}
+      {message.role === 'assistant' && message.hasMemories && message.runId && (
+        <RecallAction profileId={message.profileId} runId={message.runId} />
       )}
       {onReply && (
         <HoverTip tip="Reply">

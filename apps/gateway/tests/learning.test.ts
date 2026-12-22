@@ -145,3 +145,53 @@ it('reads each look back alone, without the looks back before it', async () => {
   expect(prompts.at(-1)).toContain('Looking back at a new turn');
   expect(prompts.join('')).not.toContain('earlier-look-back');
 });
+
+it('writes a typed connection from the conversation after searching existing memories', async () => {
+  const { profile, services, session } = await profileWith();
+  await services.memories.remember(profile.id, {
+    key: 'atlas',
+    content: 'Atlas is the navigation project.',
+    expectedVersion: 0,
+  });
+  const run = await services.runs.submit(profile.id, session.id, {
+    text: 'Remember that Nora leads Atlas.',
+    requestKey: 'graph-link',
+  });
+  let step = 0;
+  const model = mockModel({
+    doGenerate: async () => {
+      switch (step++) {
+        case 0:
+          return readMemories('lookup');
+        case 1:
+          return {
+            ...readMemories('save'),
+            content: [
+              {
+                type: 'tool-call' as const,
+                toolCallId: 'save',
+                toolName: 'remember',
+                input: JSON.stringify({
+                  key: 'nora',
+                  content: 'Nora is the lead.',
+                  kind: 'person',
+                  expectedVersion: 0,
+                  connections: [{ target: 'atlas', relation: 'works_on' }],
+                }),
+              },
+            ],
+          };
+        default:
+          return answer('Recorded.');
+      }
+    },
+  });
+  await new AgentRuntime(services, () => model).execute(profile.id, run.id);
+  expect((await services.memories.browse(profile.id, { focus: 'nora' })).edges).toMatchObject([
+    { source: 'nora', target: 'atlas', relation: 'works_on' },
+  ]);
+  expect((await services.memories.evidence(profile.id, 'nora'))[0]).toMatchObject({
+    runId: run.id,
+    sessionId: session.id,
+  });
+});

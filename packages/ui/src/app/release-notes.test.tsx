@@ -68,7 +68,7 @@ it('shows what changed once, as text, and marks it read on close', async () => {
   // Markup in a note is shown as text, never run.
   expect(dialog()?.querySelector('img')).toBeNull();
 
-  await act(async () => button('Got it')?.click());
+  await act(async () => button('OK')?.click());
 
   expect(gateway.markReleasesSeen).toHaveBeenCalledOnce();
 });
@@ -88,7 +88,7 @@ it('opens every release from Settings, newest first, and marks nothing read', as
       item.getAttribute('aria-label'),
     ),
   ).toEqual(['Jian 2.2.0', 'Jian 2.1.0']);
-  await act(async () => button('Got it')?.click());
+  await act(async () => button('OK')?.click());
 
   expect(gateway.markReleasesSeen).not.toHaveBeenCalled();
 });
@@ -132,11 +132,15 @@ it('opens a picture over the notes, and Escape leaves the notes open', async () 
   await act(async () =>
     dialog()?.querySelector<HTMLButtonElement>('[aria-label="Open The new picker"]')?.click(),
   );
-  expect(document.querySelector('dialog')).not.toBeNull();
+  const notes = dialog();
+  const viewer = [...document.querySelectorAll('[role="dialog"]')].find((item) => item !== notes);
+  expect(viewer?.querySelector('img')).not.toBeNull();
 
   await act(async () => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    viewer?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 
+  expect(viewer?.isConnected).toBe(false);
+  expect(notes?.isConnected).toBe(true);
   expect(gateway.markReleasesSeen).not.toHaveBeenCalled();
 });

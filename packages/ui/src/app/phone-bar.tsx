@@ -3,9 +3,9 @@
 import { ChevronLeft, SquarePen } from 'lucide-react';
 import { conversationName } from '../lib/conversation-name';
 import {
+  agentItemsAt,
   agentPath,
   newChatPath,
-  onActivity,
   onArtifacts,
   onPlugins,
   onPulls,
@@ -30,19 +30,22 @@ export function PhoneBar({ profileId }: { profileId: string }) {
   const { sessionId } = useParams<{ sessionId?: string }>();
   const session = sessionId ? sessions.find((item) => item.id === sessionId) : undefined;
   const pathname = usePathname();
+  const items = agentItemsAt(pathname);
   const title = session
     ? conversationName(session, { projects, contacts, profiles })
-    : onSchedules(pathname)
-      ? 'Schedules'
-      : onPulls(pathname)
-        ? 'Pull requests'
-        : onArtifacts(pathname)
-          ? 'Artifacts'
-          : onPlugins(pathname)
-            ? 'Plugins'
-            : onActivity(pathname)
-              ? 'Activity'
-              : 'New chat';
+    : items === 'skills'
+      ? 'Skills'
+      : items === 'memories'
+        ? 'Memories'
+        : onSchedules(pathname)
+          ? 'Schedules'
+          : onPulls(pathname)
+            ? 'Pull requests'
+            : onArtifacts(pathname)
+              ? 'Artifacts'
+              : onPlugins(pathname)
+                ? 'Plugins'
+                : 'New chat';
 
   return (
     <header className="glass-bar flex shrink-0 items-center gap-1 border-b border-line px-1.5 pt-[env(safe-area-inset-top)]">

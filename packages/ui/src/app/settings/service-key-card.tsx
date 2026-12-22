@@ -6,6 +6,7 @@ import {
   ConfirmDialog,
   Overlay,
   OverlayActions,
+  OverlayHeading,
   SettingsRow,
   StatusPill,
   TextField,
@@ -127,13 +128,15 @@ function ServiceForm<S extends Status>({
 
   return (
     <form className="grid w-full gap-5 p-7" onSubmit={submit}>
-      <header className="grid gap-1.5 pr-10">
-        <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-          {service.vendor}
-          {configured && <StatusPill tone="good">Connected</StatusPill>}
-        </h2>
-        <p className="text-sm leading-relaxed text-muted">{service.description}</p>
-      </header>
+      <OverlayHeading>
+        <div className="grid gap-1.5">
+          <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+            {service.vendor}
+            {configured && <StatusPill tone="good">Connected</StatusPill>}
+          </h2>
+        </div>
+      </OverlayHeading>
+      <p className="text-sm leading-relaxed text-muted">{service.description}</p>
       {configured && status?.updatedAt && (
         <p className="rounded-lg bg-ink/5 px-3 py-2.5 text-xs text-muted">
           Key saved on {date(status.updatedAt)}

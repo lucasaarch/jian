@@ -40,7 +40,6 @@ export const keys = {
   channels: (profileId: string) => ['profile', profileId, 'channels'] as const,
   contacts: (profileId: string) => ['profile', profileId, 'contacts'] as const,
   memories: (profileId: string) => ['profile', profileId, 'memories'] as const,
-  secrets: (profileId: string) => ['profile', profileId, 'secrets'] as const,
   activities: (profileId: string) => ['profile', profileId, 'activities'] as const,
   /** Every conversation's context at once, which a turn anywhere in the profile makes stale. */
   contexts: (profileId: string) => ['profile', profileId, 'context'] as const,
@@ -100,7 +99,4 @@ export const keys = {
   channelQr: (profileId: string, channelId: string) =>
     ['profile', profileId, 'channels', channelId, 'qr'] as const,
   codexLogin: ['providers', 'openai', 'oauth'] as const,
-  stats: (profileId: string, days: number) => ['profile', profileId, 'stats', days] as const,
-  activityCalendar: (profileId: string, zone: string) =>
-    ['profile', profileId, 'activity-calendar', zone] as const,
 };

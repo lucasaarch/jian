@@ -32,7 +32,6 @@ const PROFILE_LISTS = new Map<string, number[]>([
   ['channels', [3]],
   ['contacts', [3]],
   ['memories', [3]],
-  ['secrets', [3]],
   ['activities', [3]],
   ['schedules', [3]],
   ['artifact-folders', [3]],
@@ -43,8 +42,6 @@ const PROFILE_LISTS = new Map<string, number[]>([
   ['context', [4]],
   ['pulls', [4]],
   ['worktrees', [4]],
-  ['stats', [4]],
-  ['activity-calendar', [4]],
 ]);
 
 function githubList(key: QueryKey) {

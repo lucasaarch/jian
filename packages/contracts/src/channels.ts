@@ -54,11 +54,23 @@ export const channelInputSchema = z
     type: channelTypeSchema,
     // The Telegram bot token. It goes to the vault under `channel:<id>` and is never read back.
     botToken: credentialSchema.optional(),
+    webhookBaseUrl: z
+      .url({ protocol: /^https$/ })
+      .max(500)
+      .refine((value) => {
+        const url = URL.parse(value);
+        return Boolean(url && !url.username && !url.password && !url.search && !url.hash);
+      }, 'Use an HTTPS address without credentials, a query or a fragment')
+      .optional(),
     email: emailInputSchema.optional(),
   })
   .refine((value) => (value.type === 'telegram') === (value.botToken !== undefined), {
     message: 'Telegram connects with a bot token; the other channels connect without one',
     path: ['botToken'],
+  })
+  .refine((value) => value.type === 'telegram' || value.webhookBaseUrl === undefined, {
+    message: 'Only Telegram uses a webhook base URL',
+    path: ['webhookBaseUrl'],
   })
   .refine((value) => (value.type === 'email') === (value.email !== undefined), {
     message: 'Email connects with a provider, its API key and the address to use',

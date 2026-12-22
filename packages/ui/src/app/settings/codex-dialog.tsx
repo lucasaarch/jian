@@ -3,7 +3,7 @@
 import { type ReactNode, useState } from 'react';
 import type { SectionActions } from '../../components/props';
 import { useCodexLogin } from '../../components/providers/use-codex-login';
-import { Action, Overlay, OverlayActions, StatusPill } from '../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading, StatusPill } from '../../kit';
 import type { Provider } from '../../lib/api';
 import { CodexCodeDialog } from './codex-code-dialog';
 import { AccountList } from './provider-accounts';
@@ -80,18 +80,20 @@ export function CodexDialog({
     <>
       <Overlay open={open} onOpenChange={onOpenChange} title="Codex" size="form">
         <div className="grid w-full gap-5 p-7">
-          <header className="grid gap-1.5 pr-10">
-            <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-              <ProviderTitle kind="openai">Codex</ProviderTitle>
-              {connected && <StatusPill tone="good">Connected</StatusPill>}
-            </h2>
-            <p className="text-sm leading-relaxed text-muted">{state}</p>
-          </header>
+          <OverlayHeading>
+            <div className="grid gap-1.5">
+              <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+                <ProviderTitle kind="openai">Codex</ProviderTitle>
+                {connected && <StatusPill tone="good">Connected</StatusPill>}
+              </h2>
+            </div>
+          </OverlayHeading>
+          <p className="text-sm leading-relaxed text-muted">{state}</p>
           {connected && <AccountList service="Codex" accounts={accounts} actions={actions} />}
           <OverlayActions>
             <span className="flex-1" />
             <Action tone="quiet" onClick={() => onOpenChange(false)}>
-              Close
+              Cancel
             </Action>
             <Action tone="primary" busy={busy || pending} onClick={signIn}>
               {connected ? 'Add another account' : 'Sign in'}

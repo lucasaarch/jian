@@ -115,11 +115,6 @@ export const queries = {
       queryKey: keys.contacts(profileId),
       queryFn: () => panelApi().contacts(profileId),
     }),
-  memories: (profileId: string) =>
-    queryOptions({
-      queryKey: keys.memories(profileId),
-      queryFn: () => panelApi().memories(profileId),
-    }),
   sessionContext: (profileId: string, sessionId: string) =>
     queryOptions({
       queryKey: keys.sessionContext(profileId, sessionId),

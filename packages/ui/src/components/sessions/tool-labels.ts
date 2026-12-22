@@ -104,8 +104,6 @@ const toolLabels: Record<string, string> = {
  */
 const MCP_NAME = /^mcp__(.+)_[0-9a-f]{8}$/;
 
-export const isMcpName = (name: string) => MCP_NAME.test(name);
-
 /**
  * A tool as the panel names it: Jian's own as an action, a tool server's as the server and the
  * tool by their own names, which is how the owner set them up and how the server documents them.

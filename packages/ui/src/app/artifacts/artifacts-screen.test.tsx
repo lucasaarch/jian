@@ -10,6 +10,7 @@ import { draftKey, useDrafts } from '../../lib/stores/drafts';
 import { flushUsage, setUsageReporting } from '../../lib/usage';
 import { memoryNavigation } from '../../platform/navigation';
 import { AgentCache, agentClient } from '../../test/agent';
+import { enterConfirmation } from '../../test/confirmation';
 import { profile } from '../../test/fixtures';
 import { ArtifactsScreen } from './artifacts-screen';
 import type { ArtifactsPageApi } from './use-profile-artifacts';
@@ -560,6 +561,7 @@ it('makes a folder and goes to it, renames it, and deletes it alone', async () =
   await settled(() => Boolean(button('Delete folder', dialog())));
   expect(dialog().textContent).toContain('Only the folder is deleted');
   expect(api.deleteArtifactFolder).not.toHaveBeenCalled();
+  await enterConfirmation();
   await click(button('Delete folder', dialog()));
   await settled(() => !place('Kept'));
 
@@ -598,6 +600,7 @@ it('deletes one only after asking', async () => {
   expect(dialog().textContent).toContain('its public link stops working');
   expect(api.deleteSessionArtifact).not.toHaveBeenCalled();
 
+  await enterConfirmation();
   await click(button('Delete Artifact', dialog()));
   await settled(() => !titles().includes('Landing'));
 
@@ -617,6 +620,7 @@ it('keeps the page as it was when the gateway refuses a change', async () => {
 
   await entry(notes, 'Delete');
   await settled(() => Boolean(dialog()));
+  await enterConfirmation();
   await click(button('Delete Artifact', dialog()));
   await settled(() => api.deleteSessionArtifact.mock.calls.length > 0);
 

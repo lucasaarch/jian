@@ -3,10 +3,10 @@
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Cloud, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { Spinner } from '../components/ui/spinner';
 import { ConfirmDialog, RenameDialog, type Renaming } from '../kit';
 import { MenuEntry, menuPopup } from '../kit/menu';
 import { ago } from '../lib/format';
+import { ThreadStatus } from './thread-status';
 
 export type ChatRowProps = {
   name: string;
@@ -16,6 +16,7 @@ export type ChatRowProps = {
   /** Under a folder: its name lines up with the folder's, and the place of the folder's mark
    * stays empty until the chat has something to tell. */
   nested?: boolean;
+  compact?: boolean;
   /** When it was last spoken in, as an ISO date. */
   at: string;
   selected: boolean;
@@ -79,22 +80,33 @@ export function ChatRow(props: ChatRowProps) {
             type="button"
             onClick={props.open}
             aria-current={props.selected ? 'page' : undefined}
-            className={`flex h-8 w-full items-center gap-2 rounded-lg ${props.remote ? 'pr-17' : 'pr-12'} ${props.nested ? 'pl-8.5' : 'pl-2.5'} text-left text-[13px] text-ink transition-colors hover:bg-glass-hover aria-[current=page]:bg-glass-press phone:h-10 phone:text-sm`}
+            className={`flex w-full items-center gap-2 rounded-lg ${props.remote ? 'pr-17' : 'pr-12'} ${props.nested ? 'pl-8.5' : 'pl-2.5'} text-left text-[13px] text-ink transition-colors hover:bg-glass-hover aria-[current=page]:bg-glass-press phone:h-10 phone:text-sm ${props.compact ? 'h-7 bg-glass-hover hover:bg-glass-press' : 'h-8'}`}
           >
+            {props.compact && (
+              <ThreadStatus
+                waiting={props.waiting}
+                working={props.working}
+                unread={props.unread && !props.selected}
+              />
+            )}
             {props.icon && (
               <span
                 className="grid size-4 shrink-0 place-items-center text-muted"
                 aria-hidden="true"
               >
-                {!standing && props.icon}
+                {(!standing || props.compact) && props.icon}
               </span>
             )}
             <span className="min-w-0 flex-1 truncate">{props.name}</span>
           </button>
           {/* Where the row's icon is, or a folder's mark above a nested row: the same box. */}
-          {standing && (
+          {standing && !props.compact && (
             <span className="pointer-events-none absolute top-1/2 left-2.5 grid size-4 -translate-y-1/2 place-items-center">
-              <Standing is={standing} />
+              <ThreadStatus
+                waiting={props.waiting}
+                working={props.working}
+                unread={props.unread && !props.selected}
+              />
             </span>
           )}
           <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[11px] text-muted tabular-nums">
@@ -151,6 +163,7 @@ export function DeleteChatDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`Delete ${name}?`}
+      phrase={name}
       action="Delete chat"
       busy={busy}
       run={async () => {
@@ -176,20 +189,4 @@ function standingOf({ waiting, working, unread, selected }: ChatRowProps): Stand
   if (waiting) return 'waiting';
   if (working) return 'working';
   return unread && !selected ? 'unread' : undefined;
-}
-
-/** At work, it turns; otherwise a dot whose colour says which news it is. */
-function Standing({ is }: { is: Standing }) {
-  if (is === 'working') {
-    return (
-      <span role="status" aria-label="Working" className="grid size-4 place-items-center">
-        <Spinner size={14} />
-      </span>
-    );
-  }
-  return is === 'waiting' ? (
-    <span role="img" aria-label="Waiting for you" className="size-1.5 rounded-full bg-warn" />
-  ) : (
-    <span role="img" aria-label="Unread" className="size-1.5 rounded-full bg-accent" />
-  );
 }

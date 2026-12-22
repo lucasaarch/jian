@@ -25,7 +25,7 @@ export function HoverTip({
   tip: ReactNode;
   wide?: boolean;
   hoverOnly?: boolean;
-  side?: 'top' | 'bottom';
+  side?: 'top' | 'bottom' | 'right';
   align?: 'center' | 'end';
   children: ReactElement<Record<string, unknown>>;
 }) {

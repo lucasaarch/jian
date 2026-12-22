@@ -11,7 +11,14 @@ import {
   useMachineUpdate,
   versionLine,
 } from '../../components/remote/machines';
-import { Action, Overlay, OverlayActions, SettingsRow, StatusPill } from '../../kit';
+import {
+  Action,
+  Overlay,
+  OverlayActions,
+  OverlayHeading,
+  SettingsRow,
+  StatusPill,
+} from '../../kit';
 import type { GatewayApi } from '../../lib/api';
 import { CopyCommand } from './copy-command';
 
@@ -134,16 +141,18 @@ function MachineSettings({
 
   return (
     <div className="grid w-full gap-5 p-7">
-      <header className="grid gap-2 pr-10">
-        <h2 className="truncate text-lg font-semibold tracking-tight">{machine.name}</h2>
-        <span className="flex flex-wrap items-center gap-1.5">
-          <MachinePills machine={machine} version={version} />
-        </span>
-        <p className="text-sm leading-relaxed text-muted">
-          {machineSummary(machine)}
-          {machine.version && ` ${versionLine(machine, version)}`}
-        </p>
-      </header>
+      <OverlayHeading>
+        <div className="grid gap-2">
+          <h2 className="truncate text-lg font-semibold tracking-tight">{machine.name}</h2>
+        </div>
+      </OverlayHeading>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <MachinePills machine={machine} version={version} />
+      </span>
+      <p className="text-sm leading-relaxed text-muted">
+        {machineSummary(machine)}
+        {machine.version && ` ${versionLine(machine, version)}`}
+      </p>
       {way === 'by-hand' && (
         <div className="grid gap-2">
           <p className="text-xs text-muted">
@@ -184,7 +193,7 @@ function MachineSettings({
         )}
         <span className="flex-1" />
         <Action tone="quiet" onClick={close}>
-          Close
+          OK
         </Action>
         {way === 'remote' && (
           <Action

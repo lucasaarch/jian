@@ -440,7 +440,6 @@ export class Providers {
         ),
         maxSteps: 500,
         // Where to compact is the agent's, not the model's: a run puts it back (runs/service.ts).
-        compactAt: 'auto',
       },
     };
   }

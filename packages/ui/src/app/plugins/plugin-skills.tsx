@@ -1,9 +1,12 @@
 'use client';
 
+import { Menu } from '@base-ui/react/menu';
+import { ChevronDown, Download, PenLine } from 'lucide-react';
 import { useState } from 'react';
 import { useBuiltinSkills, useSkillSwitches } from '../../components/skills/built-in-skills';
 import { skillItems } from '../../components/skills/skill-items';
 import { SKILL_LIMIT, useSkillList } from '../../components/skills/skill-list';
+import { Action, MenuEntry, menuPopup } from '../../kit';
 import type { Skill } from '../../lib/api';
 import { skillPath } from '../../lib/navigation';
 import { useAgents } from '../../lib/query/agent';
@@ -45,11 +48,11 @@ export function useSkills() {
 }
 
 /**
- * What Plugins does with the skills: a row opens the skill's own page, and Add writes a new one
+ * What the catalog does with skills: a row opens the skill's own page, and Add writes a new one
  * or imports. Both end on the page of what they added, when that is one skill. The two forms are
  * drawn by `SkillOverlays`, given what this returns.
  */
-export function usePluginSkills() {
+export function usePluginSkills(pathFor = skillPath) {
   const { busy, library, items, loading, error } = useSkills();
   const profileId = useProfileId();
   const router = useRouter();
@@ -57,7 +60,7 @@ export function usePluginSkills() {
   const [round, setRound] = useState(0);
   const [importing, setImporting] = useState(false);
   const open = (name: string) => {
-    if (profileId) router.push(skillPath(profileId, name));
+    if (profileId) router.push(pathFor(profileId, name));
   };
 
   return {
@@ -101,7 +104,34 @@ export function usePluginSkills() {
   };
 }
 
-/** What opens over Plugins for a skill: the form that writes a new one, and the import. */
+export function SkillAddMenu({
+  full,
+  create,
+  startImport,
+}: Pick<ReturnType<typeof usePluginSkills>, 'full' | 'create' | 'startImport'>) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger render={<Action tone="outline" size="field" />}>
+        Add
+        <ChevronDown size={14} aria-hidden="true" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
+          <Menu.Popup className={menuPopup}>
+            <MenuEntry icon={<PenLine size={14} />} disabled={full} onClick={create}>
+              {full ? `Create skill (library full at ${SKILL_LIMIT})` : 'Create skill'}
+            </MenuEntry>
+            <MenuEntry icon={<Download size={14} />} onClick={startImport}>
+              Import skill
+            </MenuEntry>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+/** What opens to add a skill: the form that writes a new one, and the import. */
 export function SkillOverlays({
   busy,
   form,

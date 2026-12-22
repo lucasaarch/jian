@@ -256,6 +256,7 @@ function AccountRow({
         open={asking}
         onOpenChange={setAsking}
         title={`Disconnect @${account.handle}?`}
+        phrase={account.handle}
         action="Disconnect"
         busy={accounts.disconnecting === account.id}
         run={() => void accounts.disconnect(account).then(() => setAsking(false))}

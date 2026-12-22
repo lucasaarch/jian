@@ -112,7 +112,6 @@ beforeEach(() => {
       ...profile,
       name: input.name,
       instructions: input.instructions,
-      summary: input.summary ?? '',
       avatar: input.avatar ?? null,
     };
     agents = [made];

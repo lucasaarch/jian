@@ -1,219 +1,265 @@
 'use client';
 
-import { Brain, Copy, Trash2, Zap } from 'lucide-react';
-import { useId, useState } from 'react';
-import { MEMORY_CONTENT_LIMIT, type memoryActions } from '../../components/memories/memory-actions';
+import type { MemoryEdge } from '@jian/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { Copy, Merge, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
+import { forgetNote, memoryActions } from '../../components/memories/memory-actions';
 import { copy } from '../../components/sessions/artifacts/source';
-import { Action, BackLink, MenuDivider, MenuEntry, MultiSelectField, TextArea } from '../../kit';
-import type { Memory, Project } from '../../lib/api';
-import { LOCALE, until } from '../../lib/format';
 import {
-  Detail,
-  MoreMenu,
-  PluginDetails,
-  PluginEditActions,
-  PluginHeader,
-  pluginColumns,
-} from '../plugins/plugin-page';
-import { MemoryLinks } from './memory-links';
+  Action,
+  BackLink,
+  ConfirmDialog,
+  iconButton,
+  MenuDivider,
+  MenuEntry,
+  MultiSelectField,
+} from '../../kit';
+import type { Memory } from '../../lib/api';
 
-const day = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
-const moment = new Intl.DateTimeFormat(LOCALE, {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-});
+import { agentPath } from '../../lib/navigation';
+import { useAgent, useProjects } from '../../lib/query/agent';
+import { keys } from '../../lib/query/keys';
+import { useActions } from '../../lib/workspace';
+import { useRouter } from '../../platform/navigation';
+import { MoreMenu } from '../plugins/plugin-page';
+import type { Editor } from './memory-editor';
 
-/** A memory's mark: a bolt for a flash one, which goes by itself, a brain for one kept. */
-export function MemoryIcon({ memory, size }: { memory: Memory; size: number }) {
-  return memory.expiresAt ? <Zap size={size} /> : <Brain size={size} />;
-}
-
-/** A column of reading: lines short enough to follow, whatever the page's own width. */
-const reading = 'grid min-w-0 max-w-[44rem] grid-cols-1 gap-6';
-
-type Props = {
-  /** The key the page was opened for; the memory itself when it is still kept. */
-  name: string;
-  memory?: Memory;
-  all: Memory[];
-  projects: Project[];
-  busy: boolean;
-  actions: ReturnType<typeof memoryActions>;
-  onBack: () => void;
-  /** Opens a linked memory in this one's place. */
-  follow: (key: string) => void;
-  /** Asks to confirm, then forgets it. */
-  onForget: (memory: Memory) => void;
-};
-
-/**
- * One memory, on a page of its own in the list's place, as a skill has under Plugins: its text,
- * rewritten by the owner from Edit; what it is recalled with and the projects it is pinned to,
- * which change at once; and beside them what is known about it. A memory that is not there, or
- * no longer — forgotten, or a flash one past its end — is said so with the way back.
- */
 export function MemoryPage({
-  name,
   memory,
-  all,
-  projects,
-  busy,
-  actions,
-  onBack,
+  edges,
+  nodes,
   follow,
-  onForget,
-}: Props) {
-  const form = useId();
-  const [editing, setEditing] = useState(false);
-
+  edit,
+  historical,
+}: {
+  memory: Memory;
+  edges: MemoryEdge[];
+  nodes: Memory[];
+  follow: (key: string) => void;
+  edit: (editor: Editor) => void;
+  historical: boolean;
+}) {
+  const { id } = useAgent();
+  const projects = useProjects();
+  const actions = useActions();
+  const { api, mutate, busy } = actions;
+  const act = memoryActions(actions, id);
+  const router = useRouter();
+  const [asking, setAsking] = useState(false);
+  const key = memory.key;
+  const prefix = [...keys.memories(id), key];
+  const history = useQuery({
+    queryKey: [...prefix, 'history'],
+    queryFn: () => api.memoryHistory(id, key),
+    enabled: !!api.memoryHistory,
+  });
+  const evidence = useQuery({
+    queryKey: [...prefix, 'evidence'],
+    queryFn: () => api.memoryEvidence(id, key),
+    enabled: !!api.memoryEvidence,
+  });
+  const recalls = useQuery({
+    queryKey: [...prefix, 'recalls'],
+    queryFn: () => api.memoryRecalls(id, key),
+    enabled: !!api.memoryRecalls,
+  });
+  const links = edges.filter((e) => e.source === key || e.target === key);
+  const chat = (session: string) => router.push(agentPath(id, `sessions/${session}`));
+  const open = (target: string) => (
+    <button
+      type="button"
+      className="min-w-0 text-left hover:underline"
+      aria-label={`Open ${target}`}
+      onClick={() => follow(target)}
+    >
+      {nodes.find((n) => n.key === target)?.title || target.replaceAll('_', ' ')}
+    </button>
+  );
   return (
-    <div className="grid grid-cols-1 gap-6">
-      <div className="grid grid-cols-1 gap-3">
-        <BackLink onClick={onBack}>Memories</BackLink>
-        {memory && (
-          <PluginHeader
-            titleId="memory-title"
-            icon={<MemoryIcon memory={memory} size={20} />}
-            name={memory.key}
-            verified={false}
-            subline={memory.expiresAt ? 'Flash memory' : 'Permanent memory'}
-          >
-            {editing ? (
-              <PluginEditActions form={form} busy={busy} onCancel={() => setEditing(false)} />
-            ) : (
-              <>
-                <Action tone="outline" size="field" onClick={() => setEditing(true)}>
-                  Edit
-                </Action>
-                <MoreMenu>
-                  <MenuEntry
-                    icon={<Copy size={14} />}
-                    onClick={() => void copy(memory.content, 'Memory')}
-                  >
-                    Copy text
-                  </MenuEntry>
-                  <MenuDivider />
-                  <MenuEntry
-                    icon={<Trash2 size={14} />}
-                    danger
-                    disabled={busy}
-                    onClick={() => onForget(memory)}
-                  >
-                    Forget
-                  </MenuEntry>
-                </MoreMenu>
-              </>
-            )}
-          </PluginHeader>
+    <aside className="grid min-w-0 content-start gap-4 p-1 text-sm [overflow-wrap:anywhere]">
+      <div className="flex items-center justify-between">
+        <BackLink onClick={() => follow('')}>Overview</BackLink>
+        {!historical && (
+          <div className="flex items-center gap-1">
+            <Action size="small" tone="outline" onClick={() => edit({ mode: 'edit', memory })}>
+              Edit
+            </Action>
+            <MoreMenu>
+              <MenuEntry
+                icon={<Copy size={14} />}
+                onClick={() => void copy(memory.content, 'Memory')}
+              >
+                Copy text
+              </MenuEntry>
+              <MenuEntry icon={<Merge size={14} />} onClick={() => edit({ mode: 'merge', memory })}>
+                Merge
+              </MenuEntry>
+              <MenuDivider />
+              <MenuEntry icon={<Trash2 size={14} />} danger onClick={() => setAsking(true)}>
+                Forget
+              </MenuEntry>
+            </MoreMenu>
+          </div>
         )}
       </div>
-      {memory ? (
-        <div className="@container">
-          <div className={pluginColumns}>
-            <div className={reading}>
-              {editing ? (
-                <MemoryEditForm
-                  // A new opening, or a version written meanwhile, starts from what is stored.
-                  key={memory.version}
-                  id={form}
-                  memory={memory}
-                  onSave={(content) =>
-                    void actions.save(memory, content).then((ok) => {
-                      if (ok) setEditing(false);
-                    })
+      <div>
+        <h2 className="text-lg font-semibold">{memory.title || key}</h2>
+        <p className="text-xs text-muted">
+          {memory.kind} · v{memory.version}
+        </p>
+      </div>
+      {memory.disputed && <p className="text-warn">Pending review</p>}
+      <p className="whitespace-pre-wrap leading-relaxed">{memory.content}</p>
+      <details>
+        <summary className="cursor-pointer font-medium">Details</summary>
+        <dl aria-label="Details" className="grid gap-1 text-xs text-muted">
+          <div>
+            v{memory.version} · Updated {new Date(memory.updatedAt).toLocaleString()}
+          </div>
+          {memory.createdAt && <div>Created {new Date(memory.createdAt).toLocaleDateString()}</div>}
+          {memory.validFrom && <div>Valid from {new Date(memory.validFrom).toLocaleString()}</div>}
+          {memory.validUntil && (
+            <div>Valid until {new Date(memory.validUntil).toLocaleString()}</div>
+          )}
+
+          {!!memory.aliases?.length && <div>Also known as {memory.aliases.join(', ')}</div>}
+        </dl>
+      </details>
+      <section className="grid min-w-0 gap-2 border-t border-line pt-3">
+        <h3 className="font-medium">Connections</h3>
+        {links.map((e) => {
+          const target = e.source === key ? e.target : e.source;
+          return (
+            <div key={e.id} className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-xs text-muted">
+                {e.source === key ? '→' : '←'} {e.relation.replaceAll('_', ' ')}
+              </span>
+              {open(target)}
+              {!historical && (
+                <button
+                  type="button"
+                  aria-label={`Unlink ${target}`}
+                  className={`${iconButton} ml-auto`}
+                  onClick={() =>
+                    void mutate(() => api.deleteMemoryEdge(id, e.id), 'Connection removed.')
                   }
-                />
-              ) : (
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink [overflow-wrap:anywhere]">
-                  {memory.content}
-                </p>
-              )}
-              <MemoryLinks
-                memory={memory}
-                all={all}
-                busy={busy}
-                link={(key) => void actions.link(memory, key)}
-                unlink={(key) => void actions.unlink(memory, key)}
-                follow={follow}
-              />
-              {projects.length > 0 && (
-                <MultiSelectField
-                  label="Projects"
-                  hint="In a chat on one of these, the agent reads this memory first."
-                  placeholder="Not pinned to a project"
-                  values={memory.projectIds ?? []}
-                  options={projects.map((project) => ({ value: project.id, label: project.name }))}
-                  onValuesChange={(ids) => void actions.setProjects(memory, ids)}
-                />
+                >
+                  <X size={14} />
+                </button>
               )}
             </div>
-            <PluginDetails>
-              <Detail label="Version">
-                <span>
-                  v{memory.version}{' '}
-                  <span className="text-muted">
-                    · updated {day.format(new Date(memory.updatedAt))}
-                  </span>
-                </span>
-              </Detail>
-              <Detail label="Written by">
-                {memory.sourceSessionId ? 'The agent, in a conversation' : 'You'}
-              </Detail>
-              {memory.expiresAt && (
-                <Detail label="Expires">
-                  <span>
-                    in {until(memory.expiresAt)}{' '}
-                    <span className="text-muted">
-                      · {moment.format(new Date(memory.expiresAt))}
-                    </span>
-                  </span>
-                </Detail>
+          );
+        })}
+        {(memory.links ?? [])
+          .filter((k) => !links.some((e) => e.target === k || e.source === k))
+          .map((k) => (
+            <div key={k} className="flex items-center justify-between">
+              {open(k)}
+              {!historical && (
+                <button
+                  type="button"
+                  aria-label={`Unlink ${k}`}
+                  className={iconButton}
+                  onClick={() => void act.unlink(memory, k)}
+                >
+                  <X size={14} />
+                </button>
               )}
-            </PluginDetails>
-          </div>
-        </div>
-      ) : (
-        <p className="text-sm text-muted">
-          No memory named <span className="text-ink">{name}</span>. A flash memory is deleted when
-          it expires.
-        </p>
+            </div>
+          ))}
+        {!historical && (
+          <Action size="small" onClick={() => edit({ mode: 'connect', memory })}>
+            Add connection
+          </Action>
+        )}
+      </section>
+      {!historical && projects.length > 0 && (
+        <MultiSelectField
+          label="Projects"
+          placeholder="Not pinned to a project"
+          options={projects.map((p) => ({ label: p.name, value: p.id }))}
+          values={memory.projectIds ?? []}
+          onValuesChange={(ids) => void act.setProjects(memory, ids)}
+        />
       )}
-    </div>
-  );
-}
-
-/** The text as a field, while the owner rewrites it. Sent by the header's Save, named by `id`. */
-function MemoryEditForm({
-  id,
-  memory,
-  onSave,
-}: {
-  id: string;
-  memory: Memory;
-  onSave: (content: string) => void;
-}) {
-  const [content, setContent] = useState(memory.content);
-
-  return (
-    <form
-      id={id}
-      aria-label={`Edit ${memory.key}`}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const trimmed = content.trim();
-        if (trimmed) onSave(trimmed);
-      }}
-    >
-      <TextArea
-        label="Memory"
-        hint={`${content.length} of ${MEMORY_CONTENT_LIMIT} characters`}
-        rows={10}
-        maxLength={MEMORY_CONTENT_LIMIT}
-        value={content}
-        onChange={(event) => setContent(event.target.value)}
-      />
-    </form>
+      {!historical && (
+        <>
+          <details>
+            <summary className="cursor-pointer font-medium">Sources</summary>
+            {evidence.data?.length === 0 && (
+              <p className="mt-2 text-xs text-muted">Source unavailable</p>
+            )}
+            {evidence.data?.map((e, index) => (
+              <div key={e.messageId ?? e.createdAt + index} className="mt-2 text-xs text-muted">
+                {e.sessionId ? (
+                  <button
+                    type="button"
+                    onClick={() => chat(e.sessionId as string)}
+                    className="text-ink hover:underline"
+                  >
+                    Open conversation ↗
+                  </button>
+                ) : e.origin === 'owner' ? (
+                  'You'
+                ) : (
+                  'Source unavailable'
+                )}{' '}
+                · v{e.version} · {new Date(e.createdAt).toLocaleDateString()}
+              </div>
+            ))}
+          </details>
+          <details>
+            <summary className="cursor-pointer font-medium">Version history</summary>
+            {history.data?.map((v) => (
+              <article key={v.version} className="mt-3">
+                <small className="text-muted">
+                  v{v.version} · {new Date(v.updatedAt).toLocaleString()}
+                </small>
+                <p>{v.content}</p>
+              </article>
+            ))}
+          </details>
+          <details>
+            <summary className="cursor-pointer font-medium">Recall history</summary>
+            {recalls.data?.map((r) => (
+              <button
+                type="button"
+                key={r.runId + r.version}
+                className="mt-3 block text-left hover:underline"
+                onClick={() => chat(r.sessionId)}
+              >
+                {r.reason} · v{r.version}
+                <span className="block text-xs text-muted">
+                  {new Date(r.createdAt).toLocaleString()}
+                </span>
+                {r.path.map((e) => (
+                  <span className="block text-xs" key={e.id}>
+                    {e.source} → {e.relation.replaceAll('_', ' ')} → {e.target}
+                  </span>
+                ))}
+              </button>
+            ))}
+            {!recalls.data?.length && <p className="mt-2 text-muted">No recalls recorded.</p>}
+          </details>
+        </>
+      )}
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`Forget ${memory.title || key}?`}
+        phrase="forget"
+        action="Forget memory"
+        busy={busy}
+        run={async () => {
+          if (await act.forget(memory)) {
+            setAsking(false);
+            follow('');
+          }
+        }}
+      >
+        {forgetNote(memory)}
+      </ConfirmDialog>
+    </aside>
   );
 }

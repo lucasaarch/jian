@@ -216,10 +216,14 @@ export class Contacts {
       return { status: 'approved', contact: existing, duplicate: true };
 
     // A renamed room keeps its request: the owner approved the conversation, not its subject.
-    const renamed =
-      group && message.groupName && message.groupName !== existing.displayName
-        ? { displayName: message.groupName }
-        : {};
+    // A private WhatsApp contact can first arrive without a push name. Fill it when WhatsApp
+    // supplies one, keeping any name already saved by the owner.
+    const name = group
+      ? message.groupName
+      : channel.type === 'whatsapp' && !existing.displayName
+        ? message.displayName
+        : undefined;
+    const renamed = name && name !== existing.displayName ? { displayName: name } : {};
 
     const current = { ...existing, ...renamed };
 
@@ -227,7 +231,9 @@ export class Contacts {
     // is still there, and a conversation whose session was removed opens another one below.
     if (current.sessionId) {
       if (Object.keys(renamed).length) {
-        await updateContact(tx, { ...current, updatedAt: now });
+        const updated = { ...current, updatedAt: now };
+        await updateContact(tx, updated);
+        await recordEvent(tx, this.clock, profileId, 'contact.updated', this.view(updated));
       }
 
       return { status: 'approved', contact: current };

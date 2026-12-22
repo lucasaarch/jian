@@ -683,42 +683,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/profiles/{profileId}/secrets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Required permission: admin. */
-        get: operations["listSecrets"];
-        put?: never;
-        /** @description Required permission: admin. */
-        post: operations["createSecret"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/profiles/{profileId}/secrets/{secretId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** @description Required permission: admin. */
-        delete: operations["deleteSecret"];
-        options?: never;
-        head?: never;
-        /** @description Required permission: admin. */
-        patch: operations["updateSecret"];
-        trace?: never;
-    };
     "/v1/profiles/{profileId}/sessions/{sessionId}/subagents": {
         parameters: {
             query?: never;
@@ -2990,6 +2954,75 @@ export interface paths {
         /** @description Required permission: admin. */
         get: operations["listMemories"];
         put?: never;
+        /** @description Required permission: admin. */
+        post: operations["createMemory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/graph/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["memoryMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["memoryGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["searchMemories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["memoryTimeline"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3004,12 +3037,166 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** @description Required permission: admin. */
+        get: operations["getMemory"];
         /** @description Required permission: admin. */
         put: operations["editMemory"];
         post?: never;
         /** @description Required permission: admin. */
         delete: operations["forgetMemory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/{memoryKey}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["memoryHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/{memoryKey}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["memoryEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/{memoryKey}/recalls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["memoryRecalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/run/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["runMemories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/edges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Required permission: admin. */
+        post: operations["createMemoryEdge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/edges/{edgeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Required permission: admin. */
+        delete: operations["deleteMemoryEdge"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["memoryConflicts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/conflicts/{conflictId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Required permission: admin. */
+        post: operations["resolveMemoryConflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/memories/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Required permission: admin. */
+        post: operations["mergeMemories"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8510,540 +8697,6 @@ export interface operations {
             };
         };
     };
-    listSecrets: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        title: string;
-                        description: string | null;
-                        sites: string[];
-                        fields: {
-                            label: string;
-                            envName: string;
-                            sensitive: boolean;
-                            value: string | null;
-                        }[];
-                        profileIds: string[];
-                        grants: {
-                            /** Format: uuid */
-                            profileId: string;
-                            /** Format: uuid */
-                            grantedByProfileId: string | null;
-                            /** Format: date-time */
-                            grantedAt: string;
-                        }[];
-                        /** Format: uuid */
-                        createdByProfileId: string | null;
-                        /** Format: date-time */
-                        createdAt: string;
-                        /** Format: date-time */
-                        updatedAt: string;
-                        /** Format: date-time */
-                        lastUsedAt: string | null;
-                    }[];
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    createSecret: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    title: string;
-                    description?: string;
-                    sites?: string[];
-                    fields: {
-                        label: string;
-                        envName: string;
-                        sensitive: boolean;
-                        value?: string;
-                    }[];
-                    profileIds?: string[];
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        title: string;
-                        description: string | null;
-                        sites: string[];
-                        fields: {
-                            label: string;
-                            envName: string;
-                            sensitive: boolean;
-                            value: string | null;
-                        }[];
-                        profileIds: string[];
-                        grants: {
-                            /** Format: uuid */
-                            profileId: string;
-                            /** Format: uuid */
-                            grantedByProfileId: string | null;
-                            /** Format: date-time */
-                            grantedAt: string;
-                        }[];
-                        /** Format: uuid */
-                        createdByProfileId: string | null;
-                        /** Format: date-time */
-                        createdAt: string;
-                        /** Format: date-time */
-                        updatedAt: string;
-                        /** Format: date-time */
-                        lastUsedAt: string | null;
-                    };
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    deleteSecret: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-                secretId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                    };
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    updateSecret: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-                secretId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    title?: string;
-                    description?: string | null;
-                    sites?: string[];
-                    fields?: {
-                        label: string;
-                        envName: string;
-                        sensitive: boolean;
-                        value?: string;
-                    }[];
-                    profileIds?: string[];
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        title: string;
-                        description: string | null;
-                        sites: string[];
-                        fields: {
-                            label: string;
-                            envName: string;
-                            sensitive: boolean;
-                            value: string | null;
-                        }[];
-                        profileIds: string[];
-                        grants: {
-                            /** Format: uuid */
-                            profileId: string;
-                            /** Format: uuid */
-                            grantedByProfileId: string | null;
-                            /** Format: date-time */
-                            grantedAt: string;
-                        }[];
-                        /** Format: uuid */
-                        createdByProfileId: string | null;
-                        /** Format: date-time */
-                        createdAt: string;
-                        /** Format: date-time */
-                        updatedAt: string;
-                        /** Format: date-time */
-                        lastUsedAt: string | null;
-                    };
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     listConversationSubagents: {
         parameters: {
             query?: never;
@@ -13201,8 +12854,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -13495,8 +13146,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -13788,8 +13437,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -14112,6 +13759,8 @@ export interface operations {
                     /** @enum {string} */
                     type: "whatsapp" | "telegram" | "api" | "email";
                     botToken?: string;
+                    /** Format: uri */
+                    webhookBaseUrl?: string;
                     email?: {
                         /** @constant */
                         provider: "resend";
@@ -16692,6 +16341,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: {
+                            hasMemories?: boolean;
                             reactions?: {
                                 /** @enum {string} */
                                 actor: "owner" | "agent";
@@ -16841,6 +16491,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: {
+                            hasMemories?: boolean;
                             reactions?: {
                                 /** @enum {string} */
                                 actor: "owner" | "agent";
@@ -21095,8 +20746,6 @@ export interface operations {
                     "application/json": {
                         name: string;
                         instructions: string;
-                        /** @default  */
-                        summary: string;
                         /** @default null */
                         avatar: string | null;
                         /**
@@ -21124,8 +20773,7 @@ export interface operations {
                          * @default {
                          *       "role": "",
                          *       "tone": "",
-                         *       "goals": [],
-                         *       "boundaries": []
+                         *       "goals": []
                          *     }
                          */
                         identity: {
@@ -21135,8 +20783,6 @@ export interface operations {
                             tone: string;
                             /** @default [] */
                             goals: string[];
-                            /** @default [] */
-                            boundaries: string[];
                         };
                         /**
                          * @default {
@@ -21145,8 +20791,7 @@ export interface operations {
                          *       "memoryTokens": 1500,
                          *       "historyTokens": 6000,
                          *       "toolResultTokens": 1500,
-                         *       "maxSteps": 500,
-                         *       "compactAt": "auto"
+                         *       "maxSteps": 500
                          *     }
                          */
                         contextPolicy: {
@@ -21162,8 +20807,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         /** @default true */
@@ -21273,8 +20916,6 @@ export interface operations {
                 "application/json": {
                     name: string;
                     instructions: string;
-                    /** @default  */
-                    summary?: string;
                     /** @default null */
                     avatar?: string | null;
                     /**
@@ -21302,8 +20943,7 @@ export interface operations {
                      * @default {
                      *       "role": "",
                      *       "tone": "",
-                     *       "goals": [],
-                     *       "boundaries": []
+                     *       "goals": []
                      *     }
                      */
                     identity?: {
@@ -21313,8 +20953,6 @@ export interface operations {
                         tone?: string;
                         /** @default [] */
                         goals?: string[];
-                        /** @default [] */
-                        boundaries?: string[];
                     };
                     /**
                      * @default {
@@ -21323,8 +20961,7 @@ export interface operations {
                      *       "memoryTokens": 1500,
                      *       "historyTokens": 6000,
                      *       "toolResultTokens": 1500,
-                     *       "maxSteps": 500,
-                     *       "compactAt": "auto"
+                     *       "maxSteps": 500
                      *     }
                      */
                     contextPolicy?: {
@@ -21340,8 +20977,6 @@ export interface operations {
                         toolResultTokens?: number;
                         /** @default 500 */
                         maxSteps?: number;
-                        /** @default auto */
-                        compactAt?: "auto" | number;
                         maxRunTokens?: number;
                     };
                     /** @default true */
@@ -21359,8 +20994,6 @@ export interface operations {
                     "application/json": {
                         name: string;
                         instructions: string;
-                        /** @default  */
-                        summary: string;
                         /** @default null */
                         avatar: string | null;
                         /**
@@ -21388,8 +21021,7 @@ export interface operations {
                          * @default {
                          *       "role": "",
                          *       "tone": "",
-                         *       "goals": [],
-                         *       "boundaries": []
+                         *       "goals": []
                          *     }
                          */
                         identity: {
@@ -21399,8 +21031,6 @@ export interface operations {
                             tone: string;
                             /** @default [] */
                             goals: string[];
-                            /** @default [] */
-                            boundaries: string[];
                         };
                         /**
                          * @default {
@@ -21409,8 +21039,7 @@ export interface operations {
                          *       "memoryTokens": 1500,
                          *       "historyTokens": 6000,
                          *       "toolResultTokens": 1500,
-                         *       "maxSteps": 500,
-                         *       "compactAt": "auto"
+                         *       "maxSteps": 500
                          *     }
                          */
                         contextPolicy: {
@@ -21426,8 +21055,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         /** @default true */
@@ -21545,8 +21172,6 @@ export interface operations {
                     "application/json": {
                         name: string;
                         instructions: string;
-                        /** @default  */
-                        summary: string;
                         /** @default null */
                         avatar: string | null;
                         /**
@@ -21574,8 +21199,7 @@ export interface operations {
                          * @default {
                          *       "role": "",
                          *       "tone": "",
-                         *       "goals": [],
-                         *       "boundaries": []
+                         *       "goals": []
                          *     }
                          */
                         identity: {
@@ -21585,8 +21209,6 @@ export interface operations {
                             tone: string;
                             /** @default [] */
                             goals: string[];
-                            /** @default [] */
-                            boundaries: string[];
                         };
                         /**
                          * @default {
@@ -21595,8 +21217,7 @@ export interface operations {
                          *       "memoryTokens": 1500,
                          *       "historyTokens": 6000,
                          *       "toolResultTokens": 1500,
-                         *       "maxSteps": 500,
-                         *       "compactAt": "auto"
+                         *       "maxSteps": 500
                          *     }
                          */
                         contextPolicy: {
@@ -21612,8 +21233,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         /** @default true */
@@ -21831,7 +21450,6 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     instructions?: string;
-                    summary?: string;
                     avatar?: string | null;
                     model?: {
                         /** @enum {string} */
@@ -21855,8 +21473,6 @@ export interface operations {
                         tone?: string;
                         /** @default [] */
                         goals?: string[];
-                        /** @default [] */
-                        boundaries?: string[];
                     };
                     contextPolicy?: {
                         /** @default 32000 */
@@ -21871,8 +21487,6 @@ export interface operations {
                         toolResultTokens?: number;
                         /** @default 500 */
                         maxSteps?: number;
-                        /** @default auto */
-                        compactAt?: "auto" | number;
                         maxRunTokens?: number;
                     };
                     allowShell?: boolean;
@@ -21890,8 +21504,6 @@ export interface operations {
                     "application/json": {
                         name: string;
                         instructions: string;
-                        /** @default  */
-                        summary: string;
                         /** @default null */
                         avatar: string | null;
                         /**
@@ -21919,8 +21531,7 @@ export interface operations {
                          * @default {
                          *       "role": "",
                          *       "tone": "",
-                         *       "goals": [],
-                         *       "boundaries": []
+                         *       "goals": []
                          *     }
                          */
                         identity: {
@@ -21930,8 +21541,6 @@ export interface operations {
                             tone: string;
                             /** @default [] */
                             goals: string[];
-                            /** @default [] */
-                            boundaries: string[];
                         };
                         /**
                          * @default {
@@ -21940,8 +21549,7 @@ export interface operations {
                          *       "memoryTokens": 1500,
                          *       "historyTokens": 6000,
                          *       "toolResultTokens": 1500,
-                         *       "maxSteps": 500,
-                         *       "compactAt": "auto"
+                         *       "maxSteps": 500
                          *     }
                          */
                         contextPolicy: {
@@ -21957,8 +21565,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         /** @default true */
@@ -22188,8 +21794,6 @@ export interface operations {
                         profile: {
                             name: string;
                             instructions: string;
-                            /** @default  */
-                            summary: string;
                             /** @default null */
                             avatar: string | null;
                             /**
@@ -22217,8 +21821,7 @@ export interface operations {
                              * @default {
                              *       "role": "",
                              *       "tone": "",
-                             *       "goals": [],
-                             *       "boundaries": []
+                             *       "goals": []
                              *     }
                              */
                             identity: {
@@ -22228,8 +21831,6 @@ export interface operations {
                                 tone: string;
                                 /** @default [] */
                                 goals: string[];
-                                /** @default [] */
-                                boundaries: string[];
                             };
                             /**
                              * @default {
@@ -22238,8 +21839,7 @@ export interface operations {
                              *       "memoryTokens": 1500,
                              *       "historyTokens": 6000,
                              *       "toolResultTokens": 1500,
-                             *       "maxSteps": 500,
-                             *       "compactAt": "auto"
+                             *       "maxSteps": 500
                              *     }
                              */
                             contextPolicy: {
@@ -22255,8 +21855,6 @@ export interface operations {
                                 toolResultTokens: number;
                                 /** @default 500 */
                                 maxSteps: number;
-                                /** @default auto */
-                                compactAt: "auto" | number;
                                 maxRunTokens?: number;
                             };
                             /** @default true */
@@ -24785,8 +24383,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -25420,8 +25016,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -25717,8 +25311,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -26004,8 +25596,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -26597,6 +26187,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        hasMemories?: boolean;
                         reactions?: {
                             /** @enum {string} */
                             actor: "owner" | "agent";
@@ -26842,8 +26433,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -30903,6 +30492,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        hasMemories?: boolean;
                         reactions?: {
                             /** @enum {string} */
                             actor: "owner" | "agent";
@@ -32173,8 +31763,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -32375,6 +31963,18 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
                         id: string;
                         /** Format: uuid */
                         profileId: string;
@@ -32386,10 +31986,904 @@ export interface operations {
                         links?: string[];
                         projectIds?: string[];
                         /** Format: date-time */
-                        expiresAt?: string;
-                        /** Format: date-time */
                         updatedAt: string;
                     }[];
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    /** @enum {string} */
+                    kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                    aliases?: string[];
+                    importance?: number;
+                    /** Format: date-time */
+                    validFrom?: string;
+                    connections?: {
+                        target: string;
+                        /** @enum {string} */
+                        relation: "related_to" | "about" | "part_of" | "uses" | "depends_on" | "works_on" | "prefers" | "motivated_by" | "caused_by" | "supports" | "contradicts" | "supersedes" | "derived_from";
+                        strength?: number;
+                    }[];
+                    /** Format: uuid */
+                    sourceRunId?: string;
+                    distinctFrom?: string;
+                    /** @enum {string} */
+                    change?: "correction" | "supplement" | "uncertain" | "confirm";
+                    key: string;
+                    content: string;
+                    expectedVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
+                        id: string;
+                        /** Format: uuid */
+                        profileId: string;
+                        key: string;
+                        content: string;
+                        version: number;
+                        /** Format: uuid */
+                        sourceSessionId?: string;
+                        links?: string[];
+                        projectIds?: string[];
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    memoryMap: {
+        parameters: {
+            query?: {
+                q?: string;
+                kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                origin?: "owner" | "agent";
+                projectId?: string;
+                at?: string;
+                after?: string;
+            };
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        nodes: {
+                            key: string;
+                            title: string;
+                            /** @enum {string} */
+                            kind: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                            importance: number;
+                            disputed: boolean;
+                        }[];
+                        edges: {
+                            source: string;
+                            target: string;
+                            /** @enum {string} */
+                            relation: "related_to" | "about" | "part_of" | "uses" | "depends_on" | "works_on" | "prefers" | "motivated_by" | "caused_by" | "supports" | "contradicts" | "supersedes" | "derived_from";
+                        }[];
+                        pending: number;
+                        next?: string;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    memoryGraph: {
+        parameters: {
+            query?: {
+                q?: string;
+                focus?: string;
+                kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                projectId?: string;
+                at?: string;
+                validAt?: string;
+                cursor?: string;
+                order?: "title" | "recent";
+                origin?: "owner" | "agent";
+                depth?: "1" | "2" | "3" | "4";
+            };
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        nodes: {
+                            title?: string;
+                            /** @enum {string} */
+                            kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                            aliases?: string[];
+                            importance?: number;
+                            /** Format: date-time */
+                            validFrom?: string;
+                            /** Format: date-time */
+                            createdAt?: string;
+                            /** Format: date-time */
+                            validUntil?: string;
+                            disputed?: boolean;
+                            id: string;
+                            /** Format: uuid */
+                            profileId: string;
+                            key: string;
+                            content: string;
+                            version: number;
+                            /** Format: uuid */
+                            sourceSessionId?: string;
+                            links?: string[];
+                            projectIds?: string[];
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                        edges: {
+                            target: string;
+                            /** @enum {string} */
+                            relation: "related_to" | "about" | "part_of" | "uses" | "depends_on" | "works_on" | "prefers" | "motivated_by" | "caused_by" | "supports" | "contradicts" | "supersedes" | "derived_from";
+                            strength?: number;
+                            source: string;
+                            /** Format: uuid */
+                            id: string;
+                            origin: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            sourceSessionId?: string;
+                        }[];
+                        next?: string;
+                        groups: {
+                            /** @enum {string} */
+                            kind: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                            count: number;
+                        }[];
+                        pending: number;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    searchMemories: {
+        parameters: {
+            query?: {
+                q?: string;
+                focus?: string;
+                kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                projectId?: string;
+                at?: string;
+                validAt?: string;
+                cursor?: string;
+                order?: "title" | "recent";
+                origin?: "owner" | "agent";
+                depth?: "1" | "2" | "3" | "4";
+            };
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        nodes: {
+                            title?: string;
+                            /** @enum {string} */
+                            kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                            aliases?: string[];
+                            importance?: number;
+                            /** Format: date-time */
+                            validFrom?: string;
+                            /** Format: date-time */
+                            createdAt?: string;
+                            /** Format: date-time */
+                            validUntil?: string;
+                            disputed?: boolean;
+                            id: string;
+                            /** Format: uuid */
+                            profileId: string;
+                            key: string;
+                            content: string;
+                            version: number;
+                            /** Format: uuid */
+                            sourceSessionId?: string;
+                            links?: string[];
+                            projectIds?: string[];
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                        edges: {
+                            target: string;
+                            /** @enum {string} */
+                            relation: "related_to" | "about" | "part_of" | "uses" | "depends_on" | "works_on" | "prefers" | "motivated_by" | "caused_by" | "supports" | "contradicts" | "supersedes" | "derived_from";
+                            strength?: number;
+                            source: string;
+                            /** Format: uuid */
+                            id: string;
+                            origin: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            sourceSessionId?: string;
+                        }[];
+                        next?: string;
+                        groups: {
+                            /** @enum {string} */
+                            kind: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                            count: number;
+                        }[];
+                        pending: number;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    memoryTimeline: {
+        parameters: {
+            query?: {
+                q?: string;
+                focus?: string;
+                kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                projectId?: string;
+                at?: string;
+                validAt?: string;
+                cursor?: string;
+                order?: "title" | "recent";
+                origin?: "owner" | "agent";
+                depth?: "1" | "2" | "3" | "4";
+            };
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        nodes: {
+                            title?: string;
+                            /** @enum {string} */
+                            kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                            aliases?: string[];
+                            importance?: number;
+                            /** Format: date-time */
+                            validFrom?: string;
+                            /** Format: date-time */
+                            createdAt?: string;
+                            /** Format: date-time */
+                            validUntil?: string;
+                            disputed?: boolean;
+                            id: string;
+                            /** Format: uuid */
+                            profileId: string;
+                            key: string;
+                            content: string;
+                            version: number;
+                            /** Format: uuid */
+                            sourceSessionId?: string;
+                            links?: string[];
+                            projectIds?: string[];
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                        edges: {
+                            target: string;
+                            /** @enum {string} */
+                            relation: "related_to" | "about" | "part_of" | "uses" | "depends_on" | "works_on" | "prefers" | "motivated_by" | "caused_by" | "supports" | "contradicts" | "supersedes" | "derived_from";
+                            strength?: number;
+                            source: string;
+                            /** Format: uuid */
+                            id: string;
+                            origin: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            sourceSessionId?: string;
+                        }[];
+                        next?: string;
+                        groups: {
+                            /** @enum {string} */
+                            kind: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                            count: number;
+                        }[];
+                        pending: number;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+                memoryKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
+                        id: string;
+                        /** Format: uuid */
+                        profileId: string;
+                        key: string;
+                        content: string;
+                        version: number;
+                        /** Format: uuid */
+                        sourceSessionId?: string;
+                        links?: string[];
+                        projectIds?: string[];
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
                 };
             };
             /** @description Error */
@@ -32488,6 +32982,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    title?: string;
+                    /** @enum {string} */
+                    kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                    aliases?: string[];
+                    importance?: number;
+                    /** Format: date-time */
+                    validFrom?: string;
                     content: string;
                     expectedVersion: number;
                 };
@@ -32501,6 +33002,18 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
                         id: string;
                         /** Format: uuid */
                         profileId: string;
@@ -32511,8 +33024,6 @@ export interface operations {
                         sourceSessionId?: string;
                         links?: string[];
                         projectIds?: string[];
-                        /** Format: date-time */
-                        expiresAt?: string;
                         /** Format: date-time */
                         updatedAt: string;
                     };
@@ -32620,6 +33131,18 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
                         id: string;
                         /** Format: uuid */
                         profileId: string;
@@ -32631,7 +33154,1178 @@ export interface operations {
                         links?: string[];
                         projectIds?: string[];
                         /** Format: date-time */
-                        expiresAt?: string;
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    memoryHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+                memoryKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
+                        id: string;
+                        /** Format: uuid */
+                        profileId: string;
+                        key: string;
+                        content: string;
+                        version: number;
+                        /** Format: uuid */
+                        sourceSessionId?: string;
+                        links?: string[];
+                        projectIds?: string[];
+                        /** Format: date-time */
+                        updatedAt: string;
+                    }[];
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    memoryEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+                memoryKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version: number;
+                        origin: string;
+                        /** Format: uuid */
+                        sessionId?: string;
+                        /** Format: uuid */
+                        runId?: string;
+                        /** Format: uuid */
+                        messageId?: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                    }[];
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    memoryRecalls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+                memoryKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        version: number;
+                        content: string;
+                        /** Format: uuid */
+                        runId: string;
+                        /** Format: uuid */
+                        sessionId: string;
+                        reason: string;
+                        path: {
+                            target: string;
+                            /** @enum {string} */
+                            relation: "related_to" | "about" | "part_of" | "uses" | "depends_on" | "works_on" | "prefers" | "motivated_by" | "caused_by" | "supports" | "contradicts" | "supersedes" | "derived_from";
+                            strength?: number;
+                            source: string;
+                            /** Format: uuid */
+                            id: string;
+                            origin: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            sourceSessionId?: string;
+                        }[];
+                        sources: string[];
+                        /** Format: date-time */
+                        createdAt: string;
+                    }[];
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    runMemories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        version: number;
+                        content: string;
+                        /** Format: uuid */
+                        runId: string;
+                        /** Format: uuid */
+                        sessionId: string;
+                        reason: string;
+                        path: {
+                            target: string;
+                            /** @enum {string} */
+                            relation: "related_to" | "about" | "part_of" | "uses" | "depends_on" | "works_on" | "prefers" | "motivated_by" | "caused_by" | "supports" | "contradicts" | "supersedes" | "derived_from";
+                            strength?: number;
+                            source: string;
+                            /** Format: uuid */
+                            id: string;
+                            origin: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            sourceSessionId?: string;
+                        }[];
+                        sources: string[];
+                        /** Format: date-time */
+                        createdAt: string;
+                    }[];
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createMemoryEdge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    target: string;
+                    /** @enum {string} */
+                    relation: "related_to" | "about" | "part_of" | "uses" | "depends_on" | "works_on" | "prefers" | "motivated_by" | "caused_by" | "supports" | "contradicts" | "supersedes" | "derived_from";
+                    strength?: number;
+                    source: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
+                        id: string;
+                        /** Format: uuid */
+                        profileId: string;
+                        key: string;
+                        content: string;
+                        version: number;
+                        /** Format: uuid */
+                        sourceSessionId?: string;
+                        links?: string[];
+                        projectIds?: string[];
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteMemoryEdge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+                edgeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
+                        id: string;
+                        /** Format: uuid */
+                        profileId: string;
+                        key: string;
+                        content: string;
+                        version: number;
+                        /** Format: uuid */
+                        sourceSessionId?: string;
+                        links?: string[];
+                        projectIds?: string[];
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    memoryConflicts: {
+        parameters: {
+            query?: {
+                q?: string;
+                focus?: string;
+                kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                projectId?: string;
+                at?: string;
+                validAt?: string;
+                cursor?: string;
+                order?: "title" | "recent";
+                origin?: "owner" | "agent";
+                depth?: "1" | "2" | "3" | "4";
+            };
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        other?: string;
+                        proposal: string;
+                        sources: string[];
+                        current: string;
+                        version: number;
+                        reason: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                    }[];
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resolveMemoryConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+                conflictId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    choice: "accept" | "dismiss" | "both";
+                    expectedVersion: number;
+                    context?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
+                        id: string;
+                        /** Format: uuid */
+                        profileId: string;
+                        key: string;
+                        content: string;
+                        version: number;
+                        /** Format: uuid */
+                        sourceSessionId?: string;
+                        links?: string[];
+                        projectIds?: string[];
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mergeMemories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    source: string;
+                    target: string;
+                    sourceVersion: number;
+                    targetVersion: number;
+                    content: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
+                        id: string;
+                        /** Format: uuid */
+                        profileId: string;
+                        key: string;
+                        content: string;
+                        version: number;
+                        /** Format: uuid */
+                        sourceSessionId?: string;
+                        links?: string[];
+                        projectIds?: string[];
                         /** Format: date-time */
                         updatedAt: string;
                     };
@@ -32740,6 +34434,18 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
                         id: string;
                         /** Format: uuid */
                         profileId: string;
@@ -32750,8 +34456,6 @@ export interface operations {
                         sourceSessionId?: string;
                         links?: string[];
                         projectIds?: string[];
-                        /** Format: date-time */
-                        expiresAt?: string;
                         /** Format: date-time */
                         updatedAt: string;
                     };
@@ -32860,6 +34564,18 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
                         id: string;
                         /** Format: uuid */
                         profileId: string;
@@ -32870,8 +34586,6 @@ export interface operations {
                         sourceSessionId?: string;
                         links?: string[];
                         projectIds?: string[];
-                        /** Format: date-time */
-                        expiresAt?: string;
                         /** Format: date-time */
                         updatedAt: string;
                     };
@@ -32985,6 +34699,18 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "person" | "organization" | "project" | "concept" | "fact" | "preference" | "decision" | "event" | "commitment";
+                        aliases?: string[];
+                        importance?: number;
+                        /** Format: date-time */
+                        validFrom?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                        /** Format: date-time */
+                        validUntil?: string;
+                        disputed?: boolean;
                         id: string;
                         /** Format: uuid */
                         profileId: string;
@@ -32995,8 +34721,6 @@ export interface operations {
                         sourceSessionId?: string;
                         links?: string[];
                         projectIds?: string[];
-                        /** Format: date-time */
-                        expiresAt?: string;
                         /** Format: date-time */
                         updatedAt: string;
                     };
@@ -33483,8 +35207,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -33769,8 +35491,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {
@@ -34055,8 +35775,6 @@ export interface operations {
                             toolResultTokens: number;
                             /** @default 500 */
                             maxSteps: number;
-                            /** @default auto */
-                            compactAt: "auto" | number;
                             maxRunTokens?: number;
                         };
                         call?: {

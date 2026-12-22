@@ -11,7 +11,7 @@ import {
   SettingsRowsSkeleton,
   SkeletonRegion,
 } from '../../kit';
-import { pluginsPath } from '../../lib/navigation';
+import { agentItemsPath, pluginsPath } from '../../lib/navigation';
 import { useNoInspector } from '../../lib/stores/screen';
 import { useUsage } from '../../lib/usage';
 import { useProfileId } from '../../lib/workspace';
@@ -38,7 +38,7 @@ const TABS: { value: Tab; label: string }[] = [
  * there; a built-in one is Jian's to write, and only read. `name` is the address's, so a skill
  * that is not there, or no longer, is said so with the way back.
  */
-export function SkillPage({ name }: { name: string }) {
+export function SkillPage({ name, fromAgent = false }: { name: string; fromAgent?: boolean }) {
   useNoInspector();
   useUsage('skill_page');
   const { api, busy, library, items, flip, loading, error } = useSkills();
@@ -51,13 +51,17 @@ export function SkillPage({ name }: { name: string }) {
   const item = items.find((candidate) => candidate.name === name);
   const held = item?.held;
   const origin = held?.origin;
-  const plugins = profileId ? pluginsPath(profileId, 'skills') : '/';
+  const back = profileId
+    ? fromAgent
+      ? agentItemsPath(profileId, 'skills')
+      : pluginsPath(profileId, 'skills')
+    : '/';
 
   return (
     <div className="flex h-full min-h-0">
       <PageBody {...(item ? { labelledBy: 'skill-title' } : { label: 'Skill' })}>
         <div className="grid grid-cols-1 gap-3">
-          <BackLink onClick={() => router.push(plugins)}>Plugins</BackLink>
+          <BackLink onClick={() => router.push(back)}>{fromAgent ? 'Skills' : 'Plugins'}</BackLink>
           {item && (
             // Its mark is the row's glyph, a size up.
             <PluginHeader
@@ -149,7 +153,7 @@ export function SkillPage({ name }: { name: string }) {
         run={() =>
           void library.remove(name).then((ok) => {
             // Its page is gone with it: back to the list, in this page's place in the history.
-            if (ok) router.replace(plugins);
+            if (ok) router.replace(back);
           })
         }
       >

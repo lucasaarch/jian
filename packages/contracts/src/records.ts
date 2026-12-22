@@ -4,6 +4,7 @@ import { channelMessageSchema, messageReactionSchema } from './message-actions.j
 import { agentCallOriginSchema } from './peers.js';
 import {
   contextPolicySchema,
+  memoryFields,
   modelSchema,
   profileSchema,
   protectionModeSchema,
@@ -87,6 +88,7 @@ export const sessionSummarySchema = sessionRecordSchema.extend({
 export const messagePurposeSchema = z.enum(['answer', 'resume', 'compact']);
 
 export const messageRecordSchema = z.strictObject({
+  hasMemories: z.boolean().optional(),
   reactions: z.array(messageReactionSchema).max(2).optional(),
   channelMessage: channelMessageSchema.optional(),
   id: uuid,
@@ -123,6 +125,10 @@ export const personSchema = z.strictObject({
 });
 
 export const memoryRecordSchema = z.strictObject({
+  ...memoryFields,
+  createdAt: timestamp.optional(),
+  validUntil: timestamp.optional(),
+  disputed: z.boolean().optional(),
   id: z.string(),
   profileId: uuid,
   key: z.string(),
@@ -133,8 +139,6 @@ export const memoryRecordSchema = z.strictObject({
   links: z.array(z.string()).optional(),
   // The projects the owner pinned this memory to; conversations in them recall it first.
   projectIds: z.array(z.uuid()).optional(),
-  // Only on a flash memory: when it stops being recalled and is deleted.
-  expiresAt: timestamp.optional(),
   updatedAt: timestamp,
 });
 

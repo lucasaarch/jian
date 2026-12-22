@@ -33,7 +33,7 @@ export function createWindow(options: { quitting: () => boolean }): BrowserWindo
     // The app draws its own title bar. macOS keeps its traffic lights, inset into that bar;
     // Windows and Linux lose the system's frame, and the bar draws their buttons on the right.
     ...(process.platform === 'darwin'
-      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 13 } }
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 12, y: 15 } }
       : { frame: false }),
     // Windows and Linux show this in the taskbar and the window switcher; macOS takes the bundle's.
     ...(process.platform === 'darwin' ? {} : { icon: join(resourcesDir(), 'icon.png') }),

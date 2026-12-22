@@ -1,7 +1,16 @@
-import type { PanelUsage } from '@jian/contracts';
+import type {
+  GraphQuery,
+  MapQuery,
+  MemoryEdge,
+  MemoryInput,
+  MemoryMap,
+  MemoryMerge,
+  MemoryResolution,
+  PanelUsage,
+} from '@jian/contracts';
 import { type Client, profile } from './params';
 import { result } from './result';
-import type { NewSecret, ScheduleInput, SchedulePatch, SecretPatch } from './types';
+import type { ScheduleInput, SchedulePatch } from './types';
 
 /** What the agent carries between runs: what it remembers and what it knows how to do. */
 export const resourceCalls = (client: Client) => ({
@@ -15,23 +24,6 @@ export const resourceCalls = (client: Client) => ({
   createSshKey: (body: { name: string }) => result(client.POST('/v1/ssh-keys', { body })),
   deleteSshKey: (keyId: string) =>
     result(client.DELETE('/v1/ssh-keys/{keyId}', { params: { path: { keyId } } })),
-  secrets: (profileId: string) =>
-    result(client.GET('/v1/profiles/{profileId}/secrets', { params: profile(profileId) })),
-  createSecret: (profileId: string, body: NewSecret) =>
-    result(client.POST('/v1/profiles/{profileId}/secrets', { params: profile(profileId), body })),
-  updateSecret: (profileId: string, secretId: string, body: SecretPatch) =>
-    result(
-      client.PATCH('/v1/profiles/{profileId}/secrets/{secretId}', {
-        params: { path: { profileId, secretId } },
-        body,
-      }),
-    ),
-  deleteSecret: (profileId: string, secretId: string) =>
-    result(
-      client.DELETE('/v1/profiles/{profileId}/secrets/{secretId}', {
-        params: { path: { profileId, secretId } },
-      }),
-    ),
   devices: () => result(client.GET('/v1/devices')),
   createDevicePairing: () => result(client.POST('/v1/devices/pairings')),
   updateDevice: (deviceId: string, body: { name?: string; previews?: boolean }) =>
@@ -61,6 +53,111 @@ export const resourceCalls = (client: Client) => ({
         params: { path: { profileId, sessionId } },
       }),
     ),
+  createMemory: (profileId: string, body: MemoryInput) =>
+    result(
+      client.POST('/v1/profiles/{profileId}/memories', { params: { path: { profileId } }, body }),
+    ),
+  memoryMap: async (
+    profileId: string,
+    query: MapQuery,
+    signal: AbortSignal,
+  ): Promise<MemoryMap> => {
+    const map: MemoryMap = { nodes: [], edges: [], pending: 0 };
+    let after: string | undefined;
+    do {
+      const part: MemoryMap = await result(
+        client.GET('/v1/profiles/{profileId}/memories/graph/map', {
+          params: { path: { profileId }, query: { ...query, after } },
+          signal,
+        }),
+      );
+      if (!after) map.pending = part.pending;
+      for (const node of part.nodes) map.nodes.push(node);
+      for (const edge of part.edges) map.edges.push(edge);
+      after = part.next;
+    } while (after);
+    const keys = new Set(map.nodes.map((n) => n.key));
+    map.edges = map.edges.filter((e) => keys.has(e.target));
+    return map;
+  },
+  memoryGraph: (profileId: string, query: GraphQuery = {}) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/memories/graph', {
+        params: { path: { profileId }, query },
+      }),
+    ),
+  searchMemories: (profileId: string, query: GraphQuery = {}) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/memories/search', {
+        params: { path: { profileId }, query },
+      }),
+    ),
+  getMemory: (profileId: string, memoryKey: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/memories/{memoryKey}', {
+        params: { path: { profileId, memoryKey } },
+      }),
+    ),
+  memoryHistory: (profileId: string, memoryKey: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/memories/{memoryKey}/history', {
+        params: { path: { profileId, memoryKey } },
+      }),
+    ),
+  memoryEvidence: (profileId: string, memoryKey: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/memories/{memoryKey}/evidence', {
+        params: { path: { profileId, memoryKey } },
+      }),
+    ),
+  memoryRecalls: (profileId: string, memoryKey: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/memories/{memoryKey}/recalls', {
+        params: { path: { profileId, memoryKey } },
+      }),
+    ),
+  runMemories: (profileId: string, runId: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/memories/run/{runId}', {
+        params: { path: { profileId, runId } },
+      }),
+    ),
+  createMemoryEdge: (
+    profileId: string,
+    body: Pick<MemoryEdge, 'source' | 'target' | 'relation' | 'strength'>,
+  ) =>
+    result(
+      client.POST('/v1/profiles/{profileId}/memories/edges', {
+        params: { path: { profileId } },
+        body,
+      }),
+    ),
+  deleteMemoryEdge: (profileId: string, edgeId: string) =>
+    result(
+      client.DELETE('/v1/profiles/{profileId}/memories/edges/{edgeId}', {
+        params: { path: { profileId, edgeId } },
+      }),
+    ),
+  memoryConflicts: (profileId: string, query: GraphQuery = {}) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/memories/conflicts', {
+        params: { path: { profileId }, query },
+      }),
+    ),
+  resolveMemoryConflict: (profileId: string, conflictId: string, body: MemoryResolution) =>
+    result(
+      client.POST('/v1/profiles/{profileId}/memories/conflicts/{conflictId}/resolve', {
+        params: { path: { profileId, conflictId } },
+        body,
+      }),
+    ),
+  mergeMemories: (profileId: string, body: MemoryMerge) =>
+    result(
+      client.POST('/v1/profiles/{profileId}/memories/merge', {
+        params: { path: { profileId } },
+        body,
+      }),
+    ),
   memories: (profileId: string) =>
     result(client.GET('/v1/profiles/{profileId}/memories', { params: profile(profileId) })),
   forget: (profileId: string, memoryKey: string) =>
@@ -69,11 +166,17 @@ export const resourceCalls = (client: Client) => ({
         params: { path: { profileId, memoryKey } },
       }),
     ),
-  editMemory: (profileId: string, memoryKey: string, content: string, expectedVersion: number) =>
+  editMemory: (
+    profileId: string,
+    memoryKey: string,
+    content: string,
+    expectedVersion: number,
+    fields?: Pick<MemoryInput, 'kind' | 'title' | 'aliases' | 'importance'>,
+  ) =>
     result(
       client.PUT('/v1/profiles/{profileId}/memories/{memoryKey}', {
         params: { path: { profileId, memoryKey } },
-        body: { content, expectedVersion },
+        body: { content, expectedVersion, ...fields },
       }),
     ),
   linkMemories: (profileId: string, memoryKey: string, linkedKey: string) =>
@@ -93,12 +196,6 @@ export const resourceCalls = (client: Client) => ({
     result(
       client.DELETE('/v1/profiles/{profileId}/memories/{memoryKey}/links/{linkedKey}', {
         params: { path: { profileId, memoryKey, linkedKey } },
-      }),
-    ),
-  stats: (profileId: string, days: number) =>
-    result(
-      client.GET('/v1/profiles/{profileId}/stats', {
-        params: { path: { profileId }, query: { days } },
       }),
     ),
   /** How much of the Claude and Codex subscription windows is used, for every agent at once. */

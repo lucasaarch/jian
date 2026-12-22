@@ -210,11 +210,19 @@ it.each(Array.from({ length: 60 }, (_, seed) => seed + 1))(
     for (const name of expected.agents) expect(text).toContain(name);
     expect(element.querySelectorAll('.reaction-badge')).toHaveLength(expected.reactions);
 
-    const counted = [...element.querySelectorAll('.thought-label')].reduce(
-      (sum, label) => sum + Number(/(\d+) tool call/.exec(label.textContent ?? '')?.[1] ?? 0),
-      0,
-    );
-    expect(counted).toBe(expected.tools);
+    act(() => {
+      for (const disclosure of element.querySelectorAll<HTMLButtonElement>(
+        '.thought-head[aria-expanded="false"]',
+      ))
+        disclosure.click();
+    });
+    act(() => {
+      for (const group of element.querySelectorAll<HTMLButtonElement>(
+        '.thought-trace button[aria-expanded="false"]',
+      ))
+        group.click();
+    });
+    expect(element.querySelectorAll('.thought-trace li[data-status]')).toHaveLength(expected.tools);
   },
 );
 

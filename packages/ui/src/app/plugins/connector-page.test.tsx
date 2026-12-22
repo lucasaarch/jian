@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { GatewayApi } from '../../lib/api';
 import { keys } from '../../lib/query/keys';
+import { enterConfirmation } from '../../test/confirmation';
 import { ConnectorPage } from './connector-page';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -357,6 +358,7 @@ it('removes an account only once the owner confirms it', async () => {
   await choose('linear_kai', 'Remove');
   expect(api.replaceMcpServers).not.toHaveBeenCalled();
 
+  await enterConfirmation();
   await press('Remove account');
   expect(api.replaceMcpServers).toHaveBeenCalledWith([account('linear_octo')]);
 });

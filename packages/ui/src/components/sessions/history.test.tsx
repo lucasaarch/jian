@@ -25,10 +25,10 @@ const openTraces = (root: ParentNode) =>
 /** A tool's body is built when its details open; the test DOM does not fire `toggle` itself. */
 const openTools = (root: ParentNode) =>
   act(() => {
-    for (const details of root.querySelectorAll<HTMLDetailsElement>('details.thought-tool')) {
-      details.open = true;
-      details.dispatchEvent(new Event('toggle'));
-    }
+    for (const tool of root.querySelectorAll<HTMLButtonElement>(
+      '.thought-tool > button[aria-expanded="false"]',
+    ))
+      tool.click();
   });
 
 let hear: ((event: { type: string; data?: unknown }) => void) | undefined;
@@ -1174,16 +1174,12 @@ it('keeps tool history visible when a failed run never wrote an answer', async (
     );
     openTraces(element);
     expect(element.textContent).toContain('Review the change');
-    expect(element.querySelector('.thought-trace')?.textContent).toContain(
-      'Reading a large result',
-    );
+    expect(element.querySelector('.thought-trace')?.textContent).toContain('Read a large result');
     timelineFails = true;
     await act(async () =>
       root.render(<History api={api} profileId="profile" sessionId="session" revision={1} />),
     );
-    expect(element.querySelector('.thought-trace')?.textContent).toContain(
-      'Reading a large result',
-    );
+    expect(element.querySelector('.thought-trace')?.textContent).toContain('Read a large result');
   } finally {
     await act(async () => root.unmount());
     element.remove();
@@ -1507,8 +1503,8 @@ it('keeps the work done before a message sent mid-turn above it, live and once t
       ),
     );
     openTraces(element);
-    expect(follows(text('Drafting the issue.'), line('Reading a file'))).toBe(true);
-    expect(follows(line('Reading a file'), text('Leave the parent out'))).toBe(true);
+    expect(follows(text('Drafting the issue.'), line('Read files'))).toBe(true);
+    expect(follows(line('Read files'), text('Leave the parent out'))).toBe(true);
     const live = element.querySelector('.thought-line[data-working]');
     expect(follows(text('Leave the parent out'), live)).toBe(true);
     expect(live?.textContent).not.toContain('Reading a file');
@@ -1528,8 +1524,8 @@ it('keeps the work done before a message sent mid-turn above it, live and once t
     );
     expect(element.querySelector('.thought-line[data-working]')).toBeNull();
     openTraces(element);
-    expect(follows(line('Reading a file'), text('Leave the parent out'))).toBe(true);
-    expect(follows(text('Leave the parent out'), line('Reading a page'))).toBe(true);
+    expect(follows(line('Read files'), text('Leave the parent out'))).toBe(true);
+    expect(follows(text('Leave the parent out'), line('Reading the page'))).toBe(true);
   } finally {
     await act(async () => root.unmount());
     element.remove();

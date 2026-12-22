@@ -87,19 +87,23 @@ export function ArtifactFailure({
       </div>
       <Overlay open={open} onOpenChange={setOpen} title={named.long} size="page">
         <div className="grid w-full grid-cols-1 gap-5 p-7">
-          <header className="grid gap-2 pr-10">
+          <div className="grid gap-2">
             <p className="flex items-center gap-1.5 text-xs font-medium text-bad">
               <CircleAlert size={14} aria-hidden="true" />
               {named.long}
             </p>
-            <h2 className="font-mono text-[15px] leading-snug font-medium break-words text-ink select-text">
+            <p className="font-mono text-[15px] leading-snug font-medium break-words text-ink select-text">
               {error.message}
-            </h2>
-          </header>
+            </p>
+          </div>
+
           {error.componentStack && <Trace title="Where it broke" text={error.componentStack} />}
           {error.stack && <Trace title="Stack" text={error.stack} />}
           {busy && <p className="text-xs text-muted">The agent is changing it now.</p>}
           <OverlayActions>
+            <Action tone="quiet" onClick={() => setOpen(false)}>
+              OK
+            </Action>
             <Action tone="outline" onClick={() => void copy(errorText(error), 'Error')}>
               <Copy size={14} aria-hidden="true" />
               Copy error

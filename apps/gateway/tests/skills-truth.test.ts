@@ -55,8 +55,8 @@ const github = {
 // With what only a desktop's run is told: this file runs as a server.
 const everything = [
   ...builtinSkills([github], { worktrees: true }),
-  machineToolsFor(true, 'manage'),
-  machineToolsFor(false, 'manage'),
+  machineToolsFor(true),
+  machineToolsFor(false),
   sshKeysFor(true),
   // As a conversation on a connected machine is told it, with and without file tools there.
   videoProductionFor({ files: true }),
@@ -93,7 +93,8 @@ const SELF_EVIDENT = new Set(['read_memories', 'load_skill', 'list_activities'])
 /** Names of what the panel used to have: a skill that says one sends the owner nowhere. */
 const GONE = [
   /\bOverview\b/,
-  /\bCustomize\b/,
+  // The editor's Customize button opens the avatar studio.
+  /\bCustomize\b(?! beside the avatar\b)/,
   /Model defaults/,
   /Gateway →/,
   /→ MCPs/,
@@ -104,7 +105,7 @@ const GONE = [
   // Settings → Apps and Settings → MCP servers became Plugins → Connectors, and each agent's
   // Skills page became Plugins → Skills.
   /Settings (→|>) (Apps|MCP servers)/,
-  // The old command secrets became Secrets, which agents also keep.
+  /list_secrets|save_secret|delete_secret|share_secret/,
   /command secrets?\b/i,
   // Only the linked-device WhatsApp channel remains.
   /WhatsApp Business/,
@@ -158,14 +159,12 @@ describe('what the built-in skills say', () => {
     const tokens = (value: number) => value.toLocaleString('en');
 
     expect(said).toContain(
-      `By default that point is near the limit: about ${Math.round((COMPACT_AT / LIMIT_MARGIN) * 100)}% of what the model can take in after the room kept for its answer, under the margin Jian keeps over its own count of a request, about ${tokens(Math.round(compactionThreshold(1_000_000 - MAX_OUTPUT_RESERVE) / 1000) * 1000)} tokens on a model with a window of a million.`,
+      `That point is near the limit: about ${Math.round((COMPACT_AT / LIMIT_MARGIN) * 100)}% of what the model can take in after the room kept for its answer, under the margin Jian keeps over its own count of a request, about ${tokens(Math.round(compactionThreshold(1_000_000 - MAX_OUTPUT_RESERVE) / 1000) * 1000)} tokens on a model with a window of a million.`,
     );
     // A cold conversation larger than two segments is summarised in place.
     expect(said).toContain(
       `once the provider's cache of a conversation of under ${tokens(COLD_IN_PLACE_PAST)} tokens has expired`,
     );
-    // The owner's own point, where they set it, and what holds it.
-    expect(said).toContain('in its settings under Compact conversations');
     // What survives a compaction beside the record.
     expect(said).toContain(`newest first up to ${tokens(WORDS_TOKENS)} tokens`);
     expect(said).toContain(
@@ -186,17 +185,6 @@ describe('what the built-in skills say', () => {
     );
     // Never a share of the window: on a 1M model the turn is summarised at a fifth of it.
     expect(said).not.toMatch(/half full|above about 50%/);
-  });
-
-  it('teaches the Secret tools only to a run that has them', () => {
-    const tools = /list_secrets|save_secret|delete_secret|share_secret/;
-
-    for (const owner of [true, false]) {
-      expect(machineToolsFor(owner, 'manage').instructions).toMatch(tools);
-      expect(machineToolsFor(owner, 'lend').instructions).not.toMatch(tools);
-      expect(machineToolsFor(owner, 'lend').instructions).toContain('`secrets`');
-      expect(machineToolsFor(owner, 'none').instructions).not.toMatch(/Secrets|`secrets`/);
-    }
   });
 
   it('never teaches X to a run that does not have it', () => {

@@ -189,6 +189,7 @@ function AccountRow({
         open={asking}
         onOpenChange={setAsking}
         title={`Remove ${server.name}?`}
+        phrase={server.name}
         action="Remove account"
         busy={busy}
         run={() => void remove().then((ok) => ok && setAsking(false))}

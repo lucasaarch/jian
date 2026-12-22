@@ -57,7 +57,7 @@ export async function connectChannel(
     // fixes it is the public address, not a secret to paste somewhere by hand.
     if (channel.webhookRegistered === false)
       toast.error(
-        `${channel.webhookError ?? 'Telegram refused the webhook.'} Set JIAN_PUBLIC_URL to the gateway's public HTTPS address, then disconnect and connect again.`,
+        `${channel.webhookError ?? 'Telegram refused the webhook.'} Check the gateway’s public HTTPS address, then disconnect and connect again.`,
         { duration: 20_000 },
       );
   } else if (channel.type === 'api' && !channel.webhookRegistered) {

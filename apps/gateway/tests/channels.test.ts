@@ -723,6 +723,35 @@ describe('Telegram transport', () => {
     }
   });
 
+  it('requires and uses the supplied HTTPS webhook address on a local gateway', async () => {
+    const registered = vi.fn<typeof fetch>(async () => Response.json({ ok: true, result: true }));
+    const f = await setup(registered);
+
+    try {
+      await f.channels.revoke(f.profile.id, f.channel.id);
+      f.channels.usePublicUrl('http://127.0.0.1:4310', true);
+      const input = { type: 'telegram', botToken: '123:synthetic-test-token' };
+
+      await expect(f.channels.connect(f.profile.id, input)).rejects.toMatchObject({
+        statusCode: 400,
+      });
+      expect(await f.channels.list(f.profile.id)).toHaveLength(1);
+      registered.mockClear();
+
+      const channel = await f.channels.connect(f.profile.id, {
+        ...input,
+        webhookBaseUrl: 'https://desktop.example.test/',
+      });
+      expect(channel.webhookRegistered).toBe(true);
+      expect(registered.mock.calls[0]?.[1]?.body).toEqual(expect.any(String));
+      expect(JSON.parse(String(registered.mock.calls[0]?.[1]?.body))).toMatchObject({
+        url: `https://desktop.example.test/v1/telegram/${channel.id}`,
+      });
+    } finally {
+      await f.app.close();
+    }
+  });
+
   it('releases the waiting message once when the owner approves, and blocks silently', async () => {
     const sent: string[] = [];
 

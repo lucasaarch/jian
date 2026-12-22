@@ -5,6 +5,22 @@ export function agentPath(profileId: string, path = ''): string {
   return `/agents/${encodeURIComponent(profileId)}${rest ? `/${rest}` : ''}`;
 }
 
+export type AgentItemPage = 'skills' | 'memories';
+
+/** An agent's own items, in the conversation's place. */
+export const agentItemsPath = (profileId: string, page: AgentItemPage) =>
+  agentPath(profileId, page);
+
+const AGENT_SKILL = /^\/agents\/[^/]+\/skills\/([^/]+)\/?$/;
+
+export function agentItemsAt(pathname: string): AgentItemPage | undefined {
+  if (/^\/agents\/[^/]+\/memories\/?$/.test(pathname)) return 'memories';
+  if (/^\/agents\/[^/]+\/skills\/?$/.test(pathname) || AGENT_SKILL.test(pathname)) return 'skills';
+}
+
+export const agentSkillPath = (profileId: string, name: string) =>
+  agentPath(profileId, `skills/${encodeURIComponent(name)}`);
+
 /** An address that opens an agent's settings, over its chats. */
 export const agentSettingsPath = (profileId: string) => agentPath(profileId, 'settings');
 
@@ -13,12 +29,6 @@ export const pullsPath = (profileId: string) => agentPath(profileId, 'pulls');
 
 /** Whether a pathname is an agent's pull requests. */
 export const onPulls = (pathname: string) => /^\/agents\/[^/]+\/pulls\/?$/.test(pathname);
-
-/** The agent's activity, in place of its chat. */
-export const activityPath = (profileId: string) => agentPath(profileId, 'activity');
-
-/** Whether a pathname is an agent's activity. */
-export const onActivity = (pathname: string) => /^\/agents\/[^/]+\/activity\/?$/.test(pathname);
 
 /** Every Artifact the agent made, in place of its chat. */
 export const artifactsPath = (profileId: string) => agentPath(profileId, 'artifacts');
@@ -65,6 +75,8 @@ function namedAt(shape: RegExp, pathname: string): string | undefined {
 
 /** The skill whose page a pathname is, by its name; undefined anywhere else. */
 export const skillAt = (pathname: string) => namedAt(SKILL, pathname);
+
+export const agentSkillAt = (pathname: string) => namedAt(AGENT_SKILL, pathname);
 
 /** The connector whose page a pathname is, by its id; undefined anywhere else. */
 export const connectorAt = (pathname: string) => namedAt(CONNECTOR, pathname);

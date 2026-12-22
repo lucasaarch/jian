@@ -1,5 +1,5 @@
 import { createJianClient } from '@jian/sdk';
-import { gatewayConnection } from '../../platform/gateway';
+import { type GatewayConnection, gatewayConnection } from '../../platform/gateway';
 import { channelCalls } from './channels';
 import { readEvents } from './events';
 import { integrationCalls } from './integrations';
@@ -16,8 +16,8 @@ export * from './types';
  * The panel never holds the host token: it trades it for a signed cookie the browser keeps and
  * no script can read. The header is what stops that cookie from working from another origin.
  */
-export function gatewayApi() {
-  const { origin, headers, credentials } = gatewayConnection();
+export function gatewayApi(connection: GatewayConnection = gatewayConnection()) {
+  const { origin, headers, credentials } = connection;
   const client = createJianClient({
     baseUrl: origin,
     headers,

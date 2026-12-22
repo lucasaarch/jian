@@ -496,3 +496,45 @@ it('reads a catalog that carries a malformed entry among the good ones', async (
 
   expect(list.models[0]).toMatchObject({ known: true, contextWindow: 1_000_000 });
 });
+
+it('backs off only the unavailable catalog and preserves both listings during outages', async () => {
+  let now = 0;
+  let offline = 'catalog';
+  let version = 1;
+  const warnings: string[] = [];
+  const catalog = new ModelCatalog(
+    async (url) => {
+      const source = String(url).endsWith('/router') ? 'router' : 'catalog';
+      if (source === offline) throw new Error('ETIMEDOUT');
+      return Response.json(
+        source === 'router'
+          ? { data: [{ id: 'example/chat', name: `Router ${version}` }] }
+          : { openai: { models: { example: { name: `Catalog ${version}` } } } },
+      );
+    },
+    () => now,
+    'https://example.test/catalog',
+    (reason) => warnings.push(reason),
+    'https://example.test/router',
+  );
+  await Promise.all([catalog.prime(), catalog.prime()]);
+  expect(catalog.lookup('openrouter', 'example/chat')?.displayName).toBe('Router 1');
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain('ETIMEDOUT');
+  offline = '';
+  version++;
+  now += 1000;
+  await catalog.prime();
+  expect(catalog.lookup('openai', 'example')).toBeUndefined();
+  now += 60000;
+  await catalog.prime();
+  expect(catalog.lookup('openai', 'example')?.displayName).toBe('Catalog 2');
+  expect(catalog.lookup('openrouter', 'example/chat')?.displayName).toBe('Router 1');
+  now += 4 * 60 * 60 * 1000;
+  offline = 'router';
+  version++;
+  await catalog.prime();
+  expect(catalog.lookup('openai', 'example')?.displayName).toBe('Catalog 3');
+  expect(catalog.lookup('openrouter', 'example/chat')?.displayName).toBe('Router 1');
+  expect(warnings.at(-1)).toContain('OpenRouter');
+});

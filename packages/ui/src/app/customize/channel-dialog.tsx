@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { channelUrl, kindName } from '../../components/channels/connect';
 import { waitingOn } from '../../components/channels/contacts';
 import type { SectionActions } from '../../components/props';
-import { Action, Overlay, OverlayActions } from '../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading } from '../../kit';
 import type { Channel } from '../../lib/api';
+import { useGatewayMode } from '../../lib/gateway-mode';
 import { useAgent, useContacts } from '../../lib/query/agent';
 import { ChannelContacts } from './channel-contacts';
 import { CopyLine, listBox } from './channel-copy-line';
@@ -82,6 +83,7 @@ function ChannelSettings({
   const [wording, setWording] = useState(false);
   const [round, setRound] = useState(0);
 
+  const local = useGatewayMode() === 'local';
   const summary =
     channel.type === 'whatsapp'
       ? device?.accountId
@@ -98,14 +100,20 @@ function ChannelSettings({
   return (
     // One column as wide as the dialog: left to its content, a long address widens it.
     <div className="grid w-full grid-cols-1 gap-5 p-7">
-      <header className="grid gap-1.5 pr-10">
-        <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-          <ChannelTitle type={channel.type} />
-          <ChannelPills channel={channel} device={device} waiting={waitingOn(contacts, channel)} />
-        </h2>
-        <p className="text-sm leading-relaxed text-muted">{summary}</p>
-      </header>
-      {channel.type !== 'whatsapp' && (
+      <OverlayHeading>
+        <div className="grid gap-1.5">
+          <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+            <ChannelTitle type={channel.type} />
+            <ChannelPills
+              channel={channel}
+              device={device}
+              waiting={waitingOn(contacts, channel)}
+            />
+          </h2>
+        </div>
+      </OverlayHeading>
+      <p className="text-sm leading-relaxed text-muted">{summary}</p>
+      {channel.type !== 'whatsapp' && !(local && channel.type === 'telegram') && (
         <div className="grid gap-2">
           <div className={listBox}>
             {channel.emailAddress && <CopyLine label="Address" value={channel.emailAddress} />}
@@ -143,7 +151,7 @@ function ChannelSettings({
         )}
         <span className="flex-1" />
         <Action tone="quiet" onClick={close}>
-          Close
+          OK
         </Action>
       </OverlayActions>
       {worded && (

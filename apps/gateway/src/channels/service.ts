@@ -254,8 +254,10 @@ export class Channels {
 
   /** Where the outside world reaches this gateway (`JIAN_PUBLIC_URL`), for webhooks. */
   private publicUrl?: string;
+  private local = false;
 
-  usePublicUrl(url: string | undefined) {
+  usePublicUrl(url: string | undefined, local = false) {
+    this.local = local;
     this.publicUrl = url?.replace(/\/+$/, '');
   }
 
@@ -364,7 +366,10 @@ export class Channels {
    * told where to deliver, and the owner registers the webhook by hand.
    */
   async connect(profileId: string, input: unknown, origin?: string) {
-    const { botToken, email, ...data } = channelInputSchema.parse(input);
+    const { botToken, webhookBaseUrl, email, ...data } = channelInputSchema.parse(input);
+    if (this.local && data.type === 'telegram' && !webhookBaseUrl) {
+      throw new GatewayError(400, 'Enter the public HTTPS address that forwards to this gateway');
+    }
 
     const profile = await this.services.profiles.profile(profileId);
     this.registry.get(data.type);
@@ -450,7 +455,7 @@ export class Channels {
 
     // The address the owner set for the outside world wins over the one they happen to be
     // using: a panel opened on localhost is not an address Telegram can call.
-    const address = this.publicUrl ?? origin;
+    const address = webhookBaseUrl?.replace(/\/+$/, '') ?? this.publicUrl ?? origin;
     const webhook =
       botToken && address
         ? await this.register(record, botToken, address, issued.token)

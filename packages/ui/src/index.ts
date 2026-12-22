@@ -12,6 +12,11 @@ export {
 } from './app/commands/registry';
 export { CODE_RELOADED } from './app/failed';
 export type { GatewayActions, GatewayInfo } from './app/gateway-connection';
+export {
+  GatewayThreads,
+  type GatewayThreadTarget,
+  type ThreadGateway,
+} from './app/gateway-threads';
 export { ReloadCurtain, reloadApp } from './app/reload';
 export type { ThisComputer } from './app/settings/machines-page';
 export {
@@ -57,10 +62,10 @@ export { QueryProvider } from './components/shell/query';
 export { ThemeSync, useThemeChoice } from './components/shell/theme';
 export { VersionMismatch } from './components/shell/version-mismatch';
 export * from './kit';
-export { agentSettingsPath, newChatPath } from './lib/navigation';
+export { agentItemsPath, agentPath, agentSettingsPath, newChatPath } from './lib/navigation';
 export { useGatewayOnline } from './lib/query/online';
 export { forgetGatewayCache } from './lib/query/persist';
-export { useStageShowing } from './lib/stores/onboarding';
+export { startAgentCreation, useStageShowing } from './lib/stores/onboarding';
 export { reconnectGateway } from './lib/stores/reconnect';
 export { useInspectorAway } from './lib/stores/screen';
 export type { ThisMachine } from './lib/this-machine';

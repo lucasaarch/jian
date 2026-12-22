@@ -3,7 +3,7 @@
 import { Menu } from '@base-ui/react/menu';
 import { Check, ChevronDown, GitMerge } from 'lucide-react';
 import { useState } from 'react';
-import { Action, Overlay, OverlayActions } from '../../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading } from '../../../kit';
 import { MenuEntry, menuPopup } from '../../../kit/menu';
 import type { GitHubMergeMethod, GitHubPull } from '../../../lib/api';
 
@@ -108,19 +108,21 @@ export function MergeConfirm({
       size="form"
     >
       <div className="grid w-full gap-5 p-7">
-        <header className="grid gap-1.5 pr-10">
-          <h2 className="text-lg font-semibold tracking-tight">
-            {methodNames[shown].action} #{pull.number}?
-          </h2>
-          <p className="text-sm leading-relaxed text-muted">
-            {pull.head.ref} lands on {pull.base.ref} {methodNames[shown].detail}.
+        <OverlayHeading>
+          <div className="grid gap-1.5">
+            <h2 className="text-lg font-semibold tracking-tight">
+              {methodNames[shown].action} #{pull.number}?
+            </h2>
+          </div>
+        </OverlayHeading>
+        <p className="text-sm leading-relaxed text-muted">
+          {pull.head.ref} lands on {pull.base.ref} {methodNames[shown].detail}.
+        </p>
+        {bypassing(pull) && (
+          <p className="text-sm leading-relaxed text-warn">
+            The repository’s rules are not met yet: merging now bypasses them.
           </p>
-          {bypassing(pull) && (
-            <p className="text-sm leading-relaxed text-warn">
-              The repository’s rules are not met yet: merging now bypasses them.
-            </p>
-          )}
-        </header>
+        )}
         <OverlayActions>
           <Action tone="quiet" disabled={busy} onClick={close}>
             Cancel

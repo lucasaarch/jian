@@ -24,6 +24,20 @@ it('does nothing until the agent is named as it is written', async () => {
     ),
   );
   const input = document.querySelector<HTMLInputElement>('form input');
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog?.querySelector('header')?.textContent).toBe('Delete Atlas?');
+  expect(dialog?.querySelector('[data-overlay-content]')?.textContent).toContain(
+    'It goes with everything it has.',
+  );
+  expect(dialog?.querySelector('header button')).toBeNull();
+  expect(dialog?.querySelector('footer')?.textContent).toContain('Cancel');
+  const copy = dialog?.querySelector<HTMLButtonElement>('[aria-label="Copy confirmation text"]');
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+  await act(async () => copy?.click());
+  expect(write).toHaveBeenCalledWith('Atlas');
+  expect(input?.value).toBe('');
+  expect(document.activeElement).toBe(input);
+  write.mockRestore();
   const button = [...document.querySelectorAll('button')].find(
     (item) => item.textContent === 'Delete agent',
   );

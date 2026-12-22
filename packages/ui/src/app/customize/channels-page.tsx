@@ -19,6 +19,7 @@ import {
   SkeletonRegion,
 } from '../../kit';
 import type { Channel, GatewayApi, NewChannel } from '../../lib/api';
+import { useGatewayMode } from '../../lib/gateway-mode';
 import { useAgent, useChannels, useContacts } from '../../lib/query/agent';
 import { useActions } from '../../lib/workspace';
 import { ChannelAddDialog } from './channel-add-dialog';
@@ -49,11 +50,13 @@ export function ChannelsPage() {
   const { api, mutate, busy } = actions;
   const profile = useAgent();
   const channels = useChannels();
+  const local = useGatewayMode() === 'local';
   // In the kinds' order; a revoked channel is history, not a connection.
   const live = kinds.flatMap(
     (kind) => channels.find((item) => item.type === kind.type && !item.revokedAt) ?? [],
   );
   const available = kinds
+    .filter(({ type }) => !local || type === 'whatsapp' || type === 'telegram')
     .filter((kind) => !live.some((item) => item.type === kind.type))
     .map((kind) => kind.type);
   // Each dialog keeps what it shows while it fades out, apart from whether it is open.

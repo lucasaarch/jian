@@ -143,6 +143,7 @@ export function UpdatesPage() {
         open={removing !== undefined}
         onOpenChange={(open) => !open && setRemoving(undefined)}
         title="Remove this webhook?"
+        phrase="remove"
         action="Remove webhook"
         busy={busy}
         run={() => {

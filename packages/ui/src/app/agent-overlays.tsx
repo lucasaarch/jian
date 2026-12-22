@@ -1,29 +1,26 @@
 'use client';
 
 import { panelFeatureOf } from '@jian/contracts';
-import { Brain, KeyRound, MessagesSquare, UserRound } from 'lucide-react';
+import { MessagesSquare } from 'lucide-react';
 import { Suspense, useEffect } from 'react';
 import { Page, SettingsLayout, type SettingsPage } from '../kit';
-import { useGatewayMode } from '../lib/gateway-mode';
-import { activityPath, agentPath, pluginsPath } from '../lib/navigation';
+import { agentItemsPath, agentPath } from '../lib/navigation';
 import { useContacts } from '../lib/query/agent';
 import { type AgentSettingsPage, useAgentOverlay } from '../lib/stores/agent-overlay';
 import { useUsage } from '../lib/usage';
-import { usePathname, useRouter } from '../platform/navigation';
-import { AgentSettingsContent } from './agent-settings';
+import { usePathname, useRouter, useSearchParams } from '../platform/navigation';
+import { AgentEditDialog } from './agent-edit-dialog';
+import { AgentMaintenanceDialog } from './agent-maintenance-dialog';
 import { ChannelsPage, ChannelsWaiting } from './customize/channels-page';
-import { MemoriesPage, MemoriesWaiting } from './customize/memories-page';
-import { SecretsPage } from './customize/secrets-page';
 
 /**
- * What an address from before these were overlays asks to open. Links and bookmarks keep working:
- * the overlay opens, and the address goes on to the agent's chats. Skills were a page of these
- * settings, and the first of them, before they became every agent's in Plugins.
+ * Old agent addresses still open their corresponding screen or settings overlay.
  */
-function askedAt(pathname: string): AgentSettingsPage | 'activity' | 'skills' | undefined {
-  // The agent's own address was its Overview, which is its Activity now.
-  if (/^\/agents\/[^/]+\/?$/.test(pathname)) return 'activity';
-  if (/^\/agents\/[^/]+\/settings\/?$/.test(pathname)) return 'identity';
+function askedAt(
+  pathname: string,
+): AgentSettingsPage | 'edit' | 'sessions' | 'skills' | 'memories' | undefined {
+  if (/^\/agents\/[^/]+(?:\/activity)?\/?$/.test(pathname)) return 'sessions';
+  if (/^\/agents\/[^/]+\/(?:settings|customize\/secrets)\/?$/.test(pathname)) return 'edit';
   const customize = /^\/agents\/[^/]+\/customize(?:\/([^/]+))?\/?$/.exec(pathname);
   if (!customize) return undefined;
   return customize[1] === 'memories' || customize[1] === 'channels' ? customize[1] : 'skills';
@@ -39,56 +36,22 @@ export function WaitingCount({ count }: { count: number }) {
   );
 }
 
-function AgentSettingsOverlay({ profileId }: { profileId: string }) {
+function AgentSettingsOverlay() {
   const asked = useAgentOverlay((state) => state.settings);
   const select = useAgentOverlay((state) => state.openSettings);
   const close = useAgentOverlay((state) => state.closeSettings);
   const contacts = useContacts();
-  // Channels are a server's alone; on this computer's gateway there is no such page.
-  const server = useGatewayMode() === 'server';
   const pending = contacts.filter((contact) => contact.status === 'pending').length;
-  const page = asked === 'channels' && !server ? 'identity' : (asked ?? 'identity');
-  useUsage(asked && (page === 'memories' ? 'memories' : panelFeatureOf(`agent_${page}`)));
+  const page = asked ?? 'channels';
+  useUsage(asked && panelFeatureOf(`agent_${page}`));
   const pages: SettingsPage[] = [
     {
-      id: 'identity',
-      label: 'Identity',
-      icon: <UserRound size={15} />,
-      keywords: ['name', 'instructions', 'avatar', 'summary', 'reset', 'delete', 'agent'],
+      id: 'channels',
+      label: 'Channels',
+      icon: <MessagesSquare size={15} />,
+      keywords: ['whatsapp', 'telegram', 'email', 'api', 'connect', 'contacts'],
+      ...(pending > 0 ? { trailing: <WaitingCount count={pending} /> } : {}),
     },
-    {
-      id: 'memories',
-      label: 'Memories',
-      icon: <Brain size={15} />,
-      keywords: ['memory', 'remember', 'facts'],
-    },
-    {
-      id: 'secrets',
-      label: 'Secrets',
-      icon: <KeyRound size={15} />,
-      keywords: [
-        'secret',
-        'key',
-        'api key',
-        'token',
-        'password',
-        'login',
-        'environment',
-        'variable',
-        'credential',
-      ],
-    },
-    ...(server
-      ? [
-          {
-            id: 'channels',
-            label: 'Channels',
-            icon: <MessagesSquare size={15} />,
-            keywords: ['whatsapp', 'telegram', 'email', 'api', 'connect', 'contacts'],
-            ...(pending > 0 ? { trailing: <WaitingCount count={pending} /> } : {}),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -98,24 +61,13 @@ function AgentSettingsOverlay({ profileId }: { profileId: string }) {
         pages={pages}
         current={page}
         onSelect={(next) => select(next as AgentSettingsPage)}
-        startOnPage={page !== 'identity'}
-        ownHeading={page === 'memories'}
+        startOnPage
         searchLabel="Search agent settings"
         backLabel="Agent settings"
       >
-        {page === 'identity' ? (
-          <AgentSettingsContent profileId={profileId} />
-        ) : page === 'memories' ? (
-          <Suspense key={page} fallback={<MemoriesWaiting />}>
-            <MemoriesPage />
-          </Suspense>
-        ) : page === 'secrets' ? (
-          <SecretsPage key={page} />
-        ) : (
-          <Suspense key={page} fallback={<ChannelsWaiting />}>
-            <ChannelsPage />
-          </Suspense>
-        )}
+        <Suspense fallback={<ChannelsWaiting />}>
+          <ChannelsPage />
+        </Suspense>
       </SettingsLayout>
     </Page>
   );
@@ -126,18 +78,30 @@ export function AgentOverlays({ profileId }: { profileId: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const openSettings = useAgentOverlay((state) => state.openSettings);
+  const openEditor = useAgentOverlay((state) => state.openEditor);
+  const confirmMaintenance = useAgentOverlay((state) => state.confirmMaintenance);
   const asked = askedAt(pathname);
+  const action = useSearchParams().get('agentAction');
   useEffect(() => {
     if (!asked) return;
-    if (asked === 'activity' || asked === 'skills') {
+    if (asked === 'skills' || asked === 'memories' || asked === 'sessions') {
       router.replace(
-        asked === 'skills' ? pluginsPath(profileId, 'skills') : activityPath(profileId),
+        asked === 'sessions' ? agentPath(profileId, 'sessions') : agentItemsPath(profileId, asked),
       );
       return;
     }
-    openSettings(asked);
+    if (asked === 'edit' && (action === 'reset' || action === 'delete'))
+      confirmMaintenance(profileId, action);
+    else if (asked === 'edit') openEditor(profileId);
+    else openSettings(asked);
     router.replace(agentPath(profileId, 'sessions'));
-  }, [asked, openSettings, profileId, router]);
+  }, [action, asked, confirmMaintenance, openEditor, openSettings, profileId, router]);
 
-  return <AgentSettingsOverlay profileId={profileId} />;
+  return (
+    <>
+      <AgentSettingsOverlay />
+      <AgentEditDialog />
+      <AgentMaintenanceDialog />
+    </>
+  );
 }

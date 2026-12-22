@@ -38,7 +38,7 @@ A detail only one host has reaches the panel as a prop or slot, like `AppHost`, 
   and overlays that fill the screen. The desktop window's minimum width (`MINIMUM` in
   `apps/desktop/src/main/window.ts`) stays above the phone width, so a phone-only change has
   nothing to carry over to the desktop.
-- **Mode, not host:** channels and machines exist only on a server gateway. Ask `useGatewayMode()`.
+- **Mode, not host:** WhatsApp and Telegram can run on a local gateway. Email, API Server and remote machines require a server gateway. Ask `useGatewayMode()` when a feature depends on the gateway mode.
   The desktop app can be connected to either.
 
 ## Agent tools follow the same split

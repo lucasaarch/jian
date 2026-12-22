@@ -56,7 +56,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function render(channels: Channel[] = [], contacts: Contact[] = [], fail = false) {
+async function render(
+  channels: Channel[] = [],
+  contacts: Contact[] = [],
+  fail = false,
+  mode: 'server' | 'local' = 'server',
+) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const refuse = async () => {
     if (fail) throw new Error('Synthetic save failure');
@@ -73,6 +78,7 @@ async function render(channels: Channel[] = [], contacts: Contact[] = [], fail =
   };
   actions.api = api as unknown as GatewayApi;
   const client = agentClient({ profile, slices: { channels, contacts, groups: [] } });
+  client.setQueryData(keys.gateway, { status: 'ok', mode });
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -134,6 +140,22 @@ it('connects Telegram with its bot token alone, and pairs nothing', async () => 
     botToken: 'synthetic-bot-token',
   });
   expect(api.connect).not.toHaveBeenCalled();
+});
+
+it('asks for the public webhook URL when connecting Telegram on a local gateway', async () => {
+  const { api } = await render([], [], false, 'local');
+  await add('Telegram');
+
+  expect(dialog()?.textContent).not.toContain('API Server');
+  await type(field('Bot token'), 'synthetic-bot-token');
+  await type(field('Public webhook URL'), 'https://desktop.example.test');
+  await press('Connect', dialog());
+
+  expect(api.createChannel).toHaveBeenCalledWith(profile.id, {
+    type: 'telegram',
+    botToken: 'synthetic-bot-token',
+    webhookBaseUrl: 'https://desktop.example.test',
+  });
 });
 
 it('starts pairing a WhatsApp device as soon as its channel exists', async () => {

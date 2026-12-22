@@ -99,10 +99,10 @@ it('uses the chat message layout with the profile avatar above the tool activity
       root.render(<CrewDrawer api={api} profileId="profile" profile={{ name: 'Mia', avatar }} />),
     );
     const message = host.querySelector('.chat-line.theirs');
-    const author = message?.querySelector('.chat-author-row');
+    const author = message?.querySelector('.sr-only');
     const activity = message?.querySelector('.thought-line');
     expect(author?.textContent).toContain('Mia');
-    expect(author?.querySelector('img')?.getAttribute('src')).toBe(avatar);
+    expect(message?.querySelector('.chat-author-row, img')).toBeNull();
     expect(activity).not.toBeNull();
     expect(
       (author?.compareDocumentPosition(activity as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -170,7 +170,7 @@ it('reads an agent’s paragraphs as one answer, as the conversation does', asyn
     expect(answers[0]).toContain('Nothing else changed.');
     expect(answers[1]).toContain('The suite passes.');
     act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
-    expect(element.querySelector('.thought-line')?.textContent).toContain('Running a command');
+    expect(element.querySelector('.thought-line')?.textContent).toContain('Ran a command');
   } finally {
     await act(async () => root.unmount());
     element.remove();

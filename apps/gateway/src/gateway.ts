@@ -75,7 +75,7 @@ export type GatewayOptions = {
    * The messaging apps agents can be reached on. The desktop app's own gateway has none: it
    * lives on a computer that is not always on, so it serves the panel's chats alone.
    */
-  channels: 'all' | 'none';
+  channels: 'all' | 'messaging' | 'none';
   /** `local` for the gateway a desktop app runs on the owner's computer. */
   mode: 'server' | 'local';
   allowPrivateOrigins: string[];
@@ -191,20 +191,18 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
     : undefined;
 
   const coordination = new Coordination(services);
-  const whatsapp = options.channels === 'all' ? await linkedWhatsApp(store, box) : undefined;
+  const whatsapp = options.channels !== 'none' ? await linkedWhatsApp(store, box) : undefined;
   // Every type the panel offers must be here: a type left out is refused as not configured.
-  const adapters: Channel[] =
-    options.channels === 'all' && whatsapp
-      ? [
-          new ApiChannel(),
-          new TelegramChannel(),
-          new EmailChannel(),
-          await whatsAppChannel(whatsapp),
-        ]
-      : [];
+  const adapters: Channel[] = whatsapp
+    ? [
+        new TelegramChannel(),
+        await whatsAppChannel(whatsapp),
+        ...(options.channels === 'all' ? [new ApiChannel(), new EmailChannel()] : []),
+      ]
+    : [];
   const channels = new Channels(services, outbound.fetch, new ChannelRegistry(adapters));
 
-  channels.usePublicUrl(options.publicUrl);
+  channels.usePublicUrl(options.publicUrl, options.mode === 'local');
   // An API channel's caller names a model by its id, among what the providers list.
   channels.useModels(new ApiModels(services.providers, providerModels));
 

@@ -141,6 +141,7 @@ export function useArtifactDialogs(
           open={asking}
           onOpenChange={setAsking}
           title={`Delete ${lost ? lost.title : emptied ? `folder ${emptied.name}` : ''}?`}
+          phrase={lost?.title ?? emptied?.name ?? ''}
           action={emptied ? 'Delete folder' : 'Delete Artifact'}
           busy={deleting}
           run={() => void destroy()}

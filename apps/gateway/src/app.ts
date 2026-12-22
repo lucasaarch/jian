@@ -39,7 +39,6 @@ import { registerReviewRoutes } from './reviews/routes.js';
 import { PullReviews } from './reviews/service.js';
 import { registerRunRoutes } from './runs/routes.js';
 import { registerScheduleRoutes } from './schedules/routes.js';
-import { registerSecretRoutes } from './secrets/routes.js';
 import { registerSecurityRoutes } from './security/routes.js';
 import type { Services } from './services.js';
 import { registerSessionRoutes } from './sessions/routes.js';
@@ -212,7 +211,6 @@ export function createApp(
     registerSecurityRoutes(routes, options);
     registerDeviceRoutes(routes, options);
     registerSshRoutes(routes, options);
-    registerSecretRoutes(routes, options);
     registerPushRoutes(routes, options);
     registerRemoteRoutes(routes, options);
     registerForwardRoutes(routes, options);

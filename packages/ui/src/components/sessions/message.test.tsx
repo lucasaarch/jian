@@ -53,7 +53,7 @@ it('leaves out the words a channel writes for a message that is only a file', as
   expect(element.textContent).toContain('the voice note');
 });
 
-it('shows the agent name and avatar on its message', async () => {
+it('puts actions after the agent response without a visual author header', async () => {
   const avatar = 'data:image/png;base64,c3ludGhldGlj';
   await act(async () =>
     root.render(
@@ -69,14 +69,22 @@ it('shows the agent name and avatar on its message', async () => {
           } as Message
         }
         agent={{ name: 'Nova', avatar }}
+        onReply={() => {}}
+        onReact={async () => {}}
         group={false}
         people={new Map()}
         opensRun
       />,
     ),
   );
-  expect(element.querySelector('.chat-speaker')?.textContent).toBe('Nova');
-  expect(element.querySelector('.chat-speaker img')?.getAttribute('src')).toBe(avatar);
+  expect(element.querySelector('.chat-author-row, .chat-speaker, img')).toBeNull();
+  const text = element.querySelector('.chat-text');
+  const actions = element.querySelector('[aria-label="Message actions"]');
+  expect(text?.textContent).toBe('Ready.');
+  expect(text?.nextElementSibling).toBe(actions);
+  for (const name of ['React to message', 'Reply to message', 'Copy message']) {
+    expect(actions?.querySelector(`button[aria-label="${name}"]`)).not.toBeNull();
+  }
 });
 
 it('keeps what was written beside a file, and the same words when no file came', async () => {

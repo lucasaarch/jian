@@ -1,6 +1,6 @@
 import { Bot as BotIcon, ImageIcon } from 'lucide-react';
 import { useState } from 'react';
-import { Action, Overlay, Segmented } from '../../../kit';
+import { Action, Overlay, OverlayActions, Segmented } from '../../../kit';
 import { agentPhoto, encodePhoto, type PhotoCrop } from '../../../lib/agents/photo';
 import { type Bot, encodeBot } from '../../../lib/bot/descriptor';
 import { BotAvatar } from '../BotAvatar';
@@ -22,14 +22,7 @@ interface BotStudioProps {
 
 export function BotStudio({ open, onOpenChange, ...workbench }: BotStudioProps) {
   return (
-    <Overlay
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Customize avatar"
-      // Cancel floats over the page already, and Escape closes it too.
-      closeButton={false}
-      size="page"
-    >
+    <Overlay open={open} onOpenChange={onOpenChange} title="Customize avatar" size="page">
       <Workbench {...workbench} onCancel={() => onOpenChange(false)} />
     </Overlay>
   );
@@ -109,7 +102,7 @@ function Workbench({
           {message}
         </p>
       ) : null}
-      <div className="pointer-events-none absolute right-5 bottom-5 flex gap-2 *:pointer-events-auto">
+      <OverlayActions>
         <Action
           type="button"
           className="bg-surface/85 shadow-glass backdrop-blur-xl"
@@ -127,7 +120,7 @@ function Workbench({
         >
           Done
         </Action>
-      </div>
+      </OverlayActions>
     </div>
   );
 }

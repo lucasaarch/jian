@@ -37,6 +37,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -56,8 +57,6 @@ export const profiles = pgTable('profiles', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
   instructions: text('instructions').notNull(),
-  // What other agents of the installation see; never the instructions.
-  summary: text('summary').notNull().default(''),
   avatar: text('avatar'),
   model: jsonb('model').$type<ModelConfig>().notNull(),
   identity: jsonb('identity').$type<Identity>().notNull(),
@@ -188,13 +187,7 @@ export const gatewaySecrets = pgTable('gateway_secrets', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-/**
- * Credentials the owner and agents keep for agents' commands, each one or more fields
- * (`secret_fields`). No value is here: each is in `gateway_secrets` under its field's `vault_key`.
- * A Secret is the installation's, as a provider key is, so one key several agents use is typed and
- * replaced once. Which agents may use it is `secret_agents`. The table is `secret_entries` because
- * `secrets` is the per-agent vault.
- */
+/** Retired agent vault metadata, retained for databases that already contain encrypted records. */
 export const secretEntries = pgTable('secret_entries', {
   id: uuid('id').primaryKey().defaultRandom(),
   title: text('title').notNull(),
@@ -233,7 +226,7 @@ export const secretFields = pgTable(
 
 /**
  * The agents whose commands may receive a Secret, and who let them. A deleted agent loses its
- * rows; a Secret no agent may use any more goes with it (`Secrets.forgetAgent`).
+ * rows. The retired Secrets feature leaves these tables for existing installations.
  */
 export const secretAgents = pgTable(
   'secret_agents',
@@ -758,6 +751,18 @@ export const messages = pgTable(
 export const memories = pgTable(
   'memories',
   {
+    title: text('title').notNull().default(''),
+    kind: text('kind')
+      .$type<NonNullable<import('@jian/contracts').Memory['kind']>>()
+      .notNull()
+      .default('fact'),
+    aliases: text('aliases').array().notNull().default([]),
+    importance: real('importance').notNull().default(0.5),
+    createdAt: timestamp('created_at', { withTimezone: true }),
+    validFrom: timestamp('valid_from', { withTimezone: true }),
+    validUntil: timestamp('valid_until', { withTimezone: true }),
+    disputed: boolean('disputed').notNull().default(false),
+    generation: uuid('generation').notNull().defaultRandom(),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => profiles.id, { onDelete: 'cascade' }),
@@ -769,16 +774,10 @@ export const memories = pgTable(
       onDelete: 'set null',
     }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-    // A flash memory's end: past it, the memory is never read again and the next write of the
-    // profile deletes it. Null on a permanent memory.
-    expiresAt: timestamp('expires_at', { withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.profileId, table.key] }),
     index('memories_recent').on(table.profileId, table.updatedAt.desc()),
-    index('memories_expiring')
-      .on(table.profileId, table.expiresAt)
-      .where(sql`${table.expiresAt} IS NOT NULL`),
     index('memories_search').using(
       'gin',
       sql`to_tsvector('simple', ${table.key} || ' ' || ${table.content})`,
@@ -966,22 +965,23 @@ export const decisionUsage = pgTable(
   (table) => [primaryKey({ columns: [table.day, table.use] })],
 );
 
-/**
- * Two memories recalled together. A link has no direction, so it is stored once, the smaller
- * key first, and goes when either memory does.
- */
-export const memoryLinks = pgTable(
-  'memory_links',
+export const memoryEdges = pgTable(
+  'memory_edges',
   {
+    id: uuid('id').primaryKey().defaultRandom(),
     profileId: uuid('profile_id').notNull(),
     aKey: text('a_key').notNull(),
     bKey: text('b_key').notNull(),
     createdAt,
+    relation: text('relation').notNull().default('related_to'),
+    strength: real('strength').notNull().default(0.75),
+    origin: text('origin').notNull().default('owner'),
+    sourceSessionId: uuid('source_session_id').references(() => sessions.id, {
+      onDelete: 'set null',
+    }),
+    validUntil: timestamp('valid_until', { withTimezone: true }),
   },
   (table) => [
-    primaryKey({ columns: [table.profileId, table.aKey, table.bKey] }),
-    index('memory_links_b').on(table.profileId, table.bKey),
-    check('memory_links_order', sql`${table.aKey} < ${table.bKey}`),
     foreignKey({
       columns: [table.profileId, table.aKey],
       foreignColumns: [memories.profileId, memories.key],

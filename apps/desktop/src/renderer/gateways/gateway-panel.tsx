@@ -1,23 +1,27 @@
+import type { Profile } from '@jian/contracts';
 import {
   AgentsWorking,
   AppSettings,
   ChatsApp,
   connectGateway,
+  type GatewayConnection,
+  GatewayThreads,
+  type GatewayThreadTarget,
   NavigationProvider,
   QueryProvider,
   SubscriptionMeter,
   type ThisMachine,
   useGatewayOnline,
 } from '@jian/ui';
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { type GatewaySummary, gatewayOrigin } from '../../shared/bridge';
+import { type GatewaySummary, gatewayOrigin, STATUS_SAID } from '../../shared/bridge';
 import type { StatusSlots } from '../chrome/status-bar';
 import { desktop } from '../desktop';
 import { appHost, gatewaySettings } from '../settings/hosts';
 import { useThisComputer } from '../settings/this-computer';
 import { navigationFor } from './navigation';
-import { LocalFailed, Unreachable } from './states';
+import { Incompatible, LocalFailed, Unreachable } from './states';
 
 /**
  * One gateway, as the window shows it: its agents' chats, the agent chooser at the sidebar's
@@ -26,10 +30,14 @@ import { LocalFailed, Unreachable } from './states';
  */
 export function GatewayPanel({
   gateway,
+  gateways,
+  openThread,
   settings,
   slots,
 }: {
   gateway: GatewaySummary;
+  gateways: GatewaySummary[];
+  openThread: (target: GatewayThreadTarget) => void;
   /** The app's settings, opened from anywhere in the window and drawn here with this gateway's. */
   settings: {
     open: boolean;
@@ -42,16 +50,27 @@ export function GatewayPanel({
 }) {
   // Before the first query this panel makes: every request goes to the main process, which
   // signs it for this gateway. Web Push is off, since the app shows system notifications itself.
-  useState(() =>
-    connectGateway({
-      origin: gatewayOrigin(gateway.id),
-      publicOrigin: gateway.url,
-      headers: {},
-      credentials: 'same-origin',
-      push: false,
-      credential: 'host',
-      host: 'desktop',
-    }),
+  useState(() => connectGateway(connectionFor(gateway)));
+  const threadGateways = useMemo(
+    () =>
+      gateways.map((item) => ({
+        id: item.id,
+        name: item.name,
+        connection: connectionFor(item),
+        available: item.status === 'online' || (item.status === 'connecting' && Boolean(item.url)),
+        status: STATUS_SAID[item.status],
+      })),
+    [gateways],
+  );
+  const threadTree = (profileId?: string, rows?: ReactNode, profiles?: Profile[]) => (
+    <GatewayThreads
+      gateways={threadGateways}
+      activeGatewayId={gateway.id}
+      activeProfileId={profileId}
+      activeThreads={rows}
+      activeProfiles={profiles}
+      open={openThread}
+    />
   );
   const memory = navigationFor(gateway.id);
   // The whole address, query included: the panel reads the query, the screens the path.
@@ -72,23 +91,28 @@ export function GatewayPanel({
   useGatewayOnline(
     gateway.status !== 'offline' && !(gateway.status === 'connecting' && !gateway.url),
   );
-  // The app's own gateway that cannot start would leave the panel loading for ever: what it
-  // said instead, with the app's settings still within reach.
-  if (gateway.local && gateway.failure && gateway.status !== 'online') {
+  const unavailable =
+    gateway.status === 'incompatible' ? (
+      <Incompatible gateway={gateway} />
+    ) : gateway.local && gateway.failure && gateway.status !== 'online' ? (
+      <LocalFailed failure={gateway.failure} />
+    ) : navigation.pathname === '/sign-in' ? (
+      <Unreachable gateway={gateway} retry={() => memory.go('/')} />
+    ) : null;
+
+  if (unavailable) {
     return (
       <>
-        <LocalFailed failure={gateway.failure} />
-        <AppSettings {...settings} host={appHost} />
-      </>
-    );
-  }
-  // The panel goes to sign in when it cannot read the gateway; here there is nothing to type,
-  // only a gateway that does not answer or no longer takes the token.
-  if (navigation.pathname === '/sign-in') {
-    return (
-      <>
-        <Unreachable gateway={gateway} retry={() => memory.go('/')} />
-        {/* Nothing of the gateway can be read here: only the app's own settings. */}
+        <div className="flex min-h-0 flex-1">
+          <aside
+            aria-label="Gateway chats"
+            data-chat-sidebar
+            className="flex w-(--sidebar-width) shrink-0 flex-col border-r border-line bg-sidebar pt-(--chrome-top)"
+          >
+            {threadTree()}
+          </aside>
+          <div className="min-w-0 flex-1">{unavailable}</div>
+        </div>
         <AppSettings {...settings} host={appHost} />
       </>
     );
@@ -99,7 +123,7 @@ export function GatewayPanel({
     // chats: it opens at once, and still reads while the gateway cannot be reached.
     <QueryProvider keep={{ key: gateway.id, release: desktop().version }}>
       <NavigationProvider navigation={navigation}>
-        <ChatsApp thisMachine={thisMachine} />
+        <ChatsApp thisMachine={thisMachine} threadTree={threadTree} />
         {slots.start && createPortal(<AgentsWorking />, slots.start)}
         {slots.end && createPortal(<SubscriptionMeter />, slots.end)}
         <AppSettings
@@ -110,4 +134,16 @@ export function GatewayPanel({
       </NavigationProvider>
     </QueryProvider>
   );
+}
+
+function connectionFor(gateway: GatewaySummary): GatewayConnection {
+  return {
+    origin: gatewayOrigin(gateway.id),
+    publicOrigin: gateway.url,
+    headers: {},
+    credentials: 'same-origin',
+    push: false,
+    credential: 'host',
+    host: 'desktop',
+  };
 }

@@ -83,13 +83,11 @@ export class Peers implements PeerAgents {
   ) {}
 
   /**
-   * Name and summary: what an agent does, never how it was told to do it. The select list is
-   * the wall itself — instructions, identity, skills, memories and history are not read here,
-   * so nothing to hide ever reaches this side.
+   * The select list keeps private profile data out of agent discovery.
    */
   async agents(profileId: string): Promise<AgentCard[]> {
     return this.services.store.db
-      .select({ id: profiles.id, name: profiles.name, summary: profiles.summary })
+      .select({ id: profiles.id, name: profiles.name })
       .from(profiles)
       .where(ne(profiles.id, profileId))
       .orderBy(profiles.createdAt)

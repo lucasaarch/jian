@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asSchema } from 'ai';
 import { afterAll, describe, expect, it } from 'vitest';
+import { shellTools } from '../src/agent/shell.js';
 import { profileTools } from '../src/agent/tools.js';
 import { sandboxAbi } from '../src/agent/workspace.js';
 import { projectCheckout } from '../src/agent/workspace-home.js';
@@ -406,6 +407,39 @@ describe('working on code', () => {
     expect(readFileSync(file, 'utf8')).toBe('one\r\nTWO\r\n');
   });
 
+  it('returns bounded matches for a broad search and for a single huge line', async () => {
+    const { tools, file } = await workspace();
+    const search = () =>
+      call(tools.search_files, {
+        pattern: 'needle',
+        path: file,
+        ignoreCase: false,
+        contextLines: 0,
+        output: 'content',
+        limit: 2,
+      });
+    writeFileSync(file, 'needle one\nneedle two\n' + 'needle three\n'.repeat(60000));
+    expect(await search()).toEqual({
+      matches: '1:needle one\n2:needle two',
+      truncated: expect.any(String),
+    });
+    writeFileSync(file, 'needle' + 'x'.repeat(700000));
+    const result = (await search()) as { matches: string; truncated?: string };
+    expect(result.matches.startsWith('1:needle')).toBe(true);
+    expect(result.matches.length).toBeLessThanOrEqual(60000);
+    expect(result.truncated).toBeTruthy();
+    await expect(
+      call(tools.search_files, {
+        pattern: '[',
+        path: file,
+        ignoreCase: false,
+        contextLines: 0,
+        output: 'content',
+        limit: 2,
+      }),
+    ).rejects.toThrow();
+  });
+
   it('finds files by name and text across a tree, skipping dependencies', async () => {
     const { tools, directory, file } = await workspace();
 
@@ -435,4 +469,15 @@ describe('working on code', () => {
       }),
     ).toEqual({ matches: `${file}:2:const b = 2;` });
   });
+});
+
+it('refuses to replay an approved command that depended on the retired agent vault', async () => {
+  const command = shellTools().run_command as unknown as {
+    execute(input: object, options: object): Promise<unknown>;
+  };
+  const outcome = await command.execute(
+    { command: 'printf unexpected', secrets: ['SYNTHETIC_TOKEN'] },
+    { toolCallId: 'legacy-call', messages: [] },
+  );
+  expect(outcome).toMatchObject({ exitCode: 126, stdout: '' });
 });

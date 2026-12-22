@@ -1,6 +1,6 @@
 ---
 name: page-anatomy
-description: Use before adding or changing a screen in Jian's panel (a page in the chat's place such as Schedules, Artifacts, Pull requests or Activity, or a page of settings). Every screen has the same width, heading, sticky toolbar and cards; this is how to build one so it matches the rest.
+description: Use before adding or changing a screen in Jian's panel (a page in the chat's place such as Schedules, Artifacts, Pull requests or Activity, or a page of settings). Every screen has the same width, heading, toolbar and cards; this is how to build one so it matches the rest.
 ---
 
 # Page anatomy
@@ -50,19 +50,9 @@ for the pieces; this one is about how a screen goes together.
   to it (Refresh, settings) sits at its right: `Action tone="outline" size="field"`, or
   `iconButton`s with a `HoverTip`. Never patch a size with `className="h-8"`. No bar of tools at the window's top
   (`ScreenHeader`): that is only for a document open full size, as an Artifact is.
-- **The toolbar docks in the title bar.** `PageBody` runs up under the host's title bar, which
-  covers nothing over a page: what scrolls goes out at the window's top, in sight, with no
-  ground or line over it. The toolbar is sticky and, reaching the top, docks in the title bar's
-  place, as tall as it; only then does it take a ground and a line across the page's whole
-  width, sidebar to window or Inspector. Never an empty strip above it, nor a ground before it
-  docks. On a phone the page starts under the title bar and the toolbar stops under it.
-  Docked, it keeps clear of the sidebar's buttons (sidebar away) and of the window's buttons
-  (Windows, Linux). The room above the heading is `PageBody`'s inner column's, never padding on
-  the scroller (a sticky box stops at its scroller's padding). Put the search first, taking the
-  room left, then filters, then what adds to the list (New schedule, New folder, Import, Create)
-  at its right end, as the same outline `Action`s: they stay in reach however far the list
-  scrolls. Anything that narrows the list goes here too, a settings page's search included
-  (Keymaps), never above the heading or inside a section.
+- **The toolbar scrolls with the page.** Put the search first, taking the room left, then filters
+  and actions (New schedule, New folder, Import, Create). Use the same outline actions at the
+  right end. A settings page's own search belongs here too, below the heading.
 - **Scroll to top.** `PageBody` draws a round "Scroll to top" button at the bottom right of the
   page once it is scrolled about a heading's height (96px), and hides it again at the top. It is
   the kit's `FloatButton`, the same piece as the chat's way back to the latest message, so a

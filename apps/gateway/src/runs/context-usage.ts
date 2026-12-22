@@ -74,7 +74,7 @@ export async function sessionContext(
     limit,
     window: policy.inputTokens,
     // The agent's choice now, on the last run's model: what the next turn will compact at.
-    compactAt: compactionThreshold(limit, agent.policy.compactAt),
+    compactAt: compactionThreshold(limit),
     measuredAt: (compactedLast ? compaction.at : step?.at)?.toISOString() ?? null,
     model: { provider: model.provider, modelId: model.modelId },
     totals: {

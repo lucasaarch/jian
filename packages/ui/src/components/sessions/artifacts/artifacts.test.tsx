@@ -11,6 +11,7 @@ import { useArtifactDraft } from '../../../lib/stores/artifact-draft';
 import { useCrew } from '../../../lib/stores/crew';
 import { draftKey, useDrafts } from '../../../lib/stores/drafts';
 import { flushUsage, setUsageReporting } from '../../../lib/usage';
+import { enterConfirmation } from '../../../test/confirmation';
 import { focusInspector } from '../inspector-host';
 import type { ArtifactsDrawerApi } from './artifact-cards';
 import { ArtifactsDrawer } from './artifacts-drawer';
@@ -416,6 +417,7 @@ describe('the Artifacts tab', () => {
     expect(dialog().textContent).toContain('Delete Launch notes?');
     expect(api.deleteSessionArtifact).not.toHaveBeenCalled();
 
+    await enterConfirmation();
     await click(
       [...dialog().querySelectorAll('button')].find(
         (item) => item.textContent === 'Delete Artifact',

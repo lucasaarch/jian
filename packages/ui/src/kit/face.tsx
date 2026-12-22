@@ -9,11 +9,13 @@ export function AgentFace({
   avatar,
   size = 1.5,
   interactive = false,
+  live = interactive,
 }: {
   name: string;
   avatar?: string | null;
   size?: number;
   interactive?: boolean;
+  live?: boolean;
 }) {
   const bot = decodeBot(avatar);
   return (
@@ -27,7 +29,7 @@ export function AgentFace({
       }
     >
       {bot ? (
-        <BotAvatar bot={bot} live={interactive} pettable={interactive} />
+        <BotAvatar bot={bot} live={live} pettable={interactive} />
       ) : avatar ? (
         <img src={avatar} alt="" />
       ) : (

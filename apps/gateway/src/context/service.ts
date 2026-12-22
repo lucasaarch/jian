@@ -13,12 +13,8 @@ import type { ContactRecord } from '../channels/contacts.js';
 import { CHANNEL_NAMES } from '../channels/contacts.js';
 import { listConversations, listLiveChannelsOfType } from '../channels/repository.js';
 import type { Judge } from '../decisions/service.js';
-import {
-  findMemories,
-  memoriesOfProject,
-  searchMemories,
-  withLinks,
-} from '../memories/repository.js';
+import { expand, recordRecalls, type Trace } from '../memories/graph.js';
+import { memoriesOfProject, searchMemories } from '../memories/repository.js';
 import { lastPromptScale } from '../runs/context-usage.js';
 import type { RunReader } from '../runs/port.js';
 import { checkpointSizes, keptBeside, listContextToolCheckpoints } from '../runs/repository.js';
@@ -30,7 +26,7 @@ import { readSkillLibrary } from '../skills/repository.js';
 import type { Store } from '../storage/database.js';
 import { projects } from '../storage/schema.js';
 import type { FolderSignal, Worktrees } from '../worktrees/service.js';
-import { buildContext, rankMemories, withTurnNote } from './build.js';
+import { buildContext, rankMemories, terms, withTurnNote } from './build.js';
 import { judgeTurn } from './judgments.js';
 import type { ContextSource } from './port.js';
 import { defaultScale } from './scale.js';
@@ -294,10 +290,7 @@ export class Contexts {
     workspaces?: Parameters<ContextSource['context']>[2],
   ): ReturnType<ContextSource['context']> {
     const worker = run.subagent;
-    const words = [...new Set(run.input.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])].slice(
-      0,
-      12,
-    );
+    const words = [...terms(run.input)].slice(0, 12);
 
     const session = await this.sessions.session(run.profileId, run.sessionId);
 
@@ -335,26 +328,24 @@ export class Contexts {
         ? transcript.filter((message) => message.runId === run.id)
         : transcript;
 
-    // One step out from what matched: the memories linked to it, which the request may not
-    // mention at all.
-    const memories = worker ? [] : await withLinks(this.store.db, run.profileId, matched);
-    // Outside a project nothing is pinned, and recall is exactly what the words matched.
+    const memories = matched;
     const pinned =
       !worker && session.projectId
-        ? await withLinks(
-            this.store.db,
-            run.profileId,
-            await memoriesOfProject(this.store.db, run.profileId, session.projectId),
-          )
+        ? await memoriesOfProject(this.store.db, run.profileId, session.projectId)
         : [];
-    const matchedKeys = new Set(memories.map((memory) => memory.key));
-    const linked = await findMemories(
-      this.store.db,
-      run.profileId,
-      [...new Set(memories.flatMap((memory) => memory.links ?? []))].filter(
-        (key) => !matchedKeys.has(key),
-      ),
+    const seeds = [
+      ...new Map(
+        [...pinned, ...rankMemories(run.input, memories).map((item) => item.memory)].map((item) => [
+          item.key,
+          item,
+        ]),
+      ).values(),
+    ].slice(0, 12);
+    const associations = (await expand(this.store.db, run.profileId, seeds)).slice(
+      0,
+      150 - memories.length,
     );
+    const traces: Trace[] = [];
 
     // Read each turn: what the owner or an agent adds to the library is offered from the next.
     const library = await readSkillLibrary(this.store.db);
@@ -451,7 +442,9 @@ export class Contexts {
       ...(judged.skill ? { suggestedSkill: judged.skill } : {}),
       ...(this.settings ? { timeZone: await this.settings.timeZone() } : {}),
       memories,
-      linked,
+      associations,
+      onRecall: (memory, reason, path) =>
+        traces.push({ key: memory.key, version: memory.version, reason, path }),
       pinned,
       activities,
       // Name this conversation directly; there is no longer a profile-wide default chat.
@@ -478,6 +471,7 @@ export class Contexts {
         .map((load) => load.name),
     });
 
+    if (traces.length) await recordRecalls(this.store, run, traces);
     // The count and who else is there change under the agent: said in the turn, so the cached
     // prefix stays as it was.
     if (signals.turn.length) {

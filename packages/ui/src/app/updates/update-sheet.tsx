@@ -2,7 +2,7 @@
 
 import { motion } from 'motion/react';
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import { Action, Overlay, OverlayActions, Progress } from '../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading, Progress } from '../../kit';
 import { useAppearance } from '../../lib/appearance';
 import { watchSize } from '../../lib/watch-size';
 import type { AppUpdate } from './app-update';
@@ -37,22 +37,24 @@ export function UpdateSheet({
     <Overlay open={open} onOpenChange={onOpenChange} title="Software update" size="form">
       <Measured>
         <div className="grid gap-5 p-7">
-          <header className="flex items-start gap-4 pr-10" aria-live="polite">
-            <UpdateEmblem update={update} />
-            <motion.div
-              key={title}
-              className="grid min-w-0 gap-1 pt-1"
-              initial={still ? false : { opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, ease: 'easeOut' }}
-            >
-              <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>
-              <p className="text-sm leading-relaxed text-muted">{body}</p>
-              {update?.status === 'latest' && (
-                <p className="text-xs text-muted/80">{checked(update.checkedAt)}</p>
-              )}
-            </motion.div>
-          </header>
+          <OverlayHeading>
+            <div className="flex items-start gap-4" aria-live="polite">
+              <UpdateEmblem update={update} />
+              <motion.div
+                key={title}
+                className="grid min-w-0 gap-1 pt-1"
+                initial={still ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, ease: 'easeOut' }}
+              >
+                <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>
+              </motion.div>
+            </div>
+          </OverlayHeading>
+          <p className="text-sm leading-relaxed text-muted">{body}</p>
+          {update?.status === 'latest' && (
+            <p className="text-xs text-muted/80">{checked(update.checkedAt)}</p>
+          )}
           {(update?.status === 'available' || update?.status === 'downloading') && (
             <Meter update={update} />
           )}
@@ -115,7 +117,7 @@ function Actions({
             Check again
           </Action>
           <Action tone="primary" onClick={close}>
-            Done
+            OK
           </Action>
         </>
       );
@@ -150,7 +152,7 @@ function Actions({
       return (
         <>
           <Action tone="quiet" onClick={close}>
-            Close
+            Cancel
           </Action>
           <Action tone="primary" onClick={onCheck}>
             Try again
@@ -160,13 +162,13 @@ function Actions({
     case 'unavailable':
       return (
         <Action tone="primary" onClick={close}>
-          Done
+          OK
         </Action>
       );
     default:
       return (
         <Action tone="quiet" onClick={close}>
-          Close
+          OK
         </Action>
       );
   }

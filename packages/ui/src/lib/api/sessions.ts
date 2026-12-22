@@ -593,12 +593,6 @@ export const sessionCalls = (client: Client, origin = '') => ({
         body: { text, requestKey: crypto.randomUUID() },
       }),
     ),
-  activityCalendar: (profileId: string, zone: string) =>
-    result(
-      client.GET('/v1/profiles/{profileId}/activity', {
-        params: { ...profile(profileId), query: { zone } },
-      }),
-    ),
   activities: (profileId: string) =>
     result(client.GET('/v1/profiles/{profileId}/activities', { params: profile(profileId) })),
 });
