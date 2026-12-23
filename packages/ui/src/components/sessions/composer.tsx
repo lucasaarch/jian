@@ -3,7 +3,6 @@
 import { ArrowUp, FileText, LoaderCircle, Paperclip, Square, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { iconButton } from '../../kit/icon-button';
 import { HoverTip } from '../../kit/info-tip';
 import type { MediaUpload } from '../../lib/api';
 import { classify, MAX_MESSAGE_MEDIA, PASTE_AS_FILE_CHARS } from '../../lib/attachments';
@@ -16,7 +15,6 @@ import { revealCaret } from './caret';
 import { listBreak } from './list-break';
 import { size } from './media';
 import { ComposerNotice } from './trouble';
-import { VoicePill } from './voice-pill';
 
 /** The files of a composer that keeps no draft, which go with it. */
 const NONE: Attachment[] = [];
@@ -211,34 +209,9 @@ export function Composer({
     }
   };
 
-  const record = async () => {
-    try {
-      await recorder.start();
-      setError(undefined);
-    } catch {
-      setError({
-        title: 'Microphone unavailable',
-        detail: 'Allow microphone access to record a voice note.',
-      });
-    }
-  };
-
-  const finish = async () => {
-    const audio = await recorder.stop();
-
-    if (!audio) return;
-    const extension = audio.type.includes('mp4')
-      ? 'm4a'
-      : audio.type.includes('ogg')
-        ? 'ogg'
-        : 'webm';
-
-    attach([new File([audio], `Voice note.${extension}`, { type: audio.type })], true);
-  };
-
   return (
     <form
-      className="composer"
+      className="relative grid pb-5 pt-2"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -282,7 +255,11 @@ export function Composer({
           )}
         </AnimatePresence>
       </div>
-      <div inert={locked} className="composer-box" data-dragging={dragging}>
+      <div
+        inert={locked}
+        className="composer-box glass-surface grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg p-2.5 data-[dragging=true]:border-dashed data-[dragging=true]:border-accent"
+        data-dragging={dragging}
+      >
         {attachments.length > 0 && (
           <ul className="composer-attachments" aria-label="Attachments">
             {attachments.map((item) => (
@@ -401,11 +378,11 @@ export function Composer({
             }}
           />
         )}
-        <div className="composer-actions">
+        <div className="flex min-w-0 items-center gap-1.5">
           {recorder.recording ? (
             <button
               type="button"
-              className={iconButton}
+              className="grid size-8 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               aria-label="Discard the recording"
               onClick={recorder.cancel}
             >
@@ -415,7 +392,7 @@ export function Composer({
             <>
               <button
                 type="button"
-                className={iconButton}
+                className="grid size-8 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 aria-label="Attach files"
                 onClick={() => picker.current?.click()}
               >
@@ -434,22 +411,13 @@ export function Composer({
             </>
           )}
           {/* Beside the other way to add to a message; recording, it grows to its left. */}
-          <VoicePill
-            listening={recorder.recording}
-            stream={recorder.stream}
-            onStart={() => void record()}
-            // Sliding away and Escape mean no; every other way of stopping keeps the note.
-            onStop={(reason) =>
-              reason === 'cancel' || reason === 'escape' ? recorder.cancel() : void finish()
-            }
-          />
           <span className="min-w-0 grow" aria-hidden="true" />
           {modelControl}
           {stop && !sending && !text.trim() && attachments.length === 0 && !recorder.recording ? (
             <HoverTip tip="Stop the agent">
               <button
                 type="button"
-                className="composer-send"
+                className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-on-accent transition-colors enabled:hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-glass-hover disabled:text-muted"
                 aria-label="Stop the agent"
                 disabled={stopping}
                 onClick={async () => {
@@ -471,7 +439,12 @@ export function Composer({
               </button>
             </HoverTip>
           ) : (
-            <button type="submit" className="composer-send" aria-label="Send" disabled={!canSend}>
+            <button
+              type="submit"
+              className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-on-accent transition-colors enabled:hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-glass-hover disabled:text-muted"
+              aria-label="Send"
+              disabled={!canSend}
+            >
               <ArrowUp size={16} aria-hidden="true" />
             </button>
           )}

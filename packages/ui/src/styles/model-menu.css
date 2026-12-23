@@ -46,7 +46,7 @@
   /* As wide as what it lists, within the screen, and opening above the composer: glass, as
      every list that opens over the app. */
   .model-menu {
-    @apply glass-popup flex max-h-[min(28rem,70dvh)] w-max min-w-44 flex-col overflow-hidden text-[13px];
+    @apply glass-popup flex max-h-[min(28rem,70dvh)] w-max min-w-44 flex-col overflow-hidden rounded-lg text-[13px];
     max-width: calc(100vw - 2rem);
     transform-origin: var(--transform-origin);
     transition:

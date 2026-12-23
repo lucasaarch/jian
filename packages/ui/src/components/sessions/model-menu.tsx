@@ -25,14 +25,13 @@ export type ModelEntry = {
 const same = (entry: ModelEntry, selection?: ModelSelection) =>
   entry.providerId === selection?.providerId && entry.modelId === selection?.modelId;
 
-/** Which edge of its trigger a menu lines up with: the end on the right of a bar, the start on its left. */
+/** Which edge of its trigger a menu lines up with. */
 export type MenuAlign = 'start' | 'end';
 /** Where a menu opens: above, as the composer sits at the bottom of the screen; or below. */
 type MenuSide = 'top' | 'bottom';
 
 /**
- * A popup that opens beside its trigger, above it unless told otherwise, running to the right from
- * its start unless there is no room for that.
+ * A popup that opens above its trigger, aligned to the viewport edge nearest the trigger.
  */
 export function Menu({
   label,
@@ -40,7 +39,7 @@ export function Menu({
   disabled,
   open,
   onOpenChange,
-  align = 'start',
+  align = 'end',
   side = 'top',
   children,
 }: {
@@ -55,7 +54,11 @@ export function Menu({
 }) {
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
-      <Popover.Trigger className="model-trigger" aria-label={label} disabled={disabled}>
+      <Popover.Trigger
+        className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] text-muted transition-colors hover:bg-glass-hover hover:text-ink data-popup-open:bg-glass-hover data-popup-open:text-ink disabled:cursor-default disabled:opacity-60"
+        aria-label={label}
+        disabled={disabled}
+      >
         {trigger}
         <ChevronDown size={14} aria-hidden="true" />
       </Popover.Trigger>

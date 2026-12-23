@@ -337,7 +337,7 @@ export function VoicePill({
     <button
       ref={root}
       type="button"
-      className="voice-pill"
+      className="voice-pill rounded-md"
       disabled={disabled}
       aria-label={listening ? 'Stop recording' : label}
       aria-pressed={listening}

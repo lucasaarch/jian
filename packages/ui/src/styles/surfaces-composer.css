@@ -43,7 +43,7 @@
   }
   /* Its column never grows past the screen for something wide inside it. */
   .composer-box {
-    @apply glass-surface grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 p-2.5;
+    @apply glass-surface grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg p-2.5;
     container: composer / inline-size;
   }
   .composer-box[data-dragging="true"] {
@@ -69,18 +69,6 @@
   /* Only the model's name gives up width; the effort beside it is a word and stays whole. */
   .composer-model-control > .model-trigger + .model-trigger {
     @apply shrink-0;
-  }
-  /* A narrow composer has no room for the recording capsule and the menus at once, and the
-     menus have nothing to do while it records: they step aside until it stops. Measured on the
-     composer, since a desktop pane beside the sidebar and the chat list can be as narrow. */
-  @container composer (max-width: 32rem) {
-    .composer-actions:has(.voice-pill[data-state="listening"]) .composer-model-control,
-    .composer-actions:has(.voice-pill[data-state="listening"]) > .model-trigger {
-      @apply hidden;
-    }
-  }
-  .composer-send {
-    @apply grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-on-accent transition-colors enabled:hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-glass-hover disabled:text-muted;
   }
   .composer-recording {
     @apply flex min-h-9 items-center gap-2 px-2 text-sm font-medium text-ink;

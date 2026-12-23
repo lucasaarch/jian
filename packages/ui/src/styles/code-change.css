@@ -9,7 +9,7 @@
 @layer components {
   /* One column keeps even long paths from pushing the diff counts out of the card. */
   .run-change-summary {
-    @apply glass-surface mb-3 grid w-full min-w-0 grid-cols-1 gap-2 p-2.5;
+    @apply glass-surface mb-3 grid w-full min-w-0 grid-cols-1 gap-2 rounded-lg p-2.5;
   }
   .run-change-summary-title {
     @apply px-2 text-xs font-medium text-muted;

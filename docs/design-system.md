@@ -24,10 +24,15 @@ The target is compact, quiet and slightly squared. Use spacing and text weight t
 hierarchy before adding a border, background, badge or icon. Measurements are CSS pixels at
 the default root size. Choose a kit variant rather than patching its dimensions locally.
 
+Prefer Tailwind utility classes in the component that owns the markup. Keep CSS for behavior or
+selectors Tailwind cannot express cleanly, such as container queries, state relationships across
+descendants, and shared styling that genuinely belongs to multiple components. When refactoring a
+surface, move ordinary layout, spacing, color and radius declarations into the owning component.
+
 | Decision | Default for new work | When to change it |
 | --- | --- | --- |
 | Surface | Group related settings in one [SettingsGroup](../packages/ui/src/kit/settings-layout.tsx). For a standalone group use `surfaceCard` with `p-4`. | Floating composer-like panels use `glass-surface`. Use `glass-popup` for transient choices. Overlay supplies its own stronger surface. Keep blur and shadow on the outer layer. |
-| Corners | 12 px (`rounded-xl`) on the outer group, 8 px (`rounded-lg`) on popups and toolbar fields, 6 px (`rounded-md`) on small actions and option highlights. | Preserve specialized shapes such as the message bubble, compact subagent card, avatars and the kit's round bar icon buttons. Avoid pill-shaped fields and actions. |
+| Corners | 8 px (`rounded-lg`) is the base radius for surfaces, groups, popups and fields. | Use a smaller radius only when 8 px makes a compact element look too round or blunt; preserve specialized shapes such as avatars and the kit's round bar icon buttons. Avoid pill-shaped fields and actions. |
 | Edges | One `border-glass-edge` on a group, subtle dividers between rows. Match the outer clip at the first and last row. | Inset hover targets may have their own 6 px radius. Full-bleed middle rows have square edges. Avoid a rounded highlight cutting into a straight divider. |
 | Spacing | 4–6 px within a label or compact control, 8 px between peer controls, 12 px between related fields, 16 px between groups inside a stack. | Keep the parent component's existing page and dialog spacing. Remove empty wrappers when conditional content disappears. |
 | Type | IBM Plex Sans. Use 13 px medium for compact titles, 12 px muted for status and hints, 14 px for form values and 15 px for conversation text. | Use IBM Plex Mono for code, tabular figures for changing counts. A section heading earns its place only when it distinguishes groups. |
@@ -277,11 +282,11 @@ the digit count. Avoid outer padding that separates the gutter from the frame.
 
 | Reference | Transfer to other tasks | Keep specific to this component |
 | --- | --- | --- |
-| [Composer](../packages/ui/src/styles/surfaces-composer.css) | One glass surface, 12 px corners, 10 px padding, 6 px gaps. Keep the frame steady on focus. | Transparent 15 px draft and 32 px square send button with 8 px corners. |
-| [Files changed](../packages/ui/src/styles/code-change.css) | One group with a muted 12 px title aligned to its rows. Use 8 px before the list, 2 px between compact rows, 6 px hover corners. | File paths, counts and diff actions. |
+| [Composer](../packages/ui/src/components/sessions/composer.tsx) | One glass surface with 8 px corners, 10 px padding and 6 px gaps. Every control is 32 px square with 6 px corners; select and protection triggers follow the same size and radius. Keep the frame steady on focus. | Transparent 15 px draft. |
+| [Files changed](../packages/ui/src/styles/code-change.css) | One group with a muted 12 px title aligned to its rows. Use 8 px before the list, 2 px between compact rows, and the 8 px base radius for hover corners. | File paths, counts and diff actions. |
 | [User message](../packages/ui/src/styles/surfaces-content.css) | Quiet `--glass` background, thin `glass-edge`, 8 px corners, 14 px horizontal and 8 px vertical padding. | Right alignment, 85% maximum width and 15 px left-aligned prose. |
-| [Subagent card](../packages/ui/src/components/sessions/crew.tsx) · [Styles](../packages/ui/src/styles/crew.css) | Compact two-line summary, 6 px corners, 12 px horizontal and 10 px vertical padding. Lead with identity, keep metadata muted and action visible. | Bot and Subagent label, name, time and arrow above status, tier and model. |
-| [Composer popovers and selects](../packages/ui/src/styles/model-menu.css) · [Controls](../packages/ui/src/styles/controls.css) | 8 px popup corners, 6 px option corners, 13 px labels, balanced insets, a check for selection. | Model list uses 6 px padding and an overlaid scrollbar. Shared form choices own their padding. |
+| [Subagent card](../packages/ui/src/components/sessions/crew.tsx) · [Styles](../packages/ui/src/styles/crew.css) | Compact two-line summary, 8 px base radius, 12 px horizontal and 10 px vertical padding. Lead with identity, keep metadata muted and action visible. | Bot and Subagent label, name, time and arrow above status, tier and model. |
+| [Composer popovers and selects](../packages/ui/src/styles/model-menu.css) · [Controls](../packages/ui/src/styles/controls.css) | 8 px popup corners, 6 px trigger and option corners, 13 px labels, balanced insets, a check for selection. Right-side triggers open left; left-side triggers open right. | Model list uses 6 px padding and an overlaid scrollbar. Shared form choices own their padding. |
 
 ## Refactor an inconsistent screen
 
