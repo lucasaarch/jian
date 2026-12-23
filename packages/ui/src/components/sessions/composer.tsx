@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowUp, FileText, LoaderCircle, Plus, Reply, Square, Trash2, X } from 'lucide-react';
+import { ArrowUp, FileText, LoaderCircle, Paperclip, Reply, Square, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { iconButton } from '../../kit/icon-button';
 import { HoverTip } from '../../kit/info-tip';
 import type { MediaUpload } from '../../lib/api';
 import { classify, MAX_MESSAGE_MEDIA, PASTE_AS_FILE_CHARS } from '../../lib/attachments';
@@ -400,7 +401,7 @@ export function Composer({
           {recorder.recording ? (
             <button
               type="button"
-              className="composer-tool"
+              className={iconButton}
               aria-label="Discard the recording"
               onClick={recorder.cancel}
             >
@@ -410,11 +411,11 @@ export function Composer({
             <>
               <button
                 type="button"
-                className="composer-tool"
+                className={iconButton}
                 aria-label="Attach files"
                 onClick={() => picker.current?.click()}
               >
-                <Plus size={16} />
+                <Paperclip size={16} strokeWidth={1.6} aria-hidden="true" />
               </button>
               <input
                 ref={picker}
@@ -438,7 +439,7 @@ export function Composer({
               reason === 'cancel' || reason === 'escape' ? recorder.cancel() : void finish()
             }
           />
-          <span className="grow" />
+          <span className="min-w-0 grow" aria-hidden="true" />
           {modelControl}
           {stop && !sending && !text.trim() && attachments.length === 0 && !recorder.recording ? (
             <HoverTip tip="Stop the agent">
@@ -468,7 +469,7 @@ export function Composer({
             </HoverTip>
           ) : (
             <button type="submit" className="composer-send" aria-label="Send" disabled={!canSend}>
-              <ArrowUp size={16} />
+              <ArrowUp size={16} aria-hidden="true" />
             </button>
           )}
         </div>

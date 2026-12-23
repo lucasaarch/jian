@@ -37,7 +37,11 @@ type RunOnMachine = (
 type Place = { location: string; path: string; as?: string };
 
 /** What the workspaces of a conversation tell its run: prompt sections and skills to offer. */
-export type ProjectContext = { sections: string[]; skills: Skill[] };
+export type ProjectContext = {
+  sections: string[];
+  skills: Skill[];
+  knowledge?: { names: string[]; technologies: string[] };
+};
 
 const key = (place: Place) => `${place.location}|${place.path}`;
 
@@ -71,7 +75,7 @@ export class Workspaces {
    * the next turn, whatever their age.
    */
   async touched(profileId: string, location: string, file: string) {
-    if (!/(^|\/)(AGENTS|CLAUDE|SKILL)\.md$/.test(file)) return;
+    if (!/(^|\/)((AGENTS|CLAUDE|SKILL)\.md|package\.json)$/.test(file)) return;
     await this.store.db
       .update(workspaceSnapshots)
       .set({ readAt: new Date(0) })
@@ -93,6 +97,8 @@ export class Workspaces {
     const sections: string[] = [];
     const skills: Skill[] = [];
     const named = new Set(taken);
+    const names = new Set<string>();
+    const technologies = new Set<string>();
 
     for (const place of places) {
       const snapshot = await this.snapshot(run.profileId, place);
@@ -107,6 +113,8 @@ export class Workspaces {
         continue;
       }
       if (!snapshot) continue;
+      names.add(folder);
+      for (const technology of snapshot.technologies ?? []) technologies.add(technology);
 
       if (snapshot.instructions) {
         sections.push(
@@ -136,7 +144,11 @@ export class Workspaces {
       }
     }
 
-    return { sections, skills };
+    return {
+      sections,
+      skills,
+      ...(names.size ? { knowledge: { names: [...names], technologies: [...technologies] } } : {}),
+    };
   }
 
   /**

@@ -82,6 +82,11 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteSe
       deps.sessions.setPin(request.params.profileId, request.params.sessionId, request.body),
   );
 
+  app.get<{ Params: SessionParams }>(
+    '/v1/profiles/:profileId/sessions/:sessionId',
+    async (request) => deps.sessions.session(request.params.profileId, request.params.sessionId),
+  );
+
   app.patch<{ Params: SessionParams }>(
     '/v1/profiles/:profileId/sessions/:sessionId',
     async (request) =>

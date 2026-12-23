@@ -21,6 +21,21 @@
   backdrop-filter: blur(calc(var(--glass-blur) * 1.4)) saturate(170%);
 }
 
+/* Inline surfaces frame content without competing with the conversation. */
+@utility quiet-surface {
+  @apply rounded-xl border border-line bg-surface;
+}
+
+/* Floating surfaces share one glass treatment, edge and radius across the app. */
+@utility glass-surface {
+  @apply glass rounded-xl;
+}
+
+/* Dialogs use the stronger tint for legibility but share the same edge and radius. */
+@utility glass-dialog {
+  @apply glass-strong rounded-xl;
+}
+
 /* A rounded surface that scrolls: its scrollbar starts and ends clear of the corners, where it
    would otherwise run off the curve. */
 @utility scroll-inset {

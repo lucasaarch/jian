@@ -1,6 +1,7 @@
 'use client';
 
 import { Popover } from '@base-ui/react/popover';
+import { ScrollArea } from '@base-ui/react/scroll-area';
 import { Check, ChevronDown, Search, Zap } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { InfoTip, SwitchControl } from '../../kit';
@@ -131,56 +132,65 @@ export function ModelMenu({
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
-      <ul aria-label="Models">
-        {off && !query && (
-          <li>
-            <button
-              type="button"
-              className="model-option"
-              aria-pressed={off.chosen}
-              onClick={() => {
-                off.choose();
-                setOpen(false);
-              }}
-            >
-              <span className="model-option-name">{off.label}</span>
-              {off.chosen && <Check size={14} aria-hidden="true" />}
-            </button>
-          </li>
-        )}
-        {listed.map((entry) => {
-          const chosen = !off?.chosen && same(entry, value);
+      <ScrollArea.Root className="model-menu-scroll">
+        <ScrollArea.Viewport className="model-menu-viewport" style={{ overflowX: 'hidden' }}>
+          <ScrollArea.Content style={{ minWidth: 0 }}>
+            <ul className="model-menu-list" aria-label="Models">
+              {off && !query && (
+                <li>
+                  <button
+                    type="button"
+                    className="model-option"
+                    aria-pressed={off.chosen}
+                    onClick={() => {
+                      off.choose();
+                      setOpen(false);
+                    }}
+                  >
+                    <span className="model-option-name">{off.label}</span>
+                    {off.chosen && <Check size={14} aria-hidden="true" />}
+                  </button>
+                </li>
+              )}
+              {listed.map((entry) => {
+                const chosen = !off?.chosen && same(entry, value);
 
-          return (
-            <li key={`${entry.providerId}:${entry.modelId}`}>
-              <button
-                type="button"
-                className="model-option"
-                aria-pressed={chosen}
-                onClick={() => {
-                  const effort = value?.reasoningEffort;
+                return (
+                  <li key={`${entry.providerId}:${entry.modelId}`}>
+                    <button
+                      type="button"
+                      className="model-option"
+                      aria-pressed={chosen}
+                      onClick={() => {
+                        const effort = value?.reasoningEffort;
 
-                  onChange({
-                    providerId: entry.providerId,
-                    modelId: entry.modelId,
-                    ...(effort && entry.efforts.includes(effort)
-                      ? { reasoningEffort: effort }
-                      : {}),
-                    ...(value?.fast && entry.fast ? { fast: true } : {}),
-                  });
-                  setOpen(false);
-                }}
-              >
-                {entry.icon}
-                <span className="model-option-name">{entry.name}</span>
-                {entry.gone && <span className="model-option-detail">No longer offered</span>}
-                {chosen && <Check size={14} aria-hidden="true" />}
-              </button>
-            </li>
-          );
-        })}
-        {!listed.length && <li className="model-menu-empty">No model matches.</li>}
-      </ul>
+                        onChange({
+                          providerId: entry.providerId,
+                          modelId: entry.modelId,
+                          ...(effort && entry.efforts.includes(effort)
+                            ? { reasoningEffort: effort }
+                            : {}),
+                          ...(value?.fast && entry.fast ? { fast: true } : {}),
+                        });
+                        setOpen(false);
+                      }}
+                    >
+                      {entry.icon}
+                      <span className="model-option-name">{entry.name}</span>
+                      {entry.gone && <span className="model-option-detail">No longer offered</span>}
+                      {chosen && <Check size={14} aria-hidden="true" />}
+                    </button>
+                  </li>
+                );
+              })}
+              {!listed.length && <li className="model-menu-empty">No model matches.</li>}
+            </ul>
+          </ScrollArea.Content>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar className="model-menu-scrollbar">
+          <ScrollArea.Thumb className="model-menu-thumb" />
+        </ScrollArea.Scrollbar>
+      </ScrollArea.Root>
     </Menu>
   );
 }

@@ -154,14 +154,14 @@ describe('registering this computer on a gateway', () => {
     expect(gateway.made()).toBe(0);
   });
 
-  it('never registers on the app’s own gateway', async () => {
-    const gateway = fakeGateway();
+  it('registers this computer on the app’s own gateway using the same machine routes', async () => {
+    const gateway = fakeGateway({ describes: true });
     const entries = memoryEntries();
     const entry = await registryFor(gateway, entries).ensure(local);
 
-    expect(entry).toBeUndefined();
-    expect(gateway.requests).toEqual([]);
-    expect(entries.all.size).toBe(0);
+    expect(entry?.machineId).toBe('machine-1');
+    expect(gateway.machines.get('machine-1')?.platform).toBe('darwin-arm64');
+    expect(entries.get(local.id)).toEqual(entry);
   });
 
   it('creates one machine when asked several times at once', async () => {
@@ -232,22 +232,20 @@ function sharingWith(gateways: { gateway: GatewayAccess; online: boolean }[]) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 describe('this computer’s workers', () => {
-  it('run for every server gateway that answers, never for the app’s own', async () => {
-    const { computer, host, gateway } = sharingWith([
+  it('runs this computer’s worker on the local gateway and on a connected server', async () => {
+    const { computer, host } = sharingWith([
       { gateway: local, online: true },
       { gateway: server, online: true },
     ]);
     computer.sync();
-    await settle();
 
-    expect([...host.running.keys()]).toEqual(['gw-1']);
-    expect(host.running.get('gw-1')).toMatchObject({
-      gateway: 'https://jian.example.com',
-      machineId: 'machine-1',
+    await vi.waitFor(() => {
+      expect(host.running.size).toBe(2);
+      expect(host.running.get(local.id)).toMatchObject({ gateway: local.url });
+      expect(host.running.get(server.id)).toMatchObject({ gateway: server.url });
+      expect(computer.state(local.id).machineId).toBe(host.running.get(local.id)?.machineId);
+      expect(computer.state(server.id).machineId).toBe(host.running.get(server.id)?.machineId);
     });
-    expect(gateway.requests.every((request) => !request.includes('127.0.0.1'))).toBe(true);
-    expect(computer.state('local').machineId).toBeNull();
-    expect(computer.state('gw-1')).toEqual({ machineId: 'machine-1' });
   });
 
   it('wait while a gateway does not answer', async () => {
@@ -257,6 +255,24 @@ describe('this computer’s workers', () => {
 
     expect(host.running.size).toBe(0);
     expect(gateway.requests).toEqual([]);
+  });
+
+  it('reconnects the same local machine when its gateway restarts', async () => {
+    const standing = { gateway: local, online: true };
+    const { computer, host, gateway } = sharingWith([standing]);
+    await vi.waitFor(() => expect(host.running.has(local.id)).toBe(true));
+    const machineId = computer.state(local.id).machineId;
+
+    standing.online = false;
+    computer.sync();
+    expect(host.running.has(local.id)).toBe(false);
+
+    standing.online = true;
+    computer.sync();
+    await vi.waitFor(() =>
+      expect(host.running.get(local.id)).toMatchObject({ gateway: local.url, machineId }),
+    );
+    expect(gateway.made()).toBe(1);
   });
 
   it('start again on a new token when the gateway refused the old one', async () => {

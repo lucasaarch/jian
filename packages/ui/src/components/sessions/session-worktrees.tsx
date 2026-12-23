@@ -226,7 +226,7 @@ export function SessionWorktrees({
           <Popover.Positioner
             className="select-positioner"
             side="top"
-            align="end"
+            align="start"
             sideOffset={8}
             positionMethod="fixed"
             collisionBoundary={[]}

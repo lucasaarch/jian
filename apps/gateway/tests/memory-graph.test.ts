@@ -93,6 +93,46 @@ describe('knowledge graph', () => {
     await mem.forget(id, 'library');
     expect((await mem.recalls(id, { runId: question.id })).map((r) => r.key)).toEqual(['sailing']);
   });
+  it('finds older project knowledge before recent incidental matches and leaves loose inferred links out', async () => {
+    const { mem, id, run, services, advance } = await setup();
+    await mem.remember(id, {
+      key: 'harbor-electron',
+      title: 'Harbor Electron startup',
+      content: 'Keep Harbor preload modules outside the React renderer.',
+      expectedVersion: 0,
+    });
+    await mem.remember(id, {
+      key: 'orchard-planning',
+      content: 'Orchard invoices go to the finance team.',
+      expectedVersion: 0,
+    });
+    await mem.link(id, 'harbor-electron', 'orchard-planning');
+    await services.store.db.execute(sql`
+      update memory_edges set origin='inferred' where profile_id=${id}
+    `);
+    advance();
+    await services.store.db.execute(sql`
+      insert into memories (profile_id, key, title, content, version, updated_at)
+      select ${id}, 'orchard-note-' || n, 'Orchard planning ' || n,
+        'The Orchard portal uses React for invoice screen ' || n, 1, now()
+      from generate_series(1, 105) n
+    `);
+
+    const question = await run('Preciso ajustar Harbor Electron e React');
+    const context = turnOf(await services.contexts.context(question, []));
+    expect(context).toContain('Keep Harbor preload modules');
+    expect(context).not.toContain('Orchard');
+    expect((await mem.recalls(id, { runId: question.id })).map(({ key }) => key)).toEqual([
+      'harbor-electron',
+    ]);
+    expect((await mem.readForRun(question, 'Harbor Electron React')).map(({ key }) => key)).toEqual(
+      ['harbor-electron'],
+    );
+    expect(await mem.readForRun(question, 'Orchard invoices')).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'orchard-planning' })]),
+    );
+  });
+
   it('keeps the old view, excludes unresolved facts and accepts explicit corrections', async () => {
     const { id, mem, advance, services, run } = await setup();
     await mem.remember(id, { key: 'coffee', content: 'Coffee with milk', expectedVersion: 0 });

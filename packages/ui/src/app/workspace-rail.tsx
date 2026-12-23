@@ -1,7 +1,7 @@
 'use client';
 
 import { Blocks, House, Shapes } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { HoverTip, iconButton } from '../kit';
 import { agentPath, artifactsPath, onArtifacts, onPlugins } from '../lib/navigation';
 import { usePathname, useRouter, useSearchParams } from '../platform/navigation';
@@ -13,7 +13,13 @@ const pages = [
 
 export const onRailPage = (pathname: string) => pages.some(({ active }) => active(pathname));
 
-export function WorkspaceRail({ profileId }: { profileId?: string | undefined }) {
+export function WorkspaceRail({
+  profileId,
+  footer,
+}: {
+  profileId?: string | undefined;
+  footer?: ReactNode;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -66,6 +72,7 @@ export function WorkspaceRail({ profileId }: { profileId?: string | undefined })
           </button>
         </HoverTip>
       ))}
+      {footer && <div className="mt-auto flex flex-col items-center gap-1 pb-2">{footer}</div>}
     </nav>
   );
 }

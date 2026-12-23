@@ -36,15 +36,17 @@
   .protection-trigger[data-mode="full"] > svg {
     color: var(--warn);
   }
-  .model-menu .model-option > svg:first-child {
+  .model-menu .model-option > svg {
     @apply shrink-0;
+  }
+  .model-menu .model-option > svg:first-child {
     color: var(--muted);
   }
 
   /* As wide as what it lists, within the screen, and opening above the composer: glass, as
      every list that opens over the app. */
   .model-menu {
-    @apply glass flex max-h-[min(28rem,70dvh)] w-max min-w-44 flex-col overflow-hidden rounded-xl text-[13px];
+    @apply glass-surface flex max-h-[min(28rem,70dvh)] w-max min-w-44 flex-col overflow-hidden text-[13px];
     max-width: calc(100vw - 2rem);
     transform-origin: var(--transform-origin);
     transition:
@@ -56,8 +58,26 @@
     opacity: 0;
     transform: translateY(4px) scale(0.98);
   }
-  .model-menu > ul {
-    @apply m-0 min-h-0 list-none overflow-y-auto overscroll-contain p-1.5;
+  .model-menu-scroll {
+    @apply flex min-h-0 min-w-0 flex-col;
+  }
+  .model-menu-viewport {
+    @apply min-h-0 min-w-0 overscroll-contain;
+  }
+  .model-menu-list {
+    @apply m-0 list-none p-1.5;
+  }
+  /* The track sits over the list's padding. The rows keep the same inset on both sides. */
+  .model-menu-scrollbar {
+    @apply my-1.5 w-1.5;
+  }
+  .model-menu-thumb {
+    @apply mx-px rounded-full;
+    background: color-mix(in srgb, var(--ink) 24%, transparent);
+  }
+  .model-menu-scrollbar:hover .model-menu-thumb,
+  .model-menu-scrollbar[data-scrolling] .model-menu-thumb {
+    background: color-mix(in srgb, var(--ink) 42%, transparent);
   }
   /* The same search as every list that opens over the app: one height, one size of text. */
   .model-menu-search {
@@ -67,7 +87,7 @@
   }
   .model-menu-search input,
   .model-menu-search input:focus {
-    @apply h-full min-h-0 w-full border-0 bg-transparent p-0 text-[13px] outline-none;
+    @apply h-full min-h-0 min-w-0 w-full border-0 bg-transparent p-0 text-[13px] outline-none;
     box-shadow: none;
     color: var(--ink);
   }

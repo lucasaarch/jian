@@ -18,6 +18,7 @@ import {
 import { Workspaces } from '../src/workspaces/service.js';
 import { mockModel } from './helpers/model.js';
 import { testServices } from './helpers/services.js';
+import { turnOf } from './helpers/turn.js';
 
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
@@ -164,6 +165,59 @@ it('tells a run its folders’ instructions, as their authors’, and names a cl
   expect(project.sections[0]).toContain('never allow what your owner would not');
   expect(project.sections[0]).toContain('Run make check.');
   expect(project.skills.map((item) => item.name)).toEqual([`${name}/lookup`]);
+});
+
+it('retrieves workspace knowledge and applies enabled stack skills to a task that omits the stack', async () => {
+  const root = await folder({
+    'harbor/package.json': JSON.stringify({ engines: { node: '>=24' } }),
+    'harbor/apps/desktop/package.json': JSON.stringify({
+      dependencies: { electron: '*', react: '*' },
+    }),
+  });
+  const { services, profile, workspaces, at } = await conversation();
+  const chat = at([join(root, 'harbor')]);
+  const run = await services.runs.submit(profile.id, chat.id, {
+    text: 'A sidebar está colapsando e o gateway devolve threads antigas.',
+    requestKey: 'sidebar',
+  });
+  for (const [key, content] of [
+    ['harbor-project', 'Harbor has a shared package for its interface.'],
+    ['electron-reference', 'Keep changes to the desktop process separate from the renderer.'],
+    ['nodejs-reference', 'Keep the response shape consistent across clients.'],
+    ['react-reference', 'Preserve expanded state across navigation.'],
+    ['orchard-system', 'The Orchard gateway returns sidebar results.'],
+  ]) {
+    await services.memories.remember(profile.id, { key, content, expectedVersion: 0 });
+  }
+  const library = services.skillLibrary(profile.id);
+  await library.create({
+    name: 'react-renderer-practices',
+    description: 'Work on React renderers.',
+    instructions: 'Keep state stable across route changes.',
+  });
+  await library.create({
+    name: 'nodejs-engineering-practices',
+    description: 'Work on Node.js services.',
+    instructions: 'Keep route filters in the service.',
+  });
+  await library.setEnabled('nodejs-engineering-practices', { enabled: false });
+  const project = await workspaces.forRun(run, chat, new Set());
+  const context = turnOf(await services.contexts.context(run, [], project));
+  for (const note of [
+    'harbor-project',
+    'electron-reference',
+    'nodejs-reference',
+    'react-reference',
+  ]) {
+    expect(context).toContain(`"key":"${note}"`);
+  }
+  expect(context).toContain('Keep state stable across route changes.');
+  expect(context).not.toContain('Keep route filters in the service.');
+  expect(await services.memories.recalls(profile.id, { runId: run.id })).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ key: 'electron-reference', reason: 'Workspace stack: electron' }),
+    ]),
+  );
 });
 
 it('reads a folder again only once its snapshot is a minute old, or the agent wrote to it', async () => {

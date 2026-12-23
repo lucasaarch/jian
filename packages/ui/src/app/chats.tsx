@@ -19,7 +19,7 @@ import { usePhone } from '../lib/phone';
 import { useProfiles } from '../lib/query/profile';
 import { useEventStream } from '../lib/query/stream';
 import { useLastProfile } from '../lib/stores/last-profile';
-import { useSavedLayout } from '../lib/stores/layout';
+import { useLayout, useSavedLayout } from '../lib/stores/layout';
 import { useOnboarding } from '../lib/stores/onboarding';
 import { usePageCovering } from '../lib/stores/screen';
 import { type ThisMachine, ThisMachineProvider } from '../lib/this-machine';
@@ -45,11 +45,11 @@ import { Farewell } from './onboarding/farewell';
 import { StageHandoff } from './onboarding/handoff';
 import { usePanelUsage } from './panel-usage';
 import { PhoneBar } from './phone-bar';
-
 import { SkillPage } from './plugins/skill-page';
 import { PullsScreen } from './pulls/pulls-screen';
 import { LoadingMark } from './reload';
 import { SchedulesScreen } from './schedules/schedules-screen';
+import { SubscriptionMeter } from './status/subscription-meter';
 import { movedToPlugins, returnedConnector } from './web-addresses';
 import { onRailPage, WorkspaceRail } from './workspace-rail';
 
@@ -83,14 +83,17 @@ export function ChatsApp({
   const onboarding = useOnboarding();
   const profileId = useProfileId();
   const previous = useLastProfile((s) => s.profileId);
+  const remember = useLastProfile((s) => s.remember);
   const read = useProfiles();
   const profiles = read.data;
   const known = profiles?.some((profile) => profile.id === profileId) ?? false;
-  // Until an agent is open there is nothing to list, unless there is no agent at all.
-  const loading = !profiles || (profiles.length > 0 && !known);
+  useEffect(() => {
+    if (known && profileId) remember(profileId);
+  }, [known, profileId, remember]);
   const pathname = usePathname();
   const search = useSearchParams();
   const phone = usePhone();
+  const chatListHidden = useLayout((state) => state.chatList);
   // Something the sidebar opened: a chat, a new one, or a screen in the chat's place.
   const opened =
     /\/sessions\/[^/]+/.test(pathname) ||
@@ -100,9 +103,14 @@ export function ChatsApp({
     onPlugins(pathname) ||
     Boolean(agentItemsAt(pathname));
   const global = /^\/(artifacts|plugins)(\/|$)/.test(pathname);
-  const sidebar = phone ? known && !opened : !onRailPage(pathname);
+  const lastAgent = profiles?.find((profile) => profile.id === previous)?.id ?? profiles?.[0]?.id;
+  // Workspace pages have no agent in the URL, but the thread tree stays on the same agent.
+  const sidebarAgent = known ? profileId : global ? lastAgent : undefined;
+  const loading = !profiles || (profiles.length > 0 && !sidebarAgent);
+  const sidebar = phone ? known && !opened : !chatListHidden || global || onRailPage(pathname);
   const main = !phone || !sidebar;
   useSavedLayout();
+  useEventStream(sidebarAgent);
   const finishOnboarding = useCallback(
     (profile: Profile) => {
       adopt(profile, 'sessions?new&arriving');
@@ -175,18 +183,16 @@ export function ChatsApp({
             <div className="contents" inert={covered}>
               {!phone && (
                 <WorkspaceRail
-                  profileId={
-                    known
-                      ? profileId
-                      : (profiles?.find((p) => p.id === previous)?.id ?? profiles?.[0]?.id)
-                  }
+                  profileId={sidebarAgent ?? lastAgent}
+                  footer={<SubscriptionMeter />}
                 />
               )}
               {sidebar && (
                 <ChatSidebar
-                  {...(profileId && known ? { profileId } : {})}
+                  {...(sidebarAgent ? { profileId: sidebarAgent } : {})}
                   loading={loading}
                   threadTree={threadTree}
+                  forceVisible={global || onRailPage(pathname)}
                   footer={threadTree ? undefined : <AgentPicker createAgent={createAgent} />}
                 />
               )}
@@ -283,7 +289,6 @@ function Chats({ phone, createAgent }: { phone: boolean; createAgent: () => void
 
 function AgentChats({ profileId, phone }: { profileId: string; phone: boolean }) {
   const actions = useActions();
-  const remember = useLastProfile((state) => state.remember);
   // Schedules, Artifacts, pull requests and Plugins take the chat's
   // place, as a chat would; the sidebar stays beside them.
   const pathname = usePathname();
@@ -291,9 +296,6 @@ function AgentChats({ profileId, phone }: { profileId: string; phone: boolean })
   const items = agentItemsAt(pathname);
   const authored = agentSkillAt(pathname);
   const skill = skillAt(pathname);
-
-  useEventStream(profileId);
-  useEffect(() => remember(profileId), [profileId, remember]);
 
   return (
     <main className={`flex h-full flex-col overflow-hidden ${items ? 'relative' : ''}`}>

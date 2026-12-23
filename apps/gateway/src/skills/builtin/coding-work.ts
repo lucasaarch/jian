@@ -41,6 +41,22 @@ it changed since you read it. That is protecting someone else's change: read it 
 5. **Report** what changed, where, and what you ran. A test you did not run is a test you
    say you did not run. A failure is reported with its output, not smoothed over.
 
+## Verify interface changes in the running app
+
+- Look in the repository instructions, README and scripts for the project’s dev command and
+  any existing preview. Check the process output or listening ports and verify the URL belongs
+  to this workspace before using it. Reuse a running preview that serves this checkout.
+- If it is missing, start the project's documented dev server and read its startup output for
+  the URL. Vite and other servers may choose a different port. Use loopback for a local
+  preview. Open the exact route and state changed by the task.
+- If the turn offers browser tools, use \`browser_control\` to interact or \`inspect_page\` to
+  capture and inspect the result. Open the preview from a browser that can reach that machine.
+  For a native app, use a connected machine's \`remote_computer\` if available and take a
+  screenshot before acting. Look at the resulting screenshot, reproduce the reported behavior,
+  and check relevant sizes or interaction states before reporting visual verification.
+- Name the screen and what you observed. If you only checked code or ran automated tests,
+  report which part of the running interface you could not see.
+
 ## Git and GitHub
 
 - Look before acting: \`git status\`, \`git diff\`, \`git log --oneline -10\`.

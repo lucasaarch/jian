@@ -116,12 +116,15 @@
     @apply mb-4 flex flex-col items-center gap-1 text-xs;
     color: var(--muted);
   }
-  /* A conversation has no header: its one control floats round in the top corner, over the
-     conversation. One with no bar at the bottom keeps its badges in the bottom corner, where the
-     composer would show them, since a host's own buttons take the top one. */
+  /* The content pane owns its top toolbar; on narrow screens the existing phone bar takes over. */
   .conversation-pane,
   .conversation-column {
     @apply relative;
+  }
+  .conversation-content-toolbar {
+    @apply absolute top-0 left-4 z-10 flex min-w-0 items-center;
+    right: calc(var(--chrome-end, 1.5rem) + 2.5rem);
+    height: var(--chrome-top, 2.75rem);
   }
   .pane-badges {
     @apply absolute right-3 z-10;
@@ -131,10 +134,12 @@
   .conversation-column:has(> .pane-badges .session-badges > *) {
     --dock-height: 2.5rem;
   }
-  /* The objective and the listeners are badges at the end of the row where the chat runs; what
-     each one holds opens from it. */
+  /* Thread badges keep their compact button layout wherever the responsive toolbar places them. */
   .session-badges {
     @apply ml-auto flex shrink-0 items-center gap-1.5 empty:hidden;
+  }
+  .conversation-content-toolbar > .session-badges {
+    @apply ml-2;
   }
   .session-badge-trigger {
     @apply shrink-0 cursor-pointer transition-opacity hover:opacity-80;

@@ -30,14 +30,15 @@ const sizes = {
   // keyboard while it is open, or its fields would be under the keys with no way to scroll to them.
   form: 'flex flex-col max-h-[calc(100dvh-6rem)] w-[min(36rem,calc(100vw-3rem))] overflow-hidden phone:top-auto phone:bottom-(--keyboard-inset,0px) phone:left-0 phone:w-full phone:max-h-[calc(var(--visible-height,100dvh)-env(safe-area-inset-top)-1rem)] phone:translate-0 phone:rounded-b-none phone:pb-(--home-inset)',
   page: `flex flex-col max-h-[calc(100dvh-6rem)] w-[min(44rem,calc(100vw-3rem))] overflow-hidden ${fullScreen}`,
+  // A comparison gives each reader its own scroll area.
+  comparison: `flex flex-col h-[min(52rem,calc(100dvh-3rem))] w-[min(78rem,calc(100vw-3rem))] overflow-hidden ${fullScreen}`,
   palette:
-    'glass fixed flex max-h-[80dvh] flex-col top-[14vh] left-1/2 w-[min(34rem,calc(100vw-3rem))] -translate-x-1/2 overflow-hidden rounded-2xl text-ink',
+    'glass-dialog fixed flex max-h-[80dvh] flex-col top-[14vh] left-1/2 w-[min(34rem,calc(100vw-3rem))] -translate-x-1/2 overflow-hidden text-ink',
   media: 'fixed inset-x-0 top-0 flex h-(--app-height,100dvh) flex-col text-white',
   presentation: 'fixed inset-0 flex flex-col overflow-hidden bg-black text-white',
 };
 
-const pane =
-  'glass-strong fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[1.375rem] text-ink';
+const pane = 'glass-dialog fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-ink';
 const fade =
   'transition-opacity duration-200 motion-reduce:transition-none starting:opacity-0 data-ending-style:opacity-0 data-starting-style:opacity-0';
 const shrink =
@@ -115,7 +116,8 @@ export function Overlay({
 }) {
   const [heading, setHeading] = useState<HTMLDivElement | null>(null);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
-  const centered = size === 'form' || size === 'page' || size === 'settings';
+  const centered =
+    size === 'form' || size === 'page' || size === 'settings' || size === 'comparison';
   const scroll = size === 'form' || size === 'page' || size === 'palette';
   const backdrop =
     size === 'media'
@@ -148,7 +150,8 @@ export function Overlay({
           initialFocus={
             initialFocus ??
             ((interaction) => {
-              if (size === 'page' || interaction === 'touch') return page.current;
+              if (size === 'page' || size === 'comparison' || interaction === 'touch')
+                return page.current;
               return (
                 page.current?.querySelector<HTMLElement>(
                   'input:not([type="hidden"]):not([hidden]):enabled, textarea:enabled, select:enabled, button:enabled, a[href]',
@@ -162,7 +165,7 @@ export function Overlay({
             <ActionsSlot.Provider value={footer}>
               <header
                 data-overlay-header
-                className={`group/heading flex shrink-0 items-start gap-3 border-b border-glass-edge py-3 ${inset} ${size === 'media' ? 'pt-[calc(var(--title-bar,0px)+0.75rem)]' : ''}`}
+                className={`group/heading flex shrink-0 items-start gap-3 py-3 ${inset} ${size === 'media' ? 'pt-[calc(var(--title-bar,0px)+0.75rem)]' : ''}`}
               >
                 <div className="min-w-0 flex-1 self-center">
                   <Dialog.Title className="text-lg font-semibold tracking-tight group-has-[[data-overlay-heading]:not(:empty)]/heading:sr-only">
@@ -186,7 +189,7 @@ export function Overlay({
               <footer
                 ref={setFooter}
                 data-overlay-footer
-                className={`flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-glass-edge py-3 empty:hidden ${inset}`}
+                className={`flex shrink-0 flex-wrap items-center justify-end gap-2 py-3 empty:hidden ${inset}`}
               />
             </ActionsSlot.Provider>
           </HeadingSlot.Provider>

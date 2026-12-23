@@ -6,7 +6,6 @@ import { ProviderLogo } from '../../components/ui';
 import type { SubscriptionUsage } from '../../lib/api';
 import { LOCALE } from '../../lib/format';
 import { queries } from '../../lib/query/profile';
-import { statusItem } from './status-item';
 
 type Window = NonNullable<SubscriptionUsage['fiveHour']>;
 
@@ -42,14 +41,46 @@ function Bar({ used, className }: { used: number; className: string }) {
   );
 }
 
-/** One subscription in the bar: its mark and the window closest to running out. */
-function Glance({ subscription }: { subscription: SubscriptionUsage }) {
+/** One subscription's remaining share, with its provider mark in the middle. */
+function StatusRing({ subscription }: { subscription: SubscriptionUsage }) {
   const used = Math.max(...windowsOf(subscription).map(({ window }) => window.usedPercent));
+  const provider = subscription.provider === 'codex' ? 'openai' : 'anthropic';
+  const circumference = 2 * Math.PI * 11;
   return (
-    <span className="flex items-center gap-1.5">
-      <ProviderLogo kind={subscription.provider === 'codex' ? 'openai' : 'anthropic'} size={12} />
-      <Bar used={used} className="h-1 w-5" />
-      <span className={`tabular-nums ${ink(used)}`}>{used.toFixed(0)}%</span>
+    <span
+      className="grid justify-items-center gap-0.5"
+      title={`${nameOf(subscription)}: ${used.toFixed(0)}% used`}
+    >
+      <span className="relative grid size-8 place-items-center">
+        <svg
+          className={`absolute inset-0 -rotate-90 ${ink(used)}`}
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="11"
+            fill="none"
+            stroke="currentColor"
+            strokeOpacity=".14"
+            strokeWidth="2"
+          />
+          <circle
+            cx="12"
+            cy="12"
+            r="11"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference * (1 - Math.min(100, used) / 100)}
+            strokeLinecap="round"
+          />
+        </svg>
+        <ProviderLogo kind={provider} size={13} />
+      </span>
+      <span className={`text-[9px] tabular-nums ${ink(used)}`}>{used.toFixed(0)}%</span>
     </span>
   );
 }
@@ -88,10 +119,9 @@ function Details({ subscription }: { subscription: SubscriptionUsage }) {
 }
 
 /**
- * How much of the Claude and Codex subscriptions is used, in the status bar: for each, the window
- * closest to running out, amber as it nears the end and red at it. It opens a popover with each
- * window and when it resets. A subscription that has said nothing yet is left out: Claude's limits
- * come only with its answers, so it appears after a run on it.
+ * Claude and Codex subscription usage in the workspace rail: a ring per provider, amber near the
+ * limit and red at it. It opens a popover with each window and when it resets. A subscription that
+ * has said nothing yet is left out: Claude's limits come only with its answers.
  */
 export function SubscriptionMeter() {
   // The account each provider runs on now: another account's windows are in its row, under
@@ -103,16 +133,19 @@ export function SubscriptionMeter() {
 
   return (
     <Popover.Root>
-      <Popover.Trigger className={`${statusItem} gap-2.5`} aria-label="Subscription limits">
+      <Popover.Trigger
+        className="flex flex-col items-center gap-2 rounded-xl p-1 text-ink outline-none transition-colors hover:bg-glass-hover focus-visible:ring-2 focus-visible:ring-accent"
+        aria-label={`Subscription limits: ${usage.map((item) => `${nameOf(item)} ${Math.max(...windowsOf(item).map(({ window }) => window.usedPercent)).toFixed(0)}% used`).join(', ')}`}
+      >
         {usage.map((subscription) => (
-          <Glance
+          <StatusRing
             key={subscription.providerId ?? subscription.provider}
             subscription={subscription}
           />
         ))}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="end" sideOffset={8} className="z-50">
+        <Popover.Positioner side="right" align="end" sideOffset={8} className="z-50">
           <Popover.Popup className="glass grid w-72 origin-(--transform-origin) gap-4 rounded-2xl p-4 text-[13px] text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
             <header className="grid gap-0.5">
               <Popover.Title className="m-0 text-sm font-semibold">

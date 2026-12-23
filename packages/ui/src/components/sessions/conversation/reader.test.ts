@@ -1,4 +1,5 @@
 import { MESSAGES_FIRST_PAGE } from '@jian/contracts';
+import { onlineManager } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message, Run, ToolStep } from '../../../lib/api';
@@ -92,6 +93,25 @@ afterEach(() => {
 });
 
 describe('the conversation reader', () => {
+  it('keeps the history quiet while the gateway is restarting and reads when it returns', async () => {
+    const { api, asked } = fakeApi();
+    const { reader, store } = open(api);
+    const initialError = store.getState().error;
+    try {
+      onlineManager.setOnline(false);
+      await reader.latest();
+      expect(asked.messages).toEqual([]);
+      expect(store.getState().error).toBe(initialError);
+
+      onlineManager.setOnline(true);
+      await reader.latest();
+      expect(asked.messages).toEqual([{ limit: MESSAGES_FIRST_PAGE }]);
+    } finally {
+      reader.stop();
+      onlineManager.setOnline(true);
+    }
+  });
+
   it('asks for 40 messages', async () => {
     const { api, asked } = fakeApi();
     const { reader } = open(api);

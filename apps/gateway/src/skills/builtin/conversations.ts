@@ -23,7 +23,8 @@ enters your context.
 
 ## Finding what was said
 
-Pinned conversations stay at the top of the agent’s thread list, with a pin in place of the time.
+Pinned threads stay at the top of the sidebar. Direct channel conversations are not shown there,
+even when pinned; their history is still available through the conversation tools.
 
 - \`search_history\` — words across every conversation, or inside one. Use it before asking
   someone to repeat themselves.

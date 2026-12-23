@@ -15,7 +15,7 @@ import {
 } from '@jian/contracts';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { rankMemories, terms } from '../context/build.js';
+import { closeMatches, rankMemories, terms, trustedAssociation } from '../context/build.js';
 import { type Clock, nowIso } from '../core/clock.js';
 import { assertFound, GatewayError } from '../core/errors.js';
 import { recordEvent } from '../core/events.js';
@@ -92,22 +92,40 @@ export class Memories {
   }
 
   async readForRun(run: { id: string; profileId: string }, query: string, at?: string) {
-    const direct = at
-      ? (await this.browse(run.profileId, { q: query, validAt: at })).nodes.slice(0, 30)
-      : await this.search(run.profileId, query);
+    const topic = query.trim();
+    let direct: Memory[];
+    if (at) {
+      direct = (await this.browse(run.profileId, { q: topic, validAt: at })).nodes.slice(0, 30);
+    } else if (topic) {
+      const matches = await searchMemories(
+        this.store.db,
+        run.profileId,
+        [...terms(topic)].slice(0, 24),
+        100,
+        {},
+      );
+      const ranked = closeMatches(rankMemories(topic, matches)).slice(0, 24);
+      direct = await withLinks(
+        this.store.db,
+        run.profileId,
+        ranked.map(({ memory }) => memory),
+      );
+    } else {
+      direct = await this.search(run.profileId, topic);
+    }
     const traces: Trace[] = direct.map((m) => ({
       key: m.key,
       version: m.version,
-      reason: at ? 'Historical search' : query ? 'Memory search' : 'Recent memories',
+      reason: at ? 'Historical search' : topic ? 'Memory search' : 'Recent memories',
       path: [],
     }));
     const results: Array<Memory & { via?: string[] }> = direct;
-    if (!at && query && direct.length < 30) {
-      const seeds = rankMemories(query, direct)
-        .slice(0, 6)
-        .map((item) => item.memory);
+    const directCount = direct.length;
+    if (!at && topic && direct.length) {
+      const seeds = direct.slice(0, 6);
       for (const { memory, path } of await expand(this.store.db, run.profileId, seeds)) {
-        if (results.some((entry) => entry.key === memory.key)) continue;
+        if (!trustedAssociation(path) || results.some((entry) => entry.key === memory.key))
+          continue;
         results.push({
           ...memory,
           via: path.map((edge) => [edge.source, edge.relation, edge.target].join(' ')),
@@ -118,7 +136,7 @@ export class Memories {
           reason: 'Connected to a search result',
           path,
         });
-        if (results.length === 30) break;
+        if (results.length === directCount + 3) break;
       }
     }
     if (traces.length) await recordRecalls(this.store, run, traces, Boolean(at));

@@ -133,6 +133,19 @@ it('shows a channel only when it is connected or has conversations', () => {
   ]);
 });
 
+it('groups a channel conversation separately from app chats', () => {
+  const sections = chatSections({
+    projects: [],
+    channels: [],
+    sessions: [{ ...chat('group', 'whatsapp', '2026-10-21T00:00:00Z'), scope: 'group' }],
+  });
+
+  expect(names(sections)).toEqual([
+    ['Recent', []],
+    ['WhatsApp', ['group']],
+  ]);
+});
+
 it('keeps a chat whose project was removed among the conversations', () => {
   const sections = chatSections({
     projects: [],

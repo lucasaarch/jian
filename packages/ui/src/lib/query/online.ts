@@ -1,7 +1,7 @@
 'use client';
 
 import { onlineManager } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 /**
  * The host says whether its gateway answers. While it does not, reads wait instead of failing,
@@ -14,5 +14,5 @@ export function useGatewayOnline(online: boolean): void {
     onlineManager.setEventListener(() => () => {});
     onlineManager.setOnline(online);
   });
-  useEffect(() => onlineManager.setOnline(online), [online]);
+  useLayoutEffect(() => onlineManager.setOnline(online), [online]);
 }

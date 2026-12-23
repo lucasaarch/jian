@@ -25,12 +25,17 @@ it('does nothing until the agent is named as it is written', async () => {
   );
   const input = document.querySelector<HTMLInputElement>('form input');
   const dialog = document.querySelector('[role="dialog"]');
-  expect(dialog?.querySelector('header')?.textContent).toBe('Delete Atlas?');
+  expect(dialog?.classList.contains('glass-dialog')).toBe(true);
+  const header = dialog?.querySelector('header');
+  const footer = dialog?.querySelector('footer');
+  expect(header?.classList.contains('border-b')).toBe(false);
+  expect(footer?.classList.contains('border-t')).toBe(false);
+  expect(header?.textContent).toBe('Delete Atlas?');
   expect(dialog?.querySelector('[data-overlay-content]')?.textContent).toContain(
     'It goes with everything it has.',
   );
   expect(dialog?.querySelector('header button')).toBeNull();
-  expect(dialog?.querySelector('footer')?.textContent).toContain('Cancel');
+  expect(footer?.textContent).toContain('Cancel');
   const copy = dialog?.querySelector<HTMLButtonElement>('[aria-label="Copy confirmation text"]');
   const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
   await act(async () => copy?.click());

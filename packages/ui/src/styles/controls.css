@@ -63,7 +63,7 @@
   }
   /* Glass, as every list that opens over the app. */
   .select-popup {
-    @apply glass min-w-52 overflow-hidden rounded-xl text-[13px] text-ink;
+    @apply glass-surface min-w-52 overflow-hidden text-[13px] text-ink;
     width: var(--anchor-width);
     max-width: calc(100vw - 32px);
     transform-origin: var(--transform-origin);
@@ -101,6 +101,9 @@
   }
   .select-option {
     @apply flex min-h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 outline-none;
+    width: calc(100% + 10px);
+    margin-inline-end: -10px;
+    padding-inline-end: calc(0.625rem + 10px);
   }
   .select-option[data-highlighted] {
     @apply bg-glass-press text-ink;

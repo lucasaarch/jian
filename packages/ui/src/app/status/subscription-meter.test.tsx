@@ -38,13 +38,15 @@ it('shows the window closest to running out, and each of them when opened', asyn
   ]);
 
   expect(host.textContent).toBe('40%84%');
+  expect(host.querySelectorAll('svg circle')).toHaveLength(4);
   await act(async () => host.querySelector('button')?.click());
 
   const opened = document.body.textContent;
+  expect(opened).toContain('Claude');
   expect(opened).toContain('5-hour window');
   expect(opened).toContain('12% used');
   expect(opened).toContain('Weekly window');
-  expect(opened).toContain('84% used');
+  expect(opened).toContain('40% used');
   expect(opened).toContain('Resets');
 });
 
@@ -56,6 +58,7 @@ it('leaves out a subscription that has not said anything yet', async () => {
 
   expect(host.textContent).toBe('84%');
   await act(async () => host.querySelector('button')?.click());
+  expect(document.body.textContent).toContain('Codex');
   expect(document.body.textContent).not.toContain('Claude');
 });
 

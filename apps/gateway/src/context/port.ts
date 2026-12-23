@@ -10,6 +10,7 @@ export interface ContextSource {
     project?: {
       sections: string[];
       skills: Skill[];
+      knowledge?: { names: string[]; technologies: string[] };
       /**
        * The run has worktree tools; `create` when it can also make one, `signals` when its turns
        * say who else works in its folders.

@@ -1,7 +1,8 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Channel, Contact, GatewayApi, Session } from '../../lib/api';
+import type { Channel, Contact, GatewayApi, Project, Session } from '../../lib/api';
+import { GatewayAnswer } from '../../lib/api/result';
 import { memoryNavigation } from '../../platform/navigation';
 import { AgentCache } from '../../test/agent';
 import { profile } from '../../test/fixtures';
@@ -46,6 +47,7 @@ async function render({
   channel = 'whatsapp',
   contacts = [contact],
   sessions = [{ ...session, channel }],
+  projects = [],
 }: {
   aiEnabled?: boolean;
   busy?: boolean;
@@ -54,6 +56,7 @@ async function render({
   channel?: string;
   contacts?: Contact[];
   sessions?: Session[];
+  projects?: Project[];
 } = {}) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const updateContact = vi.fn(async () => {
@@ -63,11 +66,14 @@ async function render({
   const approveContact = vi.fn();
   const blockContact = vi.fn();
   const deleteSession = vi.fn();
-  const createGatewaySession = vi.fn(async () => ({
-    ...session,
-    id: 'new-gateway-chat',
-    channel: 'gateway',
-  }));
+  const createGatewaySession = vi.fn(
+    async (_profileId: string, input: { projectIds?: string[] }) => ({
+      ...session,
+      id: 'new-gateway-chat',
+      channel: 'gateway',
+      projectId: input.projectIds?.[0] ?? null,
+    }),
+  );
   const renameSession = vi.fn(async () => ({}));
   const markSessionRead = vi.fn(async () => ({}));
   const sendMessage = vi.fn(async () => ({}));
@@ -94,7 +100,7 @@ async function render({
         slices={{
           providers: [],
           sessions,
-          projects: [],
+          projects,
           activities: [],
           contacts: contacts.map((item) => ({ ...item, aiEnabled, status })),
           channels: [
@@ -110,6 +116,9 @@ async function render({
         <Sessions
           api={
             {
+              session: async () => {
+                throw new GatewayAnswer('Session not found', 404);
+              },
               updateContact,
               updateChannel,
               approveContact,
@@ -159,8 +168,10 @@ for (const aiEnabled of [true, false]) {
     });
     // In the conversation's toolbar below it, not in its header.
     expect(result.control?.closest('.agent-toolbar')).not.toBeNull();
-    // A conversation has no header at all: its controls float in the corners.
-    expect(result.element.querySelector('.conversation-pane header')).toBeNull();
+    // Thread badges share the content toolbar; the channel's controls remain in their dock.
+    expect(
+      result.element.querySelector('.conversation-content-toolbar[role="toolbar"]'),
+    ).not.toBeNull();
     expect(result.control?.getAttribute('aria-label')).toBe('AI replies for Customer');
     expect(result.control?.getAttribute('aria-checked')).toBe(String(aiEnabled));
     expect(result.element.textContent).toContain('Channel paused');
@@ -208,38 +219,66 @@ it('offers AI replies on every messaging channel, and nowhere else', async () =>
   ).toBeNull();
 });
 
-it('creates a chat only when the first message is sent, leaves its title to the agent, then opens it', async () => {
-  const result = await render();
-  await act(async () => goTo(`/agents/${profile.id}/sessions`));
+it.each(['from scratch', 'with a project'])(
+  'opens a chat %s after the first message, leaving its title to the agent',
+  async (mode) => {
+    const project =
+      mode === 'with a project' ? ({ id: 'project', name: 'acme/atlas' } as Project) : undefined;
+    const result = await render({ projects: project ? [project] : [] });
+    const query = project ? `?new&project=${project.id}` : '';
+    await act(async () => goTo(`/agents/${profile.id}/sessions${query}`));
 
-  expect(result.createGatewaySession).not.toHaveBeenCalled();
-  expect(result.element.querySelector('section[aria-label="New chat"]')).not.toBeNull();
-  const input = result.element.querySelector<HTMLTextAreaElement>('textarea');
-  if (!input) throw new Error('Draft composer missing');
-  const valueSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-  await act(async () => {
-    valueSetter?.call(input, '  Fix the first bug  ');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  const send = result.element.querySelector<HTMLButtonElement>('[aria-label="Send"]');
-  await act(async () => send?.click());
+    expect(result.element.querySelector('button[aria-label="Project"]')).not.toBeNull();
+    expect(result.element.querySelector('.conversation-content-toolbar')).toBeNull();
+    expect(result.createGatewaySession).not.toHaveBeenCalled();
+    expect(result.element.querySelector('section[aria-label="New chat"]')).not.toBeNull();
+    const input = result.element.querySelector<HTMLTextAreaElement>('textarea');
+    if (!input) throw new Error('Draft composer missing');
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )?.set;
+    await act(async () => {
+      valueSetter?.call(input, '  Fix the first bug  ');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const send = result.element.querySelector<HTMLButtonElement>('[aria-label="Send"]');
+    await act(async () => send?.click());
 
-  // No project and no remote machine were picked for the draft: it runs on the gateway.
-  expect(result.createGatewaySession).toHaveBeenCalledWith(profile.id, {});
-  // A chat with a name is one the gateway never titles from its first message.
-  expect(result.renameSession).not.toHaveBeenCalled();
-  expect(result.sendMessage).toHaveBeenCalledWith(
-    profile.id,
-    'new-gateway-chat',
-    'Fix the first bug',
-    [],
-    expect.any(String),
-  );
-  expect(result.mutate).not.toHaveBeenCalled();
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions/new-gateway-chat`);
-  expect(result.element.textContent).not.toContain('This conversation is not here');
-  expect(result.element.textContent).toContain('History');
-});
+    expect(result.createGatewaySession).toHaveBeenCalledWith(
+      profile.id,
+      project ? { projectIds: [project.id] } : {},
+    );
+    // A chat with a name is one the gateway never titles from its first message.
+    expect(result.renameSession).not.toHaveBeenCalled();
+    expect(result.sendMessage).toHaveBeenCalledWith(
+      profile.id,
+      'new-gateway-chat',
+      'Fix the first bug',
+      [],
+      expect.any(String),
+    );
+    expect(result.mutate).not.toHaveBeenCalled();
+    expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions/new-gateway-chat`);
+    expect(result.element.textContent).not.toContain('This conversation is not here');
+    expect(result.element.textContent).toContain('History');
+    expect(result.element.querySelector('button[aria-label="Project"]')).toBeNull();
+    expect(result.element.querySelector('.composer-context [title="atlas"]')).toBeNull();
+    const toolbar = result.element.querySelector('.conversation-content-toolbar');
+    const label = toolbar?.querySelector('[title="atlas"]');
+    const badges = toolbar?.querySelector('.session-badges');
+    expect(badges).not.toBeNull();
+    expect(result.element.querySelector('.composer-context')).toBeNull();
+    if (project) {
+      expect(label?.textContent).toBe('Project: atlas');
+      expect(label?.closest('button')).toBeNull();
+      expect(label?.parentElement?.classList.contains('flex-1')).toBe(false);
+      expect(label?.parentElement?.nextElementSibling).toBe(badges);
+    } else {
+      expect(label).toBeNull();
+    }
+  },
+);
 
 it('reads the open chat as it shows', async () => {
   const result = await render({
@@ -269,5 +308,8 @@ it('keeps a new chat asked for by the address there while it is written', async 
 it('says so when the conversation in the address is not there', async () => {
   const { element } = await render({ sessions: [] });
 
-  expect(element.textContent).toContain('This conversation is not here');
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(element.textContent).toContain('This conversation is not here');
+  });
 });

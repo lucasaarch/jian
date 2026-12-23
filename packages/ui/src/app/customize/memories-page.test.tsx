@@ -241,8 +241,8 @@ it('opens pending conflicts from the map controls even when no node is visible',
       {
         id: 'pending',
         key: 'tea',
-        current: 'Green tea',
-        proposal: 'Mint tea',
+        current: '**Green tea**',
+        proposal: 'Use `mint` tea.',
         version: 2,
         reason: 'Contradiction',
         sources: [],
@@ -258,9 +258,13 @@ it('opens pending conflicts from the map controls even when no node is visible',
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
   });
-  expect(document.body.textContent).toContain('Mint tea');
+  const review = document.querySelector('[role="dialog"]');
+  expect(review?.getAttribute('aria-labelledby')).toBeTruthy();
+  expect(review?.querySelector('section .markdown strong')?.textContent).toBe('Green tea');
+  expect(review?.querySelector('section .markdown code')?.textContent).toBe('mint');
+  expect(review?.querySelectorAll('section[aria-labelledby]')).toHaveLength(2);
   expect(button('Keep current')).toBeDefined();
   expect(button(label)).toBeUndefined();
-  await press('Graph');
+  await press('Back to graph');
   expect(button(label)).toBeDefined();
 });

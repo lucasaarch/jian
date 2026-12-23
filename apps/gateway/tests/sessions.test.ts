@@ -1,5 +1,6 @@
 import { GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
 import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
 import { testServices } from './helpers/services.js';
 import { turnOf } from './helpers/turn.js';
 
@@ -115,6 +116,51 @@ describe('naming a conversation', () => {
 });
 
 describe('the conversation list', () => {
+  it('omits direct channel threads even when pinned, without hiding their records', async () => {
+    const { services, profile, session: unscoped } = await setup();
+    const id = profile.id;
+    const direct = await services.sessions.createSession(
+      id,
+      { channel: 'whatsapp' },
+      undefined,
+      'direct',
+    );
+    const group = await services.sessions.createSession(
+      id,
+      { channel: 'whatsapp' },
+      undefined,
+      'group',
+    );
+    const owner = await services.sessions.createGatewaySession(id, {});
+    await services.sessions.setPin(id, direct.id, { pinned: true });
+    const token = 'test-token-that-is-at-least-32-characters';
+    const app = createApp({ ...services, token, logger: false });
+    const url = `/v1/profiles/${id}/sessions`;
+    const headers = { authorization: `Bearer ${token}` };
+    try {
+      expect((await app.inject({ url })).statusCode).toBe(401);
+      const list = await app.inject({ url, headers });
+      expect(list.statusCode).toBe(200);
+      expect(
+        list
+          .json()
+          .map((item: { id: string }) => item.id)
+          .sort(),
+      ).toEqual([owner.id, group.id, unscoped.id].sort());
+      const detailUrl = `${url}/${direct.id}`;
+      expect((await app.inject({ url: detailUrl })).statusCode).toBe(401);
+      const detail = await app.inject({ url: detailUrl, headers });
+      expect(detail.statusCode).toBe(200);
+      expect(detail.json()).toMatchObject({ id: direct.id, pinned: true });
+      const other = await services.profiles.createProfile({ ...profileInput, name: 'Other' });
+      expect((await app.inject({ url: detailUrl.replace(id, other.id), headers })).statusCode).toBe(
+        404,
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
   it('shows each session with its last message on one line, most recent first', async () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({

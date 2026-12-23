@@ -17,10 +17,8 @@ export type GatewayAccess = { id: string; url: string; local?: boolean; token: s
 class RegistrationError extends Error {}
 
 /**
- * Makes sure this computer is a machine on each server gateway, with a worker token that works:
- * the one kept from before while the gateway still lists it and accepts its token, a rotated
- * token when it refuses it, a new machine when the owner removed the old one. The app's own
- * gateway is never one: it runs on this computer already, and only chats.
+ * Makes sure this computer has a working machine token on each gateway. The local gateway
+ * uses the same worker for Computer Use as a server, even though it runs shell tools directly.
  */
 export class MachineRegistry {
   /** One registration at a time per gateway: two at once would create two machines. */
@@ -42,12 +40,10 @@ export class MachineRegistry {
   }
 
   /**
-   * This computer's machine on the gateway, ready for its worker; undefined for the app's own
-   * gateway, and for one forgotten while it registered. Throws when the gateway did not let it
-   * register, which a later call tries again.
+   * This computer's machine on the gateway, ready for its worker. Returns undefined for a
+   * gateway forgotten during registration, or throws on a refusal so a later call can retry.
    */
   ensure(gateway: GatewayAccess): Promise<MachineEntry | undefined> {
-    if (gateway.local) return Promise.resolve(undefined);
     const running = this.pending.get(gateway.id);
     if (running) return running;
     const task: Promise<MachineEntry | undefined> = this.register(gateway).finally(() => {

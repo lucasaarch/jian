@@ -44,6 +44,7 @@ export async function judgeTurn(
     request: string;
     /** The agent's last reply, which a short answer like "yes, do it" refers to. */
     before?: string;
+    project?: string;
     memories: Memory[];
     skills: Array<{ name: string; description: string }>;
   },
@@ -57,8 +58,9 @@ export async function judgeTurn(
       type: 'noul',
       instructions: `Would the saved note \`memories.m${index}\` help the agent answer or carry out \`request\`?`,
       criteria: {
-        true: 'The note is about the subject, people or task of the request, or a rule for doing it.',
-        false: 'The note is about something else and would not change the answer.',
+        true: 'The note directly helps with the current subject or provides guidance that applies to this task.',
+        false:
+          'The note concerns a different project or company, shares only generic words or technologies, or would not change the answer. Use the named workspace when the request leaves the project implicit.',
       },
     };
   });
@@ -90,11 +92,17 @@ export async function judgeTurn(
   const answers = await judge(
     {
       request: turn.request.slice(-REQUEST_CHARS),
+      ...(turn.project ? { project: turn.project } : {}),
       ...(turn.before ? { agentSaidBefore: turn.before.slice(-BEFORE_CHARS) } : {}),
       memories: Object.fromEntries(
         memories.map((memory, index) => [
           `m${index}`,
-          { key: memory.key, content: memory.content.slice(0, MEMORY_CHARS) },
+          {
+            key: memory.key,
+            title: memory.title,
+            aliases: memory.aliases,
+            content: memory.content.slice(0, MEMORY_CHARS),
+          },
         ]),
       ),
     },

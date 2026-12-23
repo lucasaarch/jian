@@ -34,6 +34,7 @@ export { SignIn } from './app/sign-in';
 export { AgentsWorking } from './app/status/agents-working';
 export { ComputerInUse, type ComputerUse } from './app/status/computer-in-use';
 export { SubscriptionMeter } from './app/status/subscription-meter';
+export { ThreadProject } from './app/thread-project';
 export {
   type AppUpdate,
   openUpdates,

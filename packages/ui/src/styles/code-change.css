@@ -7,23 +7,18 @@
    off the page in either theme, with each theme's own syntax colours. Long lines scroll inside
    the card, never the page. */
 @layer components {
-  /* A question's card and rows, so the two read alike in a conversation. One column, not left to
-     `auto`: it would grow to the widest path and push the counts out. */
+  /* One column keeps even long paths from pushing the diff counts out of the card. */
   .run-change-summary {
-    @apply glass mb-3 grid w-full min-w-0 grid-cols-1 gap-3 rounded-2xl p-4;
+    @apply glass-surface mb-3 grid w-full min-w-0 grid-cols-1 gap-2 p-2.5;
   }
   .run-change-summary-title {
-    @apply text-xs font-medium;
-    color: var(--muted);
+    @apply px-2 text-xs font-medium text-muted;
   }
   .run-change-summary ul {
-    @apply m-0 grid min-w-0 list-none grid-cols-1 gap-2 p-0;
+    @apply m-0 grid min-w-0 list-none grid-cols-1 gap-0.5 p-0;
   }
   .run-change-summary button {
-    @apply glass flex w-full min-w-0 items-center gap-3 rounded-full px-3 py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-ink/30;
-  }
-  .run-change-summary button:hover {
-    background: var(--glass-hover);
+    @apply flex min-h-8 w-full min-w-0 items-center gap-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent;
   }
   .run-change-summary-path {
     @apply flex min-w-0 flex-1 font-mono text-xs;
@@ -34,7 +29,7 @@
     color: var(--muted);
   }
   .run-change-summary-counts i {
-    color: var(--good);
+    @apply not-italic text-good;
   }
   .run-change-summary-counts b {
     color: var(--bad);

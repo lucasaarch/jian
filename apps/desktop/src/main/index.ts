@@ -286,7 +286,10 @@ void app.whenReady().then(async () => {
     },
   });
   setAppMenu();
-  window = createWindow({ quitting: () => quitting });
+  window = createWindow({
+    quitting: () => quitting,
+    restartLocal: () => void local?.restart(),
+  });
   browser.attach(window);
   window.on('focus', readShowing);
   window.webContents.on('did-start-navigation', (details) => {

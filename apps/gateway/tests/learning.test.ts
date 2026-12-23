@@ -71,6 +71,107 @@ const looks = async (f: Awaited<ReturnType<typeof profileWith>>) => {
     : [];
 };
 
+it('waits for four routine turns before starting an automatic review', async () => {
+  const f = await profileWith();
+  const first = await turn(f, 0, 'batch-1');
+  await turn(f, 0, 'batch-2');
+  await turn(f, 0, 'batch-3');
+  await f.services.learning.tick();
+  expect(await looks(f)).toEqual([]);
+
+  const fourth = await turn(f, 0, 'batch-4');
+  await f.services.learning.tick();
+  const [review] = await looks(f);
+  expect(review?.input).toContain(`run:${first.id} (preview first)`);
+  expect(review?.input).toContain(`run:${fourth.id} (preview first)`);
+  expect(review?.input.match(/run:[a-f0-9-]+/g)).toHaveLength(4);
+});
+
+it('reviews an old routine turn even when the batch never fills', async () => {
+  const f = await profileWith();
+  const source = await turn(f, 0, 'old');
+  await f.services.store.db.execute(
+    sql`update learning_experiences set created_at=now()-interval '31 minutes' where id=${source.id}`,
+  );
+  await f.services.learning.tick();
+  expect((await looks(f))[0]?.input).toContain(source.id);
+});
+
+it('promotes a queued routine turn when the owner asks to review its history', async () => {
+  const f = await profileWith();
+  const source = await turn(f, 0, 'manual');
+  const token = 'synthetic-review-history-test-token';
+  const app = createApp({ ...f.services, token, logger: false });
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: `/v1/profiles/${f.profile.id}/learning/history`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { sessionId: f.session.id },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ queued: 1 });
+    await f.services.learning.tick();
+    const [review] = await looks(f);
+    if (!review) throw new Error('Missing owner-requested review');
+    expect(review.input).toContain(source.id);
+    expect(
+      await reviewCall(f, review, 'read_experience', {
+        item: `run:${source.id}`,
+        offset: 0,
+        preview: true,
+      }),
+    ).toMatchObject({ nextOffset: null });
+  } finally {
+    await app.close();
+  }
+});
+
+it('allows a screened routine turn to be discarded without authorizing learning writes', async () => {
+  const f = await profileWith();
+  const source = await turn(f, 0, 'preview');
+  const other = await turn(f, 0, 'unchecked');
+  const review = await f.services.learning.schedule(f.profile.id, source.id);
+  if (!review) throw new Error('Missing review');
+  const item = `run:${source.id}`;
+  expect(
+    await reviewCall(f, review, 'read_experience', { item, offset: 0, preview: true }),
+  ).toMatchObject({
+    status: 'preview',
+    request: 'Prepare the weekly report',
+    answer: 'Report ready.',
+  });
+  await expect(
+    reviewCall(f, review, 'learning_candidate', {
+      topic: 'weekly-report',
+      kind: 'procedure',
+      detail: 'Prepare a weekly report.',
+      sourceRunId: source.id,
+      validated: true,
+    }),
+  ).rejects.toThrow('Read source');
+  expect(await reviewCall(f, review, 'finish_review', { item, outcome: 'analyzed' })).toMatchObject(
+    { status: 'read_required' },
+  );
+  expect(
+    await reviewCall(f, review, 'finish_review', {
+      item,
+      outcome: 'discarded',
+      usefulMemories: ['any-memory'],
+      validated: true,
+    }),
+  ).toMatchObject({ status: 'read_required' });
+  expect(
+    await reviewCall(f, review, 'finish_review', { item: `run:${other.id}`, outcome: 'discarded' }),
+  ).toMatchObject({ status: 'read_required' });
+  expect(
+    await reviewCall(f, review, 'finish_review', { item, outcome: 'discarded' }),
+  ).toMatchObject({
+    status: 'finished',
+    outcome: 'discarded',
+  });
+});
+
 it('looks back on a turn that did a lot of work, once, with only memories and skills', async () => {
   const f = await profileWith();
 

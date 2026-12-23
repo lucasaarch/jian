@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { BrowserWindow, Notification, shell } from 'electron';
 import { APP_ORIGIN } from '../shared/bridge';
-import { blockReloadKeys } from './app-menu';
+import { handleAppShortcuts } from './app-menu';
 import { leavesArtifactFrame } from './artifact-frames';
 import { submitInBrowser } from './forms';
 import { explainedTray, trayExplained } from './preferences';
@@ -18,7 +18,10 @@ const MINIMUM = { width: 800, height: 520 };
  * The one window. Closing it hides it: the app keeps watching its gateways from the tray, and the
  * next open shows the same panel where it was, without loading it again.
  */
-export function createWindow(options: { quitting: () => boolean }): BrowserWindow {
+export function createWindow(options: {
+  quitting: () => boolean;
+  restartLocal: () => void;
+}): BrowserWindow {
   // Where it was left, on a screen that is still there; the first time, a size and the centre.
   const { bounds, saved } = savedPlace(MINIMUM);
   const window = new BrowserWindow({
@@ -49,7 +52,7 @@ export function createWindow(options: { quitting: () => boolean }): BrowserWindo
   });
 
   keepWindowState(window, saved);
-  blockReloadKeys(window);
+  handleAppShortcuts(window, options.restartLocal);
   window.once('ready-to-show', () => window.show());
   window.on('close', (event) => {
     if (options.quitting()) return;

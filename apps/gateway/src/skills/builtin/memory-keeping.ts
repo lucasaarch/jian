@@ -61,6 +61,14 @@ Keep temporary task status in the conversation. Save only facts, preferences and
 - When reviewing work, cite the original sourceRunId provided in the review. A repeated
   procedure belongs in a reusable skill. Keep names and private facts in memory.
 
+## Retrieval
+
+The turn starts with a small selection of memories, including notes on the attached workspace
+and its stack when known. When you need other saved knowledge,
+call \`read_memories\` during the turn with the project or technology and the specific topic.
+If results mix projects, search again with a more specific name. Use a memory only when its
+details apply to the current task.
+
 ## Connections
 
 Use \`link_memories\` to add a typed relationship later. Use \`explore_memory\` to follow

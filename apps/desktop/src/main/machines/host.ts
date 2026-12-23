@@ -2,6 +2,7 @@ import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RemoteBrowserParams, RemoteBrowserResult } from '@jian/contracts';
 import { app, powerSaveBlocker, type UtilityProcess, utilityProcess } from 'electron';
+import { LOCAL_GATEWAY_ID } from '../../shared/bridge';
 import type { FromWorkers, ToWorkers } from './messages';
 import { RestartBackoff } from './restarts';
 import type { WorkerHost, WorkerTarget } from './sharing';
@@ -23,8 +24,8 @@ function helpersDir(): string {
 
 /**
  * The workers' process, started with the first worker and started again if it ends on its own.
- * While a worker runs the app keeps the computer from suspending it, so agents reach it with
- * the window closed and the screen idle; a closed lid still sleeps the machine.
+ * A worker serving a server gateway keeps the computer from suspending, so the server can
+ * reach it with the window closed. A local worker and its gateway sleep together.
  */
 export class UtilityWorkerHost implements WorkerHost {
   private child?: UtilityProcess;
@@ -134,7 +135,7 @@ export class UtilityWorkerHost implements WorkerHost {
   }
 
   private keepAwake(): void {
-    const wanted = this.targets.size > 0;
+    const wanted = [...this.targets.keys()].some((id) => id !== LOCAL_GATEWAY_ID);
     if (wanted && this.awake === undefined) {
       this.awake = powerSaveBlocker.start('prevent-app-suspension');
     } else if (!wanted && this.awake !== undefined) {

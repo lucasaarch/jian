@@ -36,6 +36,7 @@ const SKIPPED = new Set([
 export type WorkspaceFiles = {
   files: Array<{ path: string; text: string }>;
   nested: string[];
+  technologies?: string[];
 };
 
 /** What a workspace tells the agent: its instructions, its skills, its other instruction files. */
@@ -43,6 +44,7 @@ export type WorkspaceSnapshot = {
   instructions?: { file: string; text: string; cut: boolean };
   skills: Array<Pick<Skill, 'name' | 'description' | 'instructions'> & { file: string }>;
   nested: string[];
+  technologies?: string[];
 };
 
 /** The snapshot of what was read: `AGENTS.md` before `CLAUDE.md`, valid skills only. */
@@ -77,6 +79,7 @@ export function digest(read: WorkspaceFiles): WorkspaceSnapshot {
         }
       : {}),
     skills,
+    ...(read.technologies?.length ? { technologies: read.technologies } : {}),
     nested: read.nested
       .filter((path) => INSTRUCTION_FILES.some((name) => path.endsWith(`/${name}`)))
       .filter((path) => path.split('/').length - 1 <= DEPTH)
@@ -138,7 +141,47 @@ export async function readLocal(root: string): Promise<WorkspaceFiles | undefine
     }
   }
 
-  return { files, nested: await nestedLocal(root) };
+  const [nested, technologies] = await Promise.all([nestedLocal(root), localTechnologies(root)]);
+  return { files, nested, ...(technologies.length ? { technologies } : {}) };
+}
+
+// Inspect bounded manifest metadata only. Dependency names name the stack, and
+// scripts and dependency values stay out of retrieval and the prompt.
+async function localTechnologies(root: string) {
+  const manifests = ['package.json'];
+  for (const group of ['apps', 'packages']) {
+    const entries = await readdir(join(root, group), { withFileTypes: true }).catch(() => []);
+    manifests.push(
+      ...entries
+        .filter((entry) => entry.isDirectory())
+        .slice(0, 16)
+        .map((entry) => join(group, entry.name, 'package.json')),
+    );
+  }
+  const technologies = new Set<string>();
+  await Promise.all(
+    manifests.map(async (file) => {
+      const text = await readIfThere(join(root, file), 48 * 1024);
+      if (!text) return;
+      try {
+        const manifest = JSON.parse(text);
+        if (!manifest || typeof manifest !== 'object') return;
+        const dependencies = {
+          ...manifest.dependencies,
+          ...manifest.devDependencies,
+          ...manifest.peerDependencies,
+        };
+        if (Object.hasOwn(dependencies, 'react')) technologies.add('react');
+        if (Object.hasOwn(dependencies, 'electron')) technologies.add('electron');
+        if (
+          typeof manifest.engines?.node === 'string' ||
+          Object.hasOwn(dependencies, '@types/node')
+        )
+          technologies.add('node');
+      } catch {}
+    }),
+  );
+  return [...technologies].sort();
 }
 
 /** Instruction files below the root: what git tracks or would, else a walk that skips builds. */

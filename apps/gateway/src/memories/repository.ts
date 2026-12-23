@@ -78,6 +78,7 @@ export async function searchMemories(
   profileId: string,
   words: string[],
   limit = 100,
+  recall?: { projectIds?: string[] },
 ): Promise<Memory[]> {
   if (words.length === 0) {
     return [];
@@ -96,9 +97,21 @@ export async function searchMemories(
         eq(memories.profileId, profileId),
         available,
         sql`${memories.key} in (${matches(profileId, query)})`,
+        recall ? projectScope(profileId, recall.projectIds) : undefined,
       ),
     )
-    .orderBy(desc(memories.updatedAt))
+    .orderBy(
+      ...(recall
+        ? [
+            sql`(
+        3 * ts_rank(to_tsvector('simple',key||' '||title||' '||array_to_string(aliases,' ')), (${query}), 8)
+        + ts_rank(to_tsvector('simple',content), (${query}), 8)
+      ) desc`,
+          ]
+        : []),
+      desc(memories.updatedAt),
+      memories.key,
+    )
     .limit(limit);
 
   return rows.map(toMemory);
@@ -192,8 +205,18 @@ export async function linksOf(
   return links;
 }
 
+// Scope is only implicit in a project conversation. A deliberate search can cross projects.
+function projectScope(profileId: string, projectIds?: string[]) {
+  if (!projectIds?.length) return undefined;
+  const assigned = sql`select 1 from memory_projects p where p.profile_id=${profileId} and p.memory_key=${memories.key}`;
+  return sql`(not exists (${assigned}) or exists (${assigned} and p.project_id in (${sql.join(
+    projectIds.map((id) => sql`${id}`),
+    sql`, `,
+  )})))`;
+}
+
 /** Each given memory's pinned project ids. */
-async function projectsOf(
+export async function projectsOf(
   db: Queryable,
   profileId: string,
   keys: string[],

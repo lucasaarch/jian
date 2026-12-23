@@ -13,6 +13,7 @@ import {
 import { useAgents, useContacts, useProjects, useSessions } from '../lib/query/agent';
 import { useParams, usePathname, useRouter } from '../platform/navigation';
 import { AgentBreadcrumbs } from './agent-breadcrumbs';
+import { ThreadProject } from './thread-project';
 
 const button =
   'grid size-10 shrink-0 place-items-center rounded-full text-ink transition-colors active:bg-glass-press';
@@ -52,6 +53,7 @@ export function PhoneBar({ profileId }: { profileId: string }) {
         >
           <ChevronLeft size={22} />
         </button>
+        <ThreadProject />
         {items ? (
           <AgentBreadcrumbs page={items} />
         ) : (

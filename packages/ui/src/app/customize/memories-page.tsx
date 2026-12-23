@@ -1,36 +1,22 @@
 'use client';
-import {
-  type MapQuery,
-  type MemoryConflict,
-  type MemoryMap,
-  memoryKindSchema,
-} from '@jian/contracts';
+import { type MapQuery, type MemoryMap, memoryKindSchema } from '@jian/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { matchingMemories } from '../../components/memories/memory-actions';
-import {
-  Action,
-  FilterDate,
-  FilterSelect,
-  iconButton,
-  SearchField,
-  surfaceCard,
-  TextArea,
-} from '../../kit';
+import { Action, FilterDate, FilterSelect, iconButton, SearchField } from '../../kit';
 import type { Memory } from '../../lib/api';
 
-import { agentPath } from '../../lib/navigation';
 import { useAgent, useProjects } from '../../lib/query/agent';
 import { keys } from '../../lib/query/keys';
 import { useActions } from '../../lib/workspace';
-import { useRouter } from '../../platform/navigation';
 
 import { MapControls, MemoryCanvas } from './memory-canvas';
 import { memoryColors } from './memory-colors';
 import { type Editor, MemoryEditor } from './memory-editor';
 import { MemoryPage } from './memory-page';
+import { MemoryReview } from './memory-review';
 
 export function MemoriesWaiting() {
   return (
@@ -39,70 +25,6 @@ export function MemoriesWaiting() {
     </p>
   );
 }
-function Review({ conflict: c, open }: { conflict: MemoryConflict; open: (key: string) => void }) {
-  const router = useRouter();
-  const [context, setContext] = useState('');
-  const { id } = useAgent();
-  const { api, busy, mutate } = useActions();
-  const decide = (choice: 'accept' | 'dismiss' | 'both') =>
-    void mutate(
-      () =>
-        api.resolveMemoryConflict(id, c.id, {
-          choice,
-          expectedVersion: c.version,
-          ...(choice === 'both' ? { context } : {}),
-        }),
-      'Review complete.',
-    );
-  return (
-    <article className={`${surfaceCard} grid gap-3 p-4 text-sm`}>
-      <button
-        className="text-left font-medium hover:underline"
-        type="button"
-        onClick={() => open(c.key)}
-      >
-        {c.key} · {c.reason}
-      </button>
-      <div>
-        <p className="text-xs text-muted">Current</p>
-        {c.current}
-      </div>
-      <div>
-        <p className="text-xs text-muted">Proposed</p>
-        {c.proposal}
-      </div>
-      {[...new Set(c.sources)].map((source, index) => (
-        <button
-          key={source}
-          type="button"
-          className="text-left text-xs text-muted hover:underline"
-          onClick={() => router.push(agentPath(id, `sessions/${source}`))}
-        >
-          Source conversation {index + 1} ↗
-        </button>
-      ))}
-      <TextArea
-        rows={2}
-        maxLength={4000}
-        label="When do both apply?"
-        value={context}
-        onChange={(e) => setContext(e.target.value)}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Action disabled={busy} onClick={() => decide('dismiss')}>
-          Keep current
-        </Action>
-        <Action disabled={busy || !context.trim()} onClick={() => decide('both')}>
-          Save combined text
-        </Action>
-        <Action disabled={busy} tone="primary" onClick={() => decide('accept')}>
-          Use proposal
-        </Action>
-      </div>
-    </article>
-  );
-}
-
 type Mode = 'graph' | 'review';
 type Selection = {
   open: string;
@@ -449,43 +371,18 @@ export function MemoriesPage({ selection }: { selection?: Selection } = {}) {
           </div>
         </div>
       </div>
-      {reviewing && (
-        <div className="glass absolute inset-x-3 bottom-3 top-[calc(var(--chrome-top,0px)+0.75rem)] z-20 grid content-start gap-3 overflow-auto rounded-2xl p-3 @3xl:left-auto @3xl:w-[22rem]">
-          <div className="flex items-center justify-between">
-            <h2 className="font-medium">Review</h2>
-            <button
-              className={iconButton}
-              aria-label="Graph"
-              type="button"
-              onClick={() => change('graph', date)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          {review.isPending && (
-            <p role="status" className="text-sm text-muted">
-              Loading reviews…
-            </p>
-          )}
-          {review.data?.map((c) => (
-            <Review key={c.id} conflict={c} open={select} />
-          ))}
-          {review.error && <p role="alert">Could not load pending reviews.</p>}
-          {review.data?.length === 0 && (
-            <p className={`${surfaceCard} p-4 text-sm text-muted`}>No conflicts to review.</p>
-          )}
-          {(more || offset > 0) && (
-            <div className="flex gap-2">
-              <Action size="small" disabled={!offset} onClick={() => setOffset(offset - 60)}>
-                Previous
-              </Action>
-              <Action size="small" disabled={!more} onClick={() => setOffset(offset + 60)}>
-                Next
-              </Action>
-            </div>
-          )}
-        </div>
-      )}
+      <MemoryReview
+        active={reviewing}
+        conflicts={review.data ?? []}
+        loading={review.isPending}
+        failed={Boolean(review.error)}
+        offset={offset}
+        more={more}
+        navigate={setOffset}
+        retry={() => void review.refetch()}
+        openMemory={select}
+        close={() => change('graph', date)}
+      />
       <AnimatePresence>
         {open && (
           <motion.div

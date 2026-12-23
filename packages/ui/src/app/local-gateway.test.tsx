@@ -54,7 +54,7 @@ it('sends old items addresses to the corresponding agent page', async () => {
 });
 
 for (const mode of ['local', 'server'] as const) {
-  it(`lists machines in Settings only on a server (${mode})`, async () => {
+  it(`lists machines in Settings (${mode})`, async () => {
     await render(
       <AppSettings
         open
@@ -68,7 +68,7 @@ for (const mode of ['local', 'server'] as const) {
     );
 
     const pages = labels('nav[aria-label="Settings"] button');
-    expect(pages.includes('Machines')).toBe(mode === 'server');
+    expect(pages).toContain('Machines');
     // Served by its own gateway, the web keeps no connection of its own to show.
     expect(pages).not.toContain('Connection');
   });

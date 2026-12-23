@@ -12,6 +12,7 @@ import { assertFound } from '../core/errors.js';
 import { rows } from '../memories/graph.js';
 import type { Services } from '../services.js';
 import type { Store } from '../storage/database.js';
+import { PRIORITY_REVIEW } from './queue.js';
 
 export function registerLearningRoutes(
   app: FastifyInstance,
@@ -51,11 +52,13 @@ export function registerLearningRoutes(
       await services.sessions.session(p, sessionId);
       const added = await rows(
         db,
-        sql`insert into learning_experiences(id,profile_id,available_at)
- select r.id,r.profile_id,now() from runs r join sessions s on s.id=r.session_id
+        sql`insert into learning_experiences(id,profile_id,available_at,priority)
+ select r.id,r.profile_id,now(),${PRIORITY_REVIEW} from runs r join sessions s on s.id=r.session_id
  where s.id=${sessionId} and r.profile_id=${p} and s.channel<>'learning' and r.status in ('completed','failed','interrupted')
  and not exists(select 1 from memory_suppressions f where f.profile_id=r.profile_id and f.forgotten_at>=r.created_at)
- on conflict do nothing returning id`,
+ on conflict(id) do update set priority=excluded.priority,available_at=excluded.available_at
+ where learning_experiences.outcome is null and learning_experiences.review_id is null
+ and learning_experiences.priority<excluded.priority returning id`,
       );
       return { queued: added.length };
     },

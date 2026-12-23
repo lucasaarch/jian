@@ -25,8 +25,9 @@ Shared by the whole installation.
   conversation is compacted by its own model. Automatic selects from connected providers;
   Disabled turns that activity off where offered.
 - **SSH keys**: the keys every agent uses for Git.
-- **Machines**: on a server gateway, the computers every agent can use, and how to install their
-  worker. A desktop app connected to that gateway is listed as This computer.
+- **Machines**: the computers connected to this gateway and how to add their workers. Jian
+  Desktop connects its own computer to the local gateway and to the server gateways it uses.
+  The current device appears as This computer.
 - **Mobile**: on a server gateway, pairs a phone with the Jian app by QR code (it needs the
   public address), lists paired phones and when each was last seen, sets notification previews
   per phone, and revokes one.
@@ -100,7 +101,8 @@ Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or 
   or a person on WhatsApp or Telegram. A chat is named by you from its first message until the
   owner renames it; a group keeps the name its members gave it.
 - **A new chat** chooses above its composer what it works on: from scratch, folders, or GitHub
-  repositories, and where it runs.
+  repositories, and where it runs. Once the chat starts, the chooser is gone and the selected
+  project is shown as a read-only label on the left of the content toolbar, with thread badges to its right.
 - **Model, effort and protection** are chosen in the composer, for that chat. New chats start with
   the last one picked.
 - **Agent activity** shows what the agent is doing and the target when the gateway knows it.

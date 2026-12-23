@@ -34,7 +34,8 @@ export const keys = {
 
   profile: (profileId: string) => ['profile', profileId] as const,
   learningThread: (profileId: string) => ['profile', profileId, 'learning-thread'] as const,
-  sessions: (profileId: string) => ['profile', profileId, 'sessions'] as const,
+  // Do not restore the old, unfiltered conversation list from disk.
+  sessions: (profileId: string) => ['profile', profileId, 'thread-list'] as const,
   projects: (profileId: string) => ['profile', profileId, 'projects'] as const,
   channels: (profileId: string) => ['profile', profileId, 'channels'] as const,
   contacts: (profileId: string) => ['profile', profileId, 'contacts'] as const,

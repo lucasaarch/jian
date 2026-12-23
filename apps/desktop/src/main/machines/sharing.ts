@@ -18,7 +18,7 @@ export type GatewayStanding = { gateway: GatewayAccess; online: boolean };
 const RETRY_MS = 60_000;
 
 /**
- * This computer as a machine on every server gateway the app knows: registered and its worker
+ * This computer as a machine on every gateway the app knows: registered and its worker
  * running while the gateway answers; stopped when the gateway goes away or leaves the app. The
  * records stay on the gateways.
  */
@@ -54,8 +54,7 @@ export class ComputerSharing {
   }
 
   state(gatewayId: string): { machineId: string | null } {
-    const local = this.deps.gateways().some((g) => g.gateway.id === gatewayId && g.gateway.local);
-    return { machineId: local ? null : this.deps.registry.machineId(gatewayId) };
+    return { machineId: this.deps.registry.machineId(gatewayId) };
   }
 
   /** Brings the running workers in line with how each gateway stands. */
@@ -63,7 +62,7 @@ export class ComputerSharing {
     if (!this.ready) return;
     const wanted = new Map<string, GatewayAccess>();
     for (const { gateway, online } of this.deps.gateways()) {
-      if (online && !gateway.local && gateway.url) wanted.set(gateway.id, gateway);
+      if (online && gateway.url) wanted.set(gateway.id, gateway);
     }
     for (const id of [...this.runs.keys()]) {
       if (!wanted.has(id)) this.halt(id);

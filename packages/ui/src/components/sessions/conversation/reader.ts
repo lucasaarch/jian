@@ -1,4 +1,5 @@
 import { MESSAGES_FIRST_PAGE } from '@jian/contracts';
+import { onlineManager } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { GatewayApi, Message, ToolStep } from '../../../lib/api';
 import { refusedAnswer } from '../../../lib/api/result';
@@ -103,6 +104,7 @@ export function createReader(options: {
   const { api, profileId, sessionId, group, store } = options;
   let stopped = false;
   const isStopped = () => stopped;
+  const canRead = () => !stopped && onlineManager.isOnline();
   // The last reload the owner asked for that has had its outcome.
   let answered = options.reloads();
   const state = () => store.getState();
@@ -115,7 +117,7 @@ export function createReader(options: {
   let failures = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   const retryLater = () => {
-    if (stopped || retryTimer) return;
+    if (!canRead() || retryTimer) return;
     const wait = RETRY_MS[Math.min(failures, RETRY_MS.length - 1)];
     failures += 1;
     retryTimer = setTimeout(() => {
@@ -214,6 +216,7 @@ export function createReader(options: {
   };
 
   const readLatest = async () => {
+    if (!canRead()) return;
     const began = new Date().toISOString();
     const reloads = options.reloads();
     try {
@@ -279,7 +282,7 @@ export function createReader(options: {
       else caughtUp();
       if (fresh) toast.success('Chat reloaded.');
     } catch (failure) {
-      if (stopped) return;
+      if (!canRead()) return;
       retryLater();
       const said = failure instanceof Error ? failure.message : 'The history could not be loaded.';
       if (!shown()) {
@@ -299,7 +302,7 @@ export function createReader(options: {
     const { ended } = state();
     const turns = [...new Set(asked)].filter((turn) => !ended.runs.has(turn));
     // Never ask the timeline for no turn: it answers with the latest ones instead.
-    if (!turns.length || !api.timeline || stopped) return;
+    if (!turns.length || !api.timeline || !canRead()) return;
     const number = ++sent;
     try {
       const timeline = await api.timeline(profileId, sessionId, turns, BRIEF);
@@ -324,7 +327,7 @@ export function createReader(options: {
 
   let subagentsRead = true;
   const readSubagents = async () => {
-    if (!api.conversationSubagents || stopped) return;
+    if (!api.conversationSubagents || !canRead()) return;
     try {
       const children = await api.conversationSubagents(profileId, sessionId);
       subagentsRead = true;
@@ -340,7 +343,7 @@ export function createReader(options: {
   const subagents = singleFlight<never>(readSubagents, isStopped);
 
   const run = singleFlight<string>(async (asked) => {
-    if (stopped) return;
+    if (!canRead()) return;
     if (!api.run) {
       await latest();
       return;
@@ -367,7 +370,7 @@ export function createReader(options: {
   const call = singleFlight<never>(async () => {
     const pending = pendingCall(state().messages);
     callRead = true;
-    if (!pending || !api.run || stopped) return;
+    if (!pending || !api.run || !canRead()) return;
     const number = ++sent;
     const [current, steps] = await Promise.all([
       api.run(pending.profileId, pending.runId).catch((failure: unknown) => {
@@ -397,7 +400,7 @@ export function createReader(options: {
       let reading = false;
       return async () => {
         const oldest = state().messages[0];
-        if (reading || stopped || !oldest || state().atBeginning) return;
+        if (reading || !canRead() || !oldest || state().atBeginning) return;
         reading = true;
         state().patch({ earlier: 'reading' });
         try {

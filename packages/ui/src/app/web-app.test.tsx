@@ -10,6 +10,8 @@ import { memoryNavigation } from '../platform/navigation';
 import { agentClient } from '../test/agent';
 import { librarySkills, profile } from '../test/fixtures';
 import { goTo } from '../test/route';
+import { ChatsApp } from './chats';
+import { GatewayThreads } from './gateway-threads';
 import { WebApp } from './web-app';
 
 beforeEach(() => {
@@ -84,7 +86,7 @@ afterEach(() => {
   );
 });
 
-async function render(at: string, client?: QueryClient) {
+async function render(at: string, client?: QueryClient, panel = <WebApp />) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const cache =
     client ??
@@ -104,11 +106,7 @@ async function render(at: string, client?: QueryClient) {
   const root = createRoot(host);
   roots.push(() => root.unmount());
   await act(async () =>
-    root.render(
-      <QueryClientProvider client={cache}>
-        <WebApp />
-      </QueryClientProvider>,
-    ),
+    root.render(<QueryClientProvider client={cache}>{panel}</QueryClientProvider>),
   );
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
   return host;
@@ -499,6 +497,58 @@ it('opens the bare agent address on chats', async () => {
   expect(dialog()).toBeNull();
 });
 
+it('keeps the expanded agent and the same thread rows on Artifacts and Plugins', async () => {
+  const gatewayId = 'workspace-navigation';
+  const host = await render(
+    chat,
+    undefined,
+    <ChatsApp
+      threadTree={(profileId, rows, profiles) => (
+        <GatewayThreads
+          gateways={[
+            {
+              id: gatewayId,
+              name: 'This computer',
+              available: false,
+              status: 'Not answering',
+              connection: {
+                origin: 'https://workspace.example.test',
+                headers: {},
+                credentials: 'same-origin',
+              },
+            },
+          ]}
+          activeGatewayId={gatewayId}
+          activeProfileId={profileId}
+          activeThreads={rows}
+          activeProfiles={profiles}
+          open={vi.fn()}
+        />
+      )}
+    />,
+  );
+  const disclosure = () => host.querySelector(`button[aria-label="Threads for ${profile.name}"]`);
+  const thread = () =>
+    [...host.querySelectorAll('[data-chat-sidebar] button')].find((button) =>
+      button.textContent?.includes('Release checks'),
+    );
+  const original = thread();
+  const agent = disclosure();
+  expect(original).toBeDefined();
+  expect(agent?.getAttribute('aria-expanded')).toBe('true');
+  for (const [label, path] of [
+    ['Artifacts', '/artifacts'],
+    ['Plugins', '/plugins'],
+    ['Agents', chat],
+  ] as const) {
+    await press(label);
+    expect(memoryNavigation.current()).toBe(path);
+    expect(disclosure()).toBe(agent);
+    expect(disclosure()?.getAttribute('aria-expanded')).toBe('true');
+    expect(thread()).toBe(original);
+  }
+});
+
 it('switches between workspace pages and returns to the open thread from the rail', async () => {
   const host = await render(chat);
   const rail = host.querySelector('nav[aria-label="Workspace"]');
@@ -518,14 +568,16 @@ it('switches between workspace pages and returns to the open thread from the rai
   expect(host.querySelector('nav[aria-label="Chats"]')).toBeNull();
   expect(host.querySelector('nav[aria-label="Workspace"]')).toBe(rail);
   await go('Artifacts', `/artifacts`);
+  expect(host.querySelector('nav[aria-label="Chats"]')).not.toBeNull();
   await go('Plugins', `/plugins`);
+  expect(host.querySelector('nav[aria-label="Chats"]')).not.toBeNull();
   expect(memoryNavigation.canGoBack()).toBe(true);
   await act(async () => memoryNavigation.back());
   expect(memoryNavigation.current()).toBe(`/artifacts`);
   expect(memoryNavigation.canGoForward()).toBe(true);
   await act(async () => memoryNavigation.forward());
   expect(memoryNavigation.current()).toBe(`/plugins`);
-  expect(host.querySelector('nav[aria-label="Chats"]')).toBeNull();
+  expect(host.querySelector('nav[aria-label="Chats"]')).not.toBeNull();
   await go('Agents', chat);
   await press('Show the sidebar');
   expect(host.querySelector('nav[aria-label="Chats"]')).not.toBeNull();

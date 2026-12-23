@@ -1,6 +1,5 @@
 import type { Profile } from '@jian/contracts';
 import {
-  AgentsWorking,
   AppSettings,
   ChatsApp,
   connectGateway,
@@ -9,15 +8,12 @@ import {
   type GatewayThreadTarget,
   NavigationProvider,
   QueryProvider,
-  SubscriptionMeter,
   type ThisMachine,
   useGatewayOnline,
   WorkspaceRail,
 } from '@jian/ui';
 import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
 import { type GatewaySummary, gatewayOrigin, STATUS_SAID } from '../../shared/bridge';
-import type { StatusSlots } from '../chrome/status-bar';
 import { desktop } from '../desktop';
 import { appHost, gatewaySettings } from '../settings/hosts';
 import { useThisComputer } from '../settings/this-computer';
@@ -34,7 +30,6 @@ export function GatewayPanel({
   gateways,
   openThread,
   settings,
-  slots,
 }: {
   gateway: GatewaySummary;
   gateways: GatewaySummary[];
@@ -46,8 +41,6 @@ export function GatewayPanel({
     page: string;
     onPageChange: (page: string) => void;
   };
-  /** The status bar's places for what this gateway tells: its agent at work, its limits. */
-  slots: StatusSlots;
 }) {
   // Before the first query this panel makes: every request goes to the main process, which
   // signs it for this gateway. Web Push is off, since the app shows system notifications itself.
@@ -135,8 +128,6 @@ export function GatewayPanel({
     <QueryProvider keep={{ key: gateway.id, release: desktop().version }}>
       <NavigationProvider navigation={navigation}>
         <ChatsApp directory={directory} thisMachine={thisMachine} threadTree={threadTree} />
-        {slots.start && createPortal(<AgentsWorking />, slots.start)}
-        {slots.end && createPortal(<SubscriptionMeter />, slots.end)}
         <AppSettings
           {...settings}
           host={appHost}

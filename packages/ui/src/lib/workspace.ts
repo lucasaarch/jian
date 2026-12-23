@@ -54,9 +54,10 @@ function useBusy(): boolean {
  * Reads the open agent again, with the installation-wide lists it shows. The providers' model
  * lists are included: this is the one place they are asked for again.
  */
-export function useRefresh(): () => Promise<void> {
+export function useRefresh(agentId?: string): () => Promise<void> {
   const client = useQueryClient();
-  const profileId = useProfileId();
+  const inAddress = useProfileId();
+  const profileId = agentId ?? inAddress;
 
   return useCallback(async () => {
     await Promise.all([
@@ -111,9 +112,10 @@ export function useActions(): SectionActions {
  * Removes a conversation from the list at once. An in-flight read of the list is cancelled
  * first, so an answer that started before the delete cannot put the row back.
  */
-export function useDeleteConversation(): (sessionId: string) => Promise<boolean> {
+export function useDeleteConversation(agentId?: string): (sessionId: string) => Promise<boolean> {
   const client = useQueryClient();
-  const profileId = useProfileId();
+  const inAddress = useProfileId();
+  const profileId = agentId ?? inAddress;
   const { mutateAsync } = useMutation({
     mutationFn: (sessionId: string) => {
       if (!profileId) throw new Error('No agent is open.');

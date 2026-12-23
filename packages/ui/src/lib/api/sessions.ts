@@ -91,6 +91,12 @@ export const sessionCalls = (client: Client, origin = '') => ({
     result(client.GET('/v1/profiles/{profileId}/learning-session', { params: profile(profileId) })),
   sessions: (profileId: string) =>
     result(client.GET('/v1/profiles/{profileId}/sessions', { params: profile(profileId) })),
+  session: (profileId: string, sessionId: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/sessions/{sessionId}', {
+        params: { path: { profileId, sessionId } },
+      }),
+    ),
   projects: (profileId: string) =>
     result(client.GET('/v1/profiles/{profileId}/projects', { params: profile(profileId) })),
   /** This agent's project for a repository: opened the first time, the same one after. */

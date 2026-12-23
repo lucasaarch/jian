@@ -13,12 +13,12 @@ import { staleOf, staleReads } from './stale-events';
 const AGAIN = { firstMs: 1_000, mostMs: 5_000 };
 
 /**
- * Follows the open profile's event stream for as long as its pages are open. A contact request
+ * Follows the selected profile's event stream, even while a workspace page is open. A contact request
  * must reach the owner without a reload, so a dropped stream is reopened from the last event
  * seen. Events arrive in bursts as a turn moves; each key is read once per burst, or less often
  * while a turn works when the read is costly (`stale-events.ts`).
  */
-export function useEventStream(profileId: string) {
+export function useEventStream(profileId: string | undefined) {
   const client = useQueryClient();
   const connection = useReconnect((state) => state.connection);
 
@@ -29,7 +29,8 @@ export function useEventStream(profileId: string) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new connection the owner asked for opens the stream again.
   useEffect(() => {
-    const controller = new AbortController();
+    if (!profileId) return;
+    let active: AbortController | undefined;
     // Unknown until the stream's first event: an opening is from now, not the whole feed.
     let cursor: number | undefined;
     let reconnect: ReturnType<typeof setTimeout> | undefined;
@@ -39,14 +40,18 @@ export function useEventStream(profileId: string) {
     const reads = staleReads(client);
 
     const listen = async () => {
-      let failure: unknown;
       reconnect = undefined;
+      if (!onlineManager.isOnline() || active) return;
+      const controller = new AbortController();
+      active = controller;
+      let failure: unknown;
       pace.began();
       try {
         await panelApi().events(
           profileId,
           cursor,
           (event) => {
+            if (active !== controller) return;
             cursor = event.id;
             reads.tell(staleFor(event));
             publish(event);
@@ -58,23 +63,29 @@ export function useEventStream(profileId: string) {
         failure = error;
       }
 
-      if (controller.signal.aborted) return;
-      reconnect = setTimeout(() => void listen(), pace.lost(failure));
+      if (active !== controller) return;
+      active = undefined;
+      if (onlineManager.isOnline()) reconnect = setTimeout(() => void listen(), pace.lost(failure));
     };
 
-    void listen();
-
-    // The gateway seen answering again: no reason to wait for the next try.
-    const stopWatching = onlineManager.subscribe((online) => {
-      if (!online || reconnect === undefined) return;
+    const pause = () => {
       clearTimeout(reconnect);
-      void listen();
+      reconnect = undefined;
+      const controller = active;
+      active = undefined;
+      controller?.abort();
+    };
+    // Keep the last event id while the host restarts the gateway. Open one connection as
+    // soon as it is reachable again, without waiting for the normal retry timer.
+    const stopWatching = onlineManager.subscribe((online) => {
+      pause();
+      if (online) void listen();
     });
+    void listen();
 
     return () => {
       stopWatching();
-      controller.abort();
-      clearTimeout(reconnect);
+      pause();
       reads.stop();
     };
   }, [client, profileId, connection]);

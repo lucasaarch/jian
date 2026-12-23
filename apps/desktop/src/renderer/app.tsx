@@ -5,7 +5,6 @@ import {
   agentPath,
   agentSettingsPath,
   CommandsProvider,
-  ComputerInUse,
   type GatewayThreadTarget,
   Notifications,
   newChatPath,
@@ -17,23 +16,20 @@ import {
   ThemeSync,
   useStageShowing,
 } from '@jian/ui';
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserInspector } from './chrome/browser-panel';
-import { useComputerUses } from './chrome/computer-uses';
-import { StatusBar, type StatusSlots } from './chrome/status-bar';
 import { TitleBar } from './chrome/title-bar';
 import { useWindowCommands } from './commands/window-commands';
 import { desktop } from './desktop';
 import { AddGateway } from './gateways/add-gateway';
 import { GatewayPanel } from './gateways/gateway-panel';
-import { GatewayPicker } from './gateways/gateway-picker';
 import { openIn, openNewChat } from './gateways/navigation';
 import { useGateways, useSelectedGateway } from './gateways/use-gateways';
 import { appHost, updatesHost } from './settings/hosts';
 
 /**
- * The window: the chats of the gateway and agent in use, the status bar choosing the gateway
- * beneath them, and every setting in overlays above. It opens on the app's own gateway, ready to use.
+ * The window: the chats of the gateway and agent in use, and every setting in overlays above. It
+ * opens on the app's own gateway, ready to use.
  */
 const tellBrowserShortcuts = (bindings: string[]) => desktop().browser.shortcuts(bindings);
 
@@ -130,16 +126,6 @@ function Window() {
     },
   };
   const connect = useCallback(() => setConnecting(true), []);
-  // Where the gateway in use draws its own words into the status bar.
-  const [slots, setSlots] = useState<StatusSlots>({ start: null, end: null });
-  const slotRefs = useMemo(
-    () => ({
-      start: (start: HTMLElement | null) => setSlots((current) => ({ ...current, start })),
-      end: (end: HTMLElement | null) => setSlots((current) => ({ ...current, end })),
-    }),
-    [],
-  );
-  const uses = useComputerUses(gateways);
   const mac = desktop().platform === 'darwin';
   useWindowCommands({
     openSettings,
@@ -181,28 +167,10 @@ function Window() {
               gateways={gateways}
               openThread={openThread}
               settings={settings}
-              slots={slots}
             />
           ) : null}
         </div>
       </BrowserInspector>
-      {/* Always in its place, a stage drawn over it: taking it away would move everything above
-          the moment a stage came or went. Under one it is out of reach of the keyboard too. */}
-      <div className="contents" inert={staged}>
-        <StatusBar
-          gateway={
-            <GatewayPicker
-              gateways={gateways}
-              {...(current ? { current } : {})}
-              select={select}
-              connect={connect}
-            />
-          }
-          computer={<ComputerInUse uses={uses} open={() => openSettings('machines')} />}
-          slots={slotRefs}
-          openSettings={() => openSettings()}
-        />
-      </div>
       {/* With a gateway in use, its panel draws the settings, where that gateway can be read. */}
       {!current && <AppSettings {...settings} host={appHost} />}
       <AddGateway

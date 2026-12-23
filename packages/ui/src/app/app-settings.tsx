@@ -178,8 +178,8 @@ const appPages: SettingsPage[] = [
 ];
 
 /**
- * The gateway's pages, under its name; one on this computer has no machines to control, and one
- * the host does not keep has no connection of its own to show.
+ * The gateway's pages, under its name. A gateway the host does not keep has no connection of
+ * its own to show.
  */
 function gatewayPages({ info, actions }: GatewaySettings): SettingsPage[] {
   const group = info.name;
@@ -205,16 +205,16 @@ function gatewayPages({ info, actions }: GatewaySettings): SettingsPage[] {
       group,
       keywords: ['ssh', 'key', 'git', 'server'],
     },
+    {
+      id: 'machines',
+      label: 'Machines',
+      icon: <Monitor size={15} />,
+      group,
+      keywords: ['machine', 'computer', 'worker', 'remote', 'control', 'this computer'],
+    },
     ...(info.local
       ? []
       : [
-          {
-            id: 'machines',
-            label: 'Machines',
-            icon: <Monitor size={15} />,
-            group,
-            keywords: ['machine', 'computer', 'worker', 'remote', 'control', 'this computer'],
-          },
           {
             id: 'mobile',
             label: 'Mobile',

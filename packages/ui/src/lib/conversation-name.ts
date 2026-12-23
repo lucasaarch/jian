@@ -1,5 +1,19 @@
 import { AGENT_SESSION_CHANNEL, GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
 import type { Contact, Profile, Project, Session } from './api';
+import { folderName, repositoryName } from './stores/workspace-choice';
+
+/** What a chat works on, by name: a folder and a repository of that name read as one. */
+export function workspaceName(session: Session, projects: Project[]): string | undefined {
+  const ids = session.projectIds ?? (session.projectId ? [session.projectId] : []);
+  const names = [
+    ...(session.folders ?? []).map(folderName),
+    ...ids.flatMap((id) => {
+      const project = projects.find((item) => item.id === id);
+      return project ? [repositoryName(project.name)] : [];
+    }),
+  ].sort((a, b) => a.localeCompare(b));
+  return names.length ? names.join(' + ') : undefined;
+}
 
 /**
  * What a conversation is called in a list: a chat by the title the agent gave it, a person or

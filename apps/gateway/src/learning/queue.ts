@@ -1,7 +1,22 @@
 import type { Run } from '@jian/contracts';
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { rows } from '../memories/graph.js';
 import type { Queryable } from '../storage/database.js';
+
+const BATCH_SIZE = 4;
+const MAX_WAIT_MS = 30 * 60_000;
+export const PRIORITY_REVIEW = 3;
+
+// Retries already paid for a review, so they keep their own backoff and need no new batch.
+export function experienceBatchReady(profile: SQL, now: string) {
+  return sql`exists (
+    select 1 from learning_experiences e left join runs r on r.id=e.review_id
+    where e.profile_id=${profile} and e.outcome is null and e.available_at<=${now}
+      and (r.id is null or r.status in ('completed','failed','cancelled','interrupted'))
+    having count(*) >= ${BATCH_SIZE} or bool_or(e.priority >= ${PRIORITY_REVIEW}
+      or e.attempts > 0 or e.created_at <= ${new Date(Date.parse(now) - MAX_WAIT_MS).toISOString()})
+  )`;
+}
 
 export type Step = {
   name: string;
@@ -14,7 +29,7 @@ export const priorityOf = (text: string, steps: Step[]) =>
   /\b(remember|learn|correction|instead|always|never|lembre|aprenda|corrigindo|sempre|nunca|esqueça|na verdade)\b/iu.test(
     text,
   )
-    ? 3
+    ? PRIORITY_REVIEW
     : steps.some((s) => s.error)
       ? 2
       : steps.length >= 10
@@ -30,9 +45,10 @@ export async function recordExperience(
 ) {
   const p = run.profileId;
   const priority = priorityOf(run.input, steps);
+  const finishedAt = new Date(now).toISOString();
   // Only terminal work can enter this queue. A review is never evidence for another review.
-  await tx.execute(sql`insert into learning_experiences(id,profile_id,sanitized_input,steps,priority,available_at)
- select ${run.id},${p},${sanitized === run.input ? null : (sanitized ?? null)},${JSON.stringify(steps)}::jsonb,${priority},${new Date(now + (priority === 3 ? 0 : 120000)).toISOString()}::timestamptz
+  await tx.execute(sql`insert into learning_experiences(id,profile_id,sanitized_input,steps,priority,available_at,created_at)
+ select ${run.id},${p},${sanitized === run.input ? null : (sanitized ?? null)},${JSON.stringify(steps)}::jsonb,${priority},${finishedAt}::timestamptz,${finishedAt}::timestamptz
  from sessions where id=${run.sessionId} and profile_id=${p} and channel<>'learning'
  on conflict do nothing`);
   if (run.requestKey.startsWith('learn:')) return;
@@ -66,6 +82,7 @@ export async function pending(tx: Queryable, p: string, now: string, force?: str
  from learning_experiences e join runs u on u.id=e.id join sessions s on s.id=u.session_id
  left join runs review on review.id=e.review_id left join learning_review_items last_item on last_item.review_id=e.review_id and last_item.item='run:'||e.id
  where e.profile_id=${p} and e.outcome is null
+ and (${force ? sql`true` : experienceBatchReady(sql`${p}`, now)})
  and (e.available_at<=${now} or (e.id=${force ?? null} and e.review_id is null))
  and (review.id is null or review.status in ('completed','failed','cancelled','interrupted'))
  union all
@@ -83,7 +100,10 @@ export async function pending(tx: Queryable, p: string, now: string, force?: str
  left join learning_review_items last_item on last_item.review_id=j.review_id and last_item.item='memory:'||m.key and last_item.generation=m.generation and last_item.version=m.version
  where j.profile_id=${p} and j.available_at<=now() and m.valid_until is null and not m.disputed
  and (review.id is null or review.status in ('completed','failed','cancelled','interrupted')))
- select * from pending order by (available_at<now()-interval '15 minutes') desc,priority desc,available_at,item limit 128`,
+ select * from pending order by
+ (item=('run:'||coalesce(${force ?? null}::text,''))) desc,
+ (priority>=${PRIORITY_REVIEW}) desc,(available_at<now()-interval '15 minutes') desc,
+ priority desc,available_at,item limit 128`,
   );
 }
 

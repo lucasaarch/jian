@@ -20,6 +20,7 @@ async function palette() {
   );
   const input = document.querySelector<HTMLInputElement>('input[aria-label="Search commands"]');
   if (!input) throw new Error('The palette has no search field.');
+  expect(document.querySelector('[role="dialog"]')?.classList.contains('glass-dialog')).toBe(true);
   const type = async (value: string) =>
     act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;

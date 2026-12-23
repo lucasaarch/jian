@@ -1,11 +1,14 @@
 'use client';
 
 import { AGENT_SESSION_CHANNEL, GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { onlineManager, useQuery } from '@tanstack/react-query';
+import { Folder } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { MediaUpload, Message, Run, Session } from '../../lib/api';
-import { conversationName } from '../../lib/conversation-name';
+import { GatewayAnswer } from '../../lib/api/result';
+import { conversationName, workspaceName } from '../../lib/conversation-name';
 import { agentPath } from '../../lib/navigation';
+import { usePhone } from '../../lib/phone';
 import {
   useActivities,
   useAgent,
@@ -82,6 +85,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
   const contacts = useContacts();
   const channels = useChannels();
   const projects = useProjects();
+  const phone = usePhone();
   const activities = useActivities();
   const profiles = useAgents();
   const router = useRouter();
@@ -95,7 +99,14 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
   const draft = !selected;
   // A conversation opened, each one; the new chat's screen, each time it is come to.
   useUsage(selected ? 'chat' : 'new_chat', selected);
-  const active = selected ? sessions.find((session) => session.id === selected) : undefined;
+  const listed = selected ? sessions.find((session) => session.id === selected) : undefined;
+  // A direct link can name a conversation the gateway deliberately omits from the thread list.
+  const detail = useQuery({
+    queryKey: ['profile', profile.id, 'session-detail', selected],
+    queryFn: () => api.session(profile.id, selected ?? ''),
+    enabled: Boolean(selected && !listed),
+  });
+  const active: Session | undefined = listed ?? detail.data;
   const [replyTo, setReplyTo] = useState<Message>();
   useEffect(
     () =>
@@ -140,16 +151,24 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
     // Read means in front of the owner: a window left open behind another app is not being
     // read, and what arrives there is theirs to be notified about.
     const mark = () => {
-      if (document.visibilityState === 'visible' && document.hasFocus()) {
+      if (
+        onlineManager.isOnline() &&
+        document.visibilityState === 'visible' &&
+        document.hasFocus()
+      ) {
         void api.markSessionRead(profile.id, onScreen).catch(() => {});
       }
     };
     mark();
     const timer = setInterval(mark, READING_MS);
+    const resume = onlineManager.subscribe((online) => {
+      if (online) mark();
+    });
     document.addEventListener('visibilitychange', mark);
     window.addEventListener('focus', mark);
     return () => {
       clearInterval(timer);
+      resume();
       document.removeEventListener('visibilitychange', mark);
       window.removeEventListener('focus', mark);
     };
@@ -176,6 +195,24 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
         <TerminalDrawer api={api} profileId={profile.id} />
       </div>
     );
+  }
+
+  if (!active && detail.isPending) {
+    return (
+      <div className="messenger">
+        <div className="conversation-pane grid place-items-center text-sm text-muted" role="status">
+          Loading conversation…
+        </div>
+      </div>
+    );
+  }
+
+  if (
+    !active &&
+    detail.error &&
+    !(detail.error instanceof GatewayAnswer && detail.error.status === 404)
+  ) {
+    throw detail.error;
   }
 
   if (!active) {
@@ -215,6 +252,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
   );
   const upload = (file: MediaUpload) => api.upload(profile.id, active.id, file);
   const waits = activities.find((run) => run.sessionId === active.id && run.status === 'waiting');
+  const project = workspaceName(active, projects);
 
   return (
     <div className="messenger">
@@ -222,6 +260,24 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
         className="conversation-pane"
         aria-label={conversationName(active, { projects, contacts, profiles })}
       >
+        {!phone && (
+          <header
+            className="conversation-content-toolbar"
+            role="toolbar"
+            aria-label="Conversation toolbar"
+          >
+            {project && (
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                <Folder size={14} className="shrink-0" aria-hidden="true" />
+                <span className="truncate" title={project}>
+                  <span className="sr-only">Project: </span>
+                  {project}
+                </span>
+              </span>
+            )}
+            {badges()}
+          </header>
+        )}
         <ModelNames.Provider value={modelName}>
           <GitHubLinks api={api}>
             {/* The Inspector beside the conversation runs from the top of the pane. */}
@@ -229,7 +285,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
               <div className="conversation-main">
                 <div className="conversation-column">
                   {/* A conversation without a bar at the bottom keeps its badges in the corner. */}
-                  {!docked(active) && <div className="pane-badges">{badges()}</div>}
+                  {phone && !docked(active) && <div className="pane-badges">{badges()}</div>}
                   <div className="conversation-chat" inert={reading}>
                     <History
                       key={active.id}
@@ -310,7 +366,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                                 />
                               </>
                             }
-                            status={badges()}
+                            status={phone ? badges() : undefined}
                             // Writing instead of deciding declines, and the words reach the agent.
                             placeholder={
                               waits?.approval

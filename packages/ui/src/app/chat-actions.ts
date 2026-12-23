@@ -11,8 +11,8 @@ import { useParams, useRouter } from '../platform/navigation';
 /** What is done to a chat from its row and from the palette alike. */
 export function useChatActions(profileId: string) {
   const { api, mutate } = useActions();
-  const refresh = useRefresh();
-  const deleteConversation = useDeleteConversation();
+  const refresh = useRefresh(profileId);
+  const deleteConversation = useDeleteConversation(profileId);
   const router = useRouter();
   const { sessionId: open } = useParams<{ sessionId?: string }>();
 

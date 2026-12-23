@@ -36,36 +36,28 @@
   .trouble-card .trouble-action {
     @apply col-span-2 justify-self-end;
   }
-  /* The composer as AI chats draw it: one rounded box holding the files, the text and the
-     buttons, floating over the end of the conversation. */
+  /* The draft and its controls float over the conversation in the shared glass surface. */
   .composer {
     @apply grid gap-2 px-6 pb-5 pt-2;
     padding-inline: calc(1.5rem - var(--chat-gutter, 0.75rem));
   }
   /* Its column never grows past the screen for something wide inside it. */
-  /* Uses the shared glass surface so content scrolling behind it stays softly visible. */
   .composer-box {
-    @apply glass grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-3xl p-3 transition-colors;
+    @apply glass-surface grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 p-2.5;
     container: composer / inline-size;
-    background: linear-gradient(135deg, var(--glass-light), transparent 55%), var(--glass);
-  }
-  .composer-box:focus-within {
-    border-color: color-mix(in srgb, var(--ink) 18%, transparent);
   }
   .composer-box[data-dragging="true"] {
     @apply border-dashed border-accent;
   }
-  /* The box draws the border and the focus; the field inside is only text. */
+  /* Keep the frame unchanged while typing; the caret marks the focused editor. */
   .composer-box textarea,
   .composer-box textarea:focus {
-    @apply max-h-48 min-h-10 resize-none border-0 bg-transparent px-2 py-1.5 text-[15px];
+    @apply max-h-48 min-h-9 resize-none border-0 bg-transparent px-2 py-1.5 text-[15px] leading-relaxed outline-hidden placeholder:text-muted;
     box-shadow: none;
     field-sizing: content;
   }
-  /* One height and one gap for everything in the row: every control is a 32px target, the
-     size of send, and the same 8px sits between any two of them. */
   .composer-actions {
-    @apply flex items-center gap-2;
+    @apply flex min-w-0 items-center gap-1.5;
   }
   /* Conversation status stays above the input surface. */
   .composer-context {
@@ -87,21 +79,14 @@
       @apply hidden;
     }
   }
-  /* Every control in the row is the same 32px: the menus, the tools and send. */
-  .composer-tool {
-    @apply grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink;
-  }
-  .composer-tool.recording {
-    @apply bg-bad text-white hover:bg-bad hover:text-white;
-  }
   .composer-send {
-    @apply grid size-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition-opacity disabled:opacity-40;
+    @apply grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-on-accent transition-colors enabled:hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-glass-hover disabled:text-muted;
   }
   .composer-error {
     @apply text-sm text-bad;
   }
   .composer-recording {
-    @apply flex min-h-10 items-center gap-2 px-2 text-sm font-medium text-ink;
+    @apply flex min-h-9 items-center gap-2 px-2 text-sm font-medium text-ink;
   }
   .recording-dot {
     @apply h-2.5 w-2.5 rounded-full bg-bad;

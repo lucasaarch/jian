@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import type { Session } from '@jian/contracts';
 import {
   AGENT_SESSION_CHANNEL,
@@ -14,7 +15,7 @@ import { CHANNEL_NAMES } from '../channels/contacts.js';
 import { listConversations, listLiveChannelsOfType } from '../channels/repository.js';
 import type { Judge } from '../decisions/service.js';
 import { expand, recordRecalls, type Trace } from '../memories/graph.js';
-import { memoriesOfProject, searchMemories } from '../memories/repository.js';
+import { memoriesOfProject, projectsOf, searchMemories } from '../memories/repository.js';
 import { memorySignals } from '../memories/signals.js';
 import { lastPromptScale } from '../runs/context-usage.js';
 import type { RunReader } from '../runs/port.js';
@@ -27,7 +28,7 @@ import { readSkillLibrary } from '../skills/repository.js';
 import type { Store } from '../storage/database.js';
 import { projects } from '../storage/schema.js';
 import type { FolderSignal, Worktrees } from '../worktrees/service.js';
-import { buildContext, rankMemories, terms, withTurnNote } from './build.js';
+import { buildContext, closeMatches, rankMemories, terms, withTurnNote } from './build.js';
 import { judgeTurn } from './judgments.js';
 import type { ContextSource } from './port.js';
 import { defaultScale } from './scale.js';
@@ -38,6 +39,7 @@ import {
   wholeToolRuns,
   withToolHistory,
 } from './tool-history.js';
+import { workspaceMemories, workspaceSkills, workspaceTopics } from './workspace-knowledge.js';
 
 /** What a chat works on beyond one project: told to the agent, since it is why it is here. */
 function workspaceGuidance(
@@ -291,9 +293,14 @@ export class Contexts {
     workspaces?: Parameters<ContextSource['context']>[2],
   ): ReturnType<ContextSource['context']> {
     const worker = run.subagent;
-    const words = [...terms(run.input)].slice(0, 12);
+    const words = [...terms(run.input)].slice(0, 24);
 
     const session = await this.sessions.session(run.profileId, run.sessionId);
+    const projectIds = session.projectIds?.length
+      ? session.projectIds
+      : session.projectId
+        ? [session.projectId]
+        : [];
 
     // Independent reads: whatever the request mentions, what the profile is busy with, whom it
     // talks to on its channels, and the turns since the record of what was compacted away.
@@ -301,7 +308,7 @@ export class Contexts {
     const [matched, activities, conversations, transcript, project] = await Promise.all([
       worker || session.channel === LEARNING_SESSION_CHANNEL
         ? []
-        : searchMemories(this.store.db, run.profileId, words, 100),
+        : searchMemories(this.store.db, run.profileId, words, 100, { projectIds }),
       worker || session.channel === LEARNING_SESSION_CHANNEL
         ? []
         : this.runs.activities(run.profileId),
@@ -333,6 +340,32 @@ export class Contexts {
         ? transcript.filter((message) => message.runId === run.id)
         : transcript;
 
+    const topics =
+      worker || session.channel === LEARNING_SESSION_CHANNEL
+        ? []
+        : workspaceTopics(
+            run.input,
+            [
+              ...(project ? [project.name] : []),
+              ...(workspaces?.knowledge?.names ??
+                session.folders?.map((folder) => basename(folder)) ??
+                []),
+            ],
+            workspaces?.knowledge?.technologies ?? [],
+          );
+    const scoped = topics.length
+      ? workspaceMemories(
+          await searchMemories(
+            this.store.db,
+            run.profileId,
+            [...new Set(topics.flatMap(({ words }) => words))],
+            64,
+            { projectIds },
+          ),
+          topics,
+          run.input,
+        )
+      : [];
     const memories = matched;
     const quality = await memorySignals(
       this.store.db,
@@ -344,17 +377,29 @@ export class Contexts {
       !worker && session.projectId
         ? await memoriesOfProject(this.store.db, run.profileId, session.projectId)
         : [];
+    const ranked = rankMemories(run.input, memories, quality);
     const seeds = [
       ...new Map(
-        [...pinned, ...rankMemories(run.input, memories, quality).map((item) => item.memory)].map(
-          (item) => [item.key, item],
-        ),
+        [...pinned, ...closeMatches(ranked).map((item) => item.memory)].map((item) => [
+          item.key,
+          item,
+        ]),
       ).values(),
     ].slice(0, 12);
-    const associations = (await expand(this.store.db, run.profileId, seeds)).slice(
-      0,
-      150 - memories.length,
+    const connected = await expand(this.store.db, run.profileId, seeds);
+    const assigned = projectIds.length
+      ? await projectsOf(this.store.db, run.profileId, [
+          ...new Set(
+            connected.flatMap(({ path }) => path.flatMap(({ source, target }) => [source, target])),
+          ),
+        ])
+      : new Map<string, string[]>();
+    const inScope = (key: string) =>
+      assigned.get(key)?.some((id) => projectIds.includes(id)) ?? true;
+    const associations = connected.filter(({ path }) =>
+      path.every(({ source, target }) => inScope(source) && inScope(target)),
     );
+    const matchedKeys = new Set(matched.map(({ key }) => key));
     const traces: Trace[] = [];
 
     // Read each turn: what the owner or an agent adds to the library is offered from the next.
@@ -371,7 +416,19 @@ export class Contexts {
         ? await judgeTurn(this.judge, {
             request: run.input,
             ...(before ? { before } : {}),
-            memories: rankMemories(run.input, memories, quality).map(({ memory }) => memory),
+            memories: [
+              ...ranked.slice(0, 10).map(({ memory }) => memory),
+              ...associations
+                .filter(({ memory }) => !matchedKeys.has(memory.key))
+                .slice(0, 5)
+                .map(({ memory }) => memory),
+              ...ranked.slice(10).map(({ memory }) => memory),
+            ],
+            project: topics.length
+              ? topics
+                  .map(({ name, stack }) => (stack ? `Stack: ${name}` : `Workspace: ${name}`))
+                  .join(', ')
+              : project?.name,
             skills: availableSkills(library, servers, {
               worktrees: Boolean(workspaces?.worktrees),
             }).map(({ name, description }) => ({
@@ -443,6 +500,13 @@ export class Contexts {
     const scale =
       (await lastPromptScale(this.store.db, run.profileId, run.sessionId, model)) ??
       defaultScale(model.provider);
+    const loadedSkills = (await listLoads(this.store.db, run.profileId, run.sessionId))
+      .filter((load) => load.kind === 'skill')
+      .map((load) => load.name);
+    const appliedSkills = workspaceSkills(
+      library.skills.filter((skill) => skill.enabled && !loadedSkills.includes(skill.name)),
+      topics,
+    );
     const built = buildContext(run, {
       servers,
       library,
@@ -460,6 +524,8 @@ export class Contexts {
       onRecall: (memory, reason, path) =>
         traces.push({ key: memory.key, version: memory.version, reason, path }),
       pinned,
+      workspaceMemories: scoped,
+      appliedSkills,
       activities,
       // Name this conversation directly; there is no longer a profile-wide default chat.
       conversations: [
@@ -481,9 +547,7 @@ export class Contexts {
       ...(guidance.length ? { guidance } : {}),
       ...(workspaces?.sections.length ? { project: workspaces.sections } : {}),
       ...(workspaces?.skills.length ? { projectSkills: workspaces.skills } : {}),
-      loadedSkills: (await listLoads(this.store.db, run.profileId, run.sessionId))
-        .filter((load) => load.kind === 'skill')
-        .map((load) => load.name),
+      loadedSkills,
     });
 
     if (traces.length) await recordRecalls(this.store, run, traces);

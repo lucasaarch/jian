@@ -696,11 +696,12 @@ export class Sessions {
 
     return (
       list
-        // A look back and a subagent's task are the gateway's own work, not conversations.
+        // The panel lists chats, not internal work or direct channel conversations.
         .filter(
           (session) =>
             session.channel !== LEARNING_SESSION_CHANNEL &&
-            session.channel !== TASK_SESSION_CHANNEL,
+            session.channel !== TASK_SESSION_CHANNEL &&
+            (session.channel === GATEWAY_SESSION_CHANNEL || session.scope !== 'direct'),
         )
         .map((session) => {
           const message = last.get(session.id);

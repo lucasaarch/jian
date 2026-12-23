@@ -5,14 +5,13 @@ import { desktop } from '../desktop';
 
 /**
  * The computer the app runs on, as a machine of `gateway`: its id there once registered, followed
- * as the main process changes it. None for the app's own gateway, which already runs here.
+ * as the main process changes it.
  */
 export function useThisComputer(gateway: GatewaySummary): ThisComputer | undefined {
   const [state, setState] = useState<{ machineId: string | null }>();
   const id = gateway.id;
 
   useEffect(() => {
-    if (gateway.local) return;
     let current = true;
     const read = () =>
       void desktop()
@@ -24,7 +23,7 @@ export function useThisComputer(gateway: GatewaySummary): ThisComputer | undefin
       current = false;
       stop();
     };
-  }, [id, gateway.local]);
+  }, [id]);
 
-  return gateway.local || !state ? undefined : state;
+  return state;
 }

@@ -105,24 +105,35 @@ describe('memories pinned to projects', () => {
 
     await f.note('release-rules', 'Tag releases from main only.');
     await f.note('garden', 'Tomatoes need staking in June.');
+    await f.note('site-release', 'Tag releases from the Site staging branch only.');
+    await f.services.memories.setProjects(f.profile.id, 'site-release', {
+      projectIds: [elsewhere.id],
+    });
+    await f.services.memories.link(f.profile.id, 'release-rules', 'site-release');
     await f.services.memories.setProjects(f.profile.id, 'release-rules', {
       projectIds: [project.id],
     });
 
-    const recall = async (projectId: string | undefined, requestKey: string) => {
+    const recall = async (
+      projectId: string | undefined,
+      requestKey: string,
+      text = 'Hello there, anything to know?',
+    ) => {
       const session = projectId
         ? await f.services.sessions.createGatewaySession(f.profile.id, { projectId })
         : await f.services.sessions.createSession(f.profile.id, { channel: 'api' });
       const run = await f.services.runs.submit(f.profile.id, session.id, {
-        text: 'Hello there, anything to know?',
+        text,
         requestKey,
       });
 
       return turnOf(await f.services.contexts.context(run, []));
     };
 
-    expect(await recall(project.id, 'a')).toContain('Tag releases from main only.');
-    expect(await recall(elsewhere.id, 'b')).not.toContain('Tag releases');
+    const context = await recall(project.id, 'a', 'How do we tag releases?');
+    expect(context).toContain('Tag releases from main only.');
+    expect(context).not.toContain('Site staging branch');
+    expect(await recall(elsewhere.id, 'b')).not.toContain('Tag releases from main only.');
     expect(await recall(undefined, 'c')).not.toContain('Tag releases');
   });
 

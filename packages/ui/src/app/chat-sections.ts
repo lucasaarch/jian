@@ -1,22 +1,9 @@
 import { AGENT_SESSION_CHANNEL, GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
 import type { Channel, Project, Session } from '../lib/api';
-import { folderName, repositoryName } from '../lib/stores/workspace-choice';
+import { workspaceName } from '../lib/conversation-name';
 
 /** Where a conversation came from, for the sections that are not the app's own chats. */
 type ChannelKind = 'whatsapp' | 'telegram' | 'email' | 'api' | 'agents';
-
-/** What a chat works on, by name: a folder and a repository of that name read as one. */
-export function workspaceName(session: Session, projects: Project[]): string | undefined {
-  const ids = session.projectIds ?? (session.projectId ? [session.projectId] : []);
-  const names = [
-    ...(session.folders ?? []).map(folderName),
-    ...ids.flatMap((id) => {
-      const project = projects.find((item) => item.id === id);
-      return project ? [repositoryName(project.name)] : [];
-    }),
-  ].sort((a, b) => a.localeCompare(b));
-  return names.length ? names.join(' + ') : undefined;
-}
 
 /** A folder of Recent: the chats on one project, or those on none. */
 type RecentFolder = { id: string; name: string; sessions: Session[] };

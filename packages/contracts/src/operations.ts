@@ -1762,6 +1762,13 @@ export const operations: Operation[] = [
     response: sessionRecordSchema,
   },
   {
+    method: 'GET',
+    path: session,
+    operationId: 'getSession',
+    access: 'admin',
+    response: sessionRecordSchema,
+  },
+  {
     method: 'PATCH',
     path: session,
     operationId: 'renameSession',

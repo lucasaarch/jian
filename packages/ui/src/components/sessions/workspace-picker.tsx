@@ -35,7 +35,7 @@ import { choiceLabel } from './workspace-choice';
 const trigger =
   'flex h-8 max-w-56 items-center gap-1.5 rounded-lg px-2 text-[13px] text-muted transition-colors hover:bg-glass-hover hover:text-ink data-popup-open:bg-glass-hover disabled:pointer-events-none aria-disabled:pointer-events-none';
 /** The kit's glass, as every list that opens over the composer draws it: see `.model-menu`. */
-const panel = 'glass flex flex-col overflow-hidden rounded-xl text-[13px] text-ink';
+const panel = 'glass-surface flex flex-col overflow-hidden text-[13px] text-ink';
 /** How `.model-menu` comes and goes: the first list goes by the popover's state, as it does. */
 const arrive = { opacity: 0, y: 4, scale: 0.98 };
 const motions =

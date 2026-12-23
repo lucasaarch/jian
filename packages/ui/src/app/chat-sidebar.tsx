@@ -1,13 +1,13 @@
 'use client';
 
 import { GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Blocks, Bot, GitPullRequest, Mail, Shapes, Terminal } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useRef } from 'react';
 import { choiceOfSession } from '../components/sessions/workspace-choice';
 import { TelegramLogo, WhatsAppLogo } from '../components/ui';
 import type { Profile, Session } from '../lib/api';
-import { conversationName } from '../lib/conversation-name';
+import { conversationName, workspaceName } from '../lib/conversation-name';
 import { useGatewayMode } from '../lib/gateway-mode';
 import {
   agentPath,
@@ -19,14 +19,7 @@ import {
   pullsPath,
 } from '../lib/navigation';
 import { usePhone } from '../lib/phone';
-import {
-  useActivities,
-  useAgents,
-  useChannels,
-  useContacts,
-  useProjects,
-  useSessions,
-} from '../lib/query/agent';
+import { useAgents } from '../lib/query/agent';
 import { queries } from '../lib/query/profile';
 import {
   MAX_SIDEBAR_WIDTH,
@@ -41,7 +34,7 @@ import { useParams, usePathname, useRouter } from '../platform/navigation';
 import { useChatActions } from './chat-actions';
 import { ChatRow } from './chat-row';
 import { ChatSection, WorkspaceFolder } from './chat-section';
-import { channelKind, chatSections, lastAt, NO_PROJECT, workspaceName } from './chat-sections';
+import { channelKind, chatSections, lastAt, NO_PROJECT } from './chat-sections';
 import { SidebarSkeleton } from './chats-loading';
 import { WorktreeLoss } from './worktree-loss';
 
@@ -122,8 +115,11 @@ export function ChatSidebar({
   loading = false,
   footer,
   threadTree,
+  forceVisible = false,
 }: {
   profileId?: string;
+  /** A page in the workspace rail keeps the chat list beside it, even if it was put away. */
+  forceVisible?: boolean;
   /** What sits at its foot whatever it lists: the agent in use. */
   footer?: ReactNode;
   threadTree?:
@@ -134,7 +130,7 @@ export function ChatSidebar({
 }) {
   const phone = usePhone();
   // A phone has no room beside the sidebar to put it away for: it is the list there.
-  const collapsed = useLayout((state) => state.chatList) && !phone;
+  const collapsed = useLayout((state) => state.chatList) && !phone && !forceVisible;
   // It mounts long after the window when a stage comes first, and the Inspector goes by its width.
   useEffect(() => {
     useLayout.getState().sidebarMoved();
@@ -257,12 +253,12 @@ function AgentSidebar({
     | ((profileId?: string, rows?: ReactNode, profiles?: Profile[]) => ReactNode)
     | undefined;
 }) {
-  const sessions = useSessions();
-  const projects = useProjects();
-  const channels = useChannels();
-  const contacts = useContacts();
+  const { data: sessions } = useSuspenseQuery(queries.sessions(profileId));
+  const { data: projects } = useSuspenseQuery(queries.projects(profileId));
+  const { data: channels } = useSuspenseQuery(queries.channels(profileId));
+  const { data: contacts } = useSuspenseQuery(queries.contacts(profileId));
   const profiles = useAgents();
-  const activities = useActivities();
+  const { data: activities } = useSuspenseQuery(queries.activities(profileId));
   const router = useRouter();
   const actions = useChatActions(profileId);
   const { sessionId: selected } = useParams<{ sessionId?: string }>();

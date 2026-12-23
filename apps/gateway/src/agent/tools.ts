@@ -722,7 +722,8 @@ export function profileTools(
       : {}),
 
     read_memories: tool({
-      description: 'Find memories by words or aliases. Search before remember. Use at for history.',
+      description:
+        'Look up saved knowledge during the turn. Include the project or technology and the specific topic. Search before remember. Use at for history.',
       inputSchema: z.object({
         query: z.string().max(200).optional(),
         at: z.string().optional(),
