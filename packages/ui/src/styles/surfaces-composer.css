@@ -9,37 +9,37 @@
      on. Quiet, as a notice is, so the conversation above it still leads. */
   /* Floats over the end of the conversation, so it is glass, as everything that floats is. */
   .trouble-card {
-    @apply glass-strong mx-auto mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-2xl px-4 py-3 text-sm;
-    width: min(
-      calc(var(--chat-column) + 2 * var(--chat-gutter)),
-      calc(100% - 3rem + 2 * var(--chat-gutter))
-    );
+    @apply glass mx-auto flex items-center gap-2 rounded-xl py-2 pl-3 pr-2 text-[13px];
+  }
+  .trouble-card[data-kind="reply"] .trouble-text p {
+    @apply line-clamp-1;
   }
   .trouble-text {
-    @apply grid min-w-0 gap-0.5;
+    @apply grid min-w-0 flex-1 gap-0.5;
   }
   .trouble-text strong {
-    @apply font-medium;
+    @apply truncate font-medium;
     color: var(--ink);
   }
   .trouble-text p {
-    @apply line-clamp-3 break-words;
+    @apply line-clamp-3 break-words text-xs;
     color: var(--muted);
-  }
-  .trouble-close {
-    @apply -mr-1 -mt-0.5 grid h-7 w-7 place-items-center rounded-full transition-colors hover:bg-glass-hover;
-    color: var(--muted);
-  }
-  .trouble-close:hover {
-    color: var(--ink);
-  }
-  .trouble-card .trouble-action {
-    @apply col-span-2 justify-self-end;
   }
   /* The draft and its controls float over the conversation in the shared glass surface. */
   .composer {
-    @apply grid gap-2 px-6 pb-5 pt-2;
-    padding-inline: calc(1.5rem - var(--chat-gutter, 0.75rem));
+    @apply relative grid pb-5 pt-2;
+    padding-inline: var(--composer-inset, 0.75rem);
+  }
+  .composer-overlays {
+    @apply absolute inset-x-0 bottom-full grid min-w-0 grid-cols-1 gap-2;
+    padding-inline: inherit;
+  }
+  .composer-overlays:has(> :not(.composer-context), .session-badges > *),
+  .agent-toolbar-context {
+    @apply pt-2;
+  }
+  .composer-context:not(:has(.session-badges > *)) {
+    @apply hidden;
   }
   /* Its column never grows past the screen for something wide inside it. */
   .composer-box {
@@ -81,9 +81,6 @@
   }
   .composer-send {
     @apply grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-on-accent transition-colors enabled:hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-glass-hover disabled:text-muted;
-  }
-  .composer-error {
-    @apply text-sm text-bad;
   }
   .composer-recording {
     @apply flex min-h-9 items-center gap-2 px-2 text-sm font-medium text-ink;
@@ -159,10 +156,10 @@
   /* A mosaic as WhatsApp lays one out: one picture alone, two side by side, three as one large
      and two small, four and more as a square whose last tile counts what it hides. */
   .mosaic {
-    @apply grid w-80 max-w-full gap-1 overflow-hidden rounded-2xl;
+    @apply grid w-80 max-w-full gap-1 overflow-hidden rounded-lg;
   }
   .mosaic[data-count="1"] {
-    @apply w-auto;
+    @apply w-auto grid-cols-1;
   }
   .mosaic[data-count="2"],
   .mosaic[data-count="3"],
@@ -178,11 +175,22 @@
   .mosaic-tile {
     @apply relative block min-h-0 overflow-hidden bg-canvas;
   }
-  .mosaic-tile img {
-    @apply h-full w-full object-cover transition-transform duration-200;
+  .chat-image {
+    @apply relative max-w-full overflow-hidden rounded-lg bg-glass-hover;
   }
-  .mosaic-tile:hover img {
-    @apply scale-[1.03];
+  .mosaic-tile .chat-image {
+    @apply rounded-none;
+  }
+  .mosaic:not([data-count="1"]) .chat-image {
+    @apply absolute inset-0;
+  }
+  .chat-image img {
+    @apply absolute inset-0 size-full object-cover;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .chat-image img[data-enter] {
+      animation: chat-image-in 180ms ease-out;
+    }
   }
   /* Over the frame rather than around it, so the frame stays the same element from the moment
      the tile is loading to the moment it can be opened. */
@@ -254,5 +262,11 @@
   }
   .viewer-document {
     @apply h-full w-full max-w-4xl overflow-auto rounded-lg bg-surface px-10 py-8 text-ink;
+  }
+}
+
+@keyframes chat-image-in {
+  from {
+    opacity: 0;
   }
 }

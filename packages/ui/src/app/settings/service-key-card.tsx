@@ -12,6 +12,7 @@ import {
   TextField,
 } from '../../kit';
 import { date } from '../../lib/format';
+import { ProviderTitle } from './provider-title';
 
 type Status = { configured: boolean; updatedAt?: string };
 
@@ -20,6 +21,7 @@ export type ServiceChange<S> = (action: () => Promise<S>, done: string) => Promi
 
 /** What a service is and how it is reached, for its line and its dialog. */
 export type Service<S extends Status> = {
+  kind: 'tavily' | 'brave' | 'typesafe';
   /** Whose key it is: "Tavily". */
   vendor: string;
   /** Where a key is had. */
@@ -56,7 +58,7 @@ export function ServiceRow<S extends Status>({
       <SettingsRow
         title={
           <span className="flex items-center gap-2">
-            {vendor}
+            <ProviderTitle kind={service.kind}>{vendor}</ProviderTitle>
             {status?.configured && <StatusPill tone="good">Connected</StatusPill>}
           </span>
         }
@@ -127,11 +129,11 @@ function ServiceForm<S extends Status>({
   };
 
   return (
-    <form className="grid w-full gap-5 p-7" onSubmit={submit}>
+    <form className="grid w-full gap-5 overlay-body" onSubmit={submit}>
       <OverlayHeading>
         <div className="grid gap-1.5">
           <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-            {service.vendor}
+            <ProviderTitle kind={service.kind}>{service.vendor}</ProviderTitle>
             {configured && <StatusPill tone="good">Connected</StatusPill>}
           </h2>
         </div>

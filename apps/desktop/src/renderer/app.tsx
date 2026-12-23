@@ -97,6 +97,7 @@ function Window() {
           : page === 'memories' ||
               page === 'skills' ||
               page === 'learning' ||
+              page === 'defaults' ||
               page === 'schedules' ||
               page === 'channels' ||
               page === 'contacts'

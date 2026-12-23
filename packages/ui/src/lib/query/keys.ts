@@ -10,6 +10,7 @@ export const keys = {
   // Under providers, so whatever reads the providers again reads the accounts with them.
   providerAccounts: ['providers', 'accounts'] as const,
   providerModels: (providerId: string) => ['provider-models', providerId] as const,
+  agentDefaults: (id: string) => ['profile', id, 'defaults'] as const,
   modelDefaults: ['model-defaults'] as const,
   subscriptionUsage: ['subscription-usage'] as const,
   sshKeys: ['ssh-keys'] as const,

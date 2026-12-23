@@ -19,7 +19,7 @@
     scroll-padding-left: calc(var(--file-gutter, 3ch) + 2rem);
   }
   .file-code-lines {
-    @apply pt-2 pb-10;
+    @apply m-0 min-w-max px-3 pt-2 pb-10 font-mono text-[12.5px] leading-[1.65];
   }
   .file-code-line {
     @apply block whitespace-pre pr-6;

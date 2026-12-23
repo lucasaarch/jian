@@ -5,7 +5,7 @@ import { Settings2 } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
 const triggers = {
-  pill: 'flex h-7 max-w-56 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted transition-colors hover:bg-glass-hover hover:text-ink data-popup-open:bg-glass-press data-popup-open:text-ink',
+  pill: 'flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted transition-colors hover:bg-glass-hover hover:text-ink data-popup-open:bg-glass-press data-popup-open:text-ink',
   // Lit by the row that holds it, so what sits beside it in that row lights with it.
   row: 'flex h-10 w-full min-w-0 items-center gap-2.5 px-2 text-left text-[13px] text-ink',
 };
@@ -57,7 +57,7 @@ export function Picker({
           className="z-50"
         >
           <Popover.Popup
-            className={`glass ${widths[shape]} origin-(--transform-origin) rounded-2xl p-1.5 text-sm text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0`}
+            className={`glass-popup ${widths[shape]} origin-(--transform-origin) p-1.5 text-sm text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0`}
           >
             <Popover.Title className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">
               {label}
@@ -101,7 +101,7 @@ export function PickerRow({
         type="button"
         onClick={onPick}
         aria-current={selected ? 'true' : undefined}
-        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 pr-11 text-left transition-colors hover:bg-glass-hover aria-current:bg-glass-press"
+        className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 pr-11 text-left transition-colors hover:bg-glass-hover aria-current:bg-glass-press"
       >
         {leading && <span className="grid size-6 shrink-0 place-items-center">{leading}</span>}
         <span className="grid min-w-0 flex-1">
@@ -141,7 +141,7 @@ export function PickerAction({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-muted transition-colors hover:bg-glass-hover hover:text-ink"
+      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-muted transition-colors hover:bg-glass-hover hover:text-ink"
     >
       <span className="grid size-6 place-items-center">{icon}</span>
       {children}

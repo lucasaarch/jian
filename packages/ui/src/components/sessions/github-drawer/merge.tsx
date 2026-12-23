@@ -107,7 +107,7 @@ export function MergeConfirm({
       title={`${methodNames[shown].action} #${pull.number}?`}
       size="form"
     >
-      <div className="grid w-full gap-5 p-7">
+      <div className="grid w-full gap-5 overlay-body">
         <OverlayHeading>
           <div className="grid gap-1.5">
             <h2 className="text-lg font-semibold tracking-tight">

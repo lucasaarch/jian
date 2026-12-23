@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   activityQuerySchema,
   continuationSchema,
+  effectiveModels,
   GATEWAY_SESSION_CHANNEL,
   type Message,
   type ModelSelection,
@@ -22,6 +23,7 @@ import { assertFound, GatewayError, NoModelAvailable } from '../core/errors.js';
 import { recordEvent } from '../core/events.js';
 import { bindMedia, mediaMarker } from '../media/repository.js';
 import type { ProfileReader } from '../profiles/port.js';
+import { readAgentOverrides } from '../providers/agent-defaults.js';
 import type { ModelFallback } from '../providers/fallback.js';
 import type { ProviderSelection } from '../providers/port.js';
 import { readModelDefaults, writeModelDefaults } from '../providers/repository.js';
@@ -128,7 +130,7 @@ export class Runs {
     sessionId: string,
     activity: 'conversation' | 'channel',
   ): Promise<boolean> {
-    const defaults = await readModelDefaults(this.store.db, nowIso(this.clock));
+    const defaults = await readModelDefaults(this.store.db, nowIso(this.clock), profileId);
     const session = await this.sessions.session(profileId, sessionId).catch(() => undefined);
     const selection = session?.model ?? defaults[activity] ?? defaults.conversation;
 
@@ -384,7 +386,9 @@ export class Runs {
         return inFlight;
       }
 
-      const defaults = await readModelDefaults(tx, nowIso(this.clock));
+      const base = await readModelDefaults(tx, nowIso(this.clock));
+      const overrides = await readAgentOverrides(tx, profileId);
+      const defaults = effectiveModels(base, overrides);
       const candidates = data.model
         ? [data.model]
         : [session.model, defaults[activity] ?? defaults.conversation, automatic];
@@ -424,14 +428,15 @@ export class Runs {
         throw new NoModelAvailable();
       }
 
-      // A model picked here becomes the profile's default, so the panel agrees with what just
-      // ran and the next run does not have to choose again.
-      if (chosen && selection && selectedAutomatically) {
-        await writeModelDefaults(
-          tx,
-          { ...defaults, conversation: selection },
-          new Date(this.clock()),
-        );
+      // Only repair a gateway fallback for an inherited choice. Never copy agent overrides into the gateway.
+      if (
+        chosen &&
+        selection &&
+        selectedAutomatically &&
+        !Object.hasOwn(overrides, 'conversation') &&
+        !Object.hasOwn(overrides, activity)
+      ) {
+        await writeModelDefaults(tx, { ...base, conversation: selection }, new Date(this.clock()));
       }
 
       if ((await countActiveRuns(tx, profileId)) >= ACTIVE_RUN_LIMIT) {
@@ -870,7 +875,7 @@ export class Runs {
     activity: 'conversation' | 'channel',
   ) {
     const profile = waiting.profile;
-    const defaults = await readModelDefaults(tx, nowIso(this.clock));
+    const defaults = await readModelDefaults(tx, nowIso(this.clock), waiting.profileId);
     const candidates = [
       waiting.modelSelection,
       session.model,

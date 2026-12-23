@@ -35,6 +35,7 @@ export const providerCatalog = {
     name: 'xAI',
     env: ['XAI_API_KEY'],
   },
+  replicate: { name: 'Replicate', env: ['REPLICATE_API_TOKEN'] },
   ollama: {
     name: 'Ollama',
     env: [],
@@ -53,15 +54,6 @@ export const XAI_BASE_URL = 'https://api.x.ai/v1';
 
 export type ProviderKind = keyof typeof providerCatalog;
 
-const offeredProviderKinds: ReadonlySet<ProviderKind> = new Set([
-  'anthropic',
-  'openai',
-  'google',
-  'xai',
-  'groq',
-]);
-
-export const isOfferedProvider = (kind: ProviderKind) => offeredProviderKinds.has(kind);
 export const providerKinds = Object.keys(providerCatalog) as ProviderKind[];
 
 export function providerEnvironment(kind: ProviderKind, env: NodeJS.ProcessEnv = process.env) {

@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { credentialSchema } from './security.js';
+import {
+  geminiVoices,
+  speechLanguages,
+  voicesForGroq,
+  XAI_TRANSCRIPTION_MODEL,
+  xaiVoices,
+} from './speech.js';
 
 /**
  * One vocabulary for reasoning effort across providers: it maps onto OpenAI's
@@ -77,6 +84,7 @@ export const providerInputSchema = z.strictObject({
     'anthropic',
     'google',
     'openrouter',
+    'replicate',
     'groq',
     'xai',
     'ollama',
@@ -130,6 +138,10 @@ export const modelSelectionSchema = z.strictObject({
   reasoningEffort: reasoningEffortSchema.optional(),
   /** Faster output at the vendor's premium price, on a model that offers it. */
   fast: z.boolean().optional(),
+  language: z
+    .string()
+    .refine((code) => speechLanguages.includes(code), 'Unsupported spoken language')
+    .optional(),
   voiceName: z.string().trim().min(1).max(40).optional(),
 });
 
@@ -204,6 +216,8 @@ export function supportsProviderRole(
   provider: Pick<ProviderRecord, 'kind' | 'authMode'>,
   role: ModelRole,
 ): boolean {
+  if (provider.kind === 'replicate') return role === 'image';
+  if (provider.kind === 'groq' && role === 'speech') return true;
   if (['image', 'speech'].includes(role))
     return (
       provider.authMode !== 'codex' &&
@@ -212,7 +226,7 @@ export function supportsProviderRole(
   if (['transcription', 'audio'].includes(role))
     return (
       provider.authMode !== 'codex' &&
-      ['openai', 'google', 'groq', 'openai-compatible', 'openrouter'].includes(provider.kind)
+      ['openai', 'google', 'groq', 'xai', 'openai-compatible', 'openrouter'].includes(provider.kind)
     );
   return true;
 }
@@ -224,7 +238,11 @@ export function supportsModelRole(
   role: ModelRole,
 ): boolean {
   if (!supportsProviderRole(provider, role)) return false;
+  if (provider.kind === 'replicate') return model.id === REPLICATE_IMAGE_MODEL;
   const id = model.id.toLowerCase();
+  if (provider.kind === 'xai' && (role === 'audio' || role === 'transcription'))
+    return id === XAI_TRANSCRIPTION_MODEL;
+  if (provider.kind === 'groq' && voicesForGroq(id)) return role === 'speech';
   // OpenRouter says which endpoint serves each model; discovery turns that into modalities:
   // image out is its Image API, audio alone out its speech API, audio alone in its transcriber.
   if (provider.kind === 'openrouter') {
@@ -259,8 +277,11 @@ export function supportsModelRole(
   if (role === 'audio' || role === 'transcription')
     return (
       provider.kind === 'google' &&
-      !/live|native-audio|tts/.test(id) &&
-      (!model.known || model.inputModalities.includes('audio'))
+      id.startsWith('gemini-') &&
+      !/live|native-audio|tts|image|embedding|robotics|computer-use|video|music/.test(id) &&
+      (model.inputModalities.includes('audio') ||
+        !model.known ||
+        /^gemini-(?:[23](?:\.\d+)?-(?:flash|pro)|flash-latest|helium)/.test(id))
     );
   if (role === 'vision')
     return (
@@ -274,4 +295,73 @@ export function supportsModelRole(
     !/transcribe|embedding|tts|live|native-audio/.test(id) &&
     (!model.outputModalities?.length || model.outputModalities.includes('text'))
   );
+}
+
+export const REPLICATE_IMAGE_MODEL = 'black-forest-labs/flux-schnell';
+export const liveVoices = {
+  openai: ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'],
+  google: geminiVoices.map(([name]) => name),
+  xai: xaiVoices,
+} as const;
+export const liveLanguages = [
+  'pt-BR',
+  'pt-PT',
+  'en-US',
+  'en-GB',
+  'es-MX',
+  'es-ES',
+  'fr-FR',
+  'de-DE',
+  'it-IT',
+  'ja-JP',
+  'ko-KR',
+  'hi-IN',
+  'cmn-CN',
+] as const;
+export const liveCallDefaultsSchema = z.union([
+  z.strictObject({ mode: z.enum(['ask', 'off']) }),
+  z
+    .strictObject({
+      mode: z.literal('account'),
+      accountId: z.uuid(),
+      provider: z.enum(['openai', 'google', 'xai']),
+      voiceId: z.string().max(128).optional(),
+      language: z.enum(liveLanguages).optional(),
+    })
+    .refine(
+      (v) => !v.voiceId || (liveVoices[v.provider] as readonly string[]).includes(v.voiceId),
+      'Unknown voice for this provider',
+    ),
+]);
+export type LiveCallDefaults = z.infer<typeof liveCallDefaultsSchema>;
+
+// Missing keys inherit. An explicit null keeps automatic model selection and 'disabled' stays off.
+export const agentOverridesSchema = z.strictObject({
+  conversation: modelSelectionSchema.nullable().optional(),
+  channel: modelSelectionSchema.nullable().optional(),
+  image: modelSelectionSchema.nullable().or(z.literal('disabled')).optional(),
+  audio: modelSelectionSchema.nullable().or(z.literal('disabled')).optional(),
+  speech: modelSelectionSchema.nullable().or(z.literal('disabled')).optional(),
+  search: z.enum(['auto', 'brave', 'tavily']).optional(),
+  live: liveCallDefaultsSchema.optional(),
+});
+export const agentDefaultsPatchSchema = z
+  .strictObject({
+    values: agentOverridesSchema,
+    inherit: z.array(agentOverridesSchema.keyof()).max(7),
+  })
+  .refine(
+    ({ values, inherit }) => inherit.every((key) => !Object.hasOwn(values, key)),
+    'Choose either an override or inheritance for each setting.',
+  );
+export type AgentOverrides = z.infer<typeof agentOverridesSchema>;
+export type AgentDefaultsPatch = z.infer<typeof agentDefaultsPatchSchema>;
+
+export function effectiveModels(
+  base: ModelDefaultsRecord,
+  overrides: AgentOverrides,
+): ModelDefaultsRecord {
+  const { search: _search, live: _live, ...roles } = overrides;
+  const result = { ...base, ...roles };
+  return { ...result, transcription: result.audio === 'disabled' ? null : result.audio };
 }

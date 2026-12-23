@@ -63,6 +63,7 @@ export function agentClient({ profile, profiles = [profile], slices = {}, params
   if (groups) cache.setQueryData(keys.groups, groups);
   if (providers) cache.setQueryData(keys.providers, providers);
   if (providerAccounts) cache.setQueryData(keys.providerAccounts, providerAccounts);
+  if (modelDefaults) cache.setQueryData(keys.agentDefaults(id), {});
   if (modelDefaults) cache.setQueryData(keys.modelDefaults, modelDefaults);
   for (const list of Object.values(providerModels ?? {})) {
     cache.setQueryData(keys.providerModels(list.providerId), list);

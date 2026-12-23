@@ -29,7 +29,7 @@ export function RecallAction({ profileId, runId }: { profileId: string; runId: s
         </button>
       </HoverTip>
       <Overlay open={open} onOpenChange={setOpen} title="Memories in this turn" size="form">
-        <div className="grid gap-3 p-7 text-sm">
+        <div className="grid gap-3 overlay-body text-sm">
           {query.isPending && <p>Loading memories…</p>}
           {query.error && <p role="alert">Could not load memories.</p>}
           {query.data?.length === 0 && <p>These memories are no longer available.</p>}

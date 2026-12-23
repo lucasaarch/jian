@@ -45,7 +45,7 @@ export function ReviewSettings({
           close={() => onOpenChange(false)}
         />
       ) : (
-        <p className="p-7 text-sm text-muted">Loading the review settings…</p>
+        <p className="overlay-body text-sm text-muted">Loading the review settings…</p>
       )}
     </Overlay>
   );
@@ -64,7 +64,7 @@ function SettingsForm({ status, close }: { status: GitHubReviewsStatus; close: (
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-5 p-7">
+    <form onSubmit={submit} className="grid gap-5 overlay-body">
       <OverlayHeading>
         <div className="grid gap-1">
           <h2 className="text-lg font-semibold tracking-tight text-ink">Review settings</h2>

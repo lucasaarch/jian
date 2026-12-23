@@ -1,7 +1,7 @@
 import type { ProviderRecord } from '@jian/contracts';
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Queryable } from '../storage/database.js';
-import { modelDefaults, providers, schedules, sessions } from '../storage/schema.js';
+import { agentDefaults, modelDefaults, providers, schedules, sessions } from '../storage/schema.js';
 import { toProviderRecord } from './repository.js';
 
 /**
@@ -144,6 +144,20 @@ export async function repointChoices(db: Queryable, active: ProviderRecord): Pro
     .update(modelDefaults)
     .set({ providerId: active.id })
     .where(inArray(modelDefaults.providerId, others));
+
+  // An agent overrides a model, not the vendor's active credential. Only rewrite
+  // model choices, leaving missing keys inherited and live call accounts untouched.
+  await db.execute(sql`update ${agentDefaults} set overrides=overrides || (
+    select jsonb_object_agg(entry.key,jsonb_set(entry.value,'{providerId}',to_jsonb(${active.id}::text)))
+    from jsonb_each(overrides) entry
+    where entry.value->>'providerId' in (
+      select id::text from providers where kind=${kind} and coalesce(auth_mode,'api')=${authMode} and id<>${active.id}
+    )
+  ) where exists (
+    select 1 from jsonb_each(overrides) entry
+    join providers p on p.id::text=entry.value->>'providerId'
+    where p.kind=${kind} and coalesce(p.auth_mode,'api')=${authMode} and p.id<>${active.id}
+  )`);
 
   for (const table of [sessions, schedules]) {
     await db.execute(sql`update ${table}

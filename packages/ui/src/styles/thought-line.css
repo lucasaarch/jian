@@ -1,6 +1,7 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: The line's parts are styled per state and do not overlap. */
 @reference "tailwindcss";
 @reference "./themes.css";
+@reference "./kit.css";
 
 /* The Thought Line: what the agent is doing, in one line that breathes while it works and
    settles into how long it took, with the steps folded beneath it. Colors are the runtime
@@ -50,15 +51,7 @@
   .thought-tool-body .code-diff {
     @apply w-full;
   }
-  .thought-tool-body .thought-note[data-detail] {
-    @apply w-fit;
-  }
-  .thought-note {
-    @apply shrink-0 truncate text-xs;
-    color: var(--bad);
-  }
-  /* The underlined outcome opens its complete diagnostic dialog. */
-  .thought-note[data-detail] {
-    @apply cursor-pointer rounded-sm underline decoration-dotted underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ink;
+  .thought-error {
+    @apply glass mb-1 flex w-fit min-w-0 max-w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-xs leading-[1.125rem] text-ink transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent;
   }
 }

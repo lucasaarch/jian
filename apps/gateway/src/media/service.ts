@@ -315,16 +315,24 @@ export class Media {
     });
   }
 
-  private async selection(role: MediaRole): Promise<{ config: ModelConfig; key: string }> {
-    const defaults = await this.providers.modelDefaults();
+  private async selection(
+    role: MediaRole,
+    profileId: string,
+  ): Promise<{
+    config: ModelConfig;
+    key: string;
+    voiceName?: string | undefined;
+    language?: string | undefined;
+  }> {
+    const defaults = await this.providers.modelDefaults(profileId);
     let selected = defaults[role];
-    if (selected === 'disabled') throw new Error(`${role} is disabled under Capabilities`);
+    if (selected === 'disabled') throw new Error(`${role} is disabled under Defaults`);
     if (!selected) {
       const available = (await this.providers.providers()).filter(
         (provider) => !provider.revokedAt,
       );
       const google = available.find((provider) => provider.kind === 'google');
-      if (!google) throw new Error(`Choose a model for ${role} under Capabilities`);
+      if (!google) throw new Error(`Choose a model for ${role} under Defaults`);
       selected = {
         providerId: google.id,
         modelId:
@@ -347,7 +355,7 @@ export class Media {
     // A server the owner runs, such as a local Whisper, may take no key at all.
     if (!key && !(config.providerId && ['ollama', 'openai-compatible'].includes(config.provider)))
       throw new Error('Media provider key is not configured');
-    return { config, key: key ?? '' };
+    return { config, key: key ?? '', voiceName: selected.voiceName, language: selected.language };
   }
 
   private async analyze(
@@ -359,7 +367,7 @@ export class Media {
     account?: MediaMeter,
   ) {
     if (automatic && asset.analysis) return asset.analysis;
-    const { config, key } = await this.selection('audio');
+    const { config, key } = await this.selection('audio', run.profileId);
     const media = inlineMediaSchema.parse({ mimeType: asset.mimeType, data: asset.data });
     let text: string;
     try {
@@ -648,13 +656,21 @@ export class Media {
           'List voices, their characteristics, the default voice and style support for this profile’s configured speech provider. Call before selecting a voice; providers use different names.',
         inputSchema: z.object({}),
         execute: async () => {
-          const { config } = await this.selection('speech');
-          return speechVoices(config, (await this.providers.loadCapabilities(config)).voices);
+          const { config, voiceName, language } = await this.selection('speech', run.profileId);
+          const options = speechVoices(
+            config,
+            (await this.providers.loadCapabilities(config)).voices,
+          );
+          return {
+            ...options,
+            defaultVoice: voiceName ?? options.defaultVoice,
+            ...(language ? { language } : {}),
+          };
         },
       }),
       generate_speech: tool({
         description:
-          'Speak text using the configured speech model and queue the audio for this conversation. Use when the user requests an audio/voice reply. Omit voice to use the provider default, or call list_speech_voices first and choose a returned name. Never guess a voice from another provider. Put tone, accent and pace in instructions; text contains only words to speak.',
+          'Speak text using the configured speech model and queue the audio for this conversation. Use when the user requests an audio/voice reply. Omit voice to use the configured voice, or call list_speech_voices first and choose a returned name. Never guess a voice from another provider. Put tone, accent and pace in instructions; text contains only words to speak.',
         inputSchema: z.object({
           text: z.string().min(1).max(4000),
           voice: z.string().min(1).max(80).optional(),
@@ -707,13 +723,8 @@ export class Media {
       .limit(1);
     // A retry after a crash between storing and sharing finishes the sharing, once.
     if (existing) return this.share(run, existing.id, existing.id, undefined, target);
-    const { config, key } = await this.selection(kind);
-    const speechDefault =
-      kind === 'speech' && voice === undefined
-        ? (await this.providers.modelDefaults()).speech
-        : undefined;
-    const chosenVoice =
-      speechDefault && speechDefault !== 'disabled' ? speechDefault.voiceName : voice;
+    const { config, key, voiceName, language } = await this.selection(kind, run.profileId);
+    const chosenVoice = voice ?? voiceName;
     // OpenRouter's voices are per model, named in its listing: checked here, where it is read.
     const selectedVoice =
       kind === 'speech' && config.provider === 'openrouter'
@@ -738,6 +749,7 @@ export class Media {
         account,
         instructions,
         aspectRatio,
+        language,
       ),
     );
     const media = kind === 'speech' ? await voiceNote(generated, deadline) : generated;

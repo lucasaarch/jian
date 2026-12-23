@@ -26,6 +26,7 @@ export const modelSchema = z
       'anthropic',
       'google',
       'openrouter',
+      'replicate',
       'ollama',
       'openai-compatible',
       'openai-codex',

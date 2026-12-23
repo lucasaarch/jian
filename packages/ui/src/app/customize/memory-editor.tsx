@@ -127,7 +127,7 @@ export function MemoryEditor({
       }}
     >
       <form
-        className="grid gap-4 p-7"
+        className="grid gap-4 overlay-body"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();

@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
+  agentDefaultsPatchSchema,
+  type LiveCallDefaults,
+  liveCallDefaultsSchema,
   type ModelConfig,
   type ModelRole,
   type ModelSelection,
@@ -11,6 +14,7 @@ import {
   providerRecordSchema,
   type Run,
   supportsModelRole,
+  xaiLanguages,
 } from '@jian/contracts';
 import { type Clock, nowIso } from '../core/clock.js';
 import { GatewayError } from '../core/errors.js';
@@ -30,6 +34,7 @@ import {
   successorOf,
   vendorOf,
 } from './accounts.js';
+import { readAgentOverrides, writeAgentOverrides } from './agent-defaults.js';
 import { modelCapabilities } from './capabilities.js';
 import { environmentProvider, GROQ_BASE_URL, providerKinds, XAI_BASE_URL } from './catalog.js';
 import type { ModelCatalog } from './catalog-source.js';
@@ -76,6 +81,7 @@ function sameModelChoice(
     next.modelId === previous.modelId &&
     next.reasoningEffort === previous.reasoningEffort &&
     Boolean(next.fast) === Boolean(previous.fast) &&
+    next.language === previous.language &&
     next.voiceName === previous.voiceName
   );
 }
@@ -301,8 +307,97 @@ export class Providers {
    * The installation's models, shared by every agent. Assembled from one row per role; missing
    * optional roles start disabled, while a saved null keeps the provider-preferred fallback.
    */
-  async modelDefaults() {
-    return readModelDefaults(this.store.db, nowIso(this.clock));
+  async modelDefaults(profileId?: string) {
+    return readModelDefaults(this.store.db, nowIso(this.clock), profileId);
+  }
+
+  async liveCallDefaults(profileId?: string) {
+    if (profileId) {
+      const override = (await this.agentDefaults(profileId)).live;
+      if (override) return override;
+    }
+    const value = await this.vault.read('defaults:live-calls');
+    return liveCallDefaultsSchema.parse(value ? JSON.parse(value) : { mode: 'ask' });
+  }
+
+  async setLiveCallDefaults(input: unknown) {
+    const next = liveCallDefaultsSchema.parse(input);
+    await this.validateLive(next);
+    await this.vault.put('defaults:live-calls', JSON.stringify(next));
+    return next;
+  }
+
+  private async validateLive(next: LiveCallDefaults) {
+    if (next.mode === 'account') {
+      const accounts = [...(await this.accounts()), ...(await this.providers())];
+      if (
+        !accounts.some(
+          (account) =>
+            account.id === next.accountId &&
+            account.kind === next.provider &&
+            !account.revokedAt &&
+            account.authMode !== 'codex',
+        )
+      )
+        throw new GatewayError(409, 'Choose a connected API account for live calls');
+    }
+  }
+
+  private async validateChoice(
+    tx: Queryable,
+    role: ModelRole,
+    selection: ModelSelection,
+    available: ProviderRecord[],
+  ) {
+    if (selection.language && role !== 'speech')
+      throw new GatewayError(409, 'Spoken language is only available for voice replies.');
+    const chosen = await this.selectedModel(selection, tx);
+    const provider = available.find((item) => item.id === selection.providerId);
+    if (
+      selection.language &&
+      provider?.kind === 'xai' &&
+      !xaiLanguages.includes(selection.language)
+    )
+      throw new GatewayError(409, 'Choose a supported xAI speech language.');
+    if (
+      provider &&
+      !supportsModelRole(
+        provider,
+        { id: selection.modelId, ...this.capabilities(chosen.config) },
+        role as ModelRole,
+      )
+    )
+      throw new GatewayError(
+        409,
+        `This model cannot run ${role}; choose a compatible model and credential`,
+      );
+  }
+
+  agentDefaults(profileId: string) {
+    return readAgentOverrides(this.store.db, profileId);
+  }
+
+  async patchAgentDefaults(profileId: string, input: unknown) {
+    const { values, inherit } = agentDefaultsPatchSchema.parse(input);
+    const { live, search, ...models } = values;
+    if (live) await this.validateLive(live);
+    if (Object.keys(models).length) await this.warmCatalog();
+    const available = await this.providers();
+    // Merge only edited keys under the profile lock. A concurrent change to a different
+    // field must survive, and inherited fields must never be materialized as snapshots.
+    return this.store.transaction(profileId, async (tx) => {
+      const current = await readAgentOverrides(tx, profileId);
+      if (search && search !== 'auto' && !(await this.vault.read(`web-search:${search}`, tx)))
+        throw new GatewayError(409, 'Connect this search provider first');
+      for (const [role, choice] of Object.entries(models)) {
+        if (choice && choice !== 'disabled')
+          await this.validateChoice(tx, role as ModelRole, choice, available);
+      }
+      const next = { ...current, ...values };
+      for (const key of inherit) delete next[key];
+      await writeAgentOverrides(tx, profileId, next);
+      return next;
+    });
   }
 
   async setModelDefaults(input: unknown) {
@@ -324,20 +419,7 @@ export class Providers {
       for (const [role, selection] of Object.entries(data)) {
         if (!selection || selection === 'disabled') continue;
         if (sameModelChoice(selection, current[role as ModelRole])) continue;
-        const chosen = await this.selectedModel(selection, tx);
-        const provider = available.find((item) => item.id === selection.providerId);
-        if (
-          provider &&
-          !supportsModelRole(
-            provider,
-            { id: selection.modelId, ...this.capabilities(chosen.config) },
-            role as ModelRole,
-          )
-        )
-          throw new GatewayError(
-            409,
-            `This model cannot run ${role}; choose a compatible model and credential`,
-          );
+        await this.validateChoice(tx, role as ModelRole, selection, available);
       }
 
       const updatedAt = nowIso(this.clock);

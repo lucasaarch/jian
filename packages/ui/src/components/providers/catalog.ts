@@ -25,6 +25,13 @@ export const providers = [
     variables: 'OPENAI_API_KEY',
   },
   {
+    kind: 'openrouter',
+    name: 'OpenRouter',
+    description: 'Models from multiple providers through OpenRouter.',
+    symbol: 'R',
+    variables: 'OPENROUTER_API_KEY',
+  },
+  {
     kind: 'groq',
     name: 'GroqCloud',
     description: 'Fast Whisper transcription for incoming audio, with a free tier.',
@@ -37,6 +44,27 @@ export const providers = [
     description: 'Grok models from xAI.',
     symbol: 'X',
     variables: 'XAI_API_KEY',
+  },
+  {
+    kind: 'replicate',
+    name: 'Replicate',
+    description: 'Generate images with FLUX.1 Schnell.',
+    symbol: 'R',
+    variables: 'REPLICATE_API_TOKEN',
+  },
+  {
+    kind: 'ollama',
+    name: 'Ollama',
+    description: 'An Ollama server reachable from this gateway.',
+    symbol: 'O',
+    variables: '',
+  },
+  {
+    kind: 'openai-compatible',
+    name: 'Custom server',
+    description: 'A server with an OpenAI-compatible API.',
+    symbol: 'S',
+    variables: '',
   },
 ] as const;
 
@@ -62,7 +90,7 @@ export const anthropicCredentials = [
 export const roles = [
   {
     key: 'conversation',
-    label: 'Conversations & channels',
+    label: 'Conversations',
     hint: 'Used by chats, the API, WhatsApp, Telegram and webhooks unless a chat selects its own model.',
     runtime: true,
     tools: true,
@@ -77,7 +105,7 @@ export const roles = [
   {
     key: 'image',
     label: 'Image generation',
-    hint: 'Generates images with an OpenAI API key, Gemini or xAI. Requires a selected model.',
+    hint: 'Generates images with a supported provider, including Replicate.',
     runtime: true,
     tools: false,
   },

@@ -48,7 +48,7 @@ const pages: { id: string; title: string; keywords: string[]; icon: ReactNode }[
   },
   {
     id: 'models',
-    title: 'Capabilities',
+    title: 'Defaults',
     keywords: ['model', 'effort', 'default'],
     icon: <Cpu size={15} />,
   },

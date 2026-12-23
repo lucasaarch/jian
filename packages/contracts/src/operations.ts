@@ -130,7 +130,10 @@ import {
 } from './profile.js';
 import { projectInputSchema, projectSchema } from './projects.js';
 import {
+  agentDefaultsPatchSchema,
+  agentOverridesSchema,
   codexLoginSchema,
+  liveCallDefaultsSchema,
   modelDefaultsInputSchema,
   modelDefaultsRecordSchema,
   modelSelectionSchema,
@@ -235,7 +238,7 @@ import {
   updateStatusSchema,
   updateWebhookInputSchema,
 } from './updates.js';
-import { webSearchInputSchema, webSearchStatusSchema } from './web.js';
+import { webSearchInputSchema, webSearchProviderSchema, webSearchStatusSchema } from './web.js';
 import { conversationSubagentSchema } from './work.js';
 import {
   sessionWorktreeSchema,
@@ -931,6 +934,29 @@ export const operations: Operation[] = [
   },
   {
     method: 'GET',
+    path: '/v1/live-call-defaults',
+    operationId: 'getLiveCallDefaults',
+    access: 'admin',
+    response: liveCallDefaultsSchema,
+  },
+  {
+    method: 'PUT',
+    path: '/v1/live-call-defaults',
+    operationId: 'setLiveCallDefaults',
+    access: 'admin',
+    body: liveCallDefaultsSchema,
+    response: liveCallDefaultsSchema,
+  },
+  {
+    method: 'PATCH',
+    path: '/v1/web-search',
+    operationId: 'chooseWebSearch',
+    access: 'admin',
+    body: z.strictObject({ provider: webSearchProviderSchema.or(z.literal('auto')) }),
+    response: webSearchStatusSchema,
+  },
+  {
+    method: 'GET',
     path: '/v1/web-search',
     operationId: 'getWebSearch',
     access: 'admin',
@@ -948,6 +974,7 @@ export const operations: Operation[] = [
     method: 'DELETE',
     path: '/v1/web-search',
     operationId: 'removeWebSearch',
+    query: z.strictObject({ provider: webSearchProviderSchema.optional() }),
     access: 'admin',
     response: webSearchStatusSchema,
   },
@@ -1046,6 +1073,23 @@ export const operations: Operation[] = [
     operationId: 'revokeProvider',
     access: 'admin',
     response: providerRecordSchema,
+  },
+  {
+    method: 'GET',
+    path: '/v1/profiles/:profileId/defaults',
+    params: z.strictObject({ profileId: z.uuid() }),
+    operationId: 'getAgentDefaults',
+    access: 'admin',
+    response: agentOverridesSchema,
+  },
+  {
+    method: 'PATCH',
+    path: '/v1/profiles/:profileId/defaults',
+    params: z.strictObject({ profileId: z.uuid() }),
+    operationId: 'patchAgentDefaults',
+    access: 'admin',
+    body: agentDefaultsPatchSchema,
+    response: agentOverridesSchema,
   },
   {
     method: 'GET',

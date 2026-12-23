@@ -127,7 +127,8 @@ export function Overlay({
         : size === 'presentation'
           ? 'bg-black'
           : 'bg-black/25 backdrop-blur-[3px]';
-  const inset = centered ? 'px-7' : 'px-4';
+  const headerSpacing = centered ? 'overlay-inset pt-5 pb-3' : 'px-4 py-3';
+  const footerSpacing = centered ? 'overlay-inset pt-4 pb-5' : 'px-4 py-3';
   const page = useScrollGutter(!!footer && scroll);
 
   return (
@@ -165,10 +166,10 @@ export function Overlay({
             <ActionsSlot.Provider value={footer}>
               <header
                 data-overlay-header
-                className={`group/heading flex shrink-0 items-start gap-3 py-3 ${inset} ${size === 'media' ? 'pt-[calc(var(--title-bar,0px)+0.75rem)]' : ''}`}
+                className={`group/heading flex shrink-0 items-start gap-3 ${headerSpacing} ${size === 'media' ? 'pt-[calc(var(--title-bar,0px)+0.75rem)]' : ''}`}
               >
                 <div className="min-w-0 flex-1 self-center">
-                  <Dialog.Title className="text-lg font-semibold tracking-tight group-has-[[data-overlay-heading]:not(:empty)]/heading:sr-only">
+                  <Dialog.Title className="text-lg font-semibold tracking-tight wrap-anywhere group-has-[[data-overlay-heading]:not(:empty)]/heading:sr-only">
                     {title}
                   </Dialog.Title>
                   <div ref={setHeading} data-overlay-heading />
@@ -189,7 +190,7 @@ export function Overlay({
               <footer
                 ref={setFooter}
                 data-overlay-footer
-                className={`flex shrink-0 flex-wrap items-center justify-end gap-2 py-3 empty:hidden ${inset}`}
+                className={`flex shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden ${footerSpacing}`}
               />
             </ActionsSlot.Provider>
           </HeadingSlot.Provider>

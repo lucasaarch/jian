@@ -1,5 +1,6 @@
 import type {
   AgentCallOrigin,
+  AgentOverrides,
   ContextPolicy,
   GroupTurn,
   Identity,
@@ -89,6 +90,7 @@ export const providerKind = pgEnum('provider_kind', [
   'anthropic',
   'google',
   'openrouter',
+  'replicate',
   'groq',
   'xai',
   'ollama',
@@ -432,6 +434,13 @@ export const xConnectStates = pgTable('x_connect_states', {
  * The installation's models, one row per role so a role added later needs no column. Every
  * agent runs on these; a conversation may choose its own over them.
  */
+export const agentDefaults = pgTable('agent_defaults', {
+  profileId: uuid('profile_id')
+    .primaryKey()
+    .references(() => profiles.id, { onDelete: 'cascade' }),
+  overrides: jsonb('overrides').$type<AgentOverrides>().notNull(),
+});
+
 export const modelDefaults = pgTable('model_defaults', {
   role: text('role').primaryKey(),
   // Null on both means the role is configured as empty, which is not the same as unset.
@@ -439,6 +448,7 @@ export const modelDefaults = pgTable('model_defaults', {
   modelId: text('model_id'),
   reasoningEffort: text('reasoning_effort').$type<ReasoningEffort>(),
   voiceName: text('voice_name'),
+  language: text('spoken_language'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

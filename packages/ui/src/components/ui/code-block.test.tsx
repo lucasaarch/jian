@@ -15,7 +15,9 @@ it('draws a fenced block as code: its language, numbered lines and colours', () 
 
   expect(element.querySelector('.code-block-head')?.textContent).toContain('python');
   const lines = [...element.querySelectorAll('.code-block-line')];
-  expect(lines.map((line) => line.getAttribute('data-line'))).toEqual(['1', '2']);
+  const numbers = [...element.querySelectorAll('.code-block-body .code-diff-number')];
+  expect(numbers.map((line) => line.getAttribute('data-line'))).toEqual(['1', '2']);
+  expect(element.querySelector('.code-block-language svg')).not.toBeNull();
   // The numbers are drawn beside the code, never part of it.
   expect(lines[1]?.textContent).toBe('    raise ValueError()\n');
   expect(element.querySelector('.code-block .hljs-keyword')?.textContent).toBe('if');

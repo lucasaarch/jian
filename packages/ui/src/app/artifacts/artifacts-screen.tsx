@@ -344,7 +344,7 @@ export function Library() {
       </PageBody>
       {target?.available && dialogs}
       <Overlay open={adding} onOpenChange={add} size="form" title="Choose a gateway">
-        <div className="grid gap-2 p-7">
+        <div className="grid gap-2 overlay-body">
           {sources
             .filter((s) => s.available)
             .map((s) => (
@@ -373,7 +373,7 @@ export function Library() {
         }}
         title={sharing ? 'Open with agent' : prompt ? 'Choose an agent' : 'New artifact'}
       >
-        <div className="grid gap-4 p-7">
+        <div className="grid gap-4 overlay-body">
           {create && !prompt ? (
             <ArtifactStarters onStart={pick} />
           ) : (

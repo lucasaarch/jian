@@ -144,6 +144,7 @@ it('keeps a failed step in the trace with what went wrong', () => {
   const step = element.querySelector('.thought-trace li');
   expect(step?.getAttribute('data-status')).toBe('failed');
   expect(step?.textContent).toContain('Failed: 404');
+  expect(step?.querySelector('button')).toBeNull();
 });
 
 it('opens full highlighted error details on click instead of exposing a hover tooltip', async () => {
@@ -168,11 +169,18 @@ it('opens full highlighted error details on click instead of exposing a hover to
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
   act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
   toggle(element.querySelector<HTMLDivElement>('.thought-tool'), true);
-  await act(async () => element.querySelector<HTMLButtonElement>('button.thought-note')?.click());
+  const trigger = element.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+  expect(trigger?.textContent).toContain('The tool could not read the attachment.');
+  expect(trigger?.textContent).not.toContain('Final detail.');
+  expect(element.textContent).not.toContain('No result content');
+  await act(async () => trigger?.click());
   const dialog = document.querySelector('[role="dialog"]');
-  expect(dialog?.textContent).toContain(message);
-  expect(dialog?.textContent).toContain('Final detail.');
+  expect(dialog?.querySelector('header')?.textContent).toBe('Tool error: Looking at an attachment');
+  expect(dialog?.querySelector('code')?.textContent).toContain(message);
+  expect(dialog?.textContent?.split(message)).toHaveLength(2);
   expect(dialog?.querySelector('.hljs-string')).not.toBeNull();
+  expect(dialog?.querySelector('.code-block-language')?.textContent).toContain('json');
+  expect(dialog?.querySelector('[role="switch"]')).toBeNull();
   await act(async () =>
     [...(dialog?.querySelectorAll('button') ?? [])]
       .find((button) => button.textContent === 'OK')
@@ -225,4 +233,37 @@ it('renders search sources as links in the result instead of the raw payload', (
   expect(link?.getAttribute('href')).toBe('https://example.test/notes');
   expect(link?.textContent).toBe('Release notes');
   expect(element.querySelector('.activity-result')).toBeNull();
+});
+
+it('flags mixed groups and keeps partial output alongside the error', () => {
+  const detail = 'Edit 3 changes nothing\nDiagnostic trace';
+  act(() =>
+    root.render(
+      <ThoughtLine
+        working={false}
+        steps={[
+          {
+            key: '1',
+            name: 'edit_file',
+            text: 'Editing files',
+            status: 'failed',
+            note: 'Failed',
+            detail,
+            output: { text: 'Checked 3 edits' },
+          },
+          { key: '2', name: 'edit_file', text: 'Edited files', status: 'done' },
+          { key: '3', name: 'edit_file', text: 'Edited files', status: 'done' },
+        ]}
+      />,
+    ),
+  );
+  act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
+  const group = element.querySelector<HTMLButtonElement>('.thought-trace button');
+  expect(group?.textContent).toContain('1 failed');
+  act(() => group?.click());
+  toggle(element.querySelector<HTMLDivElement>('.thought-tool'), true);
+  expect(element.querySelector('[aria-haspopup="dialog"]')?.textContent).toBe(
+    'Edit 3 changes nothing',
+  );
+  expect(element.querySelector('.activity-result')?.textContent).toBe('Checked 3 edits');
 });

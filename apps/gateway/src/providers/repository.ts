@@ -1,4 +1,5 @@
 import {
+  effectiveModels,
   type ModelDefaultsRecord,
   type ModelRole,
   type ModelSelection,
@@ -11,6 +12,7 @@ import {
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Queryable } from '../storage/database.js';
 import { modelDefaults, providers } from '../storage/schema.js';
+import { readAgentOverrides } from './agent-defaults.js';
 
 type Row = typeof providers.$inferSelect;
 // An older gateway reads this as a selected but unavailable provider, failing closed on rollback.
@@ -134,6 +136,7 @@ export async function markProviderRevoked(db: Queryable, id: string, at: Date): 
 export async function readModelDefaults(
   db: Queryable,
   fallbackUpdatedAt: string,
+  profileId?: string,
 ): Promise<ModelDefaultsRecord> {
   const rows = await db.select().from(modelDefaults);
   const supportedRows = rows.filter((row) =>
@@ -157,6 +160,7 @@ export async function readModelDefaults(
                 providerId: row.providerId,
                 modelId: row.modelId,
                 ...(row.reasoningEffort ? { reasoningEffort: row.reasoningEffort } : {}),
+                ...(row.language ? { language: row.language } : {}),
                 ...(row.voiceName ? { voiceName: row.voiceName } : {}),
               }
             : null;
@@ -175,10 +179,11 @@ export async function readModelDefaults(
     null,
   );
 
-  return modelDefaultsRecordSchema.parse({
+  const base = modelDefaultsRecordSchema.parse({
     ...selections,
     updatedAt: latest ? latest.toISOString() : fallbackUpdatedAt,
   });
+  return profileId ? effectiveModels(base, await readAgentOverrides(db, profileId)) : base;
 }
 
 /** Every current role keeps a row; unknown legacy roles remain untouched for safe rollback. */
@@ -199,6 +204,10 @@ export async function writeModelDefaults(
       modelId: selection === 'disabled' ? 'disabled' : (selection?.modelId ?? null),
       reasoningEffort:
         selection && selection !== 'disabled' ? (selection.reasoningEffort ?? null) : null,
+      language:
+        role === 'speech' && selection && selection !== 'disabled'
+          ? (selection.language ?? null)
+          : null,
       voiceName: selection && selection !== 'disabled' ? (selection.voiceName ?? null) : null,
       updatedAt: at,
     };

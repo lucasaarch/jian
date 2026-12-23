@@ -36,7 +36,7 @@ export function UpdateSheet({
   return (
     <Overlay open={open} onOpenChange={onOpenChange} title="Software update" size="form">
       <Measured>
-        <div className="grid gap-5 p-7">
+        <div className="grid gap-5 overlay-body">
           <OverlayHeading>
             <div className="flex items-start gap-4" aria-live="polite">
               <UpdateEmblem update={update} />

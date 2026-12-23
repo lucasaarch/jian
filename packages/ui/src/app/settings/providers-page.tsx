@@ -66,10 +66,10 @@ const anthropicAs = (credential: Credential, other: boolean): AnthropicAs =>
 export function ProvidersWaiting() {
   return (
     <SettingsPageSkeleton label="Loading providers…">
-      <SettingsGroup title="Models" note="Every agent can use them">
-        <SettingsRowsSkeleton count={providers.length + 2} />
+      <SettingsGroup title="AI Providers">
+        <SettingsRowsSkeleton count={providers.length - 1} />
       </SettingsGroup>
-      <SettingsGroup title="Services" note="For every agent">
+      <SettingsGroup title="Custom Providers">
         <SettingsRowsSkeleton count={2} from={3} />
       </SettingsGroup>
     </SettingsPageSkeleton>
@@ -118,7 +118,9 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
     setOpen('entry' in next ? 'provider' : 'codex');
   };
 
-  const rows = providers.map((item) => {
+  const isServer = (item: ProviderEntry) =>
+    item.kind === 'ollama' || item.kind === 'openai-compatible';
+  const row = (item: ProviderEntry) => {
     const { configured } = connectionOf(connected, item.kind);
     const stale = configured ? Boolean(staleLine(lists[configured.id])) : false;
     const state = configured ? (stale ? 'unreachable' : 'connected') : undefined;
@@ -162,7 +164,8 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
         )}
       </Fragment>
     );
-  });
+  };
+  const rows = providers.filter((item) => !isServer(item) && item.kind !== 'replicate').map(row);
 
   return (
     <>
@@ -171,8 +174,16 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
           {rows}
         </div>
       ) : (
-        <SettingsGroup title="Models" note="Every agent can use them">
-          {rows}
+        <SettingsGroup title="AI Providers">{rows}</SettingsGroup>
+      )}
+      {!tiles && (
+        <SettingsGroup title="Custom Providers">
+          {providers.filter(isServer).map(row)}
+        </SettingsGroup>
+      )}
+      {!tiles && (
+        <SettingsGroup title="Image Generation">
+          {providers.filter((item) => item.kind === 'replicate').map(row)}
         </SettingsGroup>
       )}
       <ProviderDialog

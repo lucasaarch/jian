@@ -941,6 +941,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/live-call-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["getLiveCallDefaults"];
+        /** @description Required permission: admin. */
+        put: operations["setLiveCallDefaults"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/web-search": {
         parameters: {
             query?: never;
@@ -957,7 +975,8 @@ export interface paths {
         delete: operations["removeWebSearch"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Required permission: admin. */
+        patch: operations["chooseWebSearch"];
         trace?: never;
     };
     "/v1/decisions": {
@@ -1083,6 +1102,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/{profileId}/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Required permission: admin. */
+        get: operations["getAgentDefaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Required permission: admin. */
+        patch: operations["patchAgentDefaults"];
         trace?: never;
     };
     "/v1/model-defaults": {
@@ -3877,6 +3914,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         dailyTokens: number | null;
@@ -3985,6 +4023,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | null;
                     dailyTokens: number | null;
@@ -4006,6 +4045,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         dailyTokens: number | null;
@@ -10116,6 +10156,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         progress?: {
@@ -11476,6 +11517,251 @@ export interface operations {
             };
         };
     };
+    getLiveCallDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        mode: "ask" | "off";
+                    } | {
+                        /** @constant */
+                        mode: "account";
+                        /** Format: uuid */
+                        accountId: string;
+                        /** @enum {string} */
+                        provider: "openai" | "google" | "xai";
+                        voiceId?: string;
+                        /** @enum {string} */
+                        language?: "pt-BR" | "pt-PT" | "en-US" | "en-GB" | "es-MX" | "es-ES" | "fr-FR" | "de-DE" | "it-IT" | "ja-JP" | "ko-KR" | "hi-IN" | "cmn-CN";
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setLiveCallDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    mode: "ask" | "off";
+                } | {
+                    /** @constant */
+                    mode: "account";
+                    /** Format: uuid */
+                    accountId: string;
+                    /** @enum {string} */
+                    provider: "openai" | "google" | "xai";
+                    voiceId?: string;
+                    /** @enum {string} */
+                    language?: "pt-BR" | "pt-PT" | "en-US" | "en-GB" | "es-MX" | "es-ES" | "fr-FR" | "de-DE" | "it-IT" | "ja-JP" | "ko-KR" | "hi-IN" | "cmn-CN";
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        mode: "ask" | "off";
+                    } | {
+                        /** @constant */
+                        mode: "account";
+                        /** Format: uuid */
+                        accountId: string;
+                        /** @enum {string} */
+                        provider: "openai" | "google" | "xai";
+                        voiceId?: string;
+                        /** @enum {string} */
+                        language?: "pt-BR" | "pt-PT" | "en-US" | "en-GB" | "es-MX" | "es-ES" | "fr-FR" | "de-DE" | "it-IT" | "ja-JP" | "ko-KR" | "hi-IN" | "cmn-CN";
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getWebSearch: {
         parameters: {
             query?: never;
@@ -11493,8 +11779,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        provider: "tavily";
+                        provider: "tavily" | "brave";
+                        automatic?: boolean;
                         configured: boolean;
+                        connected?: ("tavily" | "brave")[];
                         /** Format: date-time */
                         updatedAt?: string;
                     };
@@ -11594,7 +11882,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    provider: "tavily";
+                    provider: "tavily" | "brave";
                     apiKey: string;
                 };
             };
@@ -11608,8 +11896,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        provider: "tavily";
+                        provider: "tavily" | "brave";
+                        automatic?: boolean;
                         configured: boolean;
+                        connected?: ("tavily" | "brave")[];
                         /** Format: date-time */
                         updatedAt?: string;
                     };
@@ -11700,7 +11990,9 @@ export interface operations {
     };
     removeWebSearch: {
         parameters: {
-            query?: never;
+            query?: {
+                provider?: "tavily" | "brave";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11715,8 +12007,125 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        provider: "tavily";
+                        provider: "tavily" | "brave";
+                        automatic?: boolean;
                         configured: boolean;
+                        connected?: ("tavily" | "brave")[];
+                        /** Format: date-time */
+                        updatedAt?: string;
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    chooseWebSearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    provider: ("tavily" | "brave") | "auto";
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        provider: "tavily" | "brave";
+                        automatic?: boolean;
+                        configured: boolean;
+                        connected?: ("tavily" | "brave")[];
                         /** Format: date-time */
                         updatedAt?: string;
                     };
@@ -12570,7 +12979,7 @@ export interface operations {
                     "application/json": {
                         name: string;
                         /** @enum {string} */
-                        kind: "openai" | "anthropic" | "google" | "openrouter" | "groq" | "xai" | "ollama" | "openai-compatible";
+                        kind: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "groq" | "xai" | "ollama" | "openai-compatible";
                         /** @enum {string} */
                         credential?: "key" | "subscription";
                         /** Format: uri */
@@ -12684,7 +13093,7 @@ export interface operations {
                 "application/json": {
                     name: string;
                     /** @enum {string} */
-                    kind: "openai" | "anthropic" | "google" | "openrouter" | "groq" | "xai" | "ollama" | "openai-compatible";
+                    kind: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "groq" | "xai" | "ollama" | "openai-compatible";
                     secret?: string;
                     /** @enum {string} */
                     credential?: "key" | "subscription";
@@ -12704,7 +13113,7 @@ export interface operations {
                     "application/json": {
                         name: string;
                         /** @enum {string} */
-                        kind: "openai" | "anthropic" | "google" | "openrouter" | "groq" | "xai" | "ollama" | "openai-compatible";
+                        kind: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "groq" | "xai" | "ollama" | "openai-compatible";
                         /** @enum {string} */
                         credential?: "key" | "subscription";
                         /** Format: uri */
@@ -12824,7 +13233,7 @@ export interface operations {
                     "application/json": {
                         name: string;
                         /** @enum {string} */
-                        kind: "openai" | "anthropic" | "google" | "openrouter" | "groq" | "xai" | "ollama" | "openai-compatible";
+                        kind: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "groq" | "xai" | "ollama" | "openai-compatible";
                         /** @enum {string} */
                         credential?: "key" | "subscription";
                         /** Format: uri */
@@ -12946,7 +13355,7 @@ export interface operations {
                     "application/json": {
                         name: string;
                         /** @enum {string} */
-                        kind: "openai" | "anthropic" | "google" | "openrouter" | "groq" | "xai" | "ollama" | "openai-compatible";
+                        kind: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "groq" | "xai" | "ollama" | "openai-compatible";
                         /** @enum {string} */
                         credential?: "key" | "subscription";
                         /** Format: uri */
@@ -13074,7 +13483,7 @@ export interface operations {
                     "application/json": {
                         name: string;
                         /** @enum {string} */
-                        kind: "openai" | "anthropic" | "google" | "openrouter" | "groq" | "xai" | "ollama" | "openai-compatible";
+                        kind: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "groq" | "xai" | "ollama" | "openai-compatible";
                         /** @enum {string} */
                         credential?: "key" | "subscription";
                         /** Format: uri */
@@ -13196,7 +13605,7 @@ export interface operations {
                     "application/json": {
                         name: string;
                         /** @enum {string} */
-                        kind: "openai" | "anthropic" | "google" | "openrouter" | "groq" | "xai" | "ollama" | "openai-compatible";
+                        kind: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "groq" | "xai" | "ollama" | "openai-compatible";
                         /** @enum {string} */
                         credential?: "key" | "subscription";
                         /** Format: uri */
@@ -13421,6 +13830,420 @@ export interface operations {
             };
         };
     };
+    getAgentDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversation?: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
+                        channel?: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
+                        image?: ({
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null) | "disabled";
+                        audio?: ({
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null) | "disabled";
+                        speech?: ({
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null) | "disabled";
+                        /** @enum {string} */
+                        search?: "auto" | "brave" | "tavily";
+                        live?: {
+                            /** @enum {string} */
+                            mode: "ask" | "off";
+                        } | {
+                            /** @constant */
+                            mode: "account";
+                            /** Format: uuid */
+                            accountId: string;
+                            /** @enum {string} */
+                            provider: "openai" | "google" | "xai";
+                            voiceId?: string;
+                            /** @enum {string} */
+                            language?: "pt-BR" | "pt-PT" | "en-US" | "en-GB" | "es-MX" | "es-ES" | "fr-FR" | "de-DE" | "it-IT" | "ja-JP" | "ko-KR" | "hi-IN" | "cmn-CN";
+                        };
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchAgentDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    values: {
+                        conversation?: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
+                        channel?: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
+                        image?: ({
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null) | "disabled";
+                        audio?: ({
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null) | "disabled";
+                        speech?: ({
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null) | "disabled";
+                        /** @enum {string} */
+                        search?: "auto" | "brave" | "tavily";
+                        live?: {
+                            /** @enum {string} */
+                            mode: "ask" | "off";
+                        } | {
+                            /** @constant */
+                            mode: "account";
+                            /** Format: uuid */
+                            accountId: string;
+                            /** @enum {string} */
+                            provider: "openai" | "google" | "xai";
+                            voiceId?: string;
+                            /** @enum {string} */
+                            language?: "pt-BR" | "pt-PT" | "en-US" | "en-GB" | "es-MX" | "es-ES" | "fr-FR" | "de-DE" | "it-IT" | "ja-JP" | "ko-KR" | "hi-IN" | "cmn-CN";
+                        };
+                    };
+                    inherit: ("conversation" | "channel" | "image" | "audio" | "speech" | "search" | "live")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversation?: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
+                        channel?: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
+                        image?: ({
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null) | "disabled";
+                        audio?: ({
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null) | "disabled";
+                        speech?: ({
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null) | "disabled";
+                        /** @enum {string} */
+                        search?: "auto" | "brave" | "tavily";
+                        live?: {
+                            /** @enum {string} */
+                            mode: "ask" | "off";
+                        } | {
+                            /** @constant */
+                            mode: "account";
+                            /** Format: uuid */
+                            accountId: string;
+                            /** @enum {string} */
+                            provider: "openai" | "google" | "xai";
+                            voiceId?: string;
+                            /** @enum {string} */
+                            language?: "pt-BR" | "pt-PT" | "en-US" | "en-GB" | "es-MX" | "es-ES" | "fr-FR" | "de-DE" | "it-IT" | "ja-JP" | "ko-KR" | "hi-IN" | "cmn-CN";
+                        };
+                    };
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getModelDefaults: {
         parameters: {
             query?: never;
@@ -13445,6 +14268,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         /** @default null */
@@ -13455,6 +14279,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         /**
@@ -13468,6 +14293,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         /** @default disabled */
@@ -13478,6 +14304,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | "disabled") | null;
                         /**
@@ -13491,6 +14318,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | "disabled") | null;
                         /** @default disabled */
@@ -13501,6 +14329,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | "disabled") | null;
                         /** @default disabled */
@@ -13511,6 +14340,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | "disabled") | null;
                         /**
@@ -13524,6 +14354,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         /** Format: date-time */
@@ -13632,6 +14463,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | null;
                     /** @default null */
@@ -13642,6 +14474,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | null;
                     /**
@@ -13655,6 +14488,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | null;
                     /** @default disabled */
@@ -13665,6 +14499,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | "disabled") | null;
                     /**
@@ -13678,6 +14513,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | "disabled") | null;
                     /** @default disabled */
@@ -13688,6 +14524,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | "disabled") | null;
                     /** @default disabled */
@@ -13698,6 +14535,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | "disabled") | null;
                     /**
@@ -13711,6 +14549,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | null;
                 };
@@ -13732,6 +14571,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         /** @default null */
@@ -13742,6 +14582,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         /**
@@ -13755,6 +14596,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         /** @default disabled */
@@ -13765,6 +14607,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | "disabled") | null;
                         /**
@@ -13778,6 +14621,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | "disabled") | null;
                         /** @default disabled */
@@ -13788,6 +14632,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | "disabled") | null;
                         /** @default disabled */
@@ -13798,6 +14643,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | "disabled") | null;
                         /**
@@ -13811,6 +14657,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         } | null;
                         /** Format: date-time */
@@ -14194,7 +15041,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -14214,6 +15061,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -14487,7 +15335,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -14507,6 +15355,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -14779,7 +15628,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -14799,6 +15648,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -22838,7 +23688,7 @@ export interface operations {
                          */
                         model: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -23008,7 +23858,7 @@ export interface operations {
                      */
                     model?: {
                         /** @enum {string} */
-                        provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                        provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                         modelId: string;
                         apiKeyEnv?: string;
                         /** Format: uuid */
@@ -23086,7 +23936,7 @@ export interface operations {
                          */
                         model: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -23264,7 +24114,7 @@ export interface operations {
                          */
                         model: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -23535,7 +24385,7 @@ export interface operations {
                     avatar?: string | null;
                     model?: {
                         /** @enum {string} */
-                        provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                        provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                         modelId: string;
                         apiKeyEnv?: string;
                         /** Format: uuid */
@@ -23596,7 +24446,7 @@ export interface operations {
                          */
                         model: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -23886,7 +24736,7 @@ export interface operations {
                              */
                             model: {
                                 /** @enum {string} */
-                                provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                                provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                                 modelId: string;
                                 apiKeyEnv?: string;
                                 /** Format: uuid */
@@ -24192,6 +25042,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -24363,6 +25214,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -24771,6 +25623,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -24940,6 +25793,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -25103,6 +25957,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -25260,6 +26115,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -25417,6 +26273,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -25580,6 +26437,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -25707,6 +26565,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | null;
                 };
@@ -25751,6 +26610,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -25915,6 +26775,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -26401,6 +27262,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -26695,7 +27557,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -26715,6 +27577,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -27329,7 +28192,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -27349,6 +28212,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -27625,7 +28489,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -27645,6 +28509,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -27911,7 +28776,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -27931,6 +28796,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -28293,6 +29159,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         /**
@@ -28688,6 +29555,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     };
                 };
@@ -28749,7 +29617,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -28769,6 +29637,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -34601,6 +35470,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         at?: string;
@@ -34725,6 +35595,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | null;
                     /** Format: date-time */
@@ -34759,6 +35630,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         at?: string;
@@ -34894,6 +35766,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         at?: string;
@@ -35019,6 +35892,7 @@ export interface operations {
                         /** @enum {string} */
                         reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                         fast?: boolean;
+                        language?: string;
                         voiceName?: string;
                     } | null;
                     /** Format: date-time */
@@ -35052,6 +35926,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         at?: string;
@@ -35679,7 +36554,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -35699,6 +36574,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -39220,7 +40096,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -39240,6 +40116,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -39505,7 +40382,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -39525,6 +40402,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {
@@ -39790,7 +40668,7 @@ export interface operations {
                         continuationOf?: string;
                         model?: {
                             /** @enum {string} */
-                            provider: "openai" | "anthropic" | "google" | "openrouter" | "ollama" | "openai-compatible" | "openai-codex";
+                            provider: "openai" | "anthropic" | "google" | "openrouter" | "replicate" | "ollama" | "openai-compatible" | "openai-codex";
                             modelId: string;
                             apiKeyEnv?: string;
                             /** Format: uuid */
@@ -39810,6 +40688,7 @@ export interface operations {
                             /** @enum {string} */
                             reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
                             fast?: boolean;
+                            language?: string;
                             voiceName?: string;
                         };
                         contextPolicy?: {

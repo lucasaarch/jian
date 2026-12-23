@@ -79,7 +79,7 @@ export function AgentsWorking() {
               <Menu.Item
                 key={chat.sessionId}
                 onClick={() => open(chat)}
-                className="flex h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 outline-none select-none data-highlighted:bg-glass-press"
+                className="flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2.5 outline-none select-none data-highlighted:bg-glass-press"
               >
                 <Pulse tone={chat.waiting ? 'warn' : 'live'} />
                 <span className="min-w-0 flex-1 truncate">{chat.name}</span>

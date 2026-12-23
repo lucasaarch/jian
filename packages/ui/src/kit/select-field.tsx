@@ -25,10 +25,11 @@ const CHIPS_SHOWN = 2;
 // the overlay the form is drawn in.
 const positioner = 'z-[60]';
 const popup =
-  'glass grid max-h-[min(20rem,var(--available-height))] origin-(--transform-origin) overflow-hidden rounded-xl text-[13px] text-ink outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0';
-const list = 'scroll-inset grid min-h-0 content-start gap-px overflow-y-auto p-1 outline-none';
+  'glass-popup grid max-h-[min(20rem,var(--available-height))] origin-(--transform-origin) overflow-hidden text-[13px] text-ink outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0';
+const list =
+  'scroll-inset grid min-h-0 content-start gap-px overflow-x-hidden overflow-y-auto p-1 outline-none';
 const item =
-  'flex h-9 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 outline-none select-none data-disabled:opacity-45 data-highlighted:bg-glass-press';
+  'flex h-9 min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 outline-none select-none data-disabled:opacity-45 data-highlighted:bg-glass-press';
 const trigger = `${control} flex h-10 min-w-0 items-center gap-2.5 text-left data-popup-open:border-ink/25 data-popup-open:bg-glass-press`;
 /** The small outline button's look, as `Action tone="outline" size="small"` draws it. */
 const buttonTrigger =
@@ -131,7 +132,7 @@ function Choice({
           {shown}
         </Combobox.Trigger>
         <Combobox.Portal>
-          <Combobox.Positioner side="bottom" align="start" sideOffset={6} className={positioned}>
+          <Combobox.Positioner side="bottom" align="end" sideOffset={6} className={positioned}>
             <Combobox.Popup aria-label={label} className={`${popup} grid-rows-[auto_1fr]`}>
               <div className="flex h-10 items-center gap-2 border-b border-glass-edge px-3 text-muted">
                 <Search size={14} aria-hidden="true" />
@@ -162,7 +163,7 @@ function Choice({
       <Select.Portal>
         <Select.Positioner
           side="bottom"
-          align="start"
+          align="end"
           sideOffset={6}
           alignItemWithTrigger={false}
           className={positioned}
@@ -193,6 +194,7 @@ function Choice({
 export function SelectField({
   label,
   hint,
+  description,
   value,
   options,
   onValueChange,
@@ -202,6 +204,7 @@ export function SelectField({
 }: {
   label: string;
   hint?: string;
+  description?: string;
   value: string;
   options: FieldOption[];
   onValueChange: (value: string) => void;
@@ -215,6 +218,11 @@ export function SelectField({
 
   return (
     <Labelled label={label} {...(hint ? { hint } : {})} id={id}>
+      {description && (
+        <p id={`${id}-description`} className="text-sm text-muted">
+          {description}
+        </p>
+      )}
       <Choice
         label={label}
         value={value}
@@ -225,7 +233,11 @@ export function SelectField({
         triggerClass={trigger}
         width="w-(--anchor-width)"
         shown={<Shown placeholder={placeholder} {...(chosen ? { option: chosen } : {})} />}
-        triggerProps={{ id, 'aria-describedby': hint ? `${id}-hint` : undefined }}
+        triggerProps={{
+          id,
+          'aria-label': label,
+          'aria-describedby': description ? `${id}-description` : hint ? `${id}-hint` : undefined,
+        }}
       />
     </Labelled>
   );
@@ -277,7 +289,7 @@ export function MultiSelectField({
           <Combobox.Trigger
             id={id}
             aria-describedby={hint ? `${id}-hint` : undefined}
-            className="absolute inset-0 flex cursor-pointer items-center justify-end rounded-xl pr-3 outline-none"
+            className="absolute inset-0 flex cursor-pointer items-center justify-end rounded-[inherit] pr-3 outline-none"
           >
             <ChevronDown size={15} aria-hidden="true" className="shrink-0 text-muted" />
           </Combobox.Trigger>
@@ -289,7 +301,7 @@ export function MultiSelectField({
               <Combobox.Chip
                 key={option.value}
                 aria-label={option.label}
-                className="flex h-7 min-w-0 shrink items-center gap-1.5 rounded-lg bg-glass-press pr-1 pl-2 text-[13px] text-ink outline-none data-highlighted:bg-ink/15"
+                className="flex h-7 min-w-0 shrink items-center gap-1.5 rounded-md bg-glass-press pr-1 pl-2 text-[13px] text-ink outline-none data-highlighted:bg-ink/15"
               >
                 {option.icon && (
                   <span className="grid size-4 shrink-0 place-items-center text-muted">
@@ -316,7 +328,7 @@ export function MultiSelectField({
           <Combobox.Positioner
             anchor={field}
             side="bottom"
-            align="start"
+            align="end"
             sideOffset={6}
             className={`${positioner} w-(--anchor-width)`}
           >

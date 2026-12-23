@@ -107,7 +107,7 @@ function AgentEditForm({
 
   return (
     <form
-      className="p-7"
+      className="overlay-body"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();

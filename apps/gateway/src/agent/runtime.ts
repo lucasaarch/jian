@@ -696,7 +696,7 @@ export class AgentRuntime {
     pulse.unref();
 
     try {
-      const defaults = await this.services.providers?.modelDefaults?.();
+      const defaults = await this.services.providers?.modelDefaults?.(profileId);
       const policy = run.contextPolicy ?? run.profile.contextPolicy;
       // The account is the one its vendor has active as the run starts, kept to its end.
       const frozen = run.model ?? run.profile.model;

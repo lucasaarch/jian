@@ -1,17 +1,17 @@
 'use client';
 
-import { X } from 'lucide-react';
-import { Action } from '../../kit';
+import { CircleAlert, CircleStop, Reply, X } from 'lucide-react';
+import { Action, iconButton } from '../../kit';
 
 /**
- * Something that went wrong, said once above the composer: what happened, what the gateway knows
- * about it, and the way on. Closing it only hides it here; nothing about the run changes.
+ * A notice above the composer. Reply previews share the same layout and dismissal control.
  */
-export function TroubleCard({
+export function ComposerNotice({
   title,
   detail,
   action,
   busy = false,
+  kind = 'error',
   onAction,
   onClose,
 }: {
@@ -20,24 +20,41 @@ export function TroubleCard({
   /** The button's word, when there is something to try. */
   action?: string;
   busy?: boolean;
+  kind?: 'error' | 'cancelled' | 'reply';
   onAction?: () => void;
   onClose?: () => void;
 }) {
+  const Icon = { error: CircleAlert, cancelled: CircleStop, reply: Reply }[kind];
   return (
-    <section className="trouble-card" role="status" aria-label={title}>
+    <section
+      className="trouble-card"
+      data-kind={kind}
+      role={kind === 'error' ? 'alert' : 'status'}
+      aria-label={title}
+    >
+      <Icon
+        size={16}
+        aria-hidden="true"
+        className={kind === 'error' ? 'text-warn' : 'text-muted'}
+      />
       <div className="trouble-text">
         <strong>{title}</strong>
-        <p>{detail}</p>
+        {detail && <p>{detail}</p>}
       </div>
-      {onClose && (
-        <button type="button" className="trouble-close" aria-label="Dismiss" onClick={onClose}>
-          <X size={15} aria-hidden="true" />
-        </button>
-      )}
       {action && onAction && (
-        <Action tone="glass" className="trouble-action" busy={busy} onClick={onAction}>
+        <Action tone="outline" size="small" busy={busy} onClick={onAction}>
           {action}
         </Action>
+      )}
+      {onClose && (
+        <button
+          type="button"
+          className={iconButton}
+          aria-label={kind === 'reply' ? 'Cancel reply' : 'Dismiss'}
+          onClick={onClose}
+        >
+          <X size={15} aria-hidden="true" />
+        </button>
       )}
     </section>
   );

@@ -18,32 +18,57 @@ import { type ServiceChange, ServiceRow } from './service-key-card';
  * judgements it makes in place of the fixed rules.
  */
 export function ServicesCards({ api, mutate, busy }: SectionActions) {
-  const tavily = useServiceKey(api.webSearch, mutate);
+  const search = useServiceKey(api.webSearch, mutate);
+  const status = (provider: 'tavily' | 'brave') =>
+    search.status && {
+      ...search.status,
+      configured:
+        search.status.connected?.includes(provider) ??
+        (search.status.configured && search.status.provider === provider),
+      updatedAt: search.status.provider === provider ? search.status.updatedAt : undefined,
+    };
   const jev = useServiceKey(api.decisions, mutate);
 
   return (
     <>
-      <SettingsGroup title="Services" note="For every agent">
+      <SettingsGroup title="Search">
         <ServiceRow
           service={{
+            kind: 'tavily',
             vendor: 'Tavily',
             source: 'tavily.com',
-            description:
-              'Lets agents with web search switched on search the internet and read pages. The free plan covers 1,000 searches a month.',
-            removal: 'Agents can no longer search the web.',
+            description: 'Search the web and news with Tavily.',
+            removal: 'Search switches to another connected service if available.',
             save: api.setWebSearch,
             remove: api.removeWebSearch,
           }}
-          status={tavily.status}
-          change={tavily.change}
+          status={status('tavily')}
+          change={search.change}
           busy={busy}
         />
         <ServiceRow
           service={{
-            vendor: 'Jev',
+            kind: 'brave',
+            vendor: 'Brave Search',
+            source: 'brave.com/search/api',
+            description: 'Search the web and news with Brave Search.',
+            removal: 'Search switches to another connected service if available.',
+            save: api.setBraveSearch,
+            remove: () => api.removeWebSearch('brave'),
+          }}
+          status={status('brave')}
+          change={search.change}
+          busy={busy}
+        />
+      </SettingsGroup>
+      <SettingsGroup title="Intelligence">
+        <ServiceRow
+          service={{
+            kind: 'typesafe',
+            vendor: 'TypeSafe AI',
             source: 'typesafe.ai',
             description:
-              'Second opinions for every agent from TypeSafe, which receives each message, action or short list it judges; a repeated question is answered from a cache. Without a key, the fixed rules decide.',
+              'Jev gives agents a second opinion. TypeSafe AI receives each message, action or shortlist that Jev evaluates. Repeated questions use cached answers. Without a key, agents use fixed rules.',
             removal: 'The fixed rules decide again.',
             save: api.setDecisions,
             remove: api.removeDecisions,

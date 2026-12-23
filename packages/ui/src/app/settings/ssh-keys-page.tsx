@@ -171,7 +171,7 @@ function NewKey({
       {created ? (
         <PublicKey title={title} sshKey={created} done={() => close(false)} />
       ) : (
-        <form onSubmit={submit} className="grid w-full gap-5 p-7">
+        <form onSubmit={submit} className="grid w-full gap-5 overlay-body">
           <OverlayHeading>
             <div className="grid gap-1">
               <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
@@ -206,7 +206,7 @@ function NewKey({
 /** A key's public part, to read and copy into what should trust the agents. */
 function PublicKey({ title, sshKey, done }: { title: string; sshKey: SshKey; done: () => void }) {
   return (
-    <div className="grid w-full gap-5 p-7">
+    <div className="grid w-full gap-5 overlay-body">
       <OverlayHeading>
         <div className="grid gap-1">
           <h2 className="text-xl font-semibold tracking-tight">{title}</h2>

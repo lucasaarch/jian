@@ -225,7 +225,12 @@ it('lists xAI models with a Bearer key against the OpenAI-shaped endpoint', asyn
 
   expect(called[0]).toBe('https://api.x.ai/v1/models');
   // Text to speech takes no model at xAI; the listing names it so it can be chosen.
-  expect(list.models.map((model) => model.id)).toEqual(['grok-3-mini', 'grok-4', 'grok-tts']);
+  expect(list.models.map((model) => model.id)).toEqual([
+    'grok-3-mini',
+    'grok-4',
+    'grok-tts',
+    'grok-voice-transcribe-2.0',
+  ]);
   expect(list.stale).toBe(false);
 });
 

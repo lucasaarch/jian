@@ -33,9 +33,9 @@ import { GitHubLogo } from '../ui';
 import { choiceLabel } from './workspace-choice';
 
 const trigger =
-  'flex h-8 max-w-56 items-center gap-1.5 rounded-lg px-2 text-[13px] text-muted transition-colors hover:bg-glass-hover hover:text-ink data-popup-open:bg-glass-hover disabled:pointer-events-none aria-disabled:pointer-events-none';
+  'flex h-8 max-w-56 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted transition-colors hover:bg-glass-hover hover:text-ink data-popup-open:bg-glass-hover disabled:pointer-events-none aria-disabled:pointer-events-none';
 /** The kit's glass, as every list that opens over the composer draws it: see `.model-menu`. */
-const panel = 'glass-surface flex flex-col overflow-hidden text-[13px] text-ink';
+const panel = 'glass-popup flex flex-col overflow-hidden text-[13px] text-ink';
 /** How `.model-menu` comes and goes: the first list goes by the popover's state, as it does. */
 const arrive = { opacity: 0, y: 4, scale: 0.98 };
 const motions =
@@ -44,7 +44,7 @@ const motions =
 const divider = '-mx-1.5 my-1 border-t border-glass-edge';
 const row =
   // No fade: passing over a list, the row left behind would still be lit beside the next.
-  'flex h-8 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left hover:bg-glass-press focus-visible:bg-glass-press disabled:pointer-events-none disabled:opacity-50';
+  'flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 text-left hover:bg-glass-press focus-visible:bg-glass-press disabled:pointer-events-none disabled:opacity-50';
 const icon = 'grid size-4 shrink-0 place-items-center text-muted';
 
 function Row({

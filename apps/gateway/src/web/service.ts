@@ -1,23 +1,31 @@
 import { randomUUID } from 'node:crypto';
 import type { Run, WebSearchStatus } from '@jian/contracts';
-import { browserActionInputSchema, webSearchInputSchema } from '@jian/contracts';
+import {
+  browserActionInputSchema,
+  webSearchInputSchema,
+  webSearchProviderSchema,
+} from '@jian/contracts';
 import { type ToolSet, tool } from 'ai';
-import { eq } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { GatewayError } from '../core/errors.js';
 import { pageText } from '../core/html-text.js';
 import { findMedia } from '../media/repository.js';
-import type { GatewayVault } from '../security/gateway-vault.js';
+import { readAgentOverrides } from '../providers/agent-defaults.js';
+import { GATEWAY_SCOPE, type GatewayVault } from '../security/gateway-vault.js';
 import type { WebAccess } from '../skills/builtin/web-research.js';
 import type { Store } from '../storage/database.js';
 import { gatewaySecrets, mediaAssets } from '../storage/schema.js';
+import { braveSearch } from './brave.js';
 import { inspectPage, pageInspectionSchema } from './inspection.js';
 import { BrowserNotShowing } from './machine-browser.js';
 import type { NativeBrowser } from './native.js';
 import { isClaudeArtifact, readClaudeArtifact } from './render.js';
 
 /** Where the installation's search key lives in the gateway vault. */
-const SECRET = 'web-search:tavily';
+type Engine = WebSearchStatus['provider'];
+const secret = (provider: Engine) => `web-search:${provider}`;
+const DEFAULT = 'defaults:web-search';
 const TAVILY = 'https://api.tavily.com/search';
 const TIMEOUT_MS = 20_000;
 /** A page past this is not read further: an agent reads a page, it does not mirror a site. */
@@ -67,30 +75,59 @@ export class WebSearch {
   ) {}
 
   async status(): Promise<WebSearchStatus> {
-    const [row] = await this.store.db
-      .select({ updatedAt: gatewaySecrets.updatedAt })
+    const rows = await this.store.db
+      .select({ name: gatewaySecrets.name, updatedAt: gatewaySecrets.updatedAt })
       .from(gatewaySecrets)
-      .where(eq(gatewaySecrets.name, SECRET))
-      .limit(1);
-
+      .where(inArray(gatewaySecrets.name, webSearchProviderSchema.options.map(secret)));
+    const connected = webSearchProviderSchema.options.filter((engine) =>
+      rows.some((row) => row.name === secret(engine)),
+    );
+    const preferred = await this.vault.read(DEFAULT);
+    const provider = connected.find((engine) => engine === preferred) ?? connected[0] ?? 'tavily';
+    const row = rows.find((r) => r.name === secret(provider));
     return {
-      provider: 'tavily',
-      configured: row !== undefined,
-      ...(row ? { updatedAt: row.updatedAt.toISOString() } : {}),
+      provider,
+      ...(preferred === 'auto' ? { automatic: true } : {}),
+      configured: !!row,
+      ...(row ? { connected, updatedAt: row.updatedAt.toISOString() } : {}),
     };
   }
 
   async configure(input: unknown): Promise<WebSearchStatus> {
-    const { apiKey } = webSearchInputSchema.parse(input);
-
-    await this.vault.put(SECRET, apiKey.trim());
-
+    const { provider, apiKey } = webSearchInputSchema.parse(input);
+    await this.store.transaction(GATEWAY_SCOPE, async (tx) => {
+      await this.vault.put(secret(provider), apiKey.trim(), tx);
+      if (!(await this.vault.read(DEFAULT, tx))) {
+        // Existing installations only had Tavily. Adding another key must not redirect searches.
+        const existing = provider !== 'tavily' && (await this.vault.read(secret('tavily'), tx));
+        await this.vault.put(DEFAULT, existing ? 'tavily' : provider, tx);
+      }
+    });
     return this.status();
   }
 
-  async remove(): Promise<WebSearchStatus> {
-    await this.vault.discard(SECRET);
+  async choose(input: unknown) {
+    const { provider } = z
+      .strictObject({ provider: webSearchProviderSchema.or(z.literal('auto')) })
+      .parse(input);
+    await this.store.transaction(GATEWAY_SCOPE, async (tx) => {
+      if (provider !== 'auto' && !(await this.vault.read(secret(provider), tx)))
+        throw new GatewayError(409, 'Connect this search provider first');
+      await this.vault.put(DEFAULT, provider, tx);
+    });
+    return this.status();
+  }
 
+  async remove(engine?: Engine): Promise<WebSearchStatus> {
+    const provider = engine ?? (await this.status()).connected?.[0] ?? 'tavily';
+    await this.store.transaction(GATEWAY_SCOPE, async (tx) => {
+      await this.vault.discard(secret(provider), tx);
+      if ((await this.vault.read(DEFAULT, tx)) === provider) {
+        const other = provider === 'brave' ? 'tavily' : 'brave';
+        if (await this.vault.read(secret(other), tx)) await this.vault.put(DEFAULT, other, tx);
+        else await this.vault.discard(DEFAULT, tx);
+      }
+    });
     return this.status();
   }
 
@@ -98,13 +135,26 @@ export class WebSearch {
     query: string,
     options: { maxResults: number; topic: 'general' | 'news'; days?: number },
     signal?: AbortSignal,
+    profileId?: string,
   ) {
-    const key = await this.vault.read(SECRET);
+    const override = profileId
+      ? (await readAgentOverrides(this.store.db, profileId)).search
+      : undefined;
+    const preference = override ?? (await this.vault.read(DEFAULT));
+    const provider =
+      preference === 'auto'
+        ? ((await this.status()).connected?.[0] ?? 'tavily')
+        : webSearchProviderSchema.parse(preference ?? 'tavily');
+    const key = await this.vault.read(secret(provider));
 
     if (!key) {
-      throw new GatewayError(409, 'Web search is not configured: add a Tavily key in the panel');
+      throw new GatewayError(
+        409,
+        'Web search is not configured: connect a search provider in Settings',
+      );
     }
 
+    if (provider === 'brave') return braveSearch(this.fetcher, key, query, options, signal);
     const response = await this.fetcher(TAVILY, {
       method: 'POST',
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
@@ -473,6 +523,7 @@ export class WebSearch {
             query,
             { maxResults, topic, ...(days ? { days } : {}) },
             abortSignal,
+            run?.profileId,
           ),
         }),
       }),

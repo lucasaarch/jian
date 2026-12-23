@@ -58,6 +58,10 @@ export function GatewayPanel({
       })),
     [gateways],
   );
+  const settingsGateways = threadGateways.map((item) => ({
+    ...item,
+    available: item.state === 'online',
+  }));
   const threadTree = (profileId?: string, rows?: ReactNode, profiles?: Profile[]) => (
     <GatewayThreads
       gateways={threadGateways}
@@ -117,7 +121,15 @@ export function GatewayPanel({
           </aside>
           <div className="min-w-0 flex-1">{unavailable}</div>
         </div>
-        <AppSettings {...settings} host={appHost} />
+        <NavigationProvider navigation={navigation}>
+          <AppSettings
+            {...settings}
+            host={appHost}
+            gateways={settingsGateways.map((item) =>
+              item.id === gateway.id ? { ...item, available: false } : item,
+            )}
+          />
+        </NavigationProvider>
       </>
     );
   }
@@ -130,6 +142,7 @@ export function GatewayPanel({
         <ChatsApp directory={directory} thisMachine={thisMachine} threadTree={threadTree} />
         <AppSettings
           {...settings}
+          gateways={settingsGateways}
           host={appHost}
           gateway={{ ...gatewaySettings(gateway), ...(thisComputer ? { thisComputer } : {}) }}
         />

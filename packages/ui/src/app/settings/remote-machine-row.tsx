@@ -140,7 +140,7 @@ function MachineSettings({
   const way = updateWay(machine, version);
 
   return (
-    <div className="grid w-full gap-5 p-7">
+    <div className="grid w-full gap-5 overlay-body">
       <OverlayHeading>
         <div className="grid gap-2">
           <h2 className="truncate text-lg font-semibold tracking-tight">{machine.name}</h2>

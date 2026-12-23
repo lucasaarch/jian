@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUp, FileText, LoaderCircle, Paperclip, Reply, Square, Trash2, X } from 'lucide-react';
+import { ArrowUp, FileText, LoaderCircle, Paperclip, Square, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { iconButton } from '../../kit/icon-button';
@@ -15,6 +15,7 @@ import { AudioPlayer } from '../ui';
 import { revealCaret } from './caret';
 import { listBreak } from './list-break';
 import { size } from './media';
+import { ComposerNotice } from './trouble';
 import { VoicePill } from './voice-pill';
 
 /** The files of a composer that keeps no draft, which go with it. */
@@ -34,6 +35,7 @@ export function Composer({
   onSent,
   placeholder,
   draft = false,
+  locked = false,
   modelControl,
   above,
   status,
@@ -52,6 +54,7 @@ export function Composer({
   onSent: () => void;
   placeholder?: string;
   draft?: boolean;
+  locked?: boolean;
   modelControl?: ReactNode;
   /** Lined up with the box, directly over it: what a new chat chooses before it starts. */
   above?: ReactNode;
@@ -80,7 +83,7 @@ export function Composer({
   };
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ title: string; detail: string }>();
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -162,7 +165,9 @@ export function Composer({
       return [item];
     });
 
-    setError(problems.join(' '));
+    setError(
+      problems.length ? { title: 'Attachment error', detail: problems.join(' ') } : undefined,
+    );
     setAttachments((list) => [...list, ...added]);
     if (added.length) countUsage(voice ? 'voice_note_recorded' : 'attachment_added');
   };
@@ -179,12 +184,13 @@ export function Composer({
 
   // Every file goes, the uploading and the failed too: the upload ends, or is tried again,
   // behind the message's bubble, where a failure can be seen and retried.
-  const canSend = !sending && !recorder.recording && Boolean(text.trim() || attachments.length);
+  const canSend =
+    !locked && !sending && !recorder.recording && Boolean(text.trim() || attachments.length);
 
   const submit = async () => {
     if (!canSend) return;
     setSending(true);
-    setError('');
+    setError(undefined);
     try {
       if (replyTo) await send(text.trim(), attachments, replyTo.id);
       else await send(text.trim(), attachments);
@@ -196,7 +202,10 @@ export function Composer({
       setAttachments(() => []);
       onSent();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'The message could not be sent.');
+      setError({
+        title: 'This message was not sent',
+        detail: failure instanceof Error ? failure.message : 'Try sending it again.',
+      });
     } finally {
       setSending(false);
     }
@@ -205,9 +214,12 @@ export function Composer({
   const record = async () => {
     try {
       await recorder.start();
-      setError('');
+      setError(undefined);
     } catch {
-      setError('The microphone is not available. Allow it in the browser to record.');
+      setError({
+        title: 'Microphone unavailable',
+        detail: 'Allow microphone access to record a voice note.',
+      });
     }
   };
 
@@ -232,53 +244,45 @@ export function Composer({
         void submit();
       }}
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
+        if (locked || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={(event) => {
-        if (!event.dataTransfer.files.length) return;
+        if (locked || !event.dataTransfer.files.length) return;
         event.preventDefault();
         setDragging(false);
         attach([...event.dataTransfer.files]);
       }}
     >
-      {error && (
-        <p className="composer-error" role="alert">
-          {error}
-        </p>
-      )}
-      {above}
-      {status && <div className="composer-context">{status}</div>}
-      <AnimatePresence initial={false}>
-        {replyTo && (
-          <motion.div
-            key="reply"
-            className="composer-reply-shell"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: still ? 0 : 0.18, ease: 'easeOut' }}
-          >
-            <div className="composer-reply" role="status">
-              <Reply size={15} aria-hidden="true" />
-              <div>
-                <strong>Replying to {name}</strong>
-                <span>
-                  {replyTo.content
-                    .replace(/\[Attached media: [0-9a-f-]{36}\]/g, '')
-                    .slice(0, 300) || 'Attachment'}
-                </span>
-              </div>
-              <button type="button" aria-label="Cancel reply" onClick={onCancelReply}>
-                <X size={15} />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <div className="composer-box" data-dragging={dragging}>
+      <div className="composer-overlays">
+        {error && <ComposerNotice {...error} onClose={() => setError(undefined)} />}
+        {above}
+        {status && <div className="composer-context">{status}</div>}
+        <AnimatePresence initial={false}>
+          {replyTo && (
+            <motion.div
+              key="reply"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: still ? 0 : 0.18, ease: 'easeOut' }}
+            >
+              <ComposerNotice
+                kind="reply"
+                title={`Replying to ${name}`}
+                detail={
+                  replyTo.content.replace(/\[Attached media: [0-9a-f-]{36}\]/g, '').slice(0, 300) ||
+                  'Attachment'
+                }
+                onClose={onCancelReply}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+      <div inert={locked} className="composer-box" data-dragging={dragging}>
         {attachments.length > 0 && (
           <ul className="composer-attachments" aria-label="Attachments">
             {attachments.map((item) => (
@@ -450,15 +454,14 @@ export function Composer({
                 disabled={stopping}
                 onClick={async () => {
                   setStopping(true);
-                  setError('');
+                  setError(undefined);
                   try {
                     await stop();
                   } catch (failure) {
-                    setError(
-                      failure instanceof Error
-                        ? failure.message
-                        : 'The agent could not be stopped.',
-                    );
+                    setError({
+                      title: 'The agent could not be stopped',
+                      detail: failure instanceof Error ? failure.message : 'Try stopping it again.',
+                    });
                   } finally {
                     setStopping(false);
                   }

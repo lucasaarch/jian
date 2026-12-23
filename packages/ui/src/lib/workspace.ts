@@ -10,6 +10,7 @@ import { agentPath } from './navigation';
 import { panelApi } from './query/client';
 import { keys } from './query/keys';
 import { queries, useProfiles } from './query/profile';
+import { useGatewayApi } from './query/settings-api';
 import { draftKey, useAttached, useDrafts } from './stores/drafts';
 import { useLastProfile } from './stores/last-profile';
 
@@ -105,7 +106,7 @@ function useMutate(): Mutation {
 
 /** The ways a section acts, which every page hands its section. */
 export function useActions(): SectionActions {
-  return { api: panelApi(), mutate: useMutate(), busy: useBusy() };
+  return { api: useGatewayApi(), mutate: useMutate(), busy: useBusy() };
 }
 
 /**

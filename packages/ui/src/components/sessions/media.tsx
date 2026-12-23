@@ -1,13 +1,13 @@
 'use client';
 
 import { useQueries } from '@tanstack/react-query';
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText, ImageIcon } from 'lucide-react';
 import { useState } from 'react';
+import { Action } from '../../kit/action';
 import { iconButton } from '../../kit/icon-button';
 import type { GatewayApi } from '../../lib/api';
 import { keys } from '../../lib/query/keys';
 import { AudioPlayer } from '../ui';
-import { RefineFrame } from '../ui/refine-frame';
 import { MediaViewer } from './viewer';
 
 export type LoadedMedia = Awaited<ReturnType<GatewayApi['media']>> & {
@@ -68,11 +68,11 @@ type Fetched = LoadedMedia | { id: string; failed: true };
 function measured(media: LoadedMedia): Promise<LoadedMedia> {
   if (!media.mimeType.startsWith('image/')) return Promise.resolve(media);
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () =>
       resolve({ ...media, width: image.naturalWidth, height: image.naturalHeight });
-    image.onerror = () => resolve(media);
+    image.onerror = () => reject(new Error('Image unavailable'));
     image.src = media.url;
   });
 }
@@ -100,6 +100,42 @@ function aloneBox(media?: LoadedMedia, drawn?: string) {
 
   const box = fitted(media.width, media.height);
   return { ...box, width: Math.min(box.width, media.width) };
+}
+
+/** Keep the same box while fetching. Revisiting a cached image skips the entrance. */
+export function ImageTile({
+  box,
+  src,
+  failed,
+  retry,
+  generating = false,
+}: {
+  box?: ReturnType<typeof fitted>;
+  src?: string;
+  failed?: boolean;
+  retry?: () => void;
+  generating?: boolean;
+}) {
+  const [pendingAtMount] = useState(!src);
+  return (
+    <div className="chat-image" style={box}>
+      {src ? (
+        <img src={src} alt="" data-enter={pendingAtMount || undefined} />
+      ) : (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-muted">
+          <ImageIcon size={18} aria-hidden="true" />
+          <span role="status">
+            {failed ? 'Unavailable' : generating ? 'Generating image…' : 'Loading…'}
+          </span>
+          {failed && retry && (
+            <Action tone="outline" size="small" onClick={retry}>
+              Retry
+            </Action>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -155,7 +191,10 @@ export function MessageMedia({
 
   const entries = ids.map((id, index) => ({
     id,
-    item: results[index]?.data,
+    item:
+      results[index]?.isFetching && results[index]?.data && 'failed' in results[index].data
+        ? undefined
+        : results[index]?.data,
     paused: results[index]?.fetchStatus === 'paused',
     retry: () => void results[index]?.refetch(),
   }));
@@ -221,19 +260,16 @@ export function MessageMedia({
             const media = item && !('failed' in item) ? item : undefined;
             const hidden = index === MOSAIC_TILES - 1 ? tiles.length - MOSAIC_TILES : 0;
             // A read waiting for the gateway to come back is not at work: it resumes by itself.
-            const status = media ? 'complete' : item || paused ? 'error' : 'generating';
+            const failed = Boolean(item && 'failed' in item) || paused;
 
             return (
               <div key={id} className="mosaic-tile">
-                <RefineFrame
-                  status={status}
-                  fill={shown.length > 1}
-                  {...(shown.length === 1 ? aloneBox(media, drawn) : {})}
-                  labels={{ generating: 'Loading', error: 'Unavailable' }}
-                  onRetry={retry}
-                >
-                  {media && <img src={media.url} alt="" />}
-                </RefineFrame>
+                <ImageTile
+                  box={shown.length === 1 ? aloneBox(media, drawn) : undefined}
+                  src={media?.url}
+                  failed={failed}
+                  retry={retry}
+                />
                 {media && (
                   <button
                     type="button"

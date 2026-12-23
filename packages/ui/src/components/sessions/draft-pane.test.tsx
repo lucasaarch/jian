@@ -247,7 +247,9 @@ it('shows a file at once, uploads it once the chat exists, and keeps it when tha
   expect(element.textContent).toContain('Could not upload plan.png. Too big.');
 
   // Closing hands the file back to the composer instead of losing it.
-  await act(async () => element.querySelector<HTMLButtonElement>('.trouble-close')?.click());
+  await act(async () =>
+    element.querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')?.click(),
+  );
   expect(element.querySelector('.composer-attachments img')?.getAttribute('alt')).toBe('plan.png');
   expect(opened).not.toHaveBeenCalled();
   await act(async () => useAttached.getState().forgetAll());
@@ -264,7 +266,9 @@ it('gives the message back to change it, and opens no chat', async () => {
   await press();
   await flush();
 
-  await act(async () => element.querySelector<HTMLButtonElement>('.trouble-close')?.click());
+  await act(async () =>
+    element.querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')?.click(),
+  );
 
   expect(field().value).toBe('Plan the release');
   expect(element.textContent).not.toContain('This message was not sent');

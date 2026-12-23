@@ -31,7 +31,7 @@ export function SkillDialog({
 function SkillForm({ busy, onSave, onCancel }: FormProps & { onCancel: () => void }) {
   return (
     <form
-      className="grid w-full gap-5 p-7"
+      className="grid w-full gap-5 overlay-body"
       onSubmit={(event) => {
         event.preventDefault();
         onSave(skillFrom(new FormData(event.currentTarget)));

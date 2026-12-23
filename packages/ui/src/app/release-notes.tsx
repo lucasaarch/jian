@@ -137,7 +137,7 @@ function NotesOverlay({
     >
       {/* One column as wide as the overlay: left to its content, a long line in a note widens it
           and the whole note goes sideways. */}
-      <div className="grid w-full grid-cols-1 gap-6 p-7">
+      <div className="grid w-full grid-cols-1 gap-6 overlay-body">
         <OverlayHeading>
           <div className="grid gap-1">
             <h2 className="font-sans text-xl font-semibold tracking-tight">{title}</h2>

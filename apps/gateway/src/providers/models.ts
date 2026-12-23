@@ -57,6 +57,8 @@ export async function resolveModel(
       })(config.modelId);
     case 'openai-codex':
       return createCodexModel(apiKey, config.modelId, fetcher);
+    case 'replicate':
+      throw new Error('Replicate only generates images');
     case 'openrouter':
       // The router speaks the OpenAI shape; its model ids carry the vendor prefix as given.
       return createOpenAICompatible({

@@ -18,12 +18,14 @@ Shared by the whole installation.
   Artifacts, models, tools, apps, panel screens and features used, why runs failed), never a
   message, name, address, file or credential. The owner turns it off there; a host with
   \`DO_NOT_TRACK=1\` or \`JIAN_TELEMETRY=off\` has it off for good.
-- **Providers**: model providers, the Tavily web-search key and Decisions (Jev). A provider
-  can hold several accounts, listed in Configure; runs use the Active one. The ChatGPT model picker lists
-  the models that account makes available through Codex.
-- **Capabilities**: the models for channels, incoming audio, image generation and speech. A
-  conversation is compacted by its own model. Automatic selects from connected providers;
-  Disabled turns that activity off where offered.
+- **Providers**: choose the gateway in the header on desktop when there are several. Manage AI
+  accounts, custom servers, Replicate for images, Tavily and Brave for search, and TypeSafe AI (Jev) for decisions.
+  Configure lists accounts. Runs use the active one. Codex lists models available to that ChatGPT account.
+- **Defaults**: the same gateway selection carries over. Choose the starting model for new chats,
+  channels, search provider, image generation, transcription, voice replies and live call preferences.
+  Transcription account accepts xAI and audio-capable Gemini models. Voice reply account has its own spoken language and voice, separate from Live call account.
+  Choosing a model in a chat only changes that chat. Its model handles compaction. Live call
+  preferences alone do not start a call.
 - **SSH keys**: the keys every agent uses for Git.
 - **Machines**: the computers connected to this gateway and how to add their workers. Jian
   Desktop connects its own computer to the local gateway and to the server gateways it uses.
@@ -54,6 +56,10 @@ Open Skills from the agent menu. Built-ins are verified. Add creates or imports 
   also offer Edit and Delete. Imported skills can update from GitHub there.
 
 ## Agent settings
+
+- **Defaults** in the agent menu overrides the gateway per field. Choose Override, edit the field
+  and select Save defaults. Use the reset arrow and save to follow the gateway again. Off is an
+  explicit choice. A conversation with its own model keeps it. Credentials stay on the gateway.
 
 Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or the agent’s chats.
 

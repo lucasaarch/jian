@@ -10,7 +10,8 @@ from the rest is a bug.
 
 ## Before drawing anything
 
-1. Look for the piece in `packages/ui/src/kit/index.ts`, then for a screen that already does it.
+1. Choose density and emphasis using the [design manual](../../../docs/design-system.md).
+   Look for the piece in `packages/ui/src/kit/index.ts`, then for a screen that already does it.
 2. If the kit lacks it and it could be used twice, add it to the kit and export it there.
 3. Only something that belongs to one screen is drawn in place, and still with the kit's surfaces
    and tokens.
@@ -19,9 +20,10 @@ from the rest is a bug.
 
 | Need | Use |
 |---|---|
-| Button | `Action`, tones `primary`, `glass`, `quiet`, `outline`, `danger`; `size="icon"` for a round one holding only an icon, named by `aria-label` |
+| Button | `Action`, tones `primary`, `glass`, `quiet`, `outline`, `danger`; `size="icon"` for one holding only an icon, named by `aria-label` |
 | Icon-only button in a bar | `iconButton` classes: round, 1.75rem, no ground or border until hovered |
 | Field | `TextField`, `TextArea`, `SelectField`, `DateTimeField`, `RowInput` |
+| Compact choice in a repeated row | `SelectButton` with the displayed value as children |
 | Search and filter a list | `SearchField`, with a `FilterSelect` beside it |
 | On and off, or one of a few | `SwitchControl`, `Toggle`, `Segmented` |
 | List that opens | `Picker`, `MenuEntry`, `MenuChoices` (one of a few, ticked), `MenuDivider`, `menuPopup` |
@@ -51,36 +53,9 @@ Use the kit's own phone width with the `phone:` variant, or `usePhone` in code.
 
 ## Patterns
 
-- **A room of pages takes the app's place.** Settings and agent settings, and only they, are a kit
-  `Page` holding a `SettingsLayout`: its list stands where the sidebar was, under a Back button,
-  and the open page where the conversation was. The conversation stays mounted beneath, inert,
-  and Escape goes back. Anything else of the agent's (schedules, Artifacts, pull requests, Plugins,
-  activity) is a screen in the chat's place, with the sidebar beside it; never an `Overlay`.
-- **Every screen has one anatomy.** Settings, agent settings and each of their pages, schedules,
-  Artifacts, pull requests, Plugins, activity and memories, and any new screen of the kind, are
-  built from `page-layout.tsx`. The `page-anatomy` skill says how to build a new one:
-  - `PageBody`: the column, 60rem at most on every screen alike, rows, cards or a table.
-  - `PageHeading`: an `h1` in `text-xl`, what acts on the whole screen without adding to it
-    (Refresh, Edit, settings) at its right as `outline` `small` actions 2rem tall, and an arrow
-    `iconButton` back only on a screen opened from a list inside it (one schedule).
-  - `BackLink`: an arrow and the name of the screen a page was opened from, above the heading
-    of a page with one of its own ("Plugins" over one skill or connector, whose header and
-    details column are `app/plugins/plugin-page.tsx`) and at the top of Settings' list.
-  - `PageToolbar` under it: the search taking the room left, then its `Segmented` and
-    `FilterSelect`s, then what adds to the list (New, Create, Import) at its right end, as the
-    same actions, each an `Action size="field"`. Every control in that row is the same box to
-    the pixel: 2rem tall overall, `rounded-lg`, 13px text. Never size one with a
-    `className="h-8"` patch; a kit piece that does not match is fixed in the kit. It sticks
-    under the title bar while the page scrolls. No bar of tools of its own at the window's top.
-  - Sections: `SettingsGroup`, or a `SectionHeading` (`text-xs` muted) over the content.
-  - Cards: `surfaceCard` with `p-4`, never another radius, ground or border.
-  - Spacing: `gap-7` between sections (`gap-5` on a phone), `gap-4` from heading to toolbar to
-    content. A page with its own toolbar renders its own `PageHeading` (`ownHeading` on
-    `SettingsLayout`), so the gap stays the same as on one that does not.
-  - Every edge is the column's: no `px-1` or other nudge on a title, a note or a card. Text that
-    stands a few pixels in from the card under it is the misalignment this rule exists to stop.
-  - A table lies in a card as a list does (Pull requests). `ScreenHeader` is only for one
-    document open full size, as an Artifact is.
+- **Page composition and sizing.** Follow the [page anatomy skill](../page-anatomy/SKILL.md). Use `Action size="field"` for
+  toolbar and heading actions. The toolbar scrolls with its page. Only app Settings replaces
+  the sidebar. Agent pages keep the sidebar and use the shared breadcrumbs.
 - **A screen with no conversation has no Inspector.** A `Page` hides it by itself; a screen in the
   conversation's place calls `useNoInspector()`. Neither closes it: it comes
   back as it was with the conversation.
@@ -90,7 +65,7 @@ Use the kit's own phone width with the `phone:` variant, or `usePhone` in code.
   Use `OverlayHeading` for a title with an icon. Descriptions belong in the content. The content
   scrolls between the header and footer. Put actions in `OverlayActions` so the footer stays
   visible and submit buttons remain associated with their form. Put Cancel or OK in the footer.
-- **Everything in a form or page lines up.** Use `p-7` on the content, matching the header and footer.
+- **Everything in a form or page lines up.** Use `overlay-body` on the content so it shares the header and footer inset and does not add a second gap above the actions. Keep the body and its actions mounted through exit; clear any selected data in `onOpenChangeComplete(false)`, not when closing starts.
 - **A bar's icon buttons are all one button.** The sidebar's, the title bar's, the Inspector's and
   a screen's header use `iconButton` from the kit, never a square, outlined or filled one of their
   own. An open and a close button for the same thing sit in the same place, in the same size. A

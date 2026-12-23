@@ -345,6 +345,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -525,6 +528,9 @@
                       "fast": {
                         "type": "boolean"
                       },
+                      "language": {
+                        "type": "string"
+                      },
                       "voiceName": {
                         "type": "string",
                         "minLength": 1,
@@ -593,6 +599,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -11284,6 +11293,9 @@
                           "fast": {
                             "type": "boolean"
                           },
+                          "language": {
+                            "type": "string"
+                          },
                           "voiceName": {
                             "type": "string",
                             "minLength": 1,
@@ -13929,7 +13941,622 @@
         }
       }
     },
+    "/v1/live-call-defaults": {
+      "get": {
+        "operationId": "getLiveCallDefaults",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "ask",
+                            "off"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "mode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "account"
+                        },
+                        "accountId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "provider": {
+                          "type": "string",
+                          "enum": [
+                            "openai",
+                            "google",
+                            "xai"
+                          ]
+                        },
+                        "voiceId": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "language": {
+                          "type": "string",
+                          "enum": [
+                            "pt-BR",
+                            "pt-PT",
+                            "en-US",
+                            "en-GB",
+                            "es-MX",
+                            "es-ES",
+                            "fr-FR",
+                            "de-DE",
+                            "it-IT",
+                            "ja-JP",
+                            "ko-KR",
+                            "hi-IN",
+                            "cmn-CN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "accountId",
+                        "provider"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setLiveCallDefaults",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "ask",
+                          "off"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "mode"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "const": "account"
+                      },
+                      "accountId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "openai",
+                          "google",
+                          "xai"
+                        ]
+                      },
+                      "voiceId": {
+                        "type": "string",
+                        "maxLength": 128
+                      },
+                      "language": {
+                        "type": "string",
+                        "enum": [
+                          "pt-BR",
+                          "pt-PT",
+                          "en-US",
+                          "en-GB",
+                          "es-MX",
+                          "es-ES",
+                          "fr-FR",
+                          "de-DE",
+                          "it-IT",
+                          "ja-JP",
+                          "ko-KR",
+                          "hi-IN",
+                          "cmn-CN"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "accountId",
+                      "provider"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "ask",
+                            "off"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "mode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "account"
+                        },
+                        "accountId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "provider": {
+                          "type": "string",
+                          "enum": [
+                            "openai",
+                            "google",
+                            "xai"
+                          ]
+                        },
+                        "voiceId": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "language": {
+                          "type": "string",
+                          "enum": [
+                            "pt-BR",
+                            "pt-PT",
+                            "en-US",
+                            "en-GB",
+                            "es-MX",
+                            "es-ES",
+                            "fr-FR",
+                            "de-DE",
+                            "it-IT",
+                            "ja-JP",
+                            "ko-KR",
+                            "hi-IN",
+                            "cmn-CN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "accountId",
+                        "provider"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/web-search": {
+      "patch": {
+        "operationId": "chooseWebSearch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "tavily",
+                          "brave"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "const": "auto"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "provider"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "tavily",
+                        "brave"
+                      ]
+                    },
+                    "automatic": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "connected": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "tavily",
+                          "brave"
+                        ]
+                      }
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "configured"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "operationId": "getWebSearch",
         "security": [
@@ -13950,11 +14577,25 @@
                     "provider": {
                       "type": "string",
                       "enum": [
-                        "tavily"
+                        "tavily",
+                        "brave"
                       ]
+                    },
+                    "automatic": {
+                      "type": "boolean"
                     },
                     "configured": {
                       "type": "boolean"
+                    },
+                    "connected": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "tavily",
+                          "brave"
+                        ]
+                      }
                     },
                     "updatedAt": {
                       "type": "string",
@@ -14082,7 +14723,8 @@
                   "provider": {
                     "type": "string",
                     "enum": [
-                      "tavily"
+                      "tavily",
+                      "brave"
                     ]
                   },
                   "apiKey": {
@@ -14112,11 +14754,25 @@
                     "provider": {
                       "type": "string",
                       "enum": [
-                        "tavily"
+                        "tavily",
+                        "brave"
                       ]
+                    },
+                    "automatic": {
+                      "type": "boolean"
                     },
                     "configured": {
                       "type": "boolean"
+                    },
+                    "connected": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "tavily",
+                          "brave"
+                        ]
+                      }
                     },
                     "updatedAt": {
                       "type": "string",
@@ -14233,7 +14889,20 @@
           }
         ],
         "description": "Required permission: admin.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "tavily",
+                "brave"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -14245,11 +14914,25 @@
                     "provider": {
                       "type": "string",
                       "enum": [
-                        "tavily"
+                        "tavily",
+                        "brave"
                       ]
+                    },
+                    "automatic": {
+                      "type": "boolean"
                     },
                     "configured": {
                       "type": "boolean"
+                    },
+                    "connected": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "tavily",
+                          "brave"
+                        ]
+                      }
                     },
                     "updatedAt": {
                       "type": "string",
@@ -15659,6 +16342,7 @@
                           "anthropic",
                           "google",
                           "openrouter",
+                          "replicate",
                           "groq",
                           "xai",
                           "ollama",
@@ -15843,6 +16527,7 @@
                       "anthropic",
                       "google",
                       "openrouter",
+                      "replicate",
                       "groq",
                       "xai",
                       "ollama",
@@ -15902,6 +16587,7 @@
                         "anthropic",
                         "google",
                         "openrouter",
+                        "replicate",
                         "groq",
                         "xai",
                         "ollama",
@@ -16090,6 +16776,7 @@
                           "anthropic",
                           "google",
                           "openrouter",
+                          "replicate",
                           "groq",
                           "xai",
                           "ollama",
@@ -16309,6 +16996,7 @@
                         "anthropic",
                         "google",
                         "openrouter",
+                        "replicate",
                         "groq",
                         "xai",
                         "ollama",
@@ -16504,6 +17192,7 @@
                         "anthropic",
                         "google",
                         "openrouter",
+                        "replicate",
                         "groq",
                         "xai",
                         "ollama",
@@ -16701,6 +17390,7 @@
                         "anthropic",
                         "google",
                         "openrouter",
+                        "replicate",
                         "groq",
                         "xai",
                         "ollama",
@@ -17109,6 +17799,1295 @@
         }
       }
     },
+    "/v1/profiles/{profileId}/defaults": {
+      "get": {
+        "operationId": "getAgentDefaults",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "conversation": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "providerId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "reasoningEffort": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "minimal",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                          ]
+                        },
+                        "fast": {
+                          "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
+                        },
+                        "voiceName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        }
+                      },
+                      "required": [
+                        "providerId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "channel": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "providerId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "reasoningEffort": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "minimal",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                          ]
+                        },
+                        "fast": {
+                          "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
+                        },
+                        "voiceName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        }
+                      },
+                      "required": [
+                        "providerId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "string",
+                          "const": "disabled"
+                        }
+                      ]
+                    },
+                    "audio": {
+                      "anyOf": [
+                        {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "string",
+                          "const": "disabled"
+                        }
+                      ]
+                    },
+                    "speech": {
+                      "anyOf": [
+                        {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "string",
+                          "const": "disabled"
+                        }
+                      ]
+                    },
+                    "search": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "brave",
+                        "tavily"
+                      ]
+                    },
+                    "live": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "ask",
+                                "off"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "mode"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "const": "account"
+                            },
+                            "accountId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "openai",
+                                "google",
+                                "xai"
+                              ]
+                            },
+                            "voiceId": {
+                              "type": "string",
+                              "maxLength": 128
+                            },
+                            "language": {
+                              "type": "string",
+                              "enum": [
+                                "pt-BR",
+                                "pt-PT",
+                                "en-US",
+                                "en-GB",
+                                "es-MX",
+                                "es-ES",
+                                "fr-FR",
+                                "de-DE",
+                                "it-IT",
+                                "ja-JP",
+                                "ko-KR",
+                                "hi-IN",
+                                "cmn-CN"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "accountId",
+                            "provider"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchAgentDefaults",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "properties": {
+                      "conversation": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "providerId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "modelId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 160
+                          },
+                          "reasoningEffort": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "minimal",
+                              "low",
+                              "medium",
+                              "high",
+                              "xhigh",
+                              "max"
+                            ]
+                          },
+                          "fast": {
+                            "type": "boolean"
+                          },
+                          "language": {
+                            "type": "string"
+                          },
+                          "voiceName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          }
+                        },
+                        "required": [
+                          "providerId",
+                          "modelId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "channel": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "providerId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "modelId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 160
+                          },
+                          "reasoningEffort": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "minimal",
+                              "low",
+                              "medium",
+                              "high",
+                              "xhigh",
+                              "max"
+                            ]
+                          },
+                          "fast": {
+                            "type": "boolean"
+                          },
+                          "language": {
+                            "type": "string"
+                          },
+                          "voiceName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          }
+                        },
+                        "required": [
+                          "providerId",
+                          "modelId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "providerId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "modelId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 160
+                              },
+                              "reasoningEffort": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "minimal",
+                                  "low",
+                                  "medium",
+                                  "high",
+                                  "xhigh",
+                                  "max"
+                                ]
+                              },
+                              "fast": {
+                                "type": "boolean"
+                              },
+                              "language": {
+                                "type": "string"
+                              },
+                              "voiceName": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              }
+                            },
+                            "required": [
+                              "providerId",
+                              "modelId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "string",
+                            "const": "disabled"
+                          }
+                        ]
+                      },
+                      "audio": {
+                        "anyOf": [
+                          {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "providerId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "modelId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 160
+                              },
+                              "reasoningEffort": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "minimal",
+                                  "low",
+                                  "medium",
+                                  "high",
+                                  "xhigh",
+                                  "max"
+                                ]
+                              },
+                              "fast": {
+                                "type": "boolean"
+                              },
+                              "language": {
+                                "type": "string"
+                              },
+                              "voiceName": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              }
+                            },
+                            "required": [
+                              "providerId",
+                              "modelId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "string",
+                            "const": "disabled"
+                          }
+                        ]
+                      },
+                      "speech": {
+                        "anyOf": [
+                          {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "providerId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "modelId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 160
+                              },
+                              "reasoningEffort": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "minimal",
+                                  "low",
+                                  "medium",
+                                  "high",
+                                  "xhigh",
+                                  "max"
+                                ]
+                              },
+                              "fast": {
+                                "type": "boolean"
+                              },
+                              "language": {
+                                "type": "string"
+                              },
+                              "voiceName": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              }
+                            },
+                            "required": [
+                              "providerId",
+                              "modelId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "string",
+                            "const": "disabled"
+                          }
+                        ]
+                      },
+                      "search": {
+                        "type": "string",
+                        "enum": [
+                          "auto",
+                          "brave",
+                          "tavily"
+                        ]
+                      },
+                      "live": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "ask",
+                                  "off"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "mode"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "const": "account"
+                              },
+                              "accountId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "openai",
+                                  "google",
+                                  "xai"
+                                ]
+                              },
+                              "voiceId": {
+                                "type": "string",
+                                "maxLength": 128
+                              },
+                              "language": {
+                                "type": "string",
+                                "enum": [
+                                  "pt-BR",
+                                  "pt-PT",
+                                  "en-US",
+                                  "en-GB",
+                                  "es-MX",
+                                  "es-ES",
+                                  "fr-FR",
+                                  "de-DE",
+                                  "it-IT",
+                                  "ja-JP",
+                                  "ko-KR",
+                                  "hi-IN",
+                                  "cmn-CN"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "mode",
+                              "accountId",
+                              "provider"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "inherit": {
+                    "maxItems": 7,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "conversation",
+                        "channel",
+                        "image",
+                        "audio",
+                        "speech",
+                        "search",
+                        "live"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "values",
+                  "inherit"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "conversation": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "providerId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "reasoningEffort": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "minimal",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                          ]
+                        },
+                        "fast": {
+                          "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
+                        },
+                        "voiceName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        }
+                      },
+                      "required": [
+                        "providerId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "channel": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "providerId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "modelId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "reasoningEffort": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "minimal",
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                          ]
+                        },
+                        "fast": {
+                          "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
+                        },
+                        "voiceName": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        }
+                      },
+                      "required": [
+                        "providerId",
+                        "modelId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "image": {
+                      "anyOf": [
+                        {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "string",
+                          "const": "disabled"
+                        }
+                      ]
+                    },
+                    "audio": {
+                      "anyOf": [
+                        {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "string",
+                          "const": "disabled"
+                        }
+                      ]
+                    },
+                    "speech": {
+                      "anyOf": [
+                        {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "string",
+                          "const": "disabled"
+                        }
+                      ]
+                    },
+                    "search": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "brave",
+                        "tavily"
+                      ]
+                    },
+                    "live": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "ask",
+                                "off"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "mode"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "const": "account"
+                            },
+                            "accountId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "openai",
+                                "google",
+                                "xai"
+                              ]
+                            },
+                            "voiceId": {
+                              "type": "string",
+                              "maxLength": 128
+                            },
+                            "language": {
+                              "type": "string",
+                              "enum": [
+                                "pt-BR",
+                                "pt-PT",
+                                "en-US",
+                                "en-GB",
+                                "es-MX",
+                                "es-ES",
+                                "fr-FR",
+                                "de-DE",
+                                "it-IT",
+                                "ja-JP",
+                                "ko-KR",
+                                "hi-IN",
+                                "cmn-CN"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "accountId",
+                            "provider"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/model-defaults": {
       "get": {
         "operationId": "getModelDefaults",
@@ -17159,6 +19138,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -17202,6 +19184,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -17248,6 +19233,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -17292,6 +19280,9 @@
                                 },
                                 "fast": {
                                   "type": "boolean"
+                                },
+                                "language": {
+                                  "type": "string"
                                 },
                                 "voiceName": {
                                   "type": "string",
@@ -17350,6 +19341,9 @@
                                 "fast": {
                                   "type": "boolean"
                                 },
+                                "language": {
+                                  "type": "string"
+                                },
                                 "voiceName": {
                                   "type": "string",
                                   "minLength": 1,
@@ -17405,6 +19399,9 @@
                                 },
                                 "fast": {
                                   "type": "boolean"
+                                },
+                                "language": {
+                                  "type": "string"
                                 },
                                 "voiceName": {
                                   "type": "string",
@@ -17462,6 +19459,9 @@
                                 "fast": {
                                   "type": "boolean"
                                 },
+                                "language": {
+                                  "type": "string"
+                                },
                                 "voiceName": {
                                   "type": "string",
                                   "minLength": 1,
@@ -17517,6 +19517,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -17692,6 +19695,9 @@
                       "fast": {
                         "type": "boolean"
                       },
+                      "language": {
+                        "type": "string"
+                      },
                       "voiceName": {
                         "type": "string",
                         "minLength": 1,
@@ -17735,6 +19741,9 @@
                       },
                       "fast": {
                         "type": "boolean"
+                      },
+                      "language": {
+                        "type": "string"
                       },
                       "voiceName": {
                         "type": "string",
@@ -17781,6 +19790,9 @@
                       "fast": {
                         "type": "boolean"
                       },
+                      "language": {
+                        "type": "string"
+                      },
                       "voiceName": {
                         "type": "string",
                         "minLength": 1,
@@ -17825,6 +19837,9 @@
                               },
                               "fast": {
                                 "type": "boolean"
+                              },
+                              "language": {
+                                "type": "string"
                               },
                               "voiceName": {
                                 "type": "string",
@@ -17883,6 +19898,9 @@
                               "fast": {
                                 "type": "boolean"
                               },
+                              "language": {
+                                "type": "string"
+                              },
                               "voiceName": {
                                 "type": "string",
                                 "minLength": 1,
@@ -17938,6 +19956,9 @@
                               },
                               "fast": {
                                 "type": "boolean"
+                              },
+                              "language": {
+                                "type": "string"
                               },
                               "voiceName": {
                                 "type": "string",
@@ -17995,6 +20016,9 @@
                               "fast": {
                                 "type": "boolean"
                               },
+                              "language": {
+                                "type": "string"
+                              },
                               "voiceName": {
                                 "type": "string",
                                 "minLength": 1,
@@ -18050,6 +20074,9 @@
                       },
                       "fast": {
                         "type": "boolean"
+                      },
+                      "language": {
+                        "type": "string"
                       },
                       "voiceName": {
                         "type": "string",
@@ -18109,6 +20136,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -18152,6 +20182,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -18198,6 +20231,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -18242,6 +20278,9 @@
                                 },
                                 "fast": {
                                   "type": "boolean"
+                                },
+                                "language": {
+                                  "type": "string"
                                 },
                                 "voiceName": {
                                   "type": "string",
@@ -18300,6 +20339,9 @@
                                 "fast": {
                                   "type": "boolean"
                                 },
+                                "language": {
+                                  "type": "string"
+                                },
                                 "voiceName": {
                                   "type": "string",
                                   "minLength": 1,
@@ -18355,6 +20397,9 @@
                                 },
                                 "fast": {
                                   "type": "boolean"
+                                },
+                                "language": {
+                                  "type": "string"
                                 },
                                 "voiceName": {
                                   "type": "string",
@@ -18412,6 +20457,9 @@
                                 "fast": {
                                   "type": "boolean"
                                 },
+                                "language": {
+                                  "type": "string"
+                                },
                                 "voiceName": {
                                   "type": "string",
                                   "minLength": 1,
@@ -18467,6 +20515,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -19134,6 +21185,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -19213,6 +21265,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -20036,6 +22091,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -20115,6 +22171,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -20936,6 +22995,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -21015,6 +23075,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -35388,6 +37451,7 @@
                               "anthropic",
                               "google",
                               "openrouter",
+                              "replicate",
                               "ollama",
                               "openai-compatible",
                               "openai-codex"
@@ -35723,6 +37787,7 @@
                           "anthropic",
                           "google",
                           "openrouter",
+                          "replicate",
                           "ollama",
                           "openai-compatible",
                           "openai-codex"
@@ -35915,6 +37980,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -36263,6 +38329,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -36603,6 +38670,7 @@
                           "anthropic",
                           "google",
                           "openrouter",
+                          "replicate",
                           "ollama",
                           "openai-compatible",
                           "openai-codex"
@@ -36785,6 +38853,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -37428,6 +39497,7 @@
                                   "anthropic",
                                   "google",
                                   "openrouter",
+                                  "replicate",
                                   "ollama",
                                   "openai-compatible",
                                   "openai-codex"
@@ -38005,6 +40075,9 @@
                           "fast": {
                             "type": "boolean"
                           },
+                          "language": {
+                            "type": "string"
+                          },
                           "voiceName": {
                             "type": "string",
                             "minLength": 1,
@@ -38368,6 +40441,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -39108,6 +41184,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -39491,6 +41570,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -39835,6 +41917,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -40159,6 +42244,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -40504,6 +42592,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -40827,6 +42918,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -41076,6 +43170,9 @@
                       "fast": {
                         "type": "boolean"
                       },
+                      "language": {
+                        "type": "string"
+                      },
                       "voiceName": {
                         "type": "string",
                         "minLength": 1,
@@ -41210,6 +43307,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -41559,6 +43659,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -42321,6 +44424,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -42920,6 +45026,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -42999,6 +45106,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -44391,6 +46501,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -44470,6 +46581,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -45296,6 +47410,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -45375,6 +47490,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -46180,6 +48298,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -46259,6 +48378,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -47158,6 +49280,9 @@
                         "fast": {
                           "type": "boolean"
                         },
+                        "language": {
+                          "type": "string"
+                        },
                         "voiceName": {
                           "type": "string",
                           "minLength": 1,
@@ -47940,6 +50065,9 @@
                       "fast": {
                         "type": "boolean"
                       },
+                      "language": {
+                        "type": "string"
+                      },
                       "voiceName": {
                         "type": "string",
                         "minLength": 1,
@@ -48149,6 +50277,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -48228,6 +50357,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -58797,6 +60929,9 @@
                           "fast": {
                             "type": "boolean"
                           },
+                          "language": {
+                            "type": "string"
+                          },
                           "voiceName": {
                             "type": "string",
                             "minLength": 1,
@@ -59035,6 +61170,9 @@
                       "fast": {
                         "type": "boolean"
                       },
+                      "language": {
+                        "type": "string"
+                      },
                       "voiceName": {
                         "type": "string",
                         "minLength": 1,
@@ -59136,6 +61274,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -59386,6 +61527,9 @@
                       "fast": {
                         "type": "boolean"
                       },
+                      "language": {
+                        "type": "string"
+                      },
                       "voiceName": {
                         "type": "string",
                         "minLength": 1,
@@ -59480,6 +61624,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -59731,6 +61878,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -60865,6 +63015,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -60944,6 +63095,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -68902,6 +71056,7 @@
                               "anthropic",
                               "google",
                               "openrouter",
+                              "replicate",
                               "ollama",
                               "openai-compatible",
                               "openai-codex"
@@ -68981,6 +71136,9 @@
                           },
                           "fast": {
                             "type": "boolean"
+                          },
+                          "language": {
+                            "type": "string"
                           },
                           "voiceName": {
                             "type": "string",
@@ -69777,6 +71935,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -69856,6 +72015,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",
@@ -70651,6 +72813,7 @@
                             "anthropic",
                             "google",
                             "openrouter",
+                            "replicate",
                             "ollama",
                             "openai-compatible",
                             "openai-codex"
@@ -70730,6 +72893,9 @@
                         },
                         "fast": {
                           "type": "boolean"
+                        },
+                        "language": {
+                          "type": "string"
                         },
                         "voiceName": {
                           "type": "string",

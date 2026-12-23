@@ -8,7 +8,7 @@
    are the runtime tokens; the Tailwind `--color-*` names do not exist at runtime. */
 @layer components {
   .model-trigger {
-    @apply inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] transition-colors;
+    @apply inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-colors;
     color: var(--muted);
   }
   .model-trigger:hover:not(:disabled),
@@ -46,7 +46,7 @@
   /* As wide as what it lists, within the screen, and opening above the composer: glass, as
      every list that opens over the app. */
   .model-menu {
-    @apply glass-surface flex max-h-[min(28rem,70dvh)] w-max min-w-44 flex-col overflow-hidden text-[13px];
+    @apply glass-popup flex max-h-[min(28rem,70dvh)] w-max min-w-44 flex-col overflow-hidden text-[13px];
     max-width: calc(100vw - 2rem);
     transform-origin: var(--transform-origin);
     transition:
@@ -129,7 +129,7 @@
     @apply ml-auto;
   }
   .model-option {
-    @apply flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors;
+    @apply flex w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 py-2 text-left outline-none transition-colors;
     color: var(--ink);
   }
   button.model-option:hover,

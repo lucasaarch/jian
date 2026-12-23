@@ -135,7 +135,7 @@ function Credentials({
   };
 
   return (
-    <form className="grid w-full gap-5 p-7" onSubmit={replace}>
+    <form className="grid w-full gap-5 overlay-body" onSubmit={replace}>
       <OverlayHeading>
         <div className="grid gap-1.5">
           <h2 className="truncate text-lg font-semibold tracking-tight">{gateway.name}</h2>

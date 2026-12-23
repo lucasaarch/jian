@@ -79,13 +79,13 @@ export function ChatRow(props: ChatRowProps) {
       <ContextMenu.Root>
         <ContextMenu.Trigger
           render={<li />}
-          className="group/row relative min-w-0 rounded-lg data-popup-open:bg-glass-hover"
+          className={`group/row relative min-w-0 data-popup-open:bg-glass-hover ${props.compact ? 'rounded-md' : 'rounded-lg'}`}
         >
           <button
             type="button"
             onClick={props.open}
             aria-current={props.selected ? 'page' : undefined}
-            className={`flex w-full min-w-0 items-center gap-2 rounded-lg ${props.pinned ? (props.remote ? 'pr-13' : 'pr-8') : props.remote ? 'pr-17' : 'pr-12'} ${props.nested ? 'pl-8.5' : 'pl-2.5'} text-left text-[13px] text-ink transition-colors phone:h-10 phone:text-sm ${appearance}`}
+            className={`flex w-full min-w-0 items-center gap-2 rounded-[inherit] ${props.pinned ? (props.remote ? 'pr-13' : 'pr-8') : props.remote ? 'pr-17' : 'pr-12'} ${props.nested ? 'pl-8.5' : 'pl-2.5'} text-left text-[13px] text-ink transition-colors phone:h-10 phone:text-sm ${appearance}`}
           >
             {props.compact && (
               <ThreadStatus

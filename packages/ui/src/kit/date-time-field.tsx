@@ -11,7 +11,7 @@ import { TimeColumns } from './time-columns';
 
 const trigger = `${control} flex h-10 min-w-0 items-center gap-2.5 text-left data-popup-open:border-ink/25 data-popup-open:bg-glass-press`;
 const panel =
-  'glass flex origin-(--transform-origin) rounded-2xl p-3 text-ink outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0';
+  'glass-popup flex origin-(--transform-origin) p-3 text-ink outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0';
 /** A time picked before any day falls on this one, and a day picked before any time at this. */
 const MORNING = '09:00';
 

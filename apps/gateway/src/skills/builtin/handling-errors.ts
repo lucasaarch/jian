@@ -25,7 +25,7 @@ By the HTTP status:
 - **401 / 403** — the key or token was refused: missing, wrong, revoked, or without access to
   that model. Fixed under **Providers**.
 - **404** — the model does not exist for that account, or the address is wrong. Fixed under
-  **Capabilities** (another model) or **Providers** (the address of a server).
+  **Defaults** (another model) or **Providers** (the address of a server).
 - **413** — the file is too large. Files go up to 16 MB.
 - **429** — rate limit or quota: too many requests, or the free allowance is spent. It passes
   with time, or with a paid plan, or with another model or provider for that activity.
@@ -55,7 +55,7 @@ goes. The turn goes on where it was once a call gets through; the owner's Cancel
 Other messages you may see:
 
 - "Provider key is not configured" — no provider is set for that activity: **Providers**,
-  then **Capabilities**.
+  then **Defaults**.
 - "blocked" or "private address" on a server the owner runs — its origin must be allowed in
   \`JIAN_ALLOW_PRIVATE_ORIGINS\`.
 - "Stopped: nothing came back … for 5 minutes" — a model or tool hung; the completed steps
@@ -72,7 +72,7 @@ Other messages you may see:
 - An MCP server that does not connect or needs sign-in — the owner can test or sign in under
   Plugins.
 - An X call refused — see \`x\`: no credits, or an account to connect again.
-- Web search refused — check the Tavily key under Providers.
+- Web search refused — check the selected provider in Defaults and its Tavily or Brave Search key under Providers.
 - The desktop app out of step with a gateway (a turn shown working that ended, messages or the
   chat list behind) — **Reconnect to gateway** in the command palette closes the app's
   connections and reads everything again. What those connections went through is in
@@ -83,7 +83,7 @@ Other messages you may see:
 
 1. What failed, in one sentence, naming the thing: "The voice note could not be transcribed."
 2. Why, from the error: "Groq refused the file type."
-3. What fixes it, and where: "Choose Gemini for Incoming audio under Capabilities, or send
+3. What fixes it, and where: "Choose Gemini as the Transcription account under Defaults, or send
    it as text."
 
 In a chat, keep it that short. With the owner in the panel, give the exact error text too,

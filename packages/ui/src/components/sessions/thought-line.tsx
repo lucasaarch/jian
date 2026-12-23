@@ -1,16 +1,27 @@
 'use client';
 
-import { AudioLines, Check, ChevronRight, Globe, ImageIcon, Search, Wrench, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  AudioLines,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  Globe,
+  ImageIcon,
+  Search,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { Fragment, type ReactNode, useId, useState } from 'react';
 import type { OrbState } from 'thinking-orbs';
 import { Action } from '../../kit/action';
 import { Disclosure } from '../../kit/disclosure';
 import { Overlay, OverlayActions } from '../../kit/overlay';
 import { ShinyText } from '../../kit/shiny-text';
+import { StatusPill } from '../../kit/status-pill';
 import type { CodeDiff } from '../../lib/api';
 import { CodeBlock } from '../ui/code-block';
 import { highlightLines } from '../ui/highlight';
-import { Markdown } from '../ui/markdown';
 import { activitySources, isWebSearch, toolCaption } from './activity-labels';
 import { FileDiff } from './code-change';
 import { type FullStep, useFullStep } from './step-details';
@@ -62,35 +73,72 @@ function StepLine({
       <span className="min-w-0 whitespace-normal wrap-anywhere">
         {step.status === 'running' ? <ShinyText>{label}</ShinyText> : label}
       </span>
-      {step.note && <span className="thought-note">· {step.note}</span>}
+      {step.status === 'failed' && (
+        <StatusPill tone="bad" compact>
+          {step.note || 'Failed'}
+        </StatusPill>
+      )}
       {children}
     </>
+  );
+}
+
+function failureSummary(detail: string) {
+  const text = detail.trim();
+  let message: unknown = text;
+  if (/^[{["]/.test(text)) {
+    try {
+      const value = JSON.parse(text);
+      message =
+        typeof value === 'string'
+          ? value
+          : (value?.message ?? value?.error?.message ?? value?.error ?? value?.code);
+    } catch {
+      // A shortened JSON preview can be incomplete until the full step arrives.
+      message = undefined;
+    }
+  }
+  if (typeof message !== 'string' || !message.trim()) return 'View error details';
+  const first = message.trim().split('\n', 1)[0] ?? '';
+  return first.length > 240 ? `${first.slice(0, 239)}…` : first;
+}
+
+function FailurePreview({
+  step,
+  onFailure,
+}: {
+  step: ThoughtStep;
+  onFailure: (step: ThoughtStep) => void;
+}) {
+  const summary = failureSummary(step.detail ?? '');
+  return (
+    <button
+      type="button"
+      className="thought-error"
+      aria-haspopup="dialog"
+      aria-label={`Error details for ${step.text}: ${summary}`}
+      onClick={() => onFailure(step)}
+    >
+      <CircleAlert size={14} className="mt-0.5 shrink-0 text-bad" aria-hidden="true" />
+      <span className="min-w-0 line-clamp-2 wrap-anywhere">{summary}</span>
+      <ArrowUpRight size={14} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+    </button>
   );
 }
 
 function FailureDetail({ detail }: { detail: string }) {
   try {
     const result: unknown = JSON.parse(detail);
-    const message =
-      result && typeof result === 'object' && 'message' in result ? result.message : undefined;
     return (
-      <>
-        {typeof message === 'string' && (
-          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message}</p>
-        )}
-        <CodeBlock text={JSON.stringify(result, null, 2)} language="json" />
-      </>
+      <CodeBlock
+        text={JSON.stringify(result, null, 2)}
+        language="json"
+        variant="inset"
+        showWrap={false}
+      />
     );
   } catch {
-    return /^```/m.test(detail) ? (
-      <div className="markdown min-w-0 break-words">
-        <Markdown text={detail} breaks />
-      </div>
-    ) : (
-      <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed">
-        {detail}
-      </pre>
-    );
+    return <CodeBlock text={detail} language="text" variant="inset" showWrap={false} />;
   }
 }
 
@@ -140,12 +188,11 @@ function ToolStepItem({
   // A tool the list cut reads its whole step the first time it opens.
   const { step, state } = useFullStep(line, shown);
   const media = step.name === 'generate_image' || step.name === 'generate_speech';
+  const showOutput =
+    step.status === 'done' ||
+    (step.status === 'failed' && step.output?.text?.trim() && step.output.text !== step.detail);
   const hasDetails =
-    step.brief ||
-    step.diff ||
-    step.detail ||
-    step.imagePrompt ||
-    (!media && step.status !== 'running');
+    step.brief || step.diff || step.detail || step.imagePrompt || (!media && showOutput);
 
   return (
     <li className="w-full min-w-0" data-status={step.status}>
@@ -168,6 +215,7 @@ function ToolStepItem({
           </button>
           <Disclosure id={id} open={shown}>
             <div className="thought-tool-body">
+              {step.detail && <FailurePreview step={step} onFailure={onFailure} />}
               {media ? (
                 step.imagePrompt && (
                   <div className="ml-2 grid gap-1 border-l border-glass-edge pl-3">
@@ -177,12 +225,12 @@ function ToolStepItem({
                     </dl>
                   </div>
                 )
-              ) : (
+              ) : showOutput ? (
                 <ActivityResult
                   output={step.output}
                   web={Boolean(step.name && isWebSearch(step.name))}
                 />
-              )}
+              ) : null}
               <Reading state={state} />
               {step.diff &&
                 // A brief diff has its hunks but none of their lines: never drawn empty.
@@ -193,18 +241,6 @@ function ToolStepItem({
                     <p className="thought-truncated">{step.diff.path}: lines not loaded.</p>
                   )
                 ))}
-              {step.note && step.detail && (
-                <button
-                  type="button"
-                  className="thought-note"
-                  data-detail
-                  aria-haspopup="dialog"
-                  aria-label={`${step.note}: ${step.text}`}
-                  onClick={() => onFailure(step)}
-                >
-                  {step.note}: show error details
-                </button>
-              )}
             </div>
           </Disclosure>
         </div>
@@ -289,6 +325,7 @@ function ActivityGroup({
   const [open, setOpen] = useState(false);
   const id = useId();
   const first = calls[0];
+  const failures = calls.filter((call) => call.status === 'failed').length;
   const Icon = activityIcon(first.name);
   const label = first.name ? toolCaption(first.name).complete : first.text;
   return (
@@ -304,6 +341,11 @@ function ActivityGroup({
         <span className="min-w-0 whitespace-normal wrap-anywhere">
           {label} · {calls.length}
         </span>
+        {!open && failures > 0 && (
+          <StatusPill tone="bad" compact>
+            {failures} failed
+          </StatusPill>
+        )}
         <ChevronRight
           size={13}
           aria-hidden="true"
@@ -384,7 +426,9 @@ export function ThoughtLine({
 }) {
   // Nothing opens itself, not even an in-progress run; each tool's details are independently folded.
   const [open, setOpen] = useState(false);
-  const [failure, setFailure] = useState<ThoughtStep>();
+  const [failure, setFailure] = useState<{ step: ThoughtStep; open: boolean }>();
+  const showFailure = (step: ThoughtStep) => setFailure({ step, open: true });
+  const closeFailure = () => setFailure((current) => current && { ...current, open: false });
   const trace = useId();
   const start = at(startedAt);
   const end = at(finishedAt);
@@ -464,10 +508,10 @@ export function ThoughtLine({
                     key={calls[0].key}
                     step={calls[0]}
                     showIcon
-                    onFailure={setFailure}
+                    onFailure={showFailure}
                   />
                 ) : (
-                  <ActivityGroup key={calls[0].key} calls={calls} onFailure={setFailure} />
+                  <ActivityGroup key={calls[0].key} calls={calls} onFailure={showFailure} />
                 ),
               )}
             </ol>
@@ -475,22 +519,25 @@ export function ThoughtLine({
         </Disclosure>
       )}
       <Overlay
-        open={Boolean(failure)}
+        open={failure?.open ?? false}
         onOpenChange={(open) => {
-          if (!open) setFailure(undefined);
+          if (!open) closeFailure();
         }}
-        title={failure?.note ?? 'Tool error'}
+        onOpenChangeComplete={(open) => {
+          // Keep the message and its portaled actions in place while the popup fades out.
+          if (!open) setFailure((current) => (current?.open ? current : undefined));
+        }}
+        title={failure ? `Tool error: ${failure.step.text}` : 'Tool error'}
         size="page"
       >
-        {failure?.detail && (
-          <div className="grid min-w-0 gap-4 p-7">
-            <p className="text-sm text-muted">{failure.text}</p>
+        {failure?.step.detail && (
+          <div className="overlay-body">
             <OverlayActions>
-              <Action tone="primary" onClick={() => setFailure(undefined)}>
+              <Action tone="primary" onClick={closeFailure}>
                 OK
               </Action>
             </OverlayActions>
-            <FailureDetail detail={failure.detail} />
+            <FailureDetail detail={failure.step.detail} />
           </div>
         )}
       </Overlay>

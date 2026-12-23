@@ -1,9 +1,21 @@
 'use client';
 
 import { onlineManager } from '@tanstack/react-query';
-import { useState } from 'react';
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import type { Run } from '../../../lib/api';
-import { TroubleCard } from '../trouble';
+import { ComposerNotice } from '../trouble';
+
+// Keep only execution IDs on this device. A new failure in the same chat still needs attention.
+const useDismissedRuns = create<{ ids: string[]; dismiss: (id: string) => void }>()(
+  persist(
+    (set) => ({
+      ids: [],
+      dismiss: (id) => set(({ ids }) => ({ ids: [...ids, id].slice(-1000) })),
+    }),
+    { name: 'jian:dismissed-runs' },
+  ),
+);
 
 /** What a turn that went wrong is called, and what is said when the gateway kept no reason. */
 const troubles = {
@@ -14,7 +26,7 @@ const troubles = {
 const fallbacks = {
   failed: 'This run hit an unexpected error.',
   interrupted: 'It stopped before it finished.',
-  cancelled: 'It stopped before it finished.',
+  cancelled: '',
 } as const;
 
 const troubleOf = (run: Run | undefined) =>
@@ -48,15 +60,14 @@ export function Tray({
   onRetry: (run: Run) => void;
   retryRun?: (run: Run) => Promise<unknown>;
 }) {
-  // The failed turn whose card the owner closed; a later one shows its own.
-  const [dismissed, setDismissed] = useState<string>();
+  const dismissed = useDismissedRuns((state) => Boolean(run && state.ids.includes(run.id)));
   const trouble = troubleOf(run);
   const retries = Boolean(retryRun) && run?.status !== 'cancelled';
 
   return (
     <div className="history-tray">
       {error && (
-        <TroubleCard
+        <ComposerNotice
           title="The conversation could not be loaded"
           detail={error}
           action="Try again"
@@ -65,7 +76,7 @@ export function Tray({
       )}
       {/* The reader tries these again on its own: there is nothing to press. */}
       {!loading && !error && (toolsUnread || (behind && onlineManager.isOnline())) && (
-        <TroubleCard
+        <ComposerNotice
           title={behind ? 'This conversation may be out of date' : 'Some tools could not be read'}
           detail={
             behind
@@ -74,14 +85,15 @@ export function Tray({
           }
         />
       )}
-      {run && trouble && run.id !== dismissed && (
-        <TroubleCard
+      {run && trouble && !dismissed && (
+        <ComposerNotice
           title={troubles[trouble]}
+          kind={trouble === 'cancelled' ? 'cancelled' : 'error'}
           detail={`${run.error ?? fallbacks[trouble]}${
             retries ? ' Retry or send a follow-up below.' : ''
           }`}
           {...(retries ? { action: 'Retry', busy: deciding, onAction: () => onRetry(run) } : {})}
-          onClose={() => setDismissed(run.id)}
+          onClose={() => useDismissedRuns.getState().dismiss(run.id)}
         />
       )}
     </div>

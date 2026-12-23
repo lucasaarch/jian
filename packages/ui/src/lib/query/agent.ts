@@ -4,7 +4,9 @@ import { type UseQueryResult, useQueries, useSuspenseQuery } from '@tanstack/rea
 import { useMemo } from 'react';
 import { useParams } from '../../platform/navigation';
 import type { ModelCatalog, Profile, ProviderModelList } from '../api';
+import { keys } from './keys';
 import { queries } from './profile';
+import { useGatewayApi } from './settings-api';
 
 /**
  * The open agent's data, one slice per hook. Each suspends until its slice has arrived once, so
@@ -39,11 +41,12 @@ export const useProjects = () => useSuspenseQuery(queries.projects(useAgentId())
 export const useChannels = () => useSuspenseQuery(queries.channels(useAgentId())).data;
 export const useContacts = () => useSuspenseQuery(queries.contacts(useAgentId())).data;
 export const useActivities = () => useSuspenseQuery(queries.activities(useAgentId())).data;
-const useModelDefaults = () => useSuspenseQuery(queries.modelDefaults()).data;
+const useModelDefaults = () => useSuspenseQuery(queries.modelDefaults(useGatewayApi())).data;
 export const useGroups = () => useSuspenseQuery(queries.groups()).data;
-export const useProviders = () => useSuspenseQuery(queries.providers()).data;
+export const useProviders = () => useSuspenseQuery(queries.providers(useGatewayApi())).data;
 /** Every account of every provider, the ones runs do not use included. */
-export const useProviderAccounts = () => useSuspenseQuery(queries.providerAccounts()).data;
+export const useProviderAccounts = () =>
+  useSuspenseQuery(queries.providerAccounts(useGatewayApi())).data;
 
 /** Defined once, outside a render, so the combined map keeps its identity between renders. */
 const byProvider = (results: UseQueryResult<ProviderModelList>[]) =>
@@ -58,15 +61,24 @@ const byProvider = (results: UseQueryResult<ProviderModelList>[]) =>
 export function useProviderModels(): Record<string, ProviderModelList> {
   const providers = useProviders();
 
+  const api = useGatewayApi();
   return useQueries({
     queries: providers
       .filter((provider) => !provider.revokedAt)
-      .map((provider) => queries.providerModels(provider.id, provider.authMode === 'codex')),
+      .map((provider) => queries.providerModels(provider.id, provider.authMode === 'codex', api)),
     combine: byProvider,
   });
 }
 
-/** What a model is chosen from: the providers, what each offers, and the installation's defaults. */
+export function useAgentOverrides(profileId: string) {
+  const api = useGatewayApi();
+  return useSuspenseQuery({
+    queryKey: keys.agentDefaults(profileId),
+    queryFn: () => api.agentDefaults(profileId),
+  }).data;
+}
+
+/** The gateway catalog remains independent of the agent whose conversation is open. */
 export function useModelCatalog(): ModelCatalog {
   const providers = useProviders();
   const providerModels = useProviderModels();

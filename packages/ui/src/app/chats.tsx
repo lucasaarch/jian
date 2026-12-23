@@ -49,6 +49,7 @@ import { SkillPage } from './plugins/skill-page';
 import { PullsScreen } from './pulls/pulls-screen';
 import { LoadingMark } from './reload';
 import { SchedulesScreen } from './schedules/schedules-screen';
+import { AgentDefaultsPage } from './settings/agent-defaults-page';
 import { SubscriptionMeter } from './status/subscription-meter';
 import { movedToPlugins, returnedConnector } from './web-addresses';
 import { onRailPage, WorkspaceRail } from './workspace-rail';
@@ -303,7 +304,9 @@ function AgentChats({ profileId, phone }: { profileId: string; phone: boolean })
       <ChatNotices profileId={profileId} />
       {phone && <PhoneBar profileId={profileId} />}
       <div className="min-h-0 flex-1">
-        {items === 'channels' ? (
+        {items === 'defaults' ? (
+          <AgentDefaultsPage key={profileId} profileId={profileId} />
+        ) : items === 'channels' ? (
           <ChannelsPage key={profileId} />
         ) : items === 'contacts' ? (
           <ContactsPage key={profileId} />

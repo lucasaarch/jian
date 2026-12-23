@@ -31,6 +31,7 @@ type CommonProps = {
    * trigger whose options carry long names, never narrower than the trigger nor wider than the
    * screen.
    */
+  align?: 'start' | 'end';
   popup?: 'anchor' | 'content';
   /** Where the list opens: under the trigger, or above it where the trigger sits low. */
   side?: 'top' | 'bottom';
@@ -185,7 +186,7 @@ export function Select(props: Props) {
               className="select-positioner"
               side={props.side ?? 'bottom'}
               sideOffset={6}
-              align="start"
+              align={props.align ?? (popup === 'content' ? 'end' : 'start')}
               positionMethod="fixed"
               // Viewport only: clipping-ancestors would cap height to the dialog and clip
               // the list under the footer even when the dialog itself does not overflow:hidden.
@@ -241,7 +242,7 @@ export function Select(props: Props) {
             className="select-positioner"
             side={props.side ?? 'bottom'}
             sideOffset={6}
-            align="start"
+            align={props.align ?? (popup === 'content' ? 'end' : 'start')}
             positionMethod="fixed"
             collisionBoundary={[]}
           >
@@ -296,7 +297,7 @@ export function Select(props: Props) {
             className="select-positioner"
             side={props.side ?? 'bottom'}
             sideOffset={6}
-            align="start"
+            align={props.align ?? (popup === 'content' ? 'end' : 'start')}
             alignItemWithTrigger={false}
             positionMethod="fixed"
             collisionBoundary={[]}
@@ -342,7 +343,7 @@ export function Select(props: Props) {
           className="select-positioner"
           side={props.side ?? 'bottom'}
           sideOffset={6}
-          align="start"
+          align={props.align ?? (popup === 'content' ? 'end' : 'start')}
           alignItemWithTrigger={false}
           positionMethod="fixed"
           collisionBoundary={[]}

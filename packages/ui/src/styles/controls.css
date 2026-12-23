@@ -17,7 +17,7 @@
     box-shadow: none;
   }
   .select-trigger.ghost {
-    @apply h-8 min-h-8 w-auto max-w-40 shrink-0 gap-1 rounded-lg border-transparent bg-transparent px-2.5 py-1 text-xs text-muted;
+    @apply h-8 min-h-8 w-auto max-w-40 shrink-0 gap-1 rounded-md border-transparent bg-transparent px-2.5 py-1 text-xs text-muted;
   }
   .select-trigger.ghost:hover:not(:disabled),
   .select-trigger.ghost:focus-visible,
@@ -63,7 +63,7 @@
   }
   /* Glass, as every list that opens over the app. */
   .select-popup {
-    @apply glass-surface min-w-52 overflow-hidden text-[13px] text-ink;
+    @apply glass-popup min-w-52 overflow-hidden text-[13px] text-ink;
     width: var(--anchor-width);
     max-width: calc(100vw - 32px);
     transform-origin: var(--transform-origin);
@@ -89,7 +89,7 @@
      the search field and the footer. Reserving for them when they are absent cut a lone option
      in half under a trigger near the bottom of the screen. */
   .select-list {
-    @apply overflow-y-auto overscroll-contain p-1.5;
+    @apply overflow-x-hidden overflow-y-auto overscroll-contain p-1.5;
     max-height: min(320px, var(--available-height, 320px) - 12px);
   }
   .select-popup:has(.select-search) .select-list,
@@ -100,10 +100,8 @@
     max-height: min(320px, var(--available-height, 320px) - 108px);
   }
   .select-option {
-    @apply flex min-h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 outline-none;
-    width: calc(100% + 10px);
-    margin-inline-end: -10px;
-    padding-inline-end: calc(0.625rem + 10px);
+    @apply flex min-h-9 cursor-pointer items-center gap-3 rounded-md px-2.5 py-2 outline-none;
+    min-width: 0;
   }
   .select-option[data-highlighted] {
     @apply bg-glass-press text-ink;
@@ -118,7 +116,7 @@
     @apply min-w-0 flex-1;
   }
   .select-option-copy > span {
-    @apply break-words;
+    overflow-wrap: anywhere;
   }
   .select-option-copy small {
     @apply mt-0.5 block text-xs font-normal text-muted;

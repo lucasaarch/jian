@@ -88,6 +88,17 @@ them with real data or outside this Dev Container. Rebuild the container after c
 source so the production image includes those changes. Its database and `/home/node`
 workspace use separate volumes from `make up`.
 
+## Storybook
+
+Run `pnpm --filter @jian/ui storybook` and open <http://127.0.0.1:6006/>. The preview
+uses the shared UI styles and fonts, with a theme switcher and a phone viewport. It does
+not need a running gateway or Electron. `pnpm --filter @jian/ui build-storybook` writes
+a static preview to `packages/ui/dist/storybook`.
+
+Start with **Kit → Overlay**: tool error, destructive confirmation, and rename form.
+Add stories beside the components being worked on, with fictional data and the same
+components the app renders. There is no need to catalog untouched components.
+
 ## Status
 
 Early. The contract, the vault and the runtime are in place; the native client currently

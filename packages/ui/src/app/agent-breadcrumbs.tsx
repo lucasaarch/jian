@@ -9,6 +9,7 @@ import { usePathname, useSearchParams } from '../platform/navigation';
 import { channelLabel } from './customize/channel-title';
 
 const titles: Record<AgentItemPage, string> = {
+  defaults: 'Defaults',
   schedules: 'Schedules',
   skills: 'Skills',
   memories: 'Memories',

@@ -172,7 +172,7 @@ function PasswordForm({
   return (
     <form
       ref={form}
-      className="grid w-full gap-5 p-7"
+      className="grid w-full gap-5 overlay-body"
       onSubmit={async (event) => {
         event.preventDefault();
         if (!enough) return;

@@ -34,7 +34,7 @@
 .message-tools {
   border: 0;
   padding: 0;
-  margin: 0.25rem 0 0;
+  margin: 0;
   /* Align the 14px glyph with the text while keeping its 28px target. */
   margin-inline-start: -0.4375rem;
   min-width: 0;

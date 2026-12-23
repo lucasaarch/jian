@@ -13,7 +13,8 @@ packages/ui/          Every screen, the glass kit, styles and client, for both h
 packages/remote-core/ The machine worker: polling, shell, Computer Use, native helpers
 packages/contracts/   Zod schemas, the source of the HTTP contract
 packages/sdk/         Generated client
-docs/releases/        One note per release; the only documentation kept
+docs/design-system.md ChatHistory visual references and popup direction
+docs/releases/        One note per release
 .agents/skills/       How to do the detailed work below
 ```
 
@@ -35,14 +36,16 @@ make release VERSION=1.2.3   # only when asked; needs docs/releases/1.2.3.md
 ## Rules
 
 **UI**
+- Read the `design-system` skill and `docs/design-system.md` before UI work. Compare the rendered
+  result with the chosen reference and report any states or hosts you could not verify.
 - The glass kit is the only visual language. Build with `packages/ui/src/kit` and its tokens; what
   it lacks is added to it, not drawn in place. Read the `glass-kit` skill before UI work.
 - Every icon-only button in a bar is the kit's `iconButton`: round, no ground or border until
   hovered. More than a few go behind one `Ellipsis` menu.
-- Every screen shares one anatomy (`kit/page-layout.tsx`): settings, schedules, Artifacts, pull
-  requests, activity, skills, memories. One width, heading, sticky toolbar, sections,
-  `surfaceCard`, all on one edge. A page in the chat's place, never an overlay; only settings
-  swap the sidebar. Read the `page-anatomy` skill before adding or changing a screen.
+- Standard pages share `kit/page-layout.tsx`, one aligned column, a heading, an optional toolbar
+  that scrolls with the page, sections and `surfaceCard`. Memories and Learning keep their
+  specialized workspaces. Only app Settings swaps the sidebar. Read the `page-anatomy` skill
+  before adding or changing a screen.
 - All UI lives in `packages/ui`, with relative imports. A host only supplies what it alone has.
 - A change on desktop or web is a change on both. Adapt it to the other host in the same work, or
   say why it cannot apply. Read the `desktop-and-web` skill.

@@ -1,90 +1,11 @@
 import type { ModelConfig } from '@jian/contracts';
-import { XAI_BASE_URL } from '../providers/catalog.js';
+import { geminiVoices, openaiVoices, voicesForGroq, xaiVoices } from '@jian/contracts';
+import { GROQ_BASE_URL, XAI_BASE_URL } from '../providers/catalog.js';
 
 /** xAI is reached as an OpenAI-compatible server at its own address. */
 export const isXai = (config: ModelConfig) =>
   config.provider === 'openai-compatible' && config.baseURL === XAI_BASE_URL;
 
-// https://docs.x.ai/developers/rest-api-reference/inference/voice (GET /v1/tts/voices)
-const xaiVoices = [
-  'eve',
-  'ara',
-  'leo',
-  'rex',
-  'sal',
-  'carina',
-  'zagan',
-  'helix',
-  'orion',
-  'luna',
-  'iris',
-  'altair',
-  'zenith',
-  'perseus',
-  'helios',
-  'lux',
-  'kepler',
-  'rigel',
-  'cosmo',
-  'celeste',
-  'ursa',
-  'sirius',
-  'lumen',
-  'castor',
-  'naksh',
-  'atlas',
-];
-
-// https://ai.google.dev/gemini-api/docs/speech-generation#voice-options
-const geminiVoices = [
-  ['Zephyr', 'Bright'],
-  ['Puck', 'Upbeat'],
-  ['Charon', 'Informative'],
-  ['Kore', 'Firm'],
-  ['Fenrir', 'Excitable'],
-  ['Leda', 'Youthful'],
-  ['Orus', 'Firm'],
-  ['Aoede', 'Breezy'],
-  ['Callirrhoe', 'Easy-going'],
-  ['Autonoe', 'Bright'],
-  ['Enceladus', 'Breathy'],
-  ['Iapetus', 'Clear'],
-  ['Umbriel', 'Easy-going'],
-  ['Algieba', 'Smooth'],
-  ['Despina', 'Smooth'],
-  ['Erinome', 'Clear'],
-  ['Algenib', 'Gravelly'],
-  ['Rasalgethi', 'Informative'],
-  ['Laomedeia', 'Upbeat'],
-  ['Achernar', 'Soft'],
-  ['Alnilam', 'Firm'],
-  ['Schedar', 'Even'],
-  ['Gacrux', 'Mature'],
-  ['Pulcherrima', 'Forward'],
-  ['Achird', 'Friendly'],
-  ['Zubenelgenubi', 'Casual'],
-  ['Vindemiatrix', 'Gentle'],
-  ['Sadachbia', 'Lively'],
-  ['Sadaltager', 'Knowledgeable'],
-  ['Sulafat', 'Warm'],
-] as const;
-
-// https://developers.openai.com/api/docs/guides/text-to-speech#voice-options
-const openaiVoices = [
-  'alloy',
-  'ash',
-  'ballad',
-  'coral',
-  'echo',
-  'fable',
-  'nova',
-  'onyx',
-  'sage',
-  'shimmer',
-  'verse',
-  'marin',
-  'cedar',
-];
 const legacyVoices = new Set([
   'alloy',
   'ash',
@@ -131,6 +52,17 @@ export function speechVoices(config: ModelConfig, voices: string[] = []) {
       voices: openaiVoices
         .filter((name) => !legacy || legacyVoices.has(name))
         .map((name) => ({ name })),
+    };
+  }
+  if (config.provider === 'openai-compatible' && config.baseURL === GROQ_BASE_URL) {
+    const voices = voicesForGroq(config.modelId);
+    if (!voices) throw new Error('Choose an Orpheus model for speech.');
+    return {
+      provider: 'Groq',
+      model: config.modelId,
+      defaultVoice: voices[0] ?? '',
+      supportsInstructions: false,
+      voices: voices.map((name) => ({ name })),
     };
   }
   if (isXai(config)) {

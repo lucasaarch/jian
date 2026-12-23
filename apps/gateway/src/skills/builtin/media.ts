@@ -44,7 +44,7 @@ Each attachment comes inside the message as \`[Attached media: <id>]\`. Before y
 gateway prepares it:
 
 - an **image** you see directly, when this conversation's model reads images;
-- a **voice note or audio** as a transcript with notes on the sounds, by the Incoming audio model;
+- a **voice note or audio** through the Transcription account under Defaults;
 - a **PDF** as a text preview with page numbers and a continuation cursor;
 - a **Word, Excel, PowerPoint or OpenDocument file** as its text; a spreadsheet as one table
   per sheet, cells separated by tabs;
@@ -120,8 +120,8 @@ Files go up to 16 MB each.${links ? ' A larger one goes as a link: see below.' :
   subject, style, framing, text in it.
 - \`generate_speech\` — only when someone asks for audio, or clearly cannot read (they said
   they are driving). Call \`list_speech_voices\` first: voices differ by provider, and a name
-  from another provider is refused. Put tone and accent in \`instructions\`; \`text\` is only
-  the words to say.
+  from another provider is refused. Omit voice to use the saved Voice reply account preference.
+  Honor its spoken language and only send style instructions when supportsInstructions is true.
 
 ## Video and audio
 
@@ -146,7 +146,7 @@ ElevenLabs for speech, voices, music and sound. ElevenLabs connects only on a ga
 
 Files, images and voice are queued to this conversation and delivered after. Say a file is on
 its way, never that it arrived, until the tool confirms. If generation is refused because no
-provider is set up for it, say so and where to set one: Capabilities, in the settings.
+provider is set up for it, say so and where to set one: Defaults, in the settings.
 
 On a chat, the file is the answer: keep the words around it to a line or two. WhatsApp and
 Telegram show images and videos inline, play voice notes, and show other files as documents

@@ -44,7 +44,7 @@ export function RenameDialog({
       title={renaming.heading ?? `Rename ${renaming.what}`}
       size="form"
     >
-      {open && <RenameForm name={name} renaming={renaming} close={() => onOpenChange(false)} />}
+      <RenameForm name={name} renaming={renaming} close={() => onOpenChange(false)} />
     </Overlay>
   );
 }
@@ -67,7 +67,7 @@ function RenameForm({
   return (
     <form
       ref={form}
-      className="grid w-full gap-5 p-7"
+      className="grid w-full gap-5 overlay-body"
       onSubmit={async (event) => {
         event.preventDefault();
         const next = title.trim();

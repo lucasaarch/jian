@@ -2,7 +2,9 @@ import {
   type ProviderModel,
   type ProviderModelList,
   type ProviderRecord,
+  REPLICATE_IMAGE_MODEL,
   XAI_SPEECH_MODEL,
+  XAI_TRANSCRIPTION_MODEL,
 } from '@jian/contracts';
 import { z } from 'zod';
 import { type Clock, nowIso } from '../core/clock.js';
@@ -22,7 +24,10 @@ import type { ProviderAdmin } from './port.js';
 import { providerSecret } from './service.js';
 
 /** Each provider's own list of what the authenticated account may call. */
-const endpoints: Record<Exclude<ProviderKind, 'openai-compatible' | 'ollama'>, string> = {
+const endpoints: Record<
+  Exclude<ProviderKind, 'openai-compatible' | 'ollama' | 'replicate'>,
+  string
+> = {
   openai: 'https://api.openai.com/v1/models',
   anthropic: 'https://api.anthropic.com/v1/models?limit=1000',
   google: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
@@ -38,7 +43,9 @@ const endpointOf = (provider: ProviderRecord) =>
     ? `${provider.baseURL ?? ''}/api/tags`
     : provider.kind === 'openai-compatible'
       ? `${provider.baseURL ?? ''}/models`
-      : endpoints[provider.kind as Exclude<ProviderKind, 'openai-compatible' | 'ollama'>];
+      : endpoints[
+          provider.kind as Exclude<ProviderKind, 'openai-compatible' | 'ollama' | 'replicate'>
+        ];
 
 /** What the router publishes per model; everything the capability table exists to supply. */
 const routed = z.object({ data: z.array(routedModel) });
@@ -157,6 +164,14 @@ function parse(
     });
   }
 
+  if (kind === 'xai')
+    unique.set(XAI_TRANSCRIPTION_MODEL, {
+      id: XAI_TRANSCRIPTION_MODEL,
+      displayName: 'Grok speech to text',
+      ...modelCapabilities(kind, XAI_TRANSCRIPTION_MODEL, undefined, undefined),
+      inputModalities: ['audio'],
+      outputModalities: ['text'],
+    });
   // Only Google names one model twice; elsewhere a shared name can be two models (a router's
   // free and paid tiers), and both stay.
   const models = [...unique.values()];
@@ -256,6 +271,19 @@ export class ProviderModels {
       throw new GatewayError(404, 'Provider not found');
     }
 
+    if (provider.kind === 'replicate')
+      return {
+        providerId,
+        stale: false,
+        fetchedAt: nowIso(this.clock),
+        models: [
+          {
+            id: REPLICATE_IMAGE_MODEL,
+            displayName: 'FLUX.1 Schnell',
+            ...modelCapabilities('replicate', REPLICATE_IMAGE_MODEL),
+          },
+        ],
+      };
     const key = providerId;
     const cached = this.cache.get(key);
 

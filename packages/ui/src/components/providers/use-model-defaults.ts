@@ -12,7 +12,7 @@ import { useAutosave } from '../../lib/autosave';
 import { useModelCatalog } from '../../lib/query/agent';
 import { useRefresh } from '../../lib/workspace';
 import { type Role, roles, usableProviders } from './catalog';
-import { preferredModelSelection, type RoleValue, withDefaultEffort } from './role-choices';
+import { type RoleValue, withDefaultEffort } from './role-choices';
 
 const empty: RoleValue = {
   providerId: '',
@@ -21,7 +21,7 @@ const empty: RoleValue = {
   disabled: false,
 };
 
-function initial(selection: ModelSelection | 'disabled' | null): RoleValue {
+export function initial(selection: ModelSelection | 'disabled' | null): RoleValue {
   if (selection === 'disabled') return { ...empty, disabled: true };
   if (!selection) return empty;
 
@@ -30,11 +30,12 @@ function initial(selection: ModelSelection | 'disabled' | null): RoleValue {
     modelId: selection.modelId,
     reasoningEffort: selection.reasoningEffort ?? '',
     voiceName: selection.voiceName,
+    language: selection.language,
     disabled: false,
   };
 }
 
-function toSelection(value: RoleValue): ModelSelection | 'disabled' | null {
+export function toSelection(value: RoleValue): ModelSelection | 'disabled' | null {
   if (value.disabled) return 'disabled';
   if (!value.providerId || !value.modelId.trim()) return null;
 
@@ -42,34 +43,23 @@ function toSelection(value: RoleValue): ModelSelection | 'disabled' | null {
     providerId: value.providerId,
     modelId: value.modelId.trim(),
     ...(value.reasoningEffort ? { reasoningEffort: value.reasoningEffort as ReasoningEffort } : {}),
+    ...(value.language ? { language: value.language } : {}),
     ...(value.voiceName ? { voiceName: value.voiceName } : {}),
   };
 }
 
 /**
- * The installation's model per capability, as the owner edits it. What was never saved starts at
- * the preferred model, so the first change saves a complete set. A choice is final: it is saved
- * at once, and the next save waits for it. The conversation's own is not edited here: a new chat
- * writes it, and each save passes on the latest.
+ * A switch of gateway unmounts this form. Its queued writes keep their own API and only
+ * replace edited roles, so a fallback shown in another row never becomes a fixed choice.
  */
 export function useModelDefaults(api: GatewayApi) {
   const catalog = useModelCatalog();
   const configured = usableProviders(catalog);
-  const hasOpenAIKey = configured.some(
-    (provider) => provider.kind === 'openai' && provider.authMode !== 'codex',
-  );
   const [values, setValues] = useState<Record<Role, RoleValue>>(() => {
-    const defaultConversation =
-      catalog.modelDefaults.conversation ??
-      preferredModelSelection('conversation', catalog, configured);
     return Object.fromEntries(
       roles.map((role) => {
         const saved = catalog.modelDefaults[role.key];
-        const fallback =
-          role.key === 'channel'
-            ? defaultConversation
-            : preferredModelSelection(role.key, catalog, configured);
-        const selection = saved ?? fallback ?? null;
+        const selection = saved ?? null;
         const resolved =
           selection && selection !== 'disabled' && role.tools
             ? withDefaultEffort(selection, catalog)
@@ -81,24 +71,41 @@ export function useModelDefaults(api: GatewayApi) {
 
   const refresh = useRefresh();
   const latest = useRef(values);
+  const changed = useRef(new Set<Role>());
   const current = useRef(catalog.modelDefaults);
-  current.current = catalog.modelDefaults;
+  if (catalog.modelDefaults.updatedAt > current.current.updatedAt)
+    current.current = catalog.modelDefaults;
 
   const { schedule, flush } = useAutosave(async () => {
+    const pending = new Set(changed.current);
+    const snapshot = latest.current;
+    if (!pending.size) return;
     try {
-      await api.setModelDefaults(
+      const saved = await api.setModelDefaults(
         Object.fromEntries(
           roles.map((role) => [
             role.key,
-            role.key === 'conversation'
-              ? current.current.conversation
-              : toSelection(latest.current[role.key]),
+            pending.has(role.key)
+              ? toSelection(snapshot[role.key])
+              : (current.current[role.key] ?? null),
           ]),
         ) as ModelDefaultsInput,
       );
-      toast.success('Capabilities saved.', { id: 'model-defaults-autosave' });
+      if (saved) current.current = saved;
+      for (const role of pending)
+        if (snapshot[role] === latest.current[role]) changed.current.delete(role);
+      toast.success('Defaults saved.', { id: 'model-defaults-autosave' });
       void refresh();
     } catch (error) {
+      // Only undo the values rejected by this request. Newer edits still have a save queued.
+      const restored = { ...latest.current };
+      for (const role of pending) {
+        if (snapshot[role] !== latest.current[role]) continue;
+        restored[role] = initial(current.current[role] ?? null);
+        changed.current.delete(role);
+      }
+      latest.current = restored;
+      setValues(restored);
       toast.error(error instanceof Error ? error.message : 'That could not be saved.', {
         id: 'model-defaults-autosave',
       });
@@ -108,10 +115,11 @@ export function useModelDefaults(api: GatewayApi) {
   const change = (role: Role, patch: Partial<RoleValue>) => {
     const next = { ...latest.current, [role]: { ...latest.current[role], ...patch } };
 
+    changed.current.add(role);
     latest.current = next;
     setValues(next);
     schedule(0);
   };
 
-  return { catalog, configured, hasOpenAIKey, values, change, flush };
+  return { catalog, configured, values, change, flush };
 }

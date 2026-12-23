@@ -6,7 +6,7 @@
 /* The agents a turn handed work to: cards inside the turn and a drawer beside the
    conversation to follow one. Colors are the runtime tokens. */
 @layer components {
-  /* A tier's colour, on its chip and on its card's bar: green for light work, the ink for the
+  /* A tier's colour, on its chip: green for light work, the ink for the
      usual, amber for the heavy, red for the top-priced model, which spends the owner's limits
      fastest. */
   [data-tier="light"] {
@@ -34,62 +34,41 @@
     color: var(--ink);
   }
   .crew-cards {
-    @apply grid gap-2.5;
-    grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+    @apply grid min-w-0 gap-2;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
   }
   .crew-card {
-    @apply glass grid min-w-0 gap-2 rounded-2xl px-3.5 py-3 text-left transition-colors;
-    background: linear-gradient(135deg, var(--glass-light), transparent 55%), var(--glass);
-    animation: crew-card-enter 260ms ease-out both;
+    @apply glass grid min-w-0 grid-cols-1 gap-1.5 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent;
   }
-  .crew-card:hover {
-    border-color: color-mix(in srgb, var(--ink) 18%, transparent);
-  }
-  /* The card being followed: a step up from hover, not a frame around it. */
   .crew-card[aria-pressed="true"] {
-    background: var(--glass-press);
-    border-color: color-mix(in srgb, var(--ink) 18%, transparent);
+    @apply border-control bg-glass-press;
   }
   .crew-card-top {
-    @apply flex min-w-0 items-center gap-2;
+    @apply flex min-w-0 items-center gap-1.5;
   }
   .crew-card-top strong {
-    @apply min-w-0 flex-1 truncate text-sm font-medium;
+    @apply min-w-0 flex-1 truncate text-[13px] font-medium text-ink;
   }
-  .crew-now {
-    @apply h-5 min-w-0 truncate text-[12.5px] leading-5;
-    color: var(--muted);
-  }
-  .crew-card[data-state="failed"] .crew-now {
-    color: var(--bad);
-  }
-  /* No percentage exists: a working agent's bar sweeps, a finished one is full. */
-  .crew-bar {
-    @apply relative h-0.5 overflow-hidden rounded-full;
-    background: color-mix(in srgb, var(--ink) 10%, transparent);
-  }
-  .crew-bar::after {
-    @apply absolute inset-y-0 left-0 rounded-full;
-    content: "";
-    background: var(--tier, var(--ink));
-    width: 100%;
-  }
-  .crew-card[data-state="working"] .crew-bar::after {
-    width: 35%;
-    animation: crew-sweep 1.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-  }
-  .crew-card[data-state="failed"] .crew-bar::after {
-    background: var(--bad);
+  .crew-card[data-state="done"] .work-mark {
+    @apply text-good;
   }
   .crew-foot {
-    @apply flex min-w-0 items-center gap-1.5 text-xs;
-    color: var(--muted);
+    @apply flex min-w-0 items-center gap-2 text-xs text-muted;
+  }
+  .crew-now {
+    @apply min-w-0 flex-1 truncate;
+  }
+  .crew-card[data-state="failed"] .crew-now {
+    @apply text-bad;
   }
   .crew-model {
-    @apply min-w-0 truncate;
+    @apply max-w-[42%] min-w-0 truncate;
   }
   .crew-time {
-    @apply ml-auto shrink-0 font-mono tabular-nums;
+    @apply shrink-0 text-xs tabular-nums text-muted;
+  }
+  .crew-card .tier-chip {
+    @apply gap-1 rounded-sm border-0 bg-glass-hover px-1.5 text-[11px] text-muted;
   }
   .tier-chip {
     @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-px text-[11.5px];
@@ -137,15 +116,6 @@
     height: min(72dvh, calc(var(--visible-height, 100dvh) - env(safe-area-inset-top) - 1rem));
     padding-bottom: var(--home-inset);
     animation-name: crew-up;
-  }
-}
-
-@keyframes crew-card-enter {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 

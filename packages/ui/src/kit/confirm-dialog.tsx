@@ -59,7 +59,7 @@ export function ConfirmDialog({
       initialFocus={phrase === undefined ? cancel : input}
     >
       <form
-        className="grid w-full gap-5 p-7"
+        className="grid w-full gap-5 overlay-body"
         onSubmit={(event) => {
           event.preventDefault();
           if (matches && !busy) run();

@@ -48,14 +48,14 @@ export function AccountList({
   const { api, mutate, busy } = actions;
   const lists = useQueries({
     queries: accounts.map((account) =>
-      queries.providerModels(account.id, account.authMode === 'codex'),
+      queries.providerModels(account.id, account.authMode === 'codex', api),
     ),
   });
   // Only a subscription has windows to show; nothing else asks for them.
   const subscribed = accounts.some(
     (account) => account.authMode === 'codex' || account.credential === 'subscription',
   );
-  const usage = useQuery({ ...queries.subscriptionUsage(), enabled: subscribed }).data ?? [];
+  const usage = useQuery({ ...queries.subscriptionUsage(api), enabled: subscribed }).data ?? [];
   const [renaming, setRenaming] = useState<Provider>();
   const [removing, setRemoving] = useState<Provider>();
   const [asking, setAsking] = useState(false);

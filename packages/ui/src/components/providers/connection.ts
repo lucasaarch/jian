@@ -46,17 +46,29 @@ export function secretHint(environment: Provider | undefined) {
  */
 export function providerRequest(
   entry: ProviderEntry,
-  form: { secret: string; credential: string; label?: string },
+  form: { secret: string; credential: string; label?: string; baseURL?: string },
 ): { error: string } | { input: NewProvider } {
   const secret = form.secret.trim();
   const label = form.label?.trim();
-  if (!secret) return { error: `Enter the ${entry.name} credential.` };
+  const server = entry.kind === 'ollama' || entry.kind === 'openai-compatible';
+  const baseURL = form.baseURL?.trim();
+  if (
+    server &&
+    (!baseURL ||
+      !URL.canParse(baseURL) ||
+      !/^https?:\/\//i.test(baseURL) ||
+      new URL(baseURL).username ||
+      new URL(baseURL).password)
+  )
+    return { error: 'Enter an HTTP or HTTPS server URL without credentials.' };
+  if (!secret && !server) return { error: `Enter the ${entry.name} credential.` };
 
   return {
     input: {
       name: entry.name,
       kind: entry.kind,
-      secret,
+      ...(secret ? { secret } : {}),
+      ...(server && baseURL ? { baseURL } : {}),
       ...(entry.kind === 'anthropic'
         ? { credential: form.credential as 'key' | 'subscription' }
         : {}),

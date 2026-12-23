@@ -11,30 +11,28 @@ export const queries = {
   /** Also the session check: without a valid cookie this is the first call to fail. */
   profiles: () =>
     queryOptions({ queryKey: keys.profiles, queryFn: () => panelApi().profiles(), retry: false }),
-  providers: () =>
-    queryOptions({ queryKey: keys.providers, queryFn: () => panelApi().providers() }),
-  providerAccounts: () =>
-    queryOptions({ queryKey: keys.providerAccounts, queryFn: () => panelApi().providerAccounts() }),
+  providers: (api = panelApi()) =>
+    queryOptions({ queryKey: keys.providers, queryFn: () => api.providers() }),
+  providerAccounts: (api = panelApi()) =>
+    queryOptions({ queryKey: keys.providerAccounts, queryFn: () => api.providerAccounts() }),
   /**
    * A provider that is down answers with an empty, stale list instead of failing, so one
    * unreachable vendor cannot blank the panel. Recheck the account catalog on focus after five minutes so
    * long-lived desktop sessions can discover newly available models without polling.
    */
-  providerModels: (providerId: string, codex = false) =>
+  providerModels: (providerId: string, codex = false, api = panelApi()) =>
     queryOptions({
       queryKey: keys.providerModels(providerId),
       queryFn: () =>
-        panelApi()
-          .providerModels(providerId)
-          .catch(
-            (error): ProviderModelList => ({
-              providerId,
-              models: [],
-              fetchedAt: new Date().toISOString(),
-              stale: true,
-              reason: error instanceof Error ? error.message : 'The list is unavailable.',
-            }),
-          ),
+        api.providerModels(providerId).catch(
+          (error): ProviderModelList => ({
+            providerId,
+            models: [],
+            fetchedAt: new Date().toISOString(),
+            stale: true,
+            reason: error instanceof Error ? error.message : 'The list is unavailable.',
+          }),
+        ),
       staleTime: codex ? 5 * 60_000 : Number.POSITIVE_INFINITY,
       refetchOnWindowFocus: codex,
     }),
@@ -127,16 +125,16 @@ export const queries = {
       queryFn: () => panelApi().activities(profileId),
     }),
   /** Read again every two minutes: the windows move with work on any agent, even elsewhere. */
-  subscriptionUsage: () =>
+  subscriptionUsage: (api = panelApi()) =>
     queryOptions({
       queryKey: keys.subscriptionUsage,
-      queryFn: () => panelApi().subscriptionUsage(),
+      queryFn: () => api.subscriptionUsage(),
       refetchInterval: 120_000,
     }),
-  modelDefaults: () =>
+  modelDefaults: (api = panelApi()) =>
     queryOptions({
       queryKey: keys.modelDefaults,
-      queryFn: () => panelApi().modelDefaults(),
+      queryFn: () => api.modelDefaults(),
     }),
 };
 

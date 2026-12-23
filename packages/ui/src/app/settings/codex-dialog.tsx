@@ -79,7 +79,7 @@ export function CodexDialog({
   return (
     <>
       <Overlay open={open} onOpenChange={onOpenChange} title="Codex" size="form">
-        <div className="grid w-full gap-5 p-7">
+        <div className="grid w-full gap-5 overlay-body">
           <OverlayHeading>
             <div className="grid gap-1.5">
               <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">

@@ -6,7 +6,8 @@ import {
   type ModelConfig,
 } from '@jian/contracts';
 import { z } from 'zod';
-import { XAI_BASE_URL } from '../providers/catalog.js';
+import { GROQ_BASE_URL, XAI_BASE_URL } from '../providers/catalog.js';
+import { generateReplicate } from './replicate.js';
 import { isXai, speechVoice, speechVoices } from './voices.js';
 
 type MediaUsage = { inputTokens: number; outputTokens: number; cachedInputTokens: number };
@@ -173,7 +174,7 @@ export class MediaProviders {
         response.status === 429
           ? ': rate limit or quota exhausted; check provider billing and limits'
           : response.status === 404
-            ? ': model unavailable; choose another model in Capabilities'
+            ? ': model unavailable; choose another model in Defaults'
             : '';
       throw new Error(
         `Media provider answered HTTP ${response.status}${hint}${said ? ` — ${said}` : ''}`,
@@ -266,18 +267,21 @@ export class MediaProviders {
       // The same endpoint at OpenAI, at Groq, or on a Whisper server the owner runs.
       const base =
         config.provider === 'openai-compatible' ? config.baseURL : 'https://api.openai.com/v1';
-      const response = await this.request(`${base}/audio/transcriptions`, {
-        method: 'POST',
-        headers: key ? { authorization: `Bearer ${key}` } : {},
-        body: form,
-        signal,
-      });
+      const response = await this.request(
+        `${base}/${isXai(config) ? 'stt' : 'audio/transcriptions'}`,
+        {
+          method: 'POST',
+          headers: key ? { authorization: `Bearer ${key}` } : {},
+          body: form,
+          signal,
+        },
+      );
       return z
         .object({ text: z.string().min(1) })
         .parse(JSON.parse((await readMediaBody(response, 100_000)).toString())).text;
     }
     throw new Error(
-      'Select Gemini for audio analysis, or a transcription model from OpenAI, Groq, OpenRouter or your own server',
+      'Select Gemini for audio analysis, or a transcription model from OpenAI, xAI, Groq, OpenRouter or your own server',
     );
   }
 
@@ -291,14 +295,99 @@ export class MediaProviders {
     account?: MediaMeter,
     instructions?: string,
     aspectRatio: ImageAspect = '1:1',
+    language?: string,
   ): Promise<InlineMedia> {
     if (config.provider === 'openai-codex')
       throw new Error('Image and speech generation require an OpenAI API key, not a ChatGPT login');
+    if (config.provider === 'replicate') {
+      if (kind !== 'image') throw new Error('Replicate only generates images');
+      return generateReplicate(this.fetcher, key, config.modelId, prompt, aspectRatio, signal);
+    }
     const selectedVoice = kind === 'speech' ? speechVoice(config, voice) : undefined;
     if (kind === 'speech' && instructions && !speechVoices(config).supportsInstructions)
       throw new Error(
         'This speech model does not support style instructions. Omit instructions or choose a newer speech model.',
       );
+    if (kind === 'speech' && language && speechVoices(config).supportsInstructions) {
+      const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(language);
+      instructions = [instructions, `Speak in ${name}.`].filter(Boolean).join(' ');
+    }
+    if (
+      kind === 'speech' &&
+      config.provider === 'openai-compatible' &&
+      config.baseURL === GROQ_BASE_URL
+    ) {
+      if (prompt.length > 200) throw new Error('Orpheus accepts at most 200 characters.');
+      const response = await this.request(`${GROQ_BASE_URL}/audio/speech`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+        signal,
+        body: JSON.stringify({
+          model: config.modelId,
+          input: prompt,
+          voice: selectedVoice,
+          response_format: 'wav',
+        }),
+      });
+      return {
+        mimeType: 'audio/wav',
+        data: (await readMediaBody(response)).toString('base64'),
+        voice: true,
+      };
+    }
+    // Gemini 3.8 TTS returns a WAV container through Interactions. Older models return PCM.
+    if (
+      kind === 'speech' &&
+      config.provider === 'google' &&
+      /^gemini-3\.8-.*tts/.test(config.modelId)
+    ) {
+      const response = await this.request(
+        'https://generativelanguage.googleapis.com/v1beta/interactions',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+          signal,
+          body: JSON.stringify({
+            model: config.modelId,
+            store: false,
+            input: [
+              {
+                type: 'user_input',
+                content: [
+                  {
+                    type: 'text',
+                    text: prompt,
+                    ...(instructions
+                      ? { annotations: [{ type: 'speech_metadata', style: instructions }] }
+                      : {}),
+                  },
+                ],
+              },
+            ],
+            response_format: { type: 'audio' },
+            generation_config: { speech_config: [{ voice: selectedVoice }] },
+          }),
+        },
+      );
+      const body = JSON.parse((await readMediaBody(response)).toString());
+      const { steps } = z
+        .object({ steps: z.array(z.object({ type: z.string(), content: z.unknown() })) })
+        .parse(body);
+      const audio = steps
+        .filter((step) => step.type === 'model_output')
+        .flatMap((step) =>
+          z.array(z.object({ type: z.string(), data: z.string().optional() })).parse(step.content),
+        )
+        .find((item) => item.type === 'audio');
+      if (!audio?.data) throw new Error('Gemini did not return audio');
+      if (account && body.usage)
+        await account({
+          inputTokens: Number(body.usage.total_input_tokens ?? 0),
+          outputTokens: Number(body.usage.total_output_tokens ?? 0),
+          cachedInputTokens: Number(body.usage.total_cached_tokens ?? 0),
+        });
+      return { mimeType: 'audio/wav', data: audio.data, voice: true };
+    }
     if (config.provider === 'google') {
       const parts = await this.google(
         config,
@@ -339,7 +428,17 @@ export class MediaProviders {
       return inlineMediaSchema.parse({ ...result, ...(kind === 'speech' ? { voice: true } : {}) });
     }
     if (isXai(config))
-      return this.xai(kind, config, key, prompt, selectedVoice, signal, account, aspectRatio);
+      return this.xai(
+        kind,
+        config,
+        key,
+        prompt,
+        selectedVoice,
+        signal,
+        account,
+        aspectRatio,
+        language,
+      );
     if (config.provider === 'openrouter')
       return this.openrouter(
         kind,
@@ -455,6 +554,7 @@ export class MediaProviders {
     signal: AbortSignal,
     account: MediaMeter | undefined,
     aspectRatio: ImageAspect,
+    language?: string,
   ): Promise<InlineMedia> {
     const response = await this.request(
       `${XAI_BASE_URL}/${kind === 'image' ? 'images/generations' : 'tts'}`,
@@ -474,8 +574,7 @@ export class MediaProviders {
             : {
                 text: prompt,
                 voice_id: voice,
-                // Whatever language the reply is in; the voices speak them all.
-                language: 'auto',
+                language: language ?? 'auto',
                 output_format: { codec: 'mp3' },
               },
         ),

@@ -51,7 +51,7 @@ export function WebhookDialog({
       size="form"
     >
       <form
-        className="grid w-full gap-5 p-7"
+        className="grid w-full gap-5 overlay-body"
         onSubmit={(event) => {
           event.preventDefault();
           void save(shown, draft).then((saved) => saved && onOpenChange(false));

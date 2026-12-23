@@ -6,7 +6,7 @@ export function agentPath(profileId: string, path = ''): string {
 }
 
 export type AgentItemPage =
-  'skills' | 'memories' | 'learning' | 'schedules' | 'channels' | 'contacts';
+  'defaults' | 'skills' | 'memories' | 'learning' | 'schedules' | 'channels' | 'contacts';
 
 /** An agent's own items, in the conversation's place. */
 export const agentItemsPath = (profileId: string, page: AgentItemPage) =>
@@ -15,6 +15,7 @@ export const agentItemsPath = (profileId: string, page: AgentItemPage) =>
 const AGENT_SKILL = /^\/agents\/[^/]+\/skills\/([^/]+)\/?$/;
 
 export function agentItemsAt(pathname: string): AgentItemPage | undefined {
+  if (/^\/agents\/[^/]+\/defaults\/?$/.test(pathname)) return 'defaults';
   if (/^\/agents\/[^/]+\/schedules\/?$/.test(pathname)) return 'schedules';
   if (/^\/agents\/[^/]+\/channels\/?$/.test(pathname)) return 'channels';
   if (/^\/agents\/[^/]+\/contacts\/?$/.test(pathname)) return 'contacts';

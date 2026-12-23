@@ -1,13 +1,21 @@
-import { supportsModelRole, supportsProviderRole } from '@jian/contracts';
+import {
+  geminiVoices,
+  openaiVoices,
+  supportsModelRole,
+  supportsProviderRole,
+  voicesForGroq,
+  xaiVoices,
+} from '@jian/contracts';
 import type { ModelCatalog, ModelSelection, Provider, ProviderModel } from '../../lib/api';
 import type { SelectOption } from '../ui/select';
-import { efforts, modelLabel, optionalRoles, type Role, type roles } from './catalog';
+import { efforts, modelLabel, type Role } from './catalog';
 
 export type RoleValue = {
   providerId: string;
   modelId: string;
   reasoningEffort: string;
   voiceName?: string;
+  language?: string;
   disabled: boolean;
 };
 
@@ -130,124 +138,22 @@ export function describeRole(value: RoleValue, catalog: ModelCatalog, configured
   return { provider, list, selected, allowed };
 }
 
-const geminiSpeechVoices = [
-  'Achernar',
-  'Achird',
-  'Algenib',
-  'Algieba',
-  'Alnilam',
-  'Aoede',
-  'Autonoe',
-  'Callirrhoe',
-  'Charon',
-  'Despina',
-  'Enceladus',
-  'Erinome',
-  'Fenrir',
-  'Gacrux',
-  'Iapetus',
-  'Kore',
-  'Laomedeia',
-  'Leda',
-  'Orus',
-  'Puck',
-  'Pulcherrima',
-  'Rasalgethi',
-  'Sadachbia',
-  'Sadaltager',
-  'Schedar',
-  'Sulafat',
-  'Umbriel',
-  'Vindemiatrix',
-  'Zephyr',
-  'Zubenelgenubi',
-];
-
-/** xAI's built-in voices, as GET /v1/tts/voices names them; Eve is its default. */
-const xaiSpeechVoices = [
-  'eve',
-  'ara',
-  'leo',
-  'rex',
-  'sal',
-  'atlas',
-  'altair',
-  'carina',
-  'castor',
-  'celeste',
-  'cosmo',
-  'helios',
-  'helix',
-  'iris',
-  'kepler',
-  'lumen',
-  'luna',
-  'lux',
-  'naksh',
-  'orion',
-  'perseus',
-  'rigel',
-  'sirius',
-  'ursa',
-  'zagan',
-  'zenith',
-];
-
-/**
- * The voices a speech model of this vendor speaks in; empty asks for its own default. A router
- * names each model's own (`listed`), as OpenRouter does.
- */
-export function voiceOptions(provider: string, listed?: string[]): SelectOption[] {
-  const voices = listed?.length
-    ? listed
-    : provider === 'google'
-      ? geminiSpeechVoices
-      : provider === 'openai'
-        ? ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer']
-        : provider === 'xai'
-          ? xaiSpeechVoices
-          : [];
-  return [
-    { value: '', label: 'Default voice' },
-    ...voices.map((voice) => ({ value: voice, label: voice })),
-  ];
-}
-
-/**
- * What one activity's model menu offers and has chosen. An optional activity can be disabled;
- * a saved model the providers no longer offer for it stays listed, so it is not lost unseen.
- */
-export function modelOptions(
-  role: (typeof roles)[number],
-  value: RoleValue,
-  catalog: ModelCatalog,
-  configured: Provider[],
-): { current: string; options: SelectOption[] } {
-  const { provider } = describeRole(value, catalog, configured);
-  const choices = modelChoices(role.key, catalog, configured);
-  const current = value.disabled ? 'disabled' : choiceOf(value.providerId, value.modelId);
-
-  return {
-    current,
-    options: [
-      ...(optionalRoles.has(role.key) ? [{ value: 'disabled', label: 'Disabled' }] : []),
-      ...(choices.length
-        ? []
-        : [{ value: '', label: 'No compatible model available', disabled: true }]),
-      ...choices,
-      ...(current && !choices.some((choice) => choice.value === current)
-        ? [
-            {
-              value: current,
-              label: value.modelId,
-              detail: provider
-                ? `${providerName(provider)} · not offered for this activity`
-                : 'Saved provider, no longer connected',
-            },
-          ]
-        : []),
-    ],
-  };
+export function voiceOptions(provider: string, modelId: string, listed?: string[]): SelectOption[] {
+  if (provider === 'google')
+    return geminiVoices.map(([value, detail]) => ({ value, label: value, detail }));
+  const names =
+    provider === 'xai'
+      ? xaiVoices
+      : provider === 'groq'
+        ? (voicesForGroq(modelId) ?? [])
+        : provider === 'openai'
+          ? openaiVoices.filter(
+              (name) =>
+                !modelId.startsWith('tts-1') ||
+                !['verse', 'ballad', 'cedar', 'marin'].includes(name),
+            )
+          : (listed ?? []);
+  return names.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1) }));
 }
 
 /**
@@ -270,6 +176,7 @@ export function pickModel(choice: string, catalog: ModelCatalog): Partial<RoleVa
     modelId: selection?.modelId ?? '',
     reasoningEffort: selection?.reasoningEffort ?? '',
     voiceName: undefined,
+    language: undefined,
     disabled: false,
   };
 }

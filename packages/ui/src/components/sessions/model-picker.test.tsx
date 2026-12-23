@@ -75,22 +75,18 @@ async function pick({
   return { setModelDefaults, setSessionModel, conversation };
 }
 
-it('makes a pick in a new chat the preference, before anything is sent', async () => {
+it('keeps a draft pick local to the new chat', async () => {
   const { setModelDefaults, conversation } = await pick({});
 
-  // Only what a chat chooses moves; a channel's own model is not touched.
-  expect(setModelDefaults).toHaveBeenCalledWith({
-    conversation: picked,
-    channel: defaults.channel,
-  });
-  expect(conversation).toEqual(picked);
+  expect(setModelDefaults).not.toHaveBeenCalled();
+  expect(conversation).toEqual(defaults.conversation);
 });
 
-it('makes a pick in an existing conversation the preference too', async () => {
+it('saves an existing conversation without replacing gateway defaults', async () => {
   const { setModelDefaults, setSessionModel } = await pick({ open: session });
 
   expect(setSessionModel).toHaveBeenCalledWith(profile.id, session.id, picked);
-  expect(setModelDefaults).toHaveBeenCalledWith(expect.objectContaining({ conversation: picked }));
+  expect(setModelDefaults).not.toHaveBeenCalled();
 });
 
 it('leaves the preference alone when the conversation could not take the model', async () => {

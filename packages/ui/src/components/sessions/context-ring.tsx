@@ -113,7 +113,7 @@ export function ContextRing({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="start" sideOffset={8} className="z-50">
-          <Popover.Popup className="glass grid w-72 origin-(--transform-origin) gap-3 rounded-2xl p-4 text-[13px] text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0">
+          <Popover.Popup className="glass-popup grid w-72 origin-(--transform-origin) gap-3 p-4 text-[13px] text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0">
             <header className="flex items-center gap-3">
               <Ring {...tone} size={28} />
               <div className="grid min-w-0 gap-0.5">

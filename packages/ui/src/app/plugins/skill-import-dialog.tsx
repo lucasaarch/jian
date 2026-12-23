@@ -32,7 +32,7 @@ export function SkillImportDialog({
 
   return (
     <Overlay open={open} onOpenChange={onOpenChange} title="Import from GitHub" size="form">
-      <form className="grid w-full gap-5 p-7" onSubmit={submit}>
+      <form className="grid w-full gap-5 overlay-body" onSubmit={submit}>
         <OverlayHeading>
           <div className="grid gap-1.5">
             <h2 className="text-lg font-semibold tracking-tight">Import from GitHub</h2>

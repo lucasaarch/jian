@@ -146,7 +146,7 @@ export function SubscriptionMeter() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="right" align="end" sideOffset={8} className="z-50">
-          <Popover.Popup className="glass grid w-72 origin-(--transform-origin) gap-4 rounded-2xl p-4 text-[13px] text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
+          <Popover.Popup className="glass-popup grid w-72 origin-(--transform-origin) gap-4 p-4 text-[13px] text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
             <header className="grid gap-0.5">
               <Popover.Title className="m-0 text-sm font-semibold">
                 Subscription limits

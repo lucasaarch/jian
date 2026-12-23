@@ -1,0 +1,4 @@
+interface:
+  display_name: "Jian Design System"
+  short_description: "Build and visually verify Jian desktop and web UI"
+  default_prompt: "Use $design-system to compare this Jian UI change with its reference and verify it in the rendered app."

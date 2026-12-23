@@ -2,11 +2,10 @@
 
 import type { OrbState } from 'thinking-orbs';
 import type { Message, Profile, Run, ToolStep } from '../../lib/api';
-import { RefineFrame } from '../ui/refine-frame';
 import { agentActivity } from './activity-labels';
 import { AgentLine } from './conversation/agent-line';
 import { AnswerMarkdown } from './conversation/answer-markdown';
-import { drawnBox } from './media';
+import { drawnBox, ImageTile } from './media';
 import { attemptsText, RetryCountdown } from './retry-countdown';
 import { ThoughtLine } from './thought-line';
 import { traceOf } from './trace';
@@ -133,9 +132,9 @@ function ImageDrafts({ steps }: { steps: ToolStep[] }) {
   if (!drawing.length) return null;
 
   return (
-    <div className="image-drafts">
+    <div className="mb-3 grid min-w-0 grid-cols-1 gap-2">
       {drawing.map((step) => (
-        <RefineFrame key={step.toolCallId} status="generating" {...drawnBox(step.aspectRatio)} />
+        <ImageTile key={step.toolCallId} generating box={drawnBox(step.aspectRatio)} />
       ))}
     </div>
   );

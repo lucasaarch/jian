@@ -56,7 +56,7 @@ export function AddMachine({
       title="Add a machine"
       size="form"
     >
-      <form onSubmit={submit} className="grid w-full gap-5 p-7">
+      <form onSubmit={submit} className="grid w-full gap-5 overlay-body">
         <DialogHeader title="Add a machine">
           Name the computer. Every agent can use it once it connects.
         </DialogHeader>
@@ -114,7 +114,7 @@ export function RevealCommand({
       title={title}
       size="form"
     >
-      <div className="grid w-full gap-5 p-7">
+      <div className="grid w-full gap-5 overlay-body">
         <DialogHeader title={title}>
           {rotated
             ? 'The previous worker token no longer works. Run this on the computer to connect it again; the command is shown only once.'
@@ -159,7 +159,7 @@ export function RotateCredentials({
 
   return (
     <Overlay open={open} onOpenChange={onOpenChange} title={title} size="form">
-      <div className="grid w-full gap-5 p-7">
+      <div className="grid w-full gap-5 overlay-body">
         <DialogHeader title={title}>
           Issues a new worker token and invalidates the current one. The machine stays registered;
           you get its install command again, with the new token, to run on that computer.

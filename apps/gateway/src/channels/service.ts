@@ -183,7 +183,7 @@ const APPROVAL_NOTICE =
  * looks as if the gateway never received anything, and the owner hunts in the wrong place.
  */
 const NO_MODEL_NOTICE =
-  '⚠️ I received your message, but I cannot answer yet: no AI model is set up for me. My owner can choose one in the gateway panel, under Capabilities. Send your message again after that.';
+  '⚠️ I received your message, but I cannot answer yet: no AI model is set up for me. My owner can choose one in the gateway panel, under Defaults. Send your message again after that.';
 
 /** One notice per chat in this window, so a person who writes five times is told once. */
 const NO_MODEL_NOTICE_MS = 10 * 60_000;
@@ -1075,7 +1075,8 @@ export class Channels {
 
     // Resolved before the transaction for the same reason as the verdict below: which models
     // exist is the providers' answer. A refusal here leaves nothing taken in.
-    const change = channel.type === 'api' ? await this.conversations.change(data) : undefined;
+    const change =
+      channel.type === 'api' ? await this.conversations.change(data, channel.profileId) : undefined;
 
     // Asked before the transaction: an answer from outside must not hold the profile's lock.
     const verdict =

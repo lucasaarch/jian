@@ -52,7 +52,8 @@
     color: var(--bad);
   }
 
-  .code-diff {
+  .code-diff,
+  .code-block {
     --diff-ink: #e6edf3;
     --diff-dim: #8b949e;
     --diff-rule: color-mix(in srgb, var(--ink) 9%, transparent);
@@ -60,8 +61,11 @@
        glass over it, as a card and the Inspector both are, made solid. A place with no glass,
        as the file viewer, sets its own. */
     --diff-ground: linear-gradient(var(--glass), var(--glass)), var(--canvas);
-    @apply glass min-w-0 overflow-hidden rounded-2xl;
+    @apply min-w-0 overflow-hidden;
     color: var(--diff-ink);
+  }
+  .code-diff {
+    @apply glass rounded-2xl;
   }
   /* The rule is always there and only fades, so folding never moves the card by its pixel. */
   .code-diff-head {
@@ -142,7 +146,7 @@
   .code-diff-line {
     @apply grid;
     /* Room for five digits and the gap to the code, so every file's code starts at the same place. */
-    grid-template-columns: 3.25rem minmax(0, 1fr);
+    grid-template-columns: var(--diff-gutter, 3.25rem) minmax(0, 1fr);
     background: var(--diff-band, transparent);
   }
   /* The number stays at the left edge while the code scrolls sideways, as an editor's gutter, so a
@@ -156,7 +160,7 @@
     box-shadow: inset 3px 0 0 var(--diff-mark, transparent);
   }
   /* The row's size, not the page's for inline code: it would sit higher than its line number. */
-  .code-diff-line code {
+  .code-diff-line :is(code, .code-block-line) {
     @apply whitespace-pre pr-4;
     font-size: inherit;
     line-height: inherit;
@@ -165,7 +169,7 @@
   [data-wrap] .code-diff-lines {
     @apply min-w-0;
   }
-  [data-wrap] .code-diff-line code {
+  [data-wrap] .code-diff-line :is(code, .code-block-line) {
     @apply whitespace-pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -239,7 +243,7 @@
     color: var(--diff-dim);
   }
 
-  :root[data-theme="light"] .code-diff {
+  :root[data-theme="light"] :is(.code-diff, .code-block) {
     --diff-ink: #1f2328;
     --diff-dim: #656d76;
 
@@ -259,60 +263,81 @@
 
   /* A fenced code block in a message: the diff's card, with its language and a copy
      button above, and line numbers drawn beside the code so a hand copy takes only the code. */
-  .code-block {
-    --diff-ink: #e6edf3;
-    --diff-dim: #8b949e;
-    --diff-rule: color-mix(in srgb, var(--ink) 9%, transparent);
-    @apply glass my-3 min-w-0 overflow-hidden rounded-2xl;
-    color: var(--diff-ink);
+  .code-block:not([data-variant="inset"]) {
+    @apply glass my-3 rounded-2xl;
+  }
+  .code-block[data-variant="inset"] {
+    --diff-ground: linear-gradient(var(--glass-hover), var(--glass-hover)), var(--surface);
+    @apply m-0 rounded-md border border-line bg-glass-hover;
   }
   .code-block-head {
-    @apply flex items-center justify-between gap-3 border-b px-3 py-1.5 font-mono text-xs;
+    @apply flex min-h-10 items-center justify-between gap-2 border-b px-3 py-2 font-mono text-xs;
     border-color: var(--diff-rule);
     color: var(--diff-dim);
   }
+  .code-block-language {
+    @apply inline-flex min-w-0 items-center gap-2;
+  }
+  .code-block-language > svg {
+    @apply shrink-0;
+    color: var(--accent);
+  }
+  .code-block-language[data-language="json"] > svg {
+    color: #e5a000;
+  }
+  .code-block-language[data-language="javascript"] > svg,
+  .code-block-language[data-language="typescript"] > svg,
+  .code-block-language[data-language="jsx"] > svg,
+  .code-block-language[data-language="tsx"] > svg {
+    color: #f0db4f;
+  }
+  .code-block-language[data-language="python"] > svg {
+    color: #3776ab;
+  }
+  .code-block-language[data-language="rust"] > svg {
+    color: #ce422b;
+  }
+  .code-block-language[data-language="go"] > svg {
+    color: #00add8;
+  }
+  .code-block-language[data-language="css"] > svg,
+  .code-block-language[data-language="scss"] > svg {
+    color: #c6538c;
+  }
+  .code-block-language[data-language="bash"] > svg,
+  .code-block-language[data-language="sh"] > svg,
+  .code-block-language[data-language="shell"] > svg {
+    color: #4eaa25;
+  }
   .code-block-actions {
-    @apply flex flex-wrap items-center justify-end gap-3;
+    @apply flex flex-wrap items-center justify-end gap-2;
   }
   .code-block-head button:not([role="switch"]) {
-    @apply glass inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-sans transition-colors;
+    @apply inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-sans transition-colors;
     color: var(--diff-dim);
+  }
+  .code-block:not([data-variant="inset"]) .code-block-head button:not([role="switch"]) {
+    @apply glass;
+  }
+  .code-block[data-variant="inset"] .code-block-head button:not([role="switch"]):hover {
+    @apply bg-glass-press;
   }
   .code-block-head button:not([role="switch"]):hover {
     color: var(--diff-ink);
   }
   .code-block-body {
-    @apply overflow-x-auto;
+    --diff-gutter: calc(var(--line-number-width) + 1.5rem);
+    @apply overscroll-contain py-1.5 select-text;
+    background: var(--diff-ground);
+    max-height: min(28rem, 45dvh);
   }
-  .code-block-lines {
-    @apply m-0 min-w-max py-2 font-mono text-[12.5px] leading-[1.65];
-    counter-reset: none;
+  .code-block-body code {
+    @apply block;
+    font-size: inherit;
+    line-height: inherit;
   }
-  .code-block-line {
-    @apply block whitespace-pre pr-4;
-  }
-  .code-block-line::before {
-    @apply inline-block w-10 select-none pr-3 text-right tabular-nums;
+  .code-block .code-diff-number::before {
     content: attr(data-line);
-    color: #6e7681;
-  }
-  .code-block[data-wrap] .code-block-lines {
-    @apply min-w-0;
-  }
-  .code-block[data-wrap] .code-block-line {
-    @apply relative whitespace-pre-wrap pl-10;
-    overflow-wrap: anywhere;
-  }
-  .code-block[data-wrap] .code-block-line::before {
-    @apply absolute left-0;
-  }
-  :root[data-theme="light"] .code-block {
-    --diff-ink: #1f2328;
-    --diff-dim: #656d76;
-
-    & .code-block-line::before {
-      color: #8c959f;
-    }
   }
 }
 

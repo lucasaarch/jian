@@ -27,7 +27,7 @@ const PROTECTION_RANK: Record<ProtectionMode, number> = { ask: 0, auto: 1, full:
  */
 export type ConversationChange = {
   protection?: ProtectionMode;
-  /** Null goes back to the gateway's Capabilities. */
+  /** Null goes back to the gateway's Defaults. */
   model?: ModelSelection | null;
   /** Asked for without a model: it applies to whichever model the conversation runs on. */
   effort?: ReasoningEffort;
@@ -69,15 +69,19 @@ export class ApiConversations {
   }
 
   /** The model the gateway answers channels with when nothing else is chosen. */
-  private async gatewayDefault(): Promise<ModelSelection | undefined> {
-    const defaults = await readModelDefaults(this.services.store.db, nowIso(this.clock));
+  private async gatewayDefault(profileId?: string): Promise<ModelSelection | undefined> {
+    const defaults = await readModelDefaults(this.services.store.db, nowIso(this.clock), profileId);
 
     return defaults.channel ?? defaults.conversation ?? undefined;
   }
 
   /** The gateway's default model at this effort. */
-  private async defaultAt(effort: ReasoningEffort, missing: string): Promise<ModelSelection> {
-    const base = await this.gatewayDefault();
+  private async defaultAt(
+    effort: ReasoningEffort,
+    missing: string,
+    profileId?: string,
+  ): Promise<ModelSelection> {
+    const base = await this.gatewayDefault(profileId);
 
     if (!base) throw new GatewayError(400, missing);
 
@@ -90,6 +94,7 @@ export class ApiConversations {
    */
   async change(
     request: Pick<IncomingMessage, 'protection' | 'model' | 'effort'>,
+    profileId?: string,
   ): Promise<ConversationChange | undefined> {
     const { protection, model, effort } = request;
 
@@ -105,7 +110,11 @@ export class ApiConversations {
 
     if (model === API_DEFAULT_MODEL) {
       change.model = effort
-        ? await this.defaultAt(effort, 'There is no default model to set a reasoning effort on')
+        ? await this.defaultAt(
+            effort,
+            'There is no default model to set a reasoning effort on',
+            profileId,
+          )
         : null;
     } else if (model) {
       change.model = await this.models.select(model, effort);
@@ -134,7 +143,11 @@ export class ApiConversations {
     if (model === undefined && change.effort) {
       model = session.model
         ? await this.models.withEffort(session.model, change.effort)
-        : await this.defaultAt(change.effort, 'Name a model to set a reasoning effort on');
+        : await this.defaultAt(
+            change.effort,
+            'Name a model to set a reasoning effort on',
+            profileId,
+          );
     }
 
     if (model !== undefined && !sameModel(model, session.model)) {

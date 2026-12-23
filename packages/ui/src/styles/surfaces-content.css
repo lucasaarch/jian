@@ -247,9 +247,9 @@
   .learning-turn {
     @apply pb-4;
   }
-  /* The answer actions already reserve a line before the next review. */
-  .history-row:has(+ .learning-turn) > .chat-line.theirs:last-child:has(.message-tools) {
-    @apply mb-1;
+  /* The action row itself separates answers, including when its buttons are hidden. */
+  .chat-line.theirs:has(> .message-tools) {
+    @apply mb-0;
   }
   /* Only the last bubble in a run needs room for its receipt. */
   .history-row:has(+ .history-row > [data-sent-message]:first-child)
@@ -262,7 +262,7 @@
   .chat-line.work .thought-line {
     @apply mb-0;
   }
-  .chat-line.theirs + .chat-line.work {
+  .chat-line.theirs:not(:has(> .message-tools)) + .chat-line.work {
     @apply -mt-2;
   }
   .chat-line.work:has(+ .chat-line.theirs) {
@@ -270,7 +270,9 @@
   }
   /* The same, where each line is a row of its own. A row contains its margins, so the pull up
      goes on the row itself: inside it, the line would be clipped. */
-  .history-row:has(> .chat-line.theirs:last-child)
+  .history-row:has(> .chat-line.theirs:last-child):not(
+      :has(> .chat-line:last-child > .message-tools)
+    )
     + .history-row:has(> .chat-line.work:first-child) {
     @apply -mt-2;
   }
@@ -379,14 +381,19 @@
     @apply text-left;
   }
   .chat-line.mine:not(.member) {
-    @apply relative isolate mb-6 ml-auto w-fit max-w-[85%] self-end rounded-3xl bg-glass-press px-4 py-2;
+    @apply relative isolate mb-6 ml-auto w-fit max-w-[85%] self-end px-3.5 py-2;
   }
   .chat-speaker + .message-media {
     @apply mt-0;
   }
   .chat-line.mine.member .chat-text {
-    @apply rounded-2xl px-4 py-2.5;
-    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    @apply px-3.5 py-2;
+  }
+  .chat-line.mine:not(.member),
+  .chat-line.mine.member .chat-text,
+  .chat-line.mine.member .message-media .audio-player {
+    @apply rounded-lg border border-glass-edge;
+    background: var(--glass);
   }
   /* A message on its way: its bubble as it will be, a quiet word under it; one that did not go
      takes the bad ink, with why, and the way to send it again or let it go. */
@@ -451,8 +458,7 @@
   /* A voice note someone sent is their message too: it takes the bubble's ground and corners,
      as wide as the player, and stands alone when it came without words. */
   .chat-line.mine.member .message-media .audio-player {
-    @apply rounded-2xl border-0 py-2.5;
-    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    @apply py-2;
   }
   .chat-line.mine > .message-media:first-child {
     @apply mt-0;
@@ -496,6 +502,7 @@
 @media (max-width: 760px) {
   .conversation-pane {
     --chat-gutter: 0.5rem;
+    --composer-inset: calc(0.75rem - var(--chat-gutter));
   }
   /* The phone's bar stands above the conversation, not over it: nothing goes under it to blur,
      and no corner control takes room at the top, so the history starts right under the bar. */
@@ -505,37 +512,17 @@
   .conversation-glass-top {
     display: none;
   }
-  /* The glass behind the composer starts just above it and is deep only behind it: a phone's
-     screen is too short to give a band of it to text going out of focus. */
-  .conversation-glass {
-    height: calc(var(--dock-height, 0px) + var(--tray-height, 0px) + 0.5rem);
-  }
-  .conversation-glass::before {
-    -webkit-mask-image: linear-gradient(to bottom, transparent, black 0.75rem);
-    mask-image: linear-gradient(to bottom, transparent, black 0.75rem);
-  }
-  .conversation-glass::after {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0.5rem, black 1.75rem);
-    mask-image: linear-gradient(to bottom, transparent 0.5rem, black 1.75rem);
-  }
   .pane-badges {
     bottom: max(0.75rem, var(--home-gap));
   }
-  .trouble-card {
-    width: min(
-      calc(var(--chat-column) + 2 * var(--chat-gutter)),
-      calc(100% - 1.5rem + 2 * var(--chat-gutter))
-    );
-  }
   /* Clear of the home indicator and the rounded corners, which are the margin themselves; on
      the keyboard there is neither (`--home-gap`, kit.css). */
-  .composer,
   .agent-toolbar {
     @apply px-3;
-    padding-bottom: var(--home-gap);
   }
-  .composer {
-    padding-inline: calc(0.75rem - var(--chat-gutter, 0.5rem));
+  .composer,
+  .agent-toolbar {
+    padding-bottom: var(--home-gap);
   }
   /* A long draft scrolls in its box before the box takes the conversation over: with the
      keyboard open, a third of the little screen left is all it gets. */

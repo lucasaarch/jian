@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowUpRight, Bot } from 'lucide-react';
 import { createContext, type RefObject, useContext, useEffect, useRef } from 'react';
 import type { Message, ModelSelection, Subagent } from '../../lib/api';
 import { useCrew } from '../../lib/stores/crew';
@@ -98,20 +99,19 @@ export function TierChip({ tier }: { tier?: Subagent['tier'] }) {
 }
 
 /** One agent this turn handed work to: who, on what model, doing what, for how long. */
-function AgentCard({ agent, index }: { agent: Subagent; index: number }) {
+function AgentCard({ agent }: { agent: Subagent }) {
   const following = useCrew((state) => state.following);
   const follow = useCrew((state) => state.follow);
   const close = useCrew((state) => state.close);
   const modelName = useContext(ModelNames);
   const working = active(agent);
   const failed = !working && agent.status !== 'completed';
+  const status = nowOf(agent);
 
   return (
     <button
       type="button"
       className="crew-card"
-      style={{ animationDelay: `${Math.min(index, 4) * 40}ms` }}
-      data-tier={agent.tier}
       data-state={working ? 'working' : failed ? 'failed' : 'done'}
       aria-pressed={following === agent.runId}
       onClick={(event) =>
@@ -119,17 +119,23 @@ function AgentCard({ agent, index }: { agent: Subagent; index: number }) {
       }
     >
       <span className="crew-card-top">
-        <WorkMark working={working} failed={failed} orb={statusOf(agent).state} />
-        <strong>{agent.name}</strong>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-glass-hover px-1.5 py-0.5 text-xs text-muted">
+          <Bot size={14} aria-hidden="true" />
+          Subagent
+        </span>
+        <strong title={agent.name}>{agent.name}</strong>
+        <Elapsed agent={agent} />
+        <ArrowUpRight size={14} aria-hidden="true" className="shrink-0 text-muted" />
       </span>
-      <span className="crew-now">{nowOf(agent)}</span>
-      <span className="crew-bar" aria-hidden="true" />
       <span className="crew-foot">
+        <WorkMark working={working} failed={failed} orb={statusOf(agent).state} />
+        <span className="crew-now" title={status}>
+          {status}
+        </span>
         <TierChip tier={agent.tier} />
         {agent.modelSelection && (
           <span className="crew-model">{modelName(agent.modelSelection)}</span>
         )}
-        <Elapsed agent={agent} />
       </span>
     </button>
   );
@@ -139,16 +145,27 @@ function AgentCard({ agent, index }: { agent: Subagent; index: number }) {
 export function CrewCards({ agents }: { agents: Subagent[] }) {
   if (!agents.length) return null;
   const working = agents.filter(active).length;
+  const completed = agents.filter((agent) => agent.status === 'completed').length;
+  const failed = agents.filter((agent) => agent.status === 'failed').length;
+  const summary = [
+    working && `${working} working`,
+    completed && `${completed} completed`,
+    failed && `${failed} failed`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <section className="crew" aria-label="Agents">
-      <p className="crew-head">
-        <strong>{agents.length === 1 ? '1 agent' : `${agents.length} agents`}</strong>
-        <span>{working ? `${working} working · ${agents.length - working} done` : 'All done'}</span>
-      </p>
+      {agents.length > 1 && (
+        <p className="crew-head">
+          <strong>{agents.length} agents</strong>
+          {summary && <span>{summary}</span>}
+        </p>
+      )}
       <div className="crew-cards">
-        {agents.map((agent, index) => (
-          <AgentCard key={agent.runId} agent={agent} index={index} />
+        {agents.map((agent) => (
+          <AgentCard key={agent.runId} agent={agent} />
         ))}
       </div>
     </section>

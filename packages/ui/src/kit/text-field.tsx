@@ -4,7 +4,7 @@ import { type InputHTMLAttributes, type TextareaHTMLAttributes, useId } from 're
 
 /** The kit's field: what text fields, selects and pickers are drawn as, alike in a form. */
 export const control =
-  'w-full rounded-xl border border-glass-edge bg-glass-hover px-3.5 text-sm text-ink outline-none transition-[border-color,background-color,box-shadow] placeholder:text-muted/70 hover:bg-glass-press focus:border-ink/25 focus:bg-glass-press focus:shadow-[0_0_0_3px] focus:shadow-ink/8';
+  'w-full rounded-lg border border-glass-edge bg-glass-hover px-3.5 text-sm text-ink outline-none transition-[border-color,background-color,box-shadow] placeholder:text-muted/70 hover:bg-glass-press focus:border-ink/25 focus:bg-glass-press focus:shadow-[0_0_0_3px] focus:shadow-ink/8';
 
 /**
  * A field with no ground of its own, for a search at the top of a glass surface: the panel's

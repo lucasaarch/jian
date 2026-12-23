@@ -32,7 +32,7 @@ import { SessionModel } from './model-picker';
 import { OutgoingFiles } from './outgoing';
 import { SessionProtection } from './protection-menu';
 import { ThoughtLine } from './thought-line';
-import { TroubleCard } from './trouble';
+import { ComposerNotice } from './trouble';
 import { choiceOfProject, workspaceInput } from './workspace-choice';
 import { PlacePicker, ProjectPicker } from './workspace-picker';
 
@@ -272,28 +272,7 @@ export function DraftPane({
           />
         </div>
       )}
-      {sending?.failed && (
-        <TroubleCard
-          title="This message was not sent"
-          detail={`${sending.failed} It is safe here: try again, or close this to change it.`}
-          action="Try again"
-          onAction={() => {
-            const again = { ...sending, failed: undefined };
-            setSending(again);
-            void start(again);
-          }}
-          onClose={() => {
-            // Back in the field to be changed, as it was before it was sent.
-            useDrafts.getState().write(words, sending.text);
-            useAttached.getState().change(words, () => sending.files);
-            setSending(undefined);
-            setComposerRound((round) => round + 1);
-          }}
-        />
-      )}
       <motion.div
-        // Only one message at a time starts a chat; the next goes in the chat it starts.
-        inert={Boolean(sending)}
         initial={arriving && !still ? { opacity: 0, y: 32 } : false}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.75, delay: 0.3, ease: [0.23, 1, 0.32, 1] }}
@@ -301,13 +280,36 @@ export function DraftPane({
         <Composer
           key={composerRound}
           draft
+          locked={Boolean(sending)}
           draftKey={words}
           // Only here: what a chat works on is chosen once, and said in the sidebar after that.
           above={
-            <div className="mb-1 flex flex-wrap items-center gap-1">
-              <ProjectPicker choice={workspace} onChange={setWorkspace} />
-              <PlacePicker choice={workspace} onChange={setWorkspace} />
-            </div>
+            sending?.failed ? (
+              <ComposerNotice
+                title="This message was not sent"
+                detail={`${sending.failed} It is safe here: try again, or close this to change it.`}
+                action="Try again"
+                onAction={() => {
+                  const again = { ...sending, failed: undefined };
+                  setSending(again);
+                  void start(again);
+                }}
+                onClose={() => {
+                  // Back in the field to be changed, as it was before it was sent.
+                  useDrafts.getState().write(words, sending.text);
+                  useAttached.getState().change(words, () => sending.files);
+                  setSending(undefined);
+                  setComposerRound((round) => round + 1);
+                }}
+              />
+            ) : (
+              !sending && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <ProjectPicker choice={workspace} onChange={setWorkspace} />
+                  <PlacePicker choice={workspace} onChange={setWorkspace} />
+                </div>
+              )
+            )
           }
           modelControl={
             <>

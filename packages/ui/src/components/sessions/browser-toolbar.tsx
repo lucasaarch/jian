@@ -65,7 +65,7 @@ function ImportCookies({
       title={`Import cookies from ${source?.name ?? 'a browser'}`}
       size="form"
     >
-      <div className="grid gap-5 p-7">
+      <div className="grid gap-5 overlay-body">
         <OverlayHeading>
           <div className="grid gap-1.5">
             <h2 className="text-lg font-semibold tracking-tight">

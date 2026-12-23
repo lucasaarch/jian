@@ -31,9 +31,22 @@
   @apply glass rounded-xl;
 }
 
+@utility glass-popup {
+  @apply glass rounded-lg;
+}
+
 /* Dialogs use the stronger tint for legibility but share the same edge and radius. */
 @utility glass-dialog {
   @apply glass-strong rounded-xl;
+}
+
+/* Use the same edge for the dialog header, body and actions. */
+@utility overlay-inset {
+  @apply px-5 phone:px-4;
+}
+
+@utility overlay-body {
+  @apply overlay-inset pb-5 group-has-[[data-overlay-footer]:not(:empty)]/overlay:pb-0;
 }
 
 /* A rounded surface that scrolls: its scrollbar starts and ends clear of the corners, where it

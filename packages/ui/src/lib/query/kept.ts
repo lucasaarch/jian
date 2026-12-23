@@ -26,6 +26,7 @@ const INSTALLATION = new Set([
 /** What a profile's screens list, by the slice of its key and that key's length. */
 const PROFILE_LISTS = new Map<string, number[]>([
   ['thread-list', [3]],
+  ['defaults', [3]],
   ['projects', [3]],
   ['channels', [3]],
   ['contacts', [3]],

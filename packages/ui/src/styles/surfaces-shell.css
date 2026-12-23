@@ -90,14 +90,17 @@
   .conversation-pane {
     --chat-column: 52rem;
     --chat-gutter: 0.75rem;
+    --composer-inset: calc(1.5rem - var(--chat-gutter));
     @apply flex min-h-0 min-w-0 flex-col;
   }
   .conversation-pane .message-list {
     @apply mx-auto w-full;
     max-width: var(--chat-column);
   }
-  .conversation-pane .composer > * {
-    @apply mx-auto w-full;
+  .conversation-pane .composer > .composer-box,
+  .composer-overlays > *,
+  .history-tray > * {
+    @apply mx-auto w-full min-w-0;
     max-width: calc(var(--chat-column) + 2 * var(--chat-gutter));
   }
   /* Cards share the user bubble's outer edges; prose keeps its aligned text column. */
@@ -130,9 +133,9 @@
     @apply absolute right-3 z-10;
     bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
-  /* What the conversation leaves after its last message, as it does for a dock. */
+  /* Keep the jump button above floating badges, without moving the messages. */
   .conversation-column:has(> .pane-badges .session-badges > *) {
-    --dock-height: 2.5rem;
+    --above-height: 2.5rem;
   }
   /* Thread badges keep their compact button layout wherever the responsive toolbar places them. */
   .session-badges {
@@ -171,7 +174,7 @@
     color: var(--muted);
   }
   .session-pull {
-    @apply flex w-full min-w-0 items-start gap-2 rounded-lg p-1.5 text-left transition-colors;
+    @apply flex w-full min-w-0 items-start gap-2 rounded-md p-1.5 text-left transition-colors;
   }
   a.session-pull:hover,
   button.session-pull:hover,
@@ -218,7 +221,7 @@
     color: var(--muted);
   }
   .session-agent {
-    @apply flex w-full min-w-0 items-start gap-2 rounded-lg p-1.5 text-left transition-colors;
+    @apply flex w-full min-w-0 items-start gap-2 rounded-md p-1.5 text-left transition-colors;
   }
   .session-agent:hover,
   .session-agent:focus-visible {
@@ -262,14 +265,14 @@
     color: var(--muted);
   }
   .session-process {
-    @apply flex min-w-0 items-center gap-1 rounded-lg pr-1 transition-colors;
+    @apply flex min-w-0 items-center gap-1 rounded-md pr-1 transition-colors;
   }
   .session-process:hover,
   .session-process:focus-within {
     background: var(--glass-press);
   }
   .session-process-open {
-    @apply flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1.5 text-left;
+    @apply flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 text-left;
   }
   .session-process-command {
     @apply min-w-0 flex-1 truncate font-mono;
@@ -281,7 +284,7 @@
   /* A worktree in the badge's list: what it is above, what can be done with it below. The grid has
      one column so a long branch or base name wraps inside the popup, on a phone too. */
   .session-worktree {
-    @apply grid grid-cols-1 gap-1 rounded-lg p-1.5;
+    @apply grid grid-cols-1 gap-1 rounded-md p-1.5;
   }
   .session-worktree-text {
     @apply grid min-w-0 grid-cols-1;
@@ -305,10 +308,10 @@
   /* A channel's conversation has, where a chat has its composer, its agent settings: whether
      the agent answers this contact, and on which model. Same column, same box, no text. */
   .agent-toolbar {
-    @apply px-6 pb-5 pt-2;
+    @apply relative px-6 pb-5 pt-2;
   }
   .agent-toolbar-context {
-    @apply mx-auto mb-1.5 flex w-full min-w-0 justify-end px-1;
+    @apply absolute inset-x-0 bottom-full mx-auto flex min-w-0 justify-end px-1;
     max-width: var(--chat-column);
   }
   /* No badge to show: no row at all over the box. */
@@ -348,16 +351,17 @@
     @apply px-6 pb-4 pt-14;
   }
   /* The composer floats over the end of the conversation (dock.tsx), which keeps scrolling
-     beneath it: its last message gets room after it for the dock and the tray above it. */
+     beneath it: only the dock itself needs space after the last message. */
   .conversation-chat {
     @apply relative;
   }
   .conversation-chat .message-history {
-    padding-bottom: calc(var(--dock-height, 0px) + var(--tray-height, 0px) + 1rem);
+    padding-bottom: calc(var(--dock-height, 0px) + 1rem);
   }
   .conversation-chat .history-tray {
-    @apply absolute inset-x-0 z-[2] grid;
-    bottom: var(--dock-height, 0px);
+    @apply absolute inset-x-0 z-[2] grid gap-2;
+    padding-inline: var(--composer-inset);
+    bottom: calc(var(--dock-height, 0px) + var(--above-height, 0px));
   }
   .conversation-dock {
     @apply absolute inset-x-0 bottom-0 z-[2];
@@ -387,38 +391,18 @@
   .to-latest {
     @apply absolute left-1/2;
     --float-x: -50%;
-    bottom: calc(var(--dock-height, 0px) + var(--tray-height, 0px) + 0.75rem);
+    bottom: calc(
+      var(--dock-height, 0px) +
+      var(--above-height, 0px) +
+      var(--tray-height, 0px) +
+      0.75rem
+    );
   }
   /* Something arrived below while the reader was away. */
   .to-latest-dot {
     @apply absolute top-0.5 right-0.5 size-2 rounded-full;
     background: var(--accent);
     box-shadow: 0 0 0 2px var(--canvas);
-  }
-  /* Glass behind the dock: the blur comes in by degrees from above the project and machine
-     menus, light first and then deep, so the text going under it fades out of focus instead
-     of being cut. Two masked layers make the gradient; a backdrop blur cannot vary on its own. */
-  .conversation-glass {
-    @apply pointer-events-none absolute inset-x-0 bottom-0 z-[1];
-    height: calc(var(--dock-height, 0px) + var(--tray-height, 0px) + 2.5rem);
-  }
-  .conversation-glass::before,
-  .conversation-glass::after {
-    @apply absolute inset-0;
-    content: "";
-  }
-  .conversation-glass::before {
-    -webkit-backdrop-filter: blur(3px);
-    backdrop-filter: blur(3px);
-    -webkit-mask-image: linear-gradient(to bottom, transparent, black 2.5rem);
-    mask-image: linear-gradient(to bottom, transparent, black 2.5rem);
-  }
-  .conversation-glass::after {
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
-    background: color-mix(in srgb, var(--canvas) 60%, transparent);
-    -webkit-mask-image: linear-gradient(to bottom, transparent 1rem, black 5.5rem);
-    mask-image: linear-gradient(to bottom, transparent 1rem, black 5.5rem);
   }
   /* Glass at the top, where a host draws its title bar over the chat; no bar, no height, no glass.
      A backdrop blur cannot vary on its own, and two strengths read as a line where one ends. Each

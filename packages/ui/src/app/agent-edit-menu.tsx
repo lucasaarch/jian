@@ -10,6 +10,7 @@ import {
   Pencil,
   RotateCcw,
   ScrollText,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import type { ReactElement } from 'react';
@@ -34,6 +35,13 @@ export function AgentActionEntries({
     <>
       <MenuEntry icon={<Pencil size={14} />} onClick={onEdit} disabled={disabled}>
         Edit
+      </MenuEntry>
+      <MenuEntry
+        icon={<SlidersHorizontal size={14} />}
+        onClick={() => onPage('defaults')}
+        disabled={disabled}
+      >
+        Defaults
       </MenuEntry>
       <MenuDivider />
       <MenuGroup label="Automation">

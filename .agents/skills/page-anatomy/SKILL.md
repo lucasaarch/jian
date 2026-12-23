@@ -1,28 +1,24 @@
 ---
 name: page-anatomy
-description: Use before adding or changing a screen in Jian's panel (a page in the chat's place such as Schedules, Artifacts, Pull requests or Activity, or a page of settings). Every screen has the same width, heading, toolbar and cards; this is how to build one so it matches the rest.
+description: Use when adding or changing a Jian screen, including agent pages, app settings and workspace navigation. Covers page layout, routing and specialized workspace exceptions.
 ---
 
 # Page anatomy
 
-Every screen in Jian is one page built from `packages/ui/src/kit/page-layout.tsx`. A screen that
-is wider, starts lower, has its own bar or its own card style is a bug. Read the `glass-kit` skill
-for the pieces; this one is about how a screen goes together.
+Start with the [design system](../../../docs/design-system.md) and [glass kit](../glass-kit/SKILL.md).
+Use `packages/ui/src/kit/page-layout.tsx` for standard screens. Preserve the full canvas in
+Memories and the chat history in Learning.
 
 ## Where a screen lives
 
-- **In the chat's place**, with the sidebar beside it: Schedules, Artifacts, Pull requests, Plugins,
-  Activity. This is the default for anything of the agent's that is listed, read or managed.
-  - An address in `lib/navigation.ts`: `xPath(profileId)` and `onX(pathname)`.
-  - A branch in `app/chats.tsx`, in `AgentChats` and in `opened`, so a phone shows it.
-  - Its title in `app/phone-bar.tsx`; its entry in `places` in `chat-sidebar.tsx`, a row on
-    desktop (`aria-current` from `onX`) and a tile in one row on a phone, with a short name when
-    its own is too long; its command in `commands/agent-commands.tsx` (`place(xPath(...))`).
-  - A web route `apps/web/app/(workspace)/agents/[profileId]/x/page.tsx` returning `null`: the
-    layout draws it.
-  - `useNoInspector()` at its top: a screen with no conversation has no Inspector.
-- **A room of pages** (kit `Page` + `SettingsLayout`) only for settings: the app's and the
-  agent's. Nothing else swaps the sidebar for a list of its own.
+- Agent pages open beside the sidebar. Follow `AgentItemPage`, `agentItemsPath` and
+  `agentItemsAt` in `lib/navigation.ts`. Check `app/agent-edit-menu.tsx`,
+  `app/agent-breadcrumbs.tsx`, `app/agent-items-screens.tsx` and `app/chats.tsx`.
+  Verify the phone title, selected navigation state and direct entry.
+- Keep desktop routing in `apps/desktop/src/renderer/app.tsx` and web routes under
+  `apps/web/app/(workspace)/agents/[profileId]/` in sync for agent screens.
+- Use `useNoInspector()` for screens without a conversation. App Settings uses `Page` and
+  `SettingsLayout`. Agent Defaults stays inline. Edit agent opens a form in `Overlay`.
 
 ## The page
 
@@ -74,12 +70,12 @@ dialog or a side list:
   `useSearchParams`, so the browser's back and a link both work.
 - Opening pushes; closing goes `router.back()` when this page pushed it, else
   `router.replace(xPath)`. Copy `open`/`close` from `app/schedules/schedules-screen.tsx`.
-- Its page is the same anatomy: `PageHeading` with `onBack` and `backLabel` naming the list.
+- Use the agent breadcrumb for nested destinations. Where the heading owns back navigation,
+  use `onBack` and `backLabel` naming the list.
 - An id no longer listed (deleted meanwhile) shows the list.
 
-A plugin (one skill, one connector) is the exception: it has an address of its own under
-Plugins (`skillPath`, `connectorPath`), a `BackLink` to Plugins over its header, and the header
-and details column of `app/plugins/plugin-page.tsx`.
+For skill and connector details, follow `skillPath` and `connectorPath`. Preserve the originating
+destination when returning to the list.
 
 ## Checks
 

@@ -154,7 +154,7 @@ export function MemoryReview({
       open={active}
       onOpenChange={(open) => !open && close()}
     >
-      <div className="flex h-full min-h-0 min-w-0 flex-col gap-3 px-7 py-4 phone:px-4">
+      <div className="flex h-full min-h-0 min-w-0 flex-col gap-3 overlay-inset pb-4">
         {(conflicts.length > 1 || more || offset > 0) && (
           <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2">
             {conflict && (

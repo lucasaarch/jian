@@ -86,7 +86,7 @@ export function ArtifactFailure({
         </div>
       </div>
       <Overlay open={open} onOpenChange={setOpen} title={named.long} size="page">
-        <div className="grid w-full grid-cols-1 gap-5 p-7">
+        <div className="grid w-full grid-cols-1 gap-5 overlay-body">
           <div className="grid gap-2">
             <p className="flex items-center gap-1.5 text-xs font-medium text-bad">
               <CircleAlert size={14} aria-hidden="true" />

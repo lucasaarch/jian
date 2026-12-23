@@ -76,7 +76,7 @@ function useDisclosure(key: string, initiallyOpen: boolean) {
 }
 
 const row =
-  'flex min-w-0 items-center gap-2 rounded-lg text-left text-[13px] text-muted transition-colors hover:text-ink aria-[current=page]:text-ink';
+  'flex min-w-0 items-center gap-2 rounded-md text-left text-[13px] text-muted transition-colors hover:text-ink aria-[current=page]:text-ink';
 
 const hoverActions =
   'flex items-center gap-0.5 opacity-0 transition-opacity group-hover/agent:opacity-100 group-focus-within/agent:opacity-100 pointer-coarse:opacity-100';
@@ -295,7 +295,7 @@ function AgentGroup({
   return (
     <div
       data-selected={selected || undefined}
-      className="group/agent grid min-w-0 rounded-xl transition-colors hover:bg-glass-hover/60 data-selected:bg-glass-press/55"
+      className="group/agent grid min-w-0 rounded-lg transition-colors hover:bg-glass-hover/60 data-selected:bg-glass-press/55"
     >
       <div className="relative flex min-w-0 items-center">
         <AgentEditMenu
