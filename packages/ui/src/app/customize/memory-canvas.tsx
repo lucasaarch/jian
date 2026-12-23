@@ -1,8 +1,8 @@
 'use client';
 import type { MemoryMap } from '@jian/contracts';
-import { Minus, Plus, Scan } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { iconButton } from '../../kit';
+import { ListChecks, Minus, Plus, Scan } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { iconButton, StatusPill } from '../../kit';
 import type { explore, MemoryHover } from './memory-camera';
 import { MemoryPreview } from './memory-preview';
 import type { Cloud } from './memory-topics';
@@ -12,13 +12,17 @@ export function MemoryCanvas({
   at,
   focus,
   select,
+  review,
 }: {
+  review?: (() => void) | undefined;
   graph: MemoryMap;
   at?: string | undefined;
   focus: string;
   select: (key: string) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLCanvasElement>(null);
   const [hover, preview] = useState<MemoryHover | null>(null);
   const scene = useRef<ReturnType<typeof explore> | undefined>(undefined);
   const current = useRef({ focus, select });
@@ -32,8 +36,10 @@ export function MemoryCanvas({
   }, [focus]);
   useEffect(() => {
     const el = canvas.current;
+    const layer = overlay.current;
+    const frame = viewport.current;
     preview(null);
-    if (!el || !graph.nodes.length) return;
+    if (!el || !frame || !layer || !graph.nodes.length) return;
     setFailed(false);
     setReady(false);
     if (typeof Worker === 'undefined') {
@@ -53,8 +59,10 @@ export function MemoryCanvas({
         worker.postMessage(graph);
       });
       const [{ explore }, cloud] = await Promise.all([module, layout]);
-      if (disposed || !el) return;
-      scene.current = explore(el, preview, cloud, graph, (key) => current.current.select(key));
+      if (disposed || !el || !frame || !layer) return;
+      scene.current = explore(el, layer, frame, preview, cloud, graph, (key) =>
+        current.current.select(key),
+      );
       scene.current.focus(current.current.focus);
       setReady(true);
     }
@@ -78,7 +86,13 @@ export function MemoryCanvas({
         aria-label="3D memory map"
         className="absolute inset-0 size-full cursor-grab touch-none active:cursor-grabbing"
       />
-      {hover && <MemoryPreview hover={hover} at={at} />}
+      <canvas ref={overlay} inert className="pointer-events-none absolute inset-0 size-full" />
+      <div
+        ref={viewport}
+        className="pointer-events-none absolute inset-0 right-(--map-right) bottom-(--map-bottom)"
+      >
+        {hover && <MemoryPreview hover={hover} at={at} />}
+      </div>
       {!ready && !failed && (
         <span className="absolute left-1/2 top-1/2 -translate-x-1/2 text-sm text-muted">
           Mapping memories…
@@ -102,26 +116,59 @@ export function MemoryCanvas({
           ))}
         </div>
       )}
-      {ready && (
-        <div className="glass absolute bottom-5 right-5 flex rounded-full p-1 @max-2xl:bottom-20 @max-2xl:flex-col">
-          {[
-            { label: 'Zoom out', icon: Minus, press: () => scene.current?.zoom(1.35) },
-            { label: 'Zoom in', icon: Plus, press: () => scene.current?.zoom(1 / 1.35) },
-            { label: 'Fit graph', icon: Scan, press: () => scene.current?.fit() },
-          ].map(({ label, icon: Icon, press }) => (
-            <button
-              key={label}
-              type="button"
-              aria-label={label}
-              title={label}
-              className={iconButton}
-              onClick={press}
-            >
-              <Icon size={15} />
-            </button>
-          ))}
-        </div>
-      )}
+      <MapControls pending={graph.pending} review={review}>
+        {ready && (
+          <div className="glass flex rounded-full p-1 @max-2xl:flex-col">
+            {[
+              { label: 'Zoom out', icon: Minus, press: () => scene.current?.zoom(1.35) },
+              { label: 'Zoom in', icon: Plus, press: () => scene.current?.zoom(1 / 1.35) },
+              { label: 'Fit graph', icon: Scan, press: () => scene.current?.fit() },
+            ].map(({ label, icon: Icon, press }) => (
+              <button
+                key={label}
+                type="button"
+                aria-label={label}
+                title={label}
+                className={iconButton}
+                onClick={press}
+              >
+                <Icon size={15} />
+              </button>
+            ))}
+          </div>
+        )}
+      </MapControls>
     </>
+  );
+}
+
+export function MapControls({
+  pending,
+  review,
+  children,
+}: {
+  pending: number;
+  review?: (() => void) | undefined;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="pointer-events-none absolute inset-0 right-(--map-right) bottom-(--map-bottom) @container transition-[right,bottom] duration-400 ease-out motion-reduce:transition-none">
+      <div className="absolute bottom-5 right-5 flex items-end gap-2 @max-2xl:bottom-20 [&>*]:pointer-events-auto">
+        {pending > 0 && review && (
+          <button
+            type="button"
+            onClick={review}
+            aria-label={`Review pending memories (${pending})`}
+            title="Review pending memories"
+            className="glass flex h-9 items-center gap-2 rounded-full px-3 text-[13px] font-medium text-ink transition-colors hover:bg-glass-hover"
+          >
+            <ListChecks size={15} aria-hidden />
+            <span className="@max-sm:sr-only">Review</span>
+            <StatusPill tone="warn">{pending}</StatusPill>
+          </button>
+        )}
+        {children}
+      </div>
+    </div>
   );
 }

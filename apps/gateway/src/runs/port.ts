@@ -28,10 +28,11 @@ export type SubmitOptions = {
   subagent?: Subagent;
   transaction?: Queryable;
   /** Revalidate channel authority under the submission lock, after catalog/network work. */
+  onInserted?: (tx: Queryable, run: Run) => Promise<void>;
   beforeSubmit?: (tx: Queryable) => Promise<void>;
   /**
    * The chat's decision on the approval this message answers, read by the channel from a
-   * contact allowed to approve. Applied only to that approval, and only while it is pending.
+   * direct contact marked Owner. Applied only to that approval, and only while it is pending.
    */
   approval?: { id: string; decision: 'approve' | 'reject'; note?: string };
   /** The answer a chat reply stands for, when it named a choice by number or in its own words. */
@@ -41,13 +42,8 @@ export type SubmitOptions = {
    * not show it. The auto-continue of an open objective is a `resume`.
    */
   purpose?: Message['purpose'];
-  /**
-   * The message is the reply of a chat the owner let decide for them (a contact or room allowed
-   * to approve), as it was written. With `ownerMessage`, the only thing that answers a question
-   * the agent asked the owner: anyone else in a chat, and the gateway's own messages (a schedule,
-   * a nudge, a report, a relay), never do.
-   */
-  mayAnswer?: boolean;
+  /** A reply from the designated owner may only answer the question it was read against. */
+  ownerQuestionId?: string;
 };
 
 export interface RunReader {
@@ -94,6 +90,8 @@ export interface RunExecution {
     owner: string,
     status: 'completed' | 'failed' | 'interrupted',
     content: string,
+    steps?: import('../learning/queue.js').Step[],
+    sanitized?: string,
   ): Promise<Run>;
   wait(profileId: string, runId: string, owner: string, question: RunQuestion): Promise<Run>;
   waitForApproval(

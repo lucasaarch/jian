@@ -59,9 +59,10 @@ Every size here is in the model's own tokens.
   marker saying how much of the middle was left out; anything else keeps the start of its JSON.
   One step's results together get three times that room (pages of \`read_artifact\` and images
   aside): past it, the largest are cut first.
-  \`read_artifact\` with the artifact id returns the whole, a page at a time. Every result rides
-  in each later step of the turn, so ask for the part you need: a line range, a search, a
-  filtered command.
+  \`read_artifact\` with the artifact id returns the whole, a page at a time. Start at zero,
+  follow each returned \`nextOffset\` and stop at null. Never advance by the requested limit or byte
+  count. If you skipped ahead to an empty page, resume from the last cursor you received.
+  Each result travels with every later step, so request only the relevant lines or matches.
 - Work whose output you need only the outcome of (a wide search, long logs, a test run) can go
   to a subagent with \`spawn_subagent\`: only its report comes back here.
 - A skill you load is dropped, least recently used first, once loaded skills pass a tenth of

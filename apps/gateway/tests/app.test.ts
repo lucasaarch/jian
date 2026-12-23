@@ -55,9 +55,13 @@ describe('HTTP services', () => {
   });
 
   it('serves the built-in skills with their instructions', async () => {
-    const { app } = await setup();
-
-    const response = await app.inject({ method: 'GET', url: '/v1/built-in-skills', headers });
+    const { app, services } = await setup();
+    const profile = await services.profiles.createProfile(input);
+    const response = await app.inject({
+      method: 'GET',
+      url: `/v1/profiles/${profile.id}/built-in-skills`,
+      headers,
+    });
 
     expect(response.statusCode).toBe(200);
 

@@ -31,7 +31,10 @@ const run: Run = {
 /** Nothing here reaches a service: only which tools are offered is under test. */
 const services = new Proxy(
   {},
-  { get: () => new Proxy({}, { get: () => async () => [] }) },
+  {
+    get: (_, key) =>
+      key === 'skillLibrary' ? () => ({}) : new Proxy({}, { get: () => async () => [] }),
+  },
 ) as never;
 
 describe('tool loading', () => {

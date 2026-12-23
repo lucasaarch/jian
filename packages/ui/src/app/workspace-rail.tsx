@@ -1,23 +1,14 @@
 'use client';
 
-import { AlarmClock, Blocks, House, Shapes } from 'lucide-react';
+import { Blocks, House, Shapes } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { HoverTip, iconButton } from '../kit';
-import {
-  agentPath,
-  artifactsPath,
-  onArtifacts,
-  onPlugins,
-  onSchedules,
-  pluginsPath,
-  schedulesPath,
-} from '../lib/navigation';
+import { agentPath, artifactsPath, onArtifacts, onPlugins } from '../lib/navigation';
 import { usePathname, useRouter, useSearchParams } from '../platform/navigation';
 
 const pages = [
-  { label: 'Artifacts', icon: Shapes, path: artifactsPath, active: onArtifacts },
-  { label: 'Schedules', icon: AlarmClock, path: schedulesPath, active: onSchedules },
-  { label: 'Plugins', icon: Blocks, path: pluginsPath, active: onPlugins },
+  { label: 'Artifacts', icon: Shapes, path: () => artifactsPath(), active: onArtifacts },
+  { label: 'Plugins', icon: Blocks, path: () => '/plugins', active: onPlugins },
 ];
 
 export const onRailPage = (pathname: string) => pages.some(({ active }) => active(pathname));
@@ -51,7 +42,7 @@ export function WorkspaceRail({ profileId }: { profileId?: string | undefined })
       label,
       icon,
       selected: active(pathname),
-      open: (id: string) => router.push(path(id)),
+      open: () => router.push(path()),
     })),
   ];
 
@@ -66,9 +57,10 @@ export function WorkspaceRail({ profileId }: { profileId?: string | undefined })
             type="button"
             aria-label={label}
             aria-current={selected ? 'page' : undefined}
-            disabled={!profileId}
             className={`${iconButton} size-9 rounded-xl aria-[current=page]:bg-glass-press aria-[current=page]:text-ink`}
-            onClick={() => profileId && open(profileId)}
+            onClick={() =>
+              !profileId && label === 'Agents' ? router.push('/') : open(profileId ?? '')
+            }
           >
             <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>

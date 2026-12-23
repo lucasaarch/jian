@@ -2,6 +2,7 @@ type ChannelEvent =
   | 'dispatch.failed'
   | 'whatsapp.worker.failed'
   | 'whatsapp.inbox.failed'
+  | 'whatsapp.contacts.failed'
   | 'whatsapp.decrypt.failed'
   | 'whatsapp.decrypt.recovered'
   | 'whatsapp.key.invalid'

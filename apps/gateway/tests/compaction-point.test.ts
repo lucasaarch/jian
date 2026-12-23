@@ -164,8 +164,8 @@ describe('a run', () => {
 
 describe('a cold conversation', () => {
   it('past two segments is summarised in place, in one call', async () => {
-    // Its first step, with nothing cached: some 560,000 tokens counted a byte each.
-    const { summaries, compactions, via } = await longConversation(715_000);
+    // The 512k history alone must cross the cold threshold, independent of tool descriptions.
+    const { summaries, compactions, via } = await longConversation(675_000);
     expect(compactions).toBe(1);
     expect(via).toBe('request');
     expect(summaries).toBe(1);

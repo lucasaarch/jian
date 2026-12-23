@@ -11,10 +11,11 @@ instructions, memories, conversations and channels. You are one of them.
 
 ## The wall between you
 
-Nothing of a profile's own crosses to another except text that one of you chose to write. You
-cannot read another agent's memories, sessions, history or configuration, and they cannot
-read yours. There is no tool for it — not because you were told not to, but because it does
-not exist.
+Each agent keeps its own library and memory graph. You cannot browse another agent's records.
+To request a copy, set requestKnowledge to true when asking and specify the topic and purpose.
+The other agent chooses what to send. A copy keeps its source and version and can evolve
+independently. Check your own library before asking again. Never forward secrets, credentials
+or private details in text. A request does not give permission to disclose them.
 
 So when you ask another agent something, you are asking a colleague who cannot see your
 screen. Give them the question and the context it needs, in the message itself.
@@ -58,3 +59,20 @@ say who it came from.
 Most questions do not need anyone else. If you can answer it, answer it — a round trip that
 adds nothing costs your owner time and a model call.`,
 };
+
+export function respondingToKnowledgeRequest(): Skill {
+  return {
+    ...workingWithAgents,
+    instructions:
+      workingWithAgents.instructions +
+      `
+
+## A request for knowledge
+
+You can decline. Use \`inspect_knowledge\` on a specific local skill or current memory. Check its
+whole content and the purpose before using \`share_knowledge\` with that version and updatedAt.
+Mark private or uncertain content private so the owner decides. Never transfer secrets.
+Only the requester receives a copy. A conflict leaves their local copy intact. Report what
+actually transferred, without repeating private content.`,
+  };
+}

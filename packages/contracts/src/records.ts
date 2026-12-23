@@ -14,6 +14,7 @@ import {
 import { projectSchema } from './projects.js';
 import { modelSelectionSchema } from './providers.js';
 import { mcpToolRefSchema, runProgressSchema } from './run-progress.js';
+import { sharedFromSchema } from './skills.js';
 import { subagentSchema } from './work.js';
 import { worktreeNameSchema } from './worktrees.js';
 
@@ -126,6 +127,7 @@ export const personSchema = z.strictObject({
 
 export const memoryRecordSchema = z.strictObject({
   ...memoryFields,
+  sharedFrom: sharedFromSchema.optional(),
   createdAt: timestamp.optional(),
   validUntil: timestamp.optional(),
   disputed: z.boolean().optional(),
@@ -197,7 +199,7 @@ export const runApprovalSchema = z.strictObject({
   askedAt: timestamp,
   decision: z.enum(['approved', 'rejected']).optional(),
   decidedAt: timestamp.optional(),
-  /** The owner from the panel, or a contact allowed to approve, from their chat. */
+  /** The owner in the panel or the designated Owner in a direct channel chat. */
   decidedBy: z.enum(['owner', 'contact']).optional(),
   /** What the person said when their reply was neither a yes nor a no. */
   note: z.string().max(500).optional(),

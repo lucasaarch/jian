@@ -5,7 +5,7 @@ import { skillImportHint, skillImportPlaceholder } from '../../components/skills
 import { Action, Overlay, OverlayActions, OverlayHeading, TextField } from '../../kit';
 
 /**
- * Copies a skill, or a folder of them, from GitHub into the library every agent shares. The
+ * Copies a skill, or a folder of them, from GitHub into this agent’s library. The
  * address is forgotten once it is imported, so the next opening starts empty.
  */
 export function SkillImportDialog({
@@ -38,7 +38,7 @@ export function SkillImportDialog({
             <h2 className="text-lg font-semibold tracking-tight">Import from GitHub</h2>
           </div>
         </OverlayHeading>
-        <p className="text-sm text-muted">Copied into the library every agent shares.</p>
+        <p className="text-sm text-muted">Copied into this agent’s library.</p>
         <TextField
           label="Address"
           hint={skillImportHint}

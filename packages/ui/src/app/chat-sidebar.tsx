@@ -2,7 +2,7 @@
 
 import { GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { AlarmClock, Blocks, Bot, GitPullRequest, Mail, Shapes, Terminal } from 'lucide-react';
+import { Blocks, Bot, GitPullRequest, Mail, Shapes, Terminal } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useRef } from 'react';
 import { choiceOfSession } from '../components/sessions/workspace-choice';
 import { TelegramLogo, WhatsAppLogo } from '../components/ui';
@@ -16,10 +16,7 @@ import {
   onArtifacts,
   onPlugins,
   onPulls,
-  onSchedules,
-  pluginsPath,
   pullsPath,
-  schedulesPath,
 } from '../lib/navigation';
 import { usePhone } from '../lib/phone';
 import {
@@ -183,14 +180,7 @@ const action =
 const tile =
   'flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] text-muted transition-colors active:bg-glass-press disabled:opacity-50';
 
-/**
- * Places above the chat list: the agent's
- * Schedules, then every Artifact it made and the Plugins it can use, each in the chat's place. On
- * a server with GitHub connected, the pull requests, which take the chat's place too: GitHub can
- * only reach a gateway with a public address. The rail holds Schedules, Artifacts and Plugins
- * on wide layouts. On a phone the places are one row and a new chat is in the
- * bar above (web-app.tsx), where every phone screen keeps it (phone-bar.tsx).
- */
+/** On phones the chat list also holds the workspace links from the desktop rail. */
 function SidebarPlaces({ profileId }: { profileId?: string }) {
   const router = useRouter();
   const phone = usePhone();
@@ -199,9 +189,8 @@ function SidebarPlaces({ profileId }: { profileId?: string }) {
   const pulls = server && Boolean(github.data?.accounts.length);
   const pathname = usePathname();
   const places = [
-    { name: 'Schedules', icon: AlarmClock, path: schedulesPath, on: onSchedules },
-    { name: 'Artifacts', icon: Shapes, path: artifactsPath, on: onArtifacts },
-    { name: 'Plugins', icon: Blocks, path: pluginsPath, on: onPlugins },
+    { name: 'Artifacts', icon: Shapes, path: () => artifactsPath(), on: onArtifacts },
+    { name: 'Plugins', icon: Blocks, path: () => '/plugins', on: onPlugins },
     ...(pulls && profileId
       ? [
           {
@@ -333,7 +322,9 @@ function AgentSidebar({
     return threadTree(
       profileId,
       ordered.length ? (
-        <ul className="grid gap-px">{ordered.map((session) => row(session, false, true))}</ul>
+        <ul className="grid min-w-0 grid-cols-1 gap-px">
+          {ordered.map((session) => row(session, false, true))}
+        </ul>
       ) : (
         <p className="flex min-h-7 items-center px-2 text-xs text-muted">No chats yet.</p>
       ),

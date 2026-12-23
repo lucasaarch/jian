@@ -32,7 +32,7 @@ async function fixture() {
     },
     model: { provider: 'openai', modelId: 'gpt-4o', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
-  await services.skillLibrary.create({
+  await services.skillLibrary(profile.id).create({
     name: 'lookup',
     description: 'Search the catalog',
     instructions: 'Private skill body',
@@ -340,7 +340,7 @@ describe('context', () => {
 
     const context = buildContext(run, {
       servers: [],
-      library: await services.skillLibrary.read(),
+      library: await services.skillLibrary(profile.id).read(),
       memories: await services.memories.memories(profile.id),
       activities: [],
       history: await services.sessions.messages(profile.id, run.sessionId),

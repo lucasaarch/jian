@@ -125,6 +125,8 @@ export const mcpSchema = z
     name: mcpNameSchema,
     /** `http` talks to a URL; `stdio` runs a command on this machine and speaks over its pipes. */
     transport: z.enum(['http', 'stdio']).default('http'),
+    // Non-catalog entries saved before the plugin manager stay dormant until explicitly enabled.
+    customEnabled: z.boolean().optional(),
     url: endpointSchema.optional(),
     auth: mcpAuthSchema.default('none'),
     headers: z.array(mcpValueSchema).max(10).default([]),
@@ -328,6 +330,7 @@ const sessionWorkspaceFields = {
 };
 
 export const gatewaySessionInputSchema = z.strictObject({
+  artifactId: z.uuid().optional(),
   projectId: z.uuid().optional(),
   remoteMachineId: z.uuid().nullable().optional(),
   ...sessionWorkspaceFields,

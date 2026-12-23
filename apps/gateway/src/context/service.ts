@@ -15,6 +15,7 @@ import { listConversations, listLiveChannelsOfType } from '../channels/repositor
 import type { Judge } from '../decisions/service.js';
 import { expand, recordRecalls, type Trace } from '../memories/graph.js';
 import { memoriesOfProject, searchMemories } from '../memories/repository.js';
+import { memorySignals } from '../memories/signals.js';
 import { lastPromptScale } from '../runs/context-usage.js';
 import type { RunReader } from '../runs/port.js';
 import { checkpointSizes, keptBeside, listContextToolCheckpoints } from '../runs/repository.js';
@@ -298,8 +299,12 @@ export class Contexts {
     // talks to on its channels, and the turns since the record of what was compacted away.
     // `buildContext` is what decides how much of each survives.
     const [matched, activities, conversations, transcript, project] = await Promise.all([
-      worker ? [] : searchMemories(this.store.db, run.profileId, words, 100),
-      worker ? [] : this.runs.activities(run.profileId),
+      worker || session.channel === LEARNING_SESSION_CHANNEL
+        ? []
+        : searchMemories(this.store.db, run.profileId, words, 100),
+      worker || session.channel === LEARNING_SESSION_CHANNEL
+        ? []
+        : this.runs.activities(run.profileId),
       worker ? [] : listConversations(this.store.db, run.profileId),
       this.sessions.uncompactedMessages(
         run.profileId,
@@ -329,16 +334,21 @@ export class Contexts {
         : transcript;
 
     const memories = matched;
+    const quality = await memorySignals(
+      this.store.db,
+      run.profileId,
+      matched,
+      Date.parse(run.createdAt),
+    );
     const pinned =
       !worker && session.projectId
         ? await memoriesOfProject(this.store.db, run.profileId, session.projectId)
         : [];
     const seeds = [
       ...new Map(
-        [...pinned, ...rankMemories(run.input, memories).map((item) => item.memory)].map((item) => [
-          item.key,
-          item,
-        ]),
+        [...pinned, ...rankMemories(run.input, memories, quality).map((item) => item.memory)].map(
+          (item) => [item.key, item],
+        ),
       ).values(),
     ].slice(0, 12);
     const associations = (await expand(this.store.db, run.profileId, seeds)).slice(
@@ -348,7 +358,10 @@ export class Contexts {
     const traces: Trace[] = [];
 
     // Read each turn: what the owner or an agent adds to the library is offered from the next.
-    const library = await readSkillLibrary(this.store.db);
+    const library = await readSkillLibrary(this.store.db, run.profileId, {
+      query: run.input.slice(0, 1000),
+      session: run.sessionId,
+    });
     const before = history.findLast(
       (message) => message.role === 'assistant' && message.runId !== run.id,
     )?.content;
@@ -358,7 +371,7 @@ export class Contexts {
         ? await judgeTurn(this.judge, {
             request: run.input,
             ...(before ? { before } : {}),
-            memories: rankMemories(run.input, memories).map(({ memory }) => memory),
+            memories: rankMemories(run.input, memories, quality).map(({ memory }) => memory),
             skills: availableSkills(library, servers, {
               worktrees: Boolean(workspaces?.worktrees),
             }).map(({ name, description }) => ({
@@ -442,6 +455,7 @@ export class Contexts {
       ...(judged.skill ? { suggestedSkill: judged.skill } : {}),
       ...(this.settings ? { timeZone: await this.settings.timeZone() } : {}),
       memories,
+      signals: quality,
       associations,
       onRecall: (memory, reason, path) =>
         traces.push({ key: memory.key, version: memory.version, reason, path }),
@@ -456,6 +470,7 @@ export class Contexts {
           sessionId: contact.sessionId as string,
           channel: contact.type,
           with: contact.displayName ?? contact.actorId,
+          ...(contact.isOwner ? { isOwner: true } : {}),
           ...(contact.scope === 'group' ? { group: true } : {}),
         })),
       ],

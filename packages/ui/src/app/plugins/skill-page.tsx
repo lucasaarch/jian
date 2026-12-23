@@ -22,6 +22,7 @@ import { SkillEditForm, SkillOverview, SkillSource } from './skill-body';
 import { SkillDetails } from './skill-details';
 import { SkillActions } from './skill-header';
 import { SkillUpdate } from './skill-updates';
+import { SkillVersions } from './skill-versions';
 
 type Tab = 'overview' | 'document';
 
@@ -33,7 +34,7 @@ const TABS: { value: Tab; label: string }[] = [
 /**
  * One skill, on a page of its own under Plugins, in the conversation's place: what it is for
  * and what the agents are told, as they read it or as the document it is kept as, beside what
- * is known about it. The switch offers it to every agent or to none. One of the library's is
+ * is known about it. The switch controls access for this agent. One of the library's is
  * edited here, in the overview's place, deleted, and copied again from GitHub when it came from
  * there; a built-in one is Jian's to write, and only read. `name` is the address's, so a skill
  * that is not there, or no longer, is said so with the way back.
@@ -47,6 +48,7 @@ export function SkillPage({ name, fromAgent = false }: { name: string; fromAgent
   const form = useId();
   const [tab, setTab] = useState<Tab>('overview');
   const [editing, setEditing] = useState(false);
+  const [editVersion, setEditVersion] = useState<number>();
   const [asking, setAsking] = useState(false);
   const item = items.find((candidate) => candidate.name === name);
   const held = item?.held;
@@ -61,7 +63,7 @@ export function SkillPage({ name, fromAgent = false }: { name: string; fromAgent
     <div className="flex h-full min-h-0">
       <PageBody {...(item ? { labelledBy: 'skill-title' } : { label: 'Skill' })}>
         <div className="grid grid-cols-1 gap-3">
-          <BackLink onClick={() => router.push(back)}>{fromAgent ? 'Skills' : 'Plugins'}</BackLink>
+          {!fromAgent && <BackLink onClick={() => router.push(back)}>Plugins</BackLink>}
           {item && (
             // Its mark is the row's glyph, a size up.
             <PluginHeader
@@ -78,7 +80,10 @@ export function SkillPage({ name, fromAgent = false }: { name: string; fromAgent
                   item={item}
                   busy={busy}
                   onSwitch={(on) => void flip(item.name, on)}
-                  onEdit={() => setEditing(true)}
+                  onEdit={() => {
+                    setEditVersion(held?.version);
+                    setEditing(true);
+                  }}
                   onDelete={() => setAsking(true)}
                 />
               )}
@@ -98,7 +103,7 @@ export function SkillPage({ name, fromAgent = false }: { name: string; fromAgent
                   id={form}
                   skill={held}
                   onSave={(next) =>
-                    void library.update(held.name, next).then((ok) => {
+                    void library.update(held.name, next, editVersion).then((ok) => {
                       if (ok) setEditing(false);
                     })
                   }
@@ -123,6 +128,7 @@ export function SkillPage({ name, fromAgent = false }: { name: string; fromAgent
                 }
               />
             </div>
+            {held && profileId && !editing && <SkillVersions profileId={profileId} skill={held} />}
           </div>
         ) : loading ? (
           <SkeletonRegion label="Loading skill…">
@@ -157,7 +163,7 @@ export function SkillPage({ name, fromAgent = false }: { name: string; fromAgent
           })
         }
       >
-        Every agent stops using it on its next runs. This cannot be undone.
+        This removes the skill from this agent’s library. This cannot be undone.
       </ConfirmDialog>
     </div>
   );

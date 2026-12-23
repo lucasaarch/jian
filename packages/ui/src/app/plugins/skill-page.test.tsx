@@ -6,6 +6,10 @@ import type { BuiltinSkill, GatewayApi, LibrarySkill } from '../../lib/api';
 import { librarySkills, profile } from '../../test/fixtures';
 import { SkillPage } from './skill-page';
 
+vi.mock('../../lib/query/agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/query/agent')>()),
+  useAgent: () => ({ id: 'a1' }),
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const address = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock('../../platform/navigation', () => ({
@@ -40,7 +44,7 @@ const research: BuiltinSkill = {
   enabled: true,
 };
 const [concise] = librarySkills as [LibrarySkill];
-const SKILLS = '/agents/a1/plugins?tab=skills';
+const SKILLS = '/agents/a1/skills';
 
 let root: Root | undefined;
 let host: HTMLDivElement;
@@ -102,7 +106,7 @@ const detail = (label: string) =>
     (term) => term.textContent === label,
   )?.nextElementSibling;
 const toggle = () =>
-  host.querySelector<HTMLElement>('[role="switch"][aria-label="On for every agent"]');
+  host.querySelector<HTMLElement>('[role="switch"][aria-label="On for this agent"]');
 
 it('reads a built-in skill as Jian wrote it, with nothing to edit or delete', async () => {
   await show('web-research');
@@ -121,7 +125,7 @@ it('reads a built-in skill as Jian wrote it, with nothing to edit or delete', as
 
   expect(detail('Made by')?.textContent).toBe('Jian');
   expect(detail('Made by')?.querySelector('[aria-label="Verified"]')).not.toBeNull();
-  expect(detail('Status')?.textContent).toBe('On for every agent');
+  expect(detail('Status')?.textContent).toBe('On for this agent');
   expect(detail('Access')?.textContent).toContain('Adds instructions only');
   expect(detail('Source')?.textContent).toBe('Ships with Jian');
   await vi.waitFor(() => expect(detail('Version')?.textContent).toBe('Jian 1.4.2'));
@@ -169,7 +173,7 @@ it('shows where an imported skill came from, its version and that it is up to da
   expect(detail('License')?.textContent).toBe('MIT');
   expect(detail('Imported')?.textContent).toBe('17 Sept 2026');
   // Up to date is the usual case, and says nothing: the version line stays as it was.
-  await vi.waitFor(() => expect(skillUpstream).toHaveBeenCalledWith('concise'));
+  await vi.waitFor(() => expect(skillUpstream).toHaveBeenCalledWith('a1', 'concise'));
   expect(detail('Version')?.textContent).toBe('v3 · updated 17 Sept · from main');
   expect(button('Update to the latest version', host)).toBeUndefined();
   expect(detail('Updates')).toBeUndefined();
@@ -199,7 +203,7 @@ it('copies an imported skill from its source again when that changed', async () 
   await press('Update to the latest version', host);
 
   // Never edited here, so there is nothing to ask about.
-  expect(updateSkillFromSource).toHaveBeenCalledWith('concise');
+  expect(updateSkillFromSource).toHaveBeenCalledWith('a1', 'concise');
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   await vi.waitFor(() =>
     expect(detail('Version')?.textContent).toBe('v3 · updated 17 Sept · from main'),
@@ -226,7 +230,7 @@ it('asks before an update replaces what was edited here since the import', async
   );
 
   await press('Update skill');
-  expect(updateSkillFromSource).toHaveBeenCalledWith('concise');
+  expect(updateSkillFromSource).toHaveBeenCalledWith('a1', 'concise');
 });
 
 it('says when the source could not be asked, and leaves the skill as it is', async () => {
@@ -279,7 +283,8 @@ it('edits a skill of the library in its page, under the name it has', async () =
   await type(form?.querySelector<HTMLInputElement>('input[name="description"]'), 'Dates first.');
   await press('Save', host);
 
-  expect(updateSkill).toHaveBeenCalledWith('trip-planning', {
+  expect(updateSkill).toHaveBeenCalledWith('a1', 'trip-planning', {
+    expectedVersion: 1,
     description: 'Dates first.',
     instructions: 'Ask for the dates before anything else.',
   });
@@ -314,11 +319,11 @@ it('deletes a skill only once its name is typed, then goes back to the skills', 
   await type(confirm?.closest('[role="dialog"]')?.querySelector('input'), 'trip-planning');
   await act(async () => confirm?.click());
 
-  expect(deleteSkill).toHaveBeenCalledWith('trip-planning');
+  expect(deleteSkill).toHaveBeenCalledWith('a1', 'trip-planning');
   expect(address.replace).toHaveBeenCalledWith(SKILLS);
 });
 
-it('switches a skill for every agent at once, and puts it back when the gateway refuses', async () => {
+it('switches a skill for this agent, and puts it back when the gateway refuses', async () => {
   let refuse: (reason: Error) => void = () => {};
   const setSkillEnabled = vi.fn(
     () =>
@@ -334,11 +339,11 @@ it('switches a skill for every agent at once, and puts it back when the gateway 
   // Shown off while the gateway has not answered, on the switch and in the details.
   expect(toggle()?.getAttribute('aria-checked')).toBe('false');
   expect(detail('Status')?.textContent).toBe('Off');
-  expect(setSkillEnabled).toHaveBeenCalledWith('web-research', false);
+  expect(setSkillEnabled).toHaveBeenCalledWith('a1', 'web-research', false);
 
   await act(async () => refuse(new Error('The gateway is unreachable.')));
   expect(toggle()?.getAttribute('aria-checked')).toBe('true');
-  expect(detail('Status')?.textContent).toBe('On for every agent');
+  expect(detail('Status')?.textContent).toBe('On for this agent');
 });
 
 it('says so when the address names no skill, with the way back to Plugins', async () => {
@@ -349,4 +354,25 @@ it('says so when the address names no skill, with the way back to Plugins', asyn
 
   await press('Plugins', host);
   expect(address.push).toHaveBeenCalledWith(SKILLS);
+});
+
+it('identifies the agent who sent a copy and its original version', async () => {
+  await show('release-review', {
+    skills: async () => [
+      {
+        name: 'release-review',
+        description: 'Before deploying',
+        instructions: 'Check tests.',
+        writtenBy: 'agent',
+        authorProfileId: 'a1',
+        enabled: true,
+        version: 1,
+        createdAt: concise.createdAt,
+        updatedAt: concise.updatedAt,
+        sharedFrom: { profileId: 'a2', name: 'Operator', version: 3 },
+      },
+    ],
+  });
+  expect(detail('Shared by')?.textContent).toBe('Operator · v3');
+  expect(detail('Made by')).toBeUndefined();
 });

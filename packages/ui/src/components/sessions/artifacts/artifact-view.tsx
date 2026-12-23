@@ -303,7 +303,9 @@ export function ArtifactView({
                   )
                 }
               />
-              {server && <ArtifactSharing api={api} profileId={profileId} artifact={artifact} />}
+              {server && !artifact.attached && (
+                <ArtifactSharing api={api} profileId={profileId} artifact={artifact} />
+              )}
               {artifact.type === 'deck' ? (
                 <>
                   <DeckDownload

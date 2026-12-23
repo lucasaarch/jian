@@ -30,12 +30,13 @@ export async function addEvidence(tx: Queryable, m: Memory, source: Source) {
  on conflict do nothing returning id`,
   );
   // Only distinct conversations count as corroboration. Replaying a tool call adds no weight.
-  if (runId && inserted.length)
+  if (runId && inserted.length && !source.learning)
     await tx.execute(sql`update memories set importance=least(1.0,importance+0.05)
  where profile_id=${m.profileId} and key=${m.key} and version=${m.version}
+ and not exists(select 1 from memory_evidence where profile_id=${m.profileId} and key=${m.key} and version=${m.version} and session_id=${sessionId} and run_id<>${runId})
  and exists(select 1 from memory_evidence where profile_id=${m.profileId} and key=${m.key} and version=${m.version} and session_id<>${sessionId})`);
 }
-export async function snapshot(tx: Queryable, m: Memory, source: Source) {
+export async function snapshot(tx: Queryable, m: Memory, source: Source, carry = false) {
   const { profileId: p, key, version } = m;
   await tx.execute(
     sql`update memory_revisions set valid_until=${m.validFrom ?? m.updatedAt} where profile_id=${p} and key=${key} and version=${version - 1} and valid_until is null`,
@@ -47,13 +48,16 @@ export async function snapshot(tx: Queryable, m: Memory, source: Source) {
   await tx.execute(
     sql`insert into memory_aliases select profile_id,key,lower(trim(a)) from memories,unnest(aliases) a where profile_id=${p} and key=${key} on conflict do nothing`,
   );
-  await addEvidence(tx, m, source);
+  if (carry)
+    await tx.execute(sql`insert into memory_evidence(profile_id,key,version,origin,session_id,run_id,message_id,created_at)
+ select profile_id,key,${version},origin,session_id,run_id,message_id,created_at from memory_evidence where profile_id=${p} and key=${key} and version=${version - 1} on conflict do nothing`);
+  else await addEvidence(tx, m, source);
   if (source.learning) {
     await tx.execute(sql`delete from memory_jobs where profile_id=${p} and key=${key}`);
     return;
   }
   await tx.execute(sql`insert into memory_jobs(profile_id,key,version) values(${p},${key},${version})
- on conflict(profile_id,key) do update set version=excluded.version,available_at=now(),review_id=null`);
+ on conflict(profile_id,key) do update set version=excluded.version,available_at=now(),review_id=null,attempts=0`);
 }
 export async function dispute(
   tx: Queryable,
@@ -105,7 +109,7 @@ export async function connect(
  values(${p},${a},${b},${relation},${link.strength ?? 0.75},${origin},${source.sessionId ?? null})
  on conflict(profile_id,a_key,b_key,relation) where valid_until is null do update
  set strength=least(1.0,memory_edges.strength+0.05),source_session_id=excluded.source_session_id
- where excluded.source_session_id is not null and memory_edges.source_session_id<>excluded.source_session_id`);
+ where excluded.origin<>'inferred' and excluded.source_session_id is not null and memory_edges.source_session_id<>excluded.source_session_id`);
 }
 
 async function revise(tx: Queryable, m: Memory, content: string, now: string, source: Source = {}) {

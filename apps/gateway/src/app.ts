@@ -24,6 +24,7 @@ import { GitHubItems } from './integrations/github-items.js';
 import { registerIntegrationRoutes } from './integrations/routes.js';
 import type { XIntegration } from './integrations/x/integration.js';
 import { registerXRoutes } from './integrations/x/routes.js';
+import { registerLearningRoutes } from './learning/routes.js';
 import { registerMcpRoutes } from './mcp/routes.js';
 import { registerMediaRoutes } from './media/routes.js';
 import { registerMemoryRoutes } from './memories/routes.js';
@@ -66,7 +67,7 @@ export function createApp(
     logger?: boolean;
     codexLogin?: CodexLogin;
     providerModels?: ProviderModels;
-    skills?: Skills;
+    skills?: (profileId: string) => Skills;
     github?: GitHubIntegrations;
     x?: XIntegration;
     channels?: Channels;
@@ -215,6 +216,7 @@ export function createApp(
     registerRemoteRoutes(routes, options);
     registerForwardRoutes(routes, options);
     registerSkillRoutes(routes, options);
+    registerLearningRoutes(routes, options);
     registerMcpRoutes(routes, options);
     registerProfileRoutes(routes, options);
     registerProjectRoutes(routes, options.projects);

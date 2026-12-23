@@ -118,6 +118,9 @@ it('opens a memory in the detail panel and follows its connections', async () =>
   expect(document.querySelector('aside h2')?.textContent).toBe('harbor-trip');
 
   expect(document.body.textContent).toContain('Port Alder');
+  expect(button('Details')?.getAttribute('aria-expanded')).toBe('false');
+  await press('Details');
+  expect(button('Details')?.getAttribute('aria-expanded')).toBe('true');
   expect(document.querySelector('dl[aria-label="Details"]')?.textContent).toContain('v2');
   expect(button('Unlink tea')).toBeDefined();
 
@@ -128,7 +131,7 @@ it('opens a memory in the detail panel and follows its connections', async () =>
   expect(document.querySelector('aside h2')?.textContent).toBe('tea');
 
   await press('Overview');
-  expect(document.querySelector('aside')).toBeNull();
+  await vi.waitFor(() => expect(document.querySelector('aside')).toBeNull());
 });
 
 it('rewrites the text against the version on screen', async () => {
@@ -229,4 +232,35 @@ it('filters by legend type, switches directly between available types and clears
   await press('preference');
   expect(node('harbor-trip')).toBeTruthy();
   expect(node('tea')).toBeTruthy();
+});
+
+it('opens pending conflicts from the map controls even when no node is visible', async () => {
+  await show({
+    memoryMap: async () => ({ nodes: [], edges: [], pending: 1 }),
+    memoryConflicts: async () => [
+      {
+        id: 'pending',
+        key: 'tea',
+        current: 'Green tea',
+        proposal: 'Mint tea',
+        version: 2,
+        reason: 'Contradiction',
+        sources: [],
+        createdAt: '2026-09-20T10:00:00Z',
+      },
+    ],
+  });
+  const label = 'Review pending memories (1)';
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  await press(label);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  expect(document.body.textContent).toContain('Mint tea');
+  expect(button('Keep current')).toBeDefined();
+  expect(button(label)).toBeUndefined();
+  await press('Graph');
+  expect(button(label)).toBeDefined();
 });

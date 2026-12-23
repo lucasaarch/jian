@@ -34,11 +34,17 @@ export function SkillDetails({ item, update }: { item: SkillItem; update?: React
 
   return (
     <PluginDetails>
-      <Detail label="Made by">
-        {item.maker}
-        {builtIn && <VerifiedBadge />}
-      </Detail>
-      <Detail label="Status">{item.enabled ? 'On for every agent' : 'Off'}</Detail>
+      {held?.sharedFrom ? (
+        <Detail label="Shared by">
+          {held.sharedFrom.name} · v{held.sharedFrom.version}
+        </Detail>
+      ) : (
+        <Detail label="Made by">
+          {item.maker}
+          {builtIn && <VerifiedBadge />}
+        </Detail>
+      )}
+      <Detail label="Status">{item.enabled ? 'On for this agent' : 'Off'}</Detail>
       <Detail label="Access">
         Adds instructions only
         <InfoTip label="About access">

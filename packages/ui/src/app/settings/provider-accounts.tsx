@@ -47,7 +47,9 @@ export function AccountList({
 }) {
   const { api, mutate, busy } = actions;
   const lists = useQueries({
-    queries: accounts.map((account) => queries.providerModels(account.id)),
+    queries: accounts.map((account) =>
+      queries.providerModels(account.id, account.authMode === 'codex'),
+    ),
   });
   // Only a subscription has windows to show; nothing else asks for them.
   const subscribed = accounts.some(

@@ -250,6 +250,7 @@ async function installation() {
     updatedAt: before(3100_000),
   });
   await db.insert(skills).values({
+    profileId,
     name: 'acme-playbook',
     description: 'How Acme likes its reports.',
     instructions: 'Write to Acme formally.',

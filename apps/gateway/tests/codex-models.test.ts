@@ -14,6 +14,8 @@ function token(account?: string) {
 
 const catalog = {
   models: [
+    { slug: 'gpt-6.3-astra', display_name: 'GPT-6.3-Astra', visibility: 'list', priority: -1 },
+    { slug: 'internal-review', visibility: 'hide', priority: -2 },
     {
       slug: 'gpt-6.1-sol',
       display_name: 'GPT-6.1-Sol',
@@ -49,6 +51,7 @@ describe('the models a ChatGPT login may call', () => {
     }) as typeof globalThis.fetch);
 
     expect(models).toEqual([
+      { id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra' },
       {
         id: 'gpt-6.1-sol',
         displayName: 'GPT-6.1-Sol',
@@ -64,7 +67,7 @@ describe('the models a ChatGPT login may call', () => {
     ]);
 
     // Without the version the backend refuses, and without the account it answers empty.
-    expect(asked[0]?.url).toContain('client_version=0.177.3');
+    expect(asked[0]?.url).toContain('client_version=0.179.0');
     expect(asked[0]?.headers.get('chatgpt-account-id')).toBe('acct-1');
     expect(asked[0]?.headers.get('authorization')).toBe(`Bearer ${token('acct-1')}`);
   });

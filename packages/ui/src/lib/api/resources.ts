@@ -242,21 +242,60 @@ export const resourceCalls = (client: Client) => ({
         params: { path: { profileId, scheduleId } },
       }),
     ),
-  skills: () => result(client.GET('/v1/skills')),
-  builtinSkills: () => result(client.GET('/v1/built-in-skills')),
-  createSkill: (body: { name: string; description: string; instructions: string }) =>
-    result(client.POST('/v1/skills', { body })),
-  updateSkill: (name: string, body: { description?: string; instructions?: string }) =>
-    result(client.PATCH('/v1/skills/{name}', { params: { path: { name } }, body })),
-  deleteSkill: (name: string) =>
-    result(client.DELETE('/v1/skills/{name}', { params: { path: { name } } })),
-  setSkillEnabled: (name: string, enabled: boolean) =>
+  skills: (profileId: string) =>
+    result(client.GET('/v1/profiles/{profileId}/skills', { params: { path: { profileId } } })),
+  builtinSkills: (profileId: string) =>
     result(
-      client.PUT('/v1/skills/{name}/enabled', { params: { path: { name } }, body: { enabled } }),
+      client.GET('/v1/profiles/{profileId}/built-in-skills', { params: { path: { profileId } } }),
     ),
-  importSkill: (url: string) => result(client.POST('/v1/skills/import', { body: { url } })),
-  skillUpstream: (name: string) =>
-    result(client.GET('/v1/skills/{name}/upstream', { params: { path: { name } } })),
-  updateSkillFromSource: (name: string) =>
-    result(client.POST('/v1/skills/{name}/update', { params: { path: { name } } })),
+  createSkill: (
+    profileId: string,
+    body: { name: string; description: string; instructions: string },
+  ) =>
+    result(
+      client.POST('/v1/profiles/{profileId}/skills', { params: { path: { profileId } }, body }),
+    ),
+  updateSkill: (
+    profileId: string,
+    name: string,
+    body: { description?: string; instructions?: string; expectedVersion?: number },
+  ) =>
+    result(
+      client.PATCH('/v1/profiles/{profileId}/skills/{name}', {
+        params: { path: { profileId, name } },
+        body,
+      }),
+    ),
+  deleteSkill: (profileId: string, name: string) =>
+    result(
+      client.DELETE('/v1/profiles/{profileId}/skills/{name}', {
+        params: { path: { profileId, name } },
+      }),
+    ),
+  setSkillEnabled: (profileId: string, name: string, enabled: boolean) =>
+    result(
+      client.PUT('/v1/profiles/{profileId}/skills/{name}/enabled', {
+        params: { path: { profileId, name } },
+        body: { enabled },
+      }),
+    ),
+  importSkill: (profileId: string, url: string) =>
+    result(
+      client.POST('/v1/profiles/{profileId}/skills/import', {
+        params: { path: { profileId } },
+        body: { url },
+      }),
+    ),
+  skillUpstream: (profileId: string, name: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/skills/{name}/upstream', {
+        params: { path: { profileId, name } },
+      }),
+    ),
+  updateSkillFromSource: (profileId: string, name: string) =>
+    result(
+      client.POST('/v1/profiles/{profileId}/skills/{name}/update', {
+        params: { path: { profileId, name } },
+      }),
+    ),
 });

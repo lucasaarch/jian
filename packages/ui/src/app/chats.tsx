@@ -10,12 +10,9 @@ import {
   agentPath,
   agentSkillAt,
   connectorAt,
-  connectorPath,
   onArtifacts,
   onPlugins,
   onPulls,
-  onSchedules,
-  pluginsPath,
   skillAt,
 } from '../lib/navigation';
 import { usePhone } from '../lib/phone';
@@ -28,24 +25,27 @@ import { usePageCovering } from '../lib/stores/screen';
 import { type ThisMachine, ThisMachineProvider } from '../lib/this-machine';
 import { useActions, useAdoptProfile, useProfileId } from '../lib/workspace';
 import { usePathname, useRouter, useSearchParams } from '../platform/navigation';
-import { AgentMemoriesScreen, AgentSkillsScreen } from './agent-items-screens';
+import { AgentItemBar } from './agent-breadcrumbs';
+import { AgentLearningScreen, AgentMemoriesScreen, AgentSkillsScreen } from './agent-items-screens';
 import { AgentOverlays } from './agent-overlays';
 import { AgentPicker } from './agent-picker';
-import { ArtifactsScreen } from './artifacts/artifacts-screen';
 import { ChatSearch } from './chat-search';
 import { ChatSidebar } from './chat-sidebar';
 import { ChatsLoading } from './chats-loading';
 import { useAgentCommands } from './commands/agent-commands';
 import { ChatCommands } from './commands/chat-commands';
+import { ChannelsPage } from './customize/channels-page';
+import { ContactsPage } from './customize/contacts-page';
 import { ReadFailed } from './failed';
 import { GatewayUpdate } from './gateway-update';
+import { type Directory, DirectoryProvider, useDirectory } from './library/directory';
+import { GlobalPage } from './library/global-page';
 import { Onboarding } from './onboarding';
 import { Farewell } from './onboarding/farewell';
 import { StageHandoff } from './onboarding/handoff';
 import { usePanelUsage } from './panel-usage';
 import { PhoneBar } from './phone-bar';
-import { ConnectorPage } from './plugins/connector-page';
-import { PluginsScreen } from './plugins/plugins-screen';
+
 import { SkillPage } from './plugins/skill-page';
 import { PullsScreen } from './pulls/pulls-screen';
 import { LoadingMark } from './reload';
@@ -65,12 +65,14 @@ const LOADING_PATIENCE = 15_000;
  * open the Inspector; a phone has none, the Inspector there being a sheet over the chat.
  */
 export function ChatsApp({
+  directory,
   thisMachine,
   header,
   corner,
   threadTree,
 }: {
   /** The computer the panel runs on, for a host that can reach it. */
+  directory?: Directory;
   thisMachine?: ThisMachine | undefined;
   header?: ReactNode;
   corner?: ReactNode;
@@ -80,6 +82,7 @@ export function ChatsApp({
   const adopt = useAdoptProfile();
   const onboarding = useOnboarding();
   const profileId = useProfileId();
+  const previous = useLastProfile((s) => s.profileId);
   const read = useProfiles();
   const profiles = read.data;
   const known = profiles?.some((profile) => profile.id === profileId) ?? false;
@@ -92,11 +95,11 @@ export function ChatsApp({
   const opened =
     /\/sessions\/[^/]+/.test(pathname) ||
     search.has('new') ||
-    onSchedules(pathname) ||
     onPulls(pathname) ||
     onArtifacts(pathname) ||
     onPlugins(pathname) ||
     Boolean(agentItemsAt(pathname));
+  const global = /^\/(artifacts|plugins)(\/|$)/.test(pathname);
   const sidebar = phone ? known && !opened : !onRailPage(pathname);
   const main = !phone || !sidebar;
   useSavedLayout();
@@ -111,6 +114,7 @@ export function ChatsApp({
 
   const creating = onboarding.creating;
   const onboardingUp =
+    !global &&
     profiles !== undefined &&
     (creating ||
       onboarding.requested ||
@@ -123,8 +127,8 @@ export function ChatsApp({
     const timer = setTimeout(() => setPatient(false), LOADING_PATIENCE);
     return () => clearTimeout(timer);
   }, []);
-  const booting = !profiles && !read.isError && patient;
-  const departed = onboarding.departed;
+  const booting = !global && !profiles && !read.isError && patient;
+  const departed = global ? undefined : onboarding.departed;
   const staged = onboardingUp || booting || Boolean(departed);
   const setShowing = onboarding.setShowing;
   const createAgent = onboarding.create;
@@ -169,7 +173,15 @@ export function ChatsApp({
             {/* Under a page over the whole app, kept as they are but out of the keyboard's and a
                 screen reader's way, as what a dialog covers is. */}
             <div className="contents" inert={covered}>
-              {!phone && <WorkspaceRail profileId={known ? profileId : undefined} />}
+              {!phone && (
+                <WorkspaceRail
+                  profileId={
+                    known
+                      ? profileId
+                      : (profiles?.find((p) => p.id === previous)?.id ?? profiles?.[0]?.id)
+                  }
+                />
+              )}
               {sidebar && (
                 <ChatSidebar
                   {...(profileId && known ? { profileId } : {})}
@@ -180,7 +192,13 @@ export function ChatsApp({
               )}
               {main && (
                 <div data-app-main className="min-w-0 flex-1">
-                  <Chats phone={phone} createAgent={createAgent} />
+                  <DirectoryProvider directory={directory}>
+                    {global ? (
+                      <GlobalPage phone={phone} />
+                    ) : (
+                      <Chats phone={phone} createAgent={createAgent} />
+                    )}
+                  </DirectoryProvider>
                 </div>
               )}
             </div>
@@ -207,20 +225,40 @@ function Chats({ phone, createAgent }: { phone: boolean; createAgent: () => void
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const known = profiles?.some((profile) => profile.id === profileId) ?? false;
-
+  const { active } = useDirectory();
   useEffect(() => {
+    const params = new URLSearchParams(search);
+    const connector = connectorAt(pathname) ?? returnedConnector(params);
+    if (movedToPlugins(pathname) || connector) {
+      router.replace(
+        (connector
+          ? `/plugins/${encodeURIComponent(connector)}/${encodeURIComponent(active)}`
+          : '/plugins') + (search ? `?${search}` : ''),
+      );
+      return;
+    }
+    if (onArtifacts(pathname)) {
+      const id = params.get('artifact');
+      router.replace(
+        id ? `/artifacts/${encodeURIComponent(active)}/${encodeURIComponent(id)}` : '/artifacts',
+      );
+      return;
+    }
+    if (onPlugins(pathname) && profileId) {
+      const skill = skillAt(pathname);
+      router.replace(
+        skill
+          ? agentPath(profileId, `skills/${encodeURIComponent(skill)}`)
+          : params.get('tab') === 'skills'
+            ? agentPath(profileId, 'skills')
+            : '/plugins',
+      );
+      return;
+    }
     if (!profiles?.length || known) return;
     const next = profiles.find((profile) => profile.id === last) ?? profiles[0];
-    if (!next) return;
-    // Apps and MCP servers left Settings for Plugins. Their old addresses name no agent, and
-    // GitHub and X still send the owner back to them with the outcome in the query, which goes
-    // along to that connector's own page, to be said there.
-    if (movedToPlugins(pathname)) {
-      const returned = returnedConnector(new URLSearchParams(search));
-      const place = returned ? connectorPath(next.id, returned) : pluginsPath(next.id);
-      router.replace(`${place}${search ? `?${search}` : ''}`);
-    } else router.replace(agentPath(next.id, 'sessions'));
-  }, [profiles, known, last, router, pathname, search]);
+    if (next) router.replace(agentPath(next.id, 'sessions'));
+  }, [profiles, known, last, router, pathname, search, active, profileId]);
 
   if (!profiles) return <ChatsLoading label="Loading agents" />;
   if (!profiles.length)
@@ -253,35 +291,35 @@ function AgentChats({ profileId, phone }: { profileId: string; phone: boolean })
   const items = agentItemsAt(pathname);
   const authored = agentSkillAt(pathname);
   const skill = skillAt(pathname);
-  const connector = connectorAt(pathname);
+
   useEventStream(profileId);
   useEffect(() => remember(profileId), [profileId, remember]);
 
   return (
-    <main className="flex h-full flex-col overflow-hidden">
+    <main className={`flex h-full flex-col overflow-hidden ${items ? 'relative' : ''}`}>
+      {!phone && items && <AgentItemBar page={items} />}
       <ChatNotices profileId={profileId} />
       {phone && <PhoneBar profileId={profileId} />}
       <div className="min-h-0 flex-1">
-        {items === 'memories' ? (
+        {items === 'channels' ? (
+          <ChannelsPage key={profileId} />
+        ) : items === 'contacts' ? (
+          <ContactsPage key={profileId} />
+        ) : items === 'learning' ? (
+          <AgentLearningScreen />
+        ) : items === 'memories' ? (
           <AgentMemoriesScreen key={profileId} profileId={profileId} />
         ) : authored !== undefined ? (
           <SkillPage key={`${profileId}:${authored}`} name={authored} fromAgent />
         ) : items === 'skills' ? (
           <AgentSkillsScreen key={profileId} />
-        ) : onSchedules(pathname) ? (
-          <SchedulesScreen profileId={profileId} />
+        ) : items === 'schedules' ? (
+          <SchedulesScreen key={profileId} profileId={profileId} />
         ) : onPulls(pathname) ? (
           <PullsScreen profileId={profileId} />
-        ) : onArtifacts(pathname) ? (
-          <ArtifactsScreen profileId={profileId} />
         ) : skill !== undefined ? (
           // By name, so the next skill opened starts on its overview, not mid-edit of the last.
           <SkillPage key={skill} name={skill} />
-        ) : connector !== undefined ? (
-          // By id, so the next connector opened starts as it reads, not mid-edit of the last.
-          <ConnectorPage key={connector} id={connector} />
-        ) : onPlugins(pathname) ? (
-          <PluginsScreen />
         ) : (
           <Sessions {...actions} />
         )}

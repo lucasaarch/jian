@@ -47,6 +47,7 @@ import { X_TOOL_GROUPS } from '../integrations/x/catalog/index.js';
 import type { Media } from '../media/service.js';
 import { sameSubject } from '../memories/duplicates.js';
 import type { MemoryWriter } from '../memories/port.js';
+import { knowledgeTools } from '../peers/knowledge.js';
 import type { PeerAgents } from '../peers/port.js';
 import type { ProfileAdmin } from '../profiles/port.js';
 import type { Remote } from '../remote/service.js';
@@ -65,6 +66,10 @@ import { ownerAndContacts, ownerAndContactsFor } from '../skills/builtin/owner-a
 import { remoteControl, remoteControlFor } from '../skills/builtin/remote-control.js';
 import { videoProduction, videoProductionFor } from '../skills/builtin/video-production.js';
 import { type WebAccess, webResearch, webResearchFor } from '../skills/builtin/web-research.js';
+import {
+  respondingToKnowledgeRequest,
+  workingWithAgents,
+} from '../skills/builtin/working-with-agents.js';
 import { worktreesFor, worktrees as worktreesSkill } from '../skills/builtin/worktrees.js';
 import { x, xFor } from '../skills/builtin/x.js';
 import type { SkillLibrary } from '../skills/library.js';
@@ -139,7 +144,7 @@ export type ToolServices = {
   lifecycle: RunExecution;
   errands: Outreach;
   store: Store;
-  skillLibrary: SkillLibrary;
+  skillLibrary: (profileId: string) => SkillLibrary;
   decisions?: Pick<Decisions, 'ask' | 'judge'>;
   schedules?: Pick<Schedules, 'list' | 'create' | 'update' | 'remove'>;
   settings?: { timeZone(): Promise<string> };
@@ -223,12 +228,14 @@ export function skillFor(
   },
   /** The skills of the conversation's workspaces, named apart from the library's already. */
   projectSkills: readonly Skill[] = [],
-  /** The installation's library; left out, only the built-in skills are found. */
+  /** This agent's library; left out, only the built-in skills are found. */
   library: SkillLibraryState = NO_LIBRARY,
 ): Skill | undefined {
   const skill =
     findSkill(library, servers, name, { worktrees: Boolean(can.worktrees) }) ??
     projectSkills.find((item) => item.name === name);
+  if (skill === workingWithAgents && run.call?.requestKnowledge && !run.subagent)
+    return respondingToKnowledgeRequest();
   if (skill === webResearch) return webResearchFor(can.web);
   if (skill === x) return xFor({ connected: can.xConnected, subagent: Boolean(run.subagent) });
   if (skill === worktreesSkill && can.worktrees) {
@@ -472,7 +479,7 @@ export function profileTools(
       ? {
           ask_user: tool({
             description:
-              'Ask the owner a required question and pause this run until they answer. Prefer this over finishing the turn or block_session_objective when you need a concrete choice or fact to continue. Optional choices become a list in the panel and a reply keyboard on Telegram. In a WhatsApp or Telegram conversation it still asks the owner, in the panel, not the person you are talking with (unless the owner allowed that chat to approve), and needs choices; to ask that person something, write it in your reply instead. When you have a view on which choice is best, set recommended to that choice, copied exactly; leave it out when you have none.',
+              'Ask the owner a required question and pause this run until they answer. Prefer this over finishing the turn or block_session_objective when you need a concrete choice or fact to continue. Optional choices become a list in the panel and a reply keyboard on Telegram. In a WhatsApp or Telegram conversation it still asks the owner, in the panel, not the person you are talking with (unless this direct chat is marked Owner in Contacts), and needs choices; to ask that person something, write it in your reply instead. When you have a view on which choice is best, set recommended to that choice, copied exactly; leave it out when you have none.',
             inputSchema: z.object({
               prompt: z.string().trim().min(1).max(2000),
               choices: z.array(z.string().trim().min(1).max(100)).min(2).max(12).optional(),
@@ -756,7 +763,10 @@ export function profileTools(
             input.distinctFrom !== existing.key &&
             existing.content.trim().toLowerCase() !== input.content.trim().toLowerCase()
           ) {
-            await services.memories.suggest(existing.key, run.profileId, input.content, run.id);
+            if (
+              (await services.sessions.session(run.profileId, run.sessionId)).channel !== 'learning'
+            )
+              await services.memories.suggest(existing.key, run.profileId, input.content, run.id);
             return {
               held: `Not saved: the memory ${JSON.stringify(existing.key)} (version ${existing.version}) looks like the same subject. Update it with that key and version instead. If they are different facts, set distinctFrom to the existing key. For a possible conflict update that key with change=uncertain.`,
               existing: { key: existing.key, version: existing.version, content: existing.content },
@@ -795,6 +805,7 @@ export function profileTools(
           run.profileId,
           { source: input.key, target: input.with, relation: input.relation ?? 'related_to' },
           run.sessionId,
+          run.id,
         ),
     }),
 
@@ -844,7 +855,7 @@ export function profileTools(
           },
           projectSkills,
           // Read now, not when the turn began: a skill written this turn can be loaded in it.
-          await services.skillLibrary.read(),
+          await services.skillLibrary(run.profileId).read(undefined, { name }),
         );
 
         if (!skill) {
@@ -913,7 +924,7 @@ export function profileTools(
 
     read_artifact: tool({
       description:
-        'Read a full tool result one page at a time: a stored one by its artifactId, or one of an earlier turn of this conversation by its toolCallId, when the history shows it cut. Follow nextOffset until null; do not review a diff or claim complete coverage from a preview alone. Offsets count UTF-16 code units.',
+        'Read a stored result by artifactId or a cut result from this conversation by toolCallId. Start at 0 and follow nextOffset until null. Offsets count UTF-16 units. Never advance by bytes or limit. At or past the end the page is empty. Read every page before reviewing a diff or claiming full coverage.',
       inputSchema: z.object({
         artifactId: z.string().uuid().optional(),
         toolCallId: z.string().min(1).max(200).optional(),
@@ -1262,7 +1273,7 @@ export function profileTools(
 
     ask_agent: tool({
       description:
-        'Ask another agent of this installation and wait for its written answer. Only text crosses: they never read your memories, sessions or history, and you never read theirs. The two of you keep one shared thread. A chain of calls is bounded — you cannot ask yourself, nor an agent that already spoke in this conversation, and the depth budget is shared by everyone in the chain.',
+        'Ask another agent of this installation and wait for its written answer. Set requestKnowledge to true to request a copy of a specific skill or memory. They decide whether to send it. Neither agent can browse the other’s data. The two of you keep one shared thread. A chain of calls is bounded — you cannot ask yourself, nor an agent that already spoke in this conversation, and the depth budget is shared by everyone in the chain.',
       inputSchema: agentCallSchema,
       execute: async (input, { abortSignal }) => services.peers.ask(run, input, abortSignal),
     }),
@@ -1294,8 +1305,9 @@ export function profileTools(
   }
 
   // Writing skills is part of every agent's work, not of managing itself: what it writes joins
-  // the library every agent is offered, marked as its own, and only it and the owner change it.
-  Object.assign(tools, skillTools(services.skillLibrary, run));
+  // its own library, marked as its own, and only it and the owner change it.
+  Object.assign(tools, knowledgeTools(services, run));
+  Object.assign(tools, skillTools(services.skillLibrary(run.profileId), run));
 
   tools.update_identity = tool({
     description:
@@ -1375,7 +1387,7 @@ export const TOOL_GROUPS = {
   skills: {
     summary:
       'write, rewrite and remove your own skills: routines you follow the same way each time',
-    tools: ['create_skill', 'update_skill', 'delete_skill'],
+    tools: ['search_skills', 'create_skill', 'update_skill', 'delete_skill'],
   },
   memory: {
     summary: 'explore, connect, trace or forget memories',

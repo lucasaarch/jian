@@ -3,6 +3,7 @@ import { type GatewayConnection, gatewayConnection } from '../../platform/gatewa
 import { channelCalls } from './channels';
 import { readEvents } from './events';
 import { integrationCalls } from './integrations';
+import { libraryCalls } from './library';
 import { profileCalls } from './profiles';
 import { providerCalls } from './providers';
 import { releaseCalls } from './releases';
@@ -26,11 +27,15 @@ export function gatewayApi(connection: GatewayConnection = gatewayConnection()) 
         ...init,
         cache: 'no-store',
         credentials,
-        signal: init?.signal ?? AbortSignal.timeout(30_000),
+        signal: AbortSignal.any([
+          ...(init?.signal ? [init.signal] : request instanceof Request ? [request.signal] : []),
+          AbortSignal.timeout(30_000),
+        ]),
       }),
   });
 
   return {
+    library: libraryCalls(client),
     ...profileCalls(client),
     ...providerCalls(client),
     ...releaseCalls(client),

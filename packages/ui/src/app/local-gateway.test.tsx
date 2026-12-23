@@ -1,19 +1,12 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { keys } from '../lib/query/keys';
-import { useAgentOverlay } from '../lib/stores/agent-overlay';
 import { memoryNavigation } from '../platform/navigation';
 import { AgentCache, agentClient } from '../test/agent';
 import { profile } from '../test/fixtures';
 import { AgentOverlays } from './agent-overlays';
 import { AppSettings } from './app-settings';
-
-// What each page lists is its own test's; here only which pages a gateway has.
-vi.mock('./customize/channels-page', () => ({
-  ChannelsPage: () => <p>Channels</p>,
-  ChannelsWaiting: () => null,
-}));
 
 const roots: (() => void)[] = [];
 afterEach(() => {
@@ -48,6 +41,7 @@ it('sends old items addresses to the corresponding agent page', async () => {
 
   for (const [old, page] of [
     ['customize/skills', 'skills'],
+    ['customize/channels', 'channels'],
     ['customize', 'skills'],
     ['customize/memories', 'memories'],
   ] as const) {
@@ -55,21 +49,11 @@ it('sends old items addresses to the corresponding agent page', async () => {
 
     expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/${page}`);
     // No page of the agent's settings opens for them any more.
-    expect(useAgentOverlay.getState().settings).toBeUndefined();
+    expect(document.querySelector('[data-app-page]')).toBeNull();
   }
 });
 
 for (const mode of ['local', 'server'] as const) {
-  it(`offers channels in the agent's settings (${mode})`, async () => {
-    useAgentOverlay.getState().openSettings('channels');
-    await render(<AgentOverlays profileId={profile.id} />, mode);
-    const dialog = document.querySelector('[data-app-page]');
-
-    expect(labels('nav button')).toContain('Channels');
-    expect(dialog?.querySelector('section h1')?.textContent).toBe('Channels');
-    act(() => useAgentOverlay.getState().closeSettings());
-  });
-
   it(`lists machines in Settings only on a server (${mode})`, async () => {
     await render(
       <AppSettings

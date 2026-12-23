@@ -172,6 +172,7 @@ async function run(command: string, args: string[], limit: number, signal?: Abor
   let size = 0;
   let truncated = false;
   let pending = '';
+  let skipping = false;
   let stderr = '';
 
   // Directory searches prefix each result with its absolute path. Discard private
@@ -198,7 +199,10 @@ async function run(command: string, args: string[], limit: number, signal?: Abor
 
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
     if (truncated) return;
-    const parts = (pending + chunk).split('\n');
+    const start = skipping ? chunk.indexOf('\n') + 1 : 0;
+    if (skipping && !start) return;
+    skipping = false;
+    const parts = (pending + chunk.slice(start)).split('\n');
     pending = parts.pop() ?? '';
     for (const line of parts) {
       accept(line);
@@ -207,7 +211,8 @@ async function run(command: string, args: string[], limit: number, signal?: Abor
     // A minified file may have no newline at all. Bound even a skipped line.
     if (pending.length > MAX_OUTPUT) {
       accept(pending);
-      if (!truncated) pending = pending.slice(0, MAX_OUTPUT + 1);
+      pending = '';
+      skipping = true;
     }
   });
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => {

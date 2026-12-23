@@ -1,206 +1,204 @@
 'use client';
 
-import { Plus } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   connectChannel,
   connectedMessage,
   type IngressSecret,
-  kindName,
 } from '../../components/channels/connect';
-import { waitingOn } from '../../components/channels/contacts';
 import { kinds } from '../../components/channels/kinds';
-import {
-  Action,
-  ConfirmDialog,
-  SettingsGroup,
-  SettingsRow,
-  SettingsRowSkeleton,
-  SkeletonRegion,
-} from '../../kit';
-import type { Channel, GatewayApi, NewChannel } from '../../lib/api';
+import { Action, ConfirmDialog, PageBody, PageHeading, StatusPill, surfaceCard } from '../../kit';
+import type { Channel, ChannelType, NewChannel } from '../../lib/api';
 import { useGatewayMode } from '../../lib/gateway-mode';
-import { useAgent, useChannels, useContacts } from '../../lib/query/agent';
+import { agentItemsPath } from '../../lib/navigation';
+import { useAgent, useChannels } from '../../lib/query/agent';
+import { keys } from '../../lib/query/keys';
+import { useNoInspector } from '../../lib/stores/screen';
+import { useUsage } from '../../lib/usage';
 import { useActions } from '../../lib/workspace';
+import { useRouter, useSearchParams } from '../../platform/navigation';
 import { ChannelAddDialog } from './channel-add-dialog';
-import { ChannelDialog } from './channel-dialog';
-import { ChannelPairing } from './channel-pairing';
+import { ChannelDetail } from './channel-detail';
 import { ChannelSecretDialog } from './channel-secret-dialog';
-import { ChannelPills, ChannelTitle, useDevice } from './channel-title';
+import { ChannelMark, channelLabel, useDevice } from './channel-title';
 
-/** The channels while they are read: one connected, with how it stands, and the row that adds. */
-export function ChannelsWaiting() {
-  return (
-    <SkeletonRegion label="Loading channels…" className="grid grid-cols-1">
-      <SettingsGroup>
-        <SettingsRowSkeleton pill />
-        <SettingsRowSkeleton index={1} />
-      </SettingsGroup>
-    </SkeletonRegion>
-  );
-}
-
-/**
- * The agent's channels, a line each — its app, how it stands, who waits on the owner — with
- * Configure, and the way to connect a kind it has none of. One channel of each kind per agent.
- * Disconnecting asks for the channel's name first.
- */
 export function ChannelsPage() {
-  const actions = useActions();
-  const { api, mutate, busy } = actions;
-  const profile = useAgent();
-  const channels = useChannels();
-  const local = useGatewayMode() === 'local';
-  // In the kinds' order; a revoked channel is history, not a connection.
-  const live = kinds.flatMap(
-    (kind) => channels.find((item) => item.type === kind.type && !item.revokedAt) ?? [],
-  );
-  const available = kinds
-    .filter(({ type }) => !local || type === 'whatsapp' || type === 'telegram')
-    .filter((kind) => !live.some((item) => item.type === kind.type))
-    .map((kind) => kind.type);
-  // Each dialog keeps what it shows while it fades out, apart from whether it is open.
-  const [configuring, setConfiguring] = useState<string>();
-  const [configureOpen, setConfigureOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
+  useNoInspector();
+  useUsage('agent_channels');
+  const { api, mutate, busy } = useActions();
+  const { id } = useAgent();
+  const channels = useChannels().filter((item) => !item.revokedAt);
+  const server = useGatewayMode() === 'server';
+  const client = useQueryClient();
+  const router = useRouter();
+  const path = agentItemsPath(id, 'channels');
+  const selected = useSearchParams().get('channel');
+  const channel = channels.find((item) => item.id === selected);
+  const [adding, setAdding] = useState<ChannelType>();
+  const [addOpen, setAddOpen] = useState(false);
   const [round, setRound] = useState(0);
-  const [pairing, setPairing] = useState<Channel>();
-  const [pairingOpen, setPairingOpen] = useState(false);
   const [secret, setSecret] = useState<IngressSecret>();
   const [secretOpen, setSecretOpen] = useState(false);
   const [removing, setRemoving] = useState<Channel>();
   const [asking, setAsking] = useState(false);
-  const configured = live.find((item) => item.id === configuring);
 
-  const configure = (channel: Channel) => {
-    setConfiguring(channel.id);
-    setConfigureOpen(true);
-  };
-  const pair = (channel: Channel) => {
-    setPairing(channel);
-    setPairingOpen(true);
-  };
-
+  function open(item: Channel) {
+    router.push(`${path}?channel=${encodeURIComponent(item.id)}`);
+  }
+  function disconnect(item: Channel) {
+    setRemoving(item);
+    setAsking(true);
+  }
   const connect = (request: NewChannel) =>
     mutate(async () => {
-      await connectChannel(api, profile.id, request, {
-        pairing: pair,
-        secret: (next) => {
-          setSecret(next);
+      const next = await connectChannel(api, id, request, {
+        pairing: () => {},
+        secret: (value) => {
+          setSecret(value);
           setSecretOpen(true);
         },
       });
+      // Never retain a one-time webhook token in the query cache.
+      const {
+        webhookToken: _token,
+        webhookRegistered: _registered,
+        webhookError: _error,
+        ...created
+      } = next;
+      client.setQueryData<Channel[]>(keys.channels(id), (previous) => [
+        ...(previous ?? []).filter((c) => c.id !== created.id),
+        created,
+      ]);
+      open(created);
     }, connectedMessage(request.type));
 
   return (
-    <>
-      <SettingsGroup>
-        {live.map((channel) => (
-          <ChannelLine
-            key={channel.id}
-            api={api}
-            channel={channel}
-            onConfigure={() => configure(channel)}
+    <div className="flex h-full min-h-0">
+      {channel ? (
+        <ChannelDetail key={channel.id} channel={channel} disconnect={() => disconnect(channel)} />
+      ) : (
+        <PageBody labelledBy="channels-title">
+          <PageHeading
+            title="Channels"
+            id="channels-title"
+            description="Choose where your agent can chat and who can get in touch."
           />
-        ))}
-        {available.length > 0 && (
-          <SettingsRow
-            title={live.length ? 'Add a channel' : 'No channels yet'}
-            {...(live.length
-              ? {}
-              : { description: 'Take the conversation to where you already are.' })}
-          >
-            <Action
-              tone="outline"
-              size="small"
-              onClick={() => {
-                setRound((count) => count + 1);
-                setAdding(true);
-              }}
-            >
-              <Plus size={13} />
-              Add
-            </Action>
-          </SettingsRow>
-        )}
-      </SettingsGroup>
-      <ChannelDialog
-        open={configureOpen && Boolean(configured)}
-        onOpenChange={setConfigureOpen}
-        channel={configured}
-        actions={actions}
-        onDisconnect={(channel) => {
-          setRemoving(channel);
-          setAsking(true);
-        }}
-        onPair={pair}
-      />
+          <div className="grid min-w-0 gap-2.5" aria-busy={busy}>
+            {kinds
+              .filter(({ type }) => server || type === 'whatsapp' || type === 'telegram')
+              .map(({ type }) => {
+                const item = channels.find((c) => c.type === type);
+                return (
+                  <ChannelCard
+                    key={type}
+                    type={type}
+                    item={item}
+                    open={open}
+                    add={() => {
+                      if (type === 'whatsapp') void connect({ type });
+                      else {
+                        setAdding(type);
+                        setAddOpen(true);
+                        setRound((r) => r + 1);
+                      }
+                    }}
+                  />
+                );
+              })}
+          </div>
+        </PageBody>
+      )}
       <ChannelAddDialog
-        open={adding}
-        onOpenChange={setAdding}
+        open={addOpen}
+        onOpenChange={setAddOpen}
         round={round}
-        available={available}
+        available={adding ? [adding] : []}
         busy={busy}
         connect={connect}
-      />
-      <ChannelPairing
-        open={pairingOpen}
-        onOpenChange={setPairingOpen}
-        channel={pairing}
-        profileId={profile.id}
-        api={api}
       />
       <ChannelSecretDialog open={secretOpen} onOpenChange={setSecretOpen} secret={secret} />
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Disconnect ${removing ? kindName(removing.type) : ''}?`}
-        phrase={removing ? kindName(removing.type) : ''}
+        title="Disconnect channel?"
+        phrase={removing ? channelLabel(removing.type) : ''}
         action="Disconnect"
         busy={busy}
         run={async () => {
           if (!removing) return;
           if (
-            await mutate(() => api.revokeChannel(profile.id, removing.id), 'Channel disconnected.')
+            await mutate(async () => {
+              if (removing.type !== 'whatsapp') return api.revokeChannel(id, removing.id);
+              // Contacts and their conversations belong to the channel. Only unlink the device.
+              const result = await api.disconnect(id, removing.id);
+              const queryKey = keys.channelConnection(id, removing.id);
+              await client.cancelQueries({ queryKey });
+              client.setQueryData(queryKey, result);
+              client.removeQueries({ queryKey: keys.channelQr(id, removing.id) });
+            }, 'Channel disconnected.')
           ) {
             setAsking(false);
-            setConfigureOpen(false);
+            if (channel?.id === removing.id) router.replace(path);
           }
         }}
       >
-        The channel stops receiving messages. Approved contacts and their conversations are kept.
+        {removing?.type === 'whatsapp'
+          ? 'You’ll need to scan a new QR code to reconnect. Your contacts, Owner and conversations will stay here.'
+          : 'The channel stops receiving messages. Approved contacts and their conversations are kept.'}
       </ConfirmDialog>
-    </>
+    </div>
   );
 }
 
-/** One channel, a line: its app, how it stands, and the way into its settings. */
-function ChannelLine({
-  api,
-  channel,
-  onConfigure,
+function ChannelCard({
+  type,
+  item,
+  open,
+  add,
 }: {
-  api: GatewayApi;
-  channel: Channel;
-  onConfigure: () => void;
+  type: ChannelType;
+  item: Channel | undefined;
+  open: (channel: Channel) => void;
+  add: () => void;
 }) {
-  const profile = useAgent();
-  const contacts = useContacts();
-  const device = useDevice(api, profile.id, channel);
-  const name = kindName(channel.type);
+  const { api, busy, mutate } = useActions();
+  const client = useQueryClient();
+  const { data: device, isLoading } = useDevice(api, item);
+  const label = channelLabel(type);
+  const connected = item && (type !== 'whatsapp' || device?.status === 'connected');
+  const action = isLoading ? 'Checking…' : connected ? 'Configure' : 'Connect';
+
+  function activate() {
+    if (!item) return add();
+    if (device?.status !== 'disconnected' && device?.status !== 'error') return open(item);
+    void mutate(async () => {
+      const result = await api.connect(item.profileId, item.id);
+      client.setQueryData(keys.channelConnection(item.profileId, item.id), result);
+      open(item);
+    }, 'Connection requested.');
+  }
 
   return (
-    <SettingsRow
-      title={
-        <span className="flex items-center gap-2">
-          <ChannelTitle type={channel.type} />
-          <ChannelPills channel={channel} device={device} waiting={waitingOn(contacts, channel)} />
-        </span>
-      }
+    <article
+      aria-label={label}
+      className={`${surfaceCard} flex min-h-12 flex-wrap items-center gap-2 px-3.5 py-1.5`}
     >
-      <Action tone="outline" size="small" aria-label={`Configure ${name}`} onClick={onConfigure}>
-        Configure
+      <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium">
+        <ChannelMark type={type} />
+        {label}
+      </h2>
+      {connected && <StatusPill tone="good">Connected</StatusPill>}
+      <Action
+        className="ml-auto"
+        tone="outline"
+        size="field"
+        aria-label={`${action} ${label}`}
+        disabled={busy || isLoading}
+        onClick={activate}
+      >
+        {action}
       </Action>
-    </SettingsRow>
+    </article>
   );
 }

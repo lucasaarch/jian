@@ -203,7 +203,7 @@ function AccountRow({
 
 /**
  * What a connector gives the agents, a card of its tools as the server names and describes
- * them. With `onToggle`, each has the switch that offers it to every agent or to none; `off`
+ * them. With `onToggle`, each has the switch that controls access for this agent; `off`
  * are the ones switched off.
  */
 export function ToolList({

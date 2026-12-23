@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { AGENT_CALL_DEPTH_LIMIT, type Profile, type Run } from '@jian/contracts';
 import type { ToolSet } from 'ai';
 import { describe, expect, it } from 'vitest';
+import { AgentRuntime } from '../src/agent/runtime.js';
 import { profileTools } from '../src/agent/tools.js';
 import { Coordination } from '../src/coordination/service.js';
 import { Peers } from '../src/peers/service.js';
 import { findRun } from '../src/runs/repository.js';
+import { call, stop } from './helpers/approval-model.js';
+import { mockModel } from './helpers/model.js';
 import { events, queuedRun as readQueuedRun, runRows } from './helpers/rows.js';
 import { testServices } from './helpers/services.js';
 
@@ -489,4 +492,121 @@ it('carries saved progress when a colleague fails before its final report', asyn
   expect(carried?.input).toContain('Four changes were merged.');
   expect(carried?.input).toContain('No final response.');
   expect(carried?.input).toContain('Do not assume nothing was done');
+});
+
+describe('requested knowledge', () => {
+  it('copies only selected records to the immediate caller, without linking the two libraries', async () => {
+    const { services, caller, callee, peers } = await pair();
+    const run = await ownerRun(services, caller, 'Request a procedure');
+    expect(profileTools(services, run).share_knowledge).toBeUndefined();
+    const source = services.skillLibrary(callee.id);
+    const target = services.skillLibrary(caller.id);
+    const skill = await source.create(
+      { name: 'deploy', description: 'Release', instructions: 'Check tests first.' },
+      callee.id,
+    );
+    const memory = await services.memories.remember(callee.id, {
+      key: 'platform',
+      content: 'The platform uses a staging site.',
+      expectedVersion: 0,
+    });
+    await services.memories.remember(callee.id, {
+      key: 'internal',
+      content: 'Local note.',
+      expectedVersion: 0,
+    });
+    await services.memories.link(callee.id, 'platform', 'internal');
+    const asked = peers.ask(run, {
+      toProfileId: callee.id,
+      text: 'Can you share the release procedure and platform?',
+      requestKey: 'share',
+      requestKnowledge: true,
+    });
+    const response = await queuedRun(services, callee.id);
+    const tools = profileTools(services, response);
+    const share = (kind: string, key: string, item: { updatedAt: string; version: number }) =>
+      invoke(tools, 'share_knowledge', {
+        kind,
+        key,
+        version: item.version,
+        updatedAt: item.updatedAt,
+        private: false,
+      });
+    expect(await target.list()).toEqual([]);
+    await Promise.all([share('skill', 'deploy', skill), share('skill', 'deploy', skill)]);
+    await share('memory', 'platform', memory);
+    await share('memory', 'platform', memory);
+    const from = { profileId: callee.id, name: callee.name, version: 1 };
+    expect(await target.list()).toMatchObject([{ name: 'deploy', sharedFrom: from, version: 1 }]);
+    const copied = await services.memories.memories(caller.id);
+    expect(copied).toMatchObject([{ key: 'platform', sharedFrom: from, version: 1 }]);
+    expect(JSON.stringify(copied)).not.toContain('internal');
+    const thread = (await services.sessions.sessions(caller.id)).find(
+      (session) => session.peerProfileId === callee.id,
+    );
+    expect(thread?.id).toBeDefined();
+    expect(copied[0]?.sourceSessionId).toBe(thread?.id);
+    expect(copied[0]?.sourceSessionId).not.toBe(response.sessionId);
+    await target.update('deploy', { instructions: 'Use a temporary environment.' }, caller.id);
+    await expect(share('skill', 'deploy', skill)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await source.list())[0]?.instructions).toBe(skill.instructions);
+    await source.update('deploy', { description: 'Revised workflow' });
+    await expect(share('skill', 'deploy', skill)).rejects.toMatchObject({ statusCode: 409 });
+    await services.memories.forget(callee.id, 'platform');
+    expect((await services.memories.get(caller.id, 'platform')).content).toBe(memory.content);
+    await answerOnce(services, callee.id, 'Sent.');
+    expect((await asked).status).toBe('answered');
+  });
+
+  it.each(['approve', 'reject'] as const)(
+    'waits for the owner to %s a private transfer',
+    async (decision) => {
+      const { services, caller, callee, peers } = await pair();
+      const run = await ownerRun(services, caller, 'Request a note');
+      const memory = await services.memories.remember(callee.id, {
+        key: 'project',
+        content: 'A private release date.',
+        expectedVersion: 0,
+      });
+      const asked = peers.ask(run, {
+        toProfileId: callee.id,
+        text: 'Share the release date',
+        requestKey: 'share',
+        requestKnowledge: true,
+      });
+      const response = await queuedRun(services, callee.id);
+      await services.sessions.setProtection(callee.id, response.sessionId, { protection: 'full' });
+      const runtime = new AgentRuntime(services, () =>
+        mockModel({
+          doGenerate: async (options) => {
+            if (options.responseFormat?.type === 'json')
+              return stop(
+                JSON.stringify({
+                  title: 'Share project',
+                  detail: 'With the requesting agent',
+                  confirmLabel: 'Share',
+                }),
+              );
+            if (JSON.stringify(options.prompt).match(/(approved|rejected) the action/))
+              return stop('Done.');
+            return call('share-note', 'share_knowledge', {
+              kind: 'memory',
+              key: memory.key,
+              version: memory.version,
+              updatedAt: memory.updatedAt,
+              private: true,
+            });
+          },
+        }),
+      );
+      await runtime.execute(callee.id, response.id);
+      expect((await asked).status).toBe('waiting');
+      expect(await services.memories.memories(caller.id)).toEqual([]);
+      const resume = await services.runs.decideApproval(callee.id, response.id, { decision });
+      await runtime.execute(callee.id, resume.id);
+      expect(await services.memories.memories(caller.id)).toHaveLength(
+        decision === 'approve' ? 1 : 0,
+      );
+    },
+  );
 });

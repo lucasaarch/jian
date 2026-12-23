@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { admitsAll } from '../../components/channels/connect';
 import type { SectionActions } from '../../components/props';
-import { Action, SettingsRow, Toggle } from '../../kit';
+import { Toggle } from '../../kit';
 import type { Channel } from '../../lib/api';
 import { useAgent } from '../../lib/query/agent';
 import { listBox } from './channel-copy-line';
@@ -20,21 +20,15 @@ const admitsDetail = (channel: Channel) =>
 
 /**
  * A channel's own settings: whether the agent answers there at all, whether strangers need the
- * owner's approval first, and — on a chat app — how it asks for decisions. A switch moves the
+ * owner's approval first. A switch moves the
  * moment it is pressed while the gateway is told; refused, it goes back to what the gateway holds.
  */
 export function ChannelSwitches({
   channel,
   actions: { api, mutate },
-  onEditMessages,
 }: {
   channel: Channel;
   actions: SectionActions;
-  /**
-   * Absent where the channel has no wording of its own: an API server's callers are programs,
-   * and email asks for decisions in the panel.
-   */
-  onEditMessages?: () => void;
 }) {
   const profile = useAgent();
   // What was pressed and not yet answered, over what the gateway last said.
@@ -83,13 +77,6 @@ export function ChannelSwitches({
           )
         }
       />
-      {onEditMessages && (
-        <SettingsRow title="Messages" description="How the agent asks for approval or an answer.">
-          <Action tone="outline" size="small" aria-label="Edit messages" onClick={onEditMessages}>
-            Edit
-          </Action>
-        </SettingsRow>
-      )}
     </div>
   );
 }

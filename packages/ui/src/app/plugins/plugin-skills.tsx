@@ -5,7 +5,7 @@ import { ChevronDown, Download, PenLine } from 'lucide-react';
 import { useState } from 'react';
 import { useBuiltinSkills, useSkillSwitches } from '../../components/skills/built-in-skills';
 import { skillItems } from '../../components/skills/skill-items';
-import { SKILL_LIMIT, useSkillList } from '../../components/skills/skill-list';
+import { useSkillList } from '../../components/skills/skill-list';
 import { Action, MenuEntry, menuPopup } from '../../kit';
 import type { Skill } from '../../lib/api';
 import { skillPath } from '../../lib/navigation';
@@ -16,8 +16,8 @@ import { SkillDialog } from './skill-dialog';
 import { SkillImportDialog } from './skill-import-dialog';
 
 /**
- * The installation's skills, the library every agent shares and those the gateway ships, drawn
- * alike, with the switch that offers one to every agent and what changes the library. Shared by
+ * The installation's skills, this agent’s library and those the gateway ships, drawn
+ * alike, with the switch that offers one to this agent and what changes the library. Shared by
  * Plugins, which lists them, and by the page of one.
  */
 export function useSkills() {
@@ -67,8 +67,6 @@ export function usePluginSkills(pathFor = skillPath) {
     items,
     loading,
     error,
-    /** The library holds no more: nothing new can be written until one is deleted. */
-    full: library.skills.length >= SKILL_LIMIT,
     show: (key: string) => {
       const item = items.find((candidate) => candidate.key === key);
       if (item) open(item.name);
@@ -105,10 +103,9 @@ export function usePluginSkills(pathFor = skillPath) {
 }
 
 export function SkillAddMenu({
-  full,
   create,
   startImport,
-}: Pick<ReturnType<typeof usePluginSkills>, 'full' | 'create' | 'startImport'>) {
+}: Pick<ReturnType<typeof usePluginSkills>, 'create' | 'startImport'>) {
   return (
     <Menu.Root>
       <Menu.Trigger render={<Action tone="outline" size="field" />}>
@@ -118,8 +115,8 @@ export function SkillAddMenu({
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
           <Menu.Popup className={menuPopup}>
-            <MenuEntry icon={<PenLine size={14} />} disabled={full} onClick={create}>
-              {full ? `Create skill (library full at ${SKILL_LIMIT})` : 'Create skill'}
+            <MenuEntry icon={<PenLine size={14} />} onClick={create}>
+              Create skill
             </MenuEntry>
             <MenuEntry icon={<Download size={14} />} onClick={startImport}>
               Import skill

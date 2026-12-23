@@ -14,7 +14,7 @@ import { WebApp } from './web-app';
 
 beforeEach(() => {
   useOnboarding.setState({ completed: true, requested: false, departed: undefined });
-  useAgentOverlay.setState({ settings: undefined, editingId: undefined, maintenance: undefined });
+  useAgentOverlay.setState({ editingId: undefined, maintenance: undefined });
   gateway.skills.mockResolvedValue(librarySkills);
   gateway.profiles.mockResolvedValue([profile]);
 });
@@ -23,19 +23,25 @@ beforeEach(() => {
 vi.mock('../components/sessions', () => ({
   Sessions: () => <p data-conversation>Conversation</p>,
 }));
+vi.mock('../components/sessions/history', () => ({
+  History: ({ sessionId, profileId }: { sessionId: string; profileId: string }) => (
+    <p data-history={profileId}>{sessionId}</p>
+  ),
+}));
 vi.mock('./gateway-pages', () => ({
   GatewayPage: ({ page }: { page: string }) => <p>Gateway page {page}</p>,
   GatewayPageWaiting: () => null,
 }));
-vi.mock('./artifacts/artifacts-screen', () => ({ ArtifactsScreen: () => <p>Artifacts page</p> }));
-vi.mock('./schedules/schedules-screen', () => ({ SchedulesScreen: () => <p>Schedules page</p> }));
-vi.mock('./plugins/plugins-screen', () => ({ PluginsScreen: () => <p data-plugins>Plugins</p> }));
+vi.mock('./artifacts/artifacts-screen', () => ({ Library: () => <p>Artifacts page</p> }));
+vi.mock('./schedules/schedules-screen', () => ({ SchedulesScreen: () => <h1>Schedules</h1> }));
+vi.mock('./plugins/plugins-screen', () => ({ Catalog: () => <p data-plugins>Plugins</p> }));
 vi.mock('./plugins/connector-page', () => ({
   ConnectorPage: ({ id }: { id: string }) => <p data-connector>Connector {id}</p>,
 }));
 vi.mock('../components/notifications/chat-notices', () => ({ ChatNotices: () => null }));
 vi.mock('../lib/query/stream', () => ({ useEventStream: () => {} }));
 const gateway = vi.hoisted(() => ({
+  learningThread: vi.fn(),
   deleteProfile: vi.fn(),
   profiles: vi.fn(),
   createSkill: vi.fn(),
@@ -44,6 +50,7 @@ const gateway = vi.hoisted(() => ({
 }));
 vi.mock('../lib/query/client', () => ({
   panelApi: () => ({
+    learningThread: gateway.learningThread,
     deleteProfile: gateway.deleteProfile,
     profiles: gateway.profiles,
     skills: gateway.skills,
@@ -153,21 +160,19 @@ it('sends the old Integrations addresses, which GitHub and X send the owner back
   const host = await render('/settings/integrations/github?github=installed');
 
   // With the outcome still in the query, for the connector's page to say.
-  expect(memoryNavigation.current()).toBe(
-    `/agents/${profile.id}/plugins/connectors/github?github=installed`,
-  );
+  expect(memoryNavigation.current()).toBe(`/plugins/github/web?github=installed`);
   expect(host.querySelector('[data-connector]')?.textContent).toBe('Connector github');
   expect(dialog()).toBeNull();
   for (const unmount of roots.splice(0)) act(unmount);
 
   const back = await render('/settings/integrations?x=connected');
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/plugins/connectors/x?x=connected`);
+  expect(memoryNavigation.current()).toBe(`/plugins/x/web?x=connected`);
   expect(back.querySelector('[data-connector]')?.textContent).toBe('Connector x');
   for (const unmount of roots.splice(0)) act(unmount);
 
   // With nothing to say, the old address is only Plugins.
   const plain = await render('/settings/integrations');
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/plugins`);
+  expect(memoryNavigation.current()).toBe(`/plugins`);
   expect(plain.querySelector('[data-plugins]')).not.toBeNull();
 });
 
@@ -175,7 +180,7 @@ it('sends the addresses of Apps and MCP servers, once pages of Settings, on to P
   for (const address of ['/settings/apps', '/settings/mcp-servers']) {
     const host = await render(address);
 
-    expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/plugins`);
+    expect(memoryNavigation.current()).toBe(`/plugins`);
     expect(host.querySelector('[data-plugins]')).not.toBeNull();
     expect(dialog()).toBeNull();
     for (const unmount of roots.splice(0)) act(unmount);
@@ -243,6 +248,9 @@ it('deletes from the agent context menu and then opens the next agent’s chats'
       activities: [],
     },
   });
+  for (const key of [keys.sessions, keys.projects, keys.channels, keys.contacts, keys.activities]) {
+    client.setQueryData(key(other.id), []);
+  }
   await render(chat, client);
 
   await chooseAgentAction('Delete');
@@ -265,6 +273,43 @@ it('deletes from the agent context menu and then opens the next agent’s chats'
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(memoryNavigation.current()).toBe(`/agents/${other.id}/sessions`);
   MotionGlobalConfig.skipAnimations = false;
+});
+
+it.each(['Channels', 'Contacts', 'Schedules'])(
+  'opens %s in the conversation pane',
+  async (title) => {
+    const host = await render(chat);
+    await chooseAgentAction(title);
+    expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/${title.toLowerCase()}`);
+    expect(host.querySelector('main h1')?.textContent).toBe(title);
+    expect(
+      host.querySelector('nav[aria-label="Breadcrumb"] [aria-current="page"]')?.textContent,
+    ).toBe(title);
+    expect(host.querySelector('[data-chat-sidebar]')).not.toBeNull();
+    expect(host.querySelector('[data-conversation]')).toBeNull();
+    expect(dialog()).toBeNull();
+  },
+);
+
+it('opens the learning thread in the main pane without listing it among conversations', async () => {
+  gateway.learningThread.mockResolvedValue({ sessionId: 'learning-1' });
+  const host = await render(chat);
+  await chooseAgentAction('Learning');
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/learning`);
+  expect(host.querySelector('section[aria-label="Learning"] header')).toBeNull();
+  expect(host.querySelector('main [data-history]')?.textContent).toBe('learning-1');
+  expect(host.querySelector('main [data-history]')?.getAttribute('data-history')).toBe(profile.id);
+  expect(host.querySelector('[data-chat-sidebar]')?.textContent).not.toContain('learning-1');
+  expect(host.querySelector('[data-conversation]')).toBeNull();
+  expect(dialog()).toBeNull();
+});
+
+it('explains the empty learning history before the first review', async () => {
+  gateway.learningThread.mockResolvedValue({ sessionId: null });
+  const host = await render(`/agents/${profile.id}/learning`);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  expect(host.querySelector('main')?.textContent).toContain('Automatic reviews will appear here');
 });
 
 it('opens private memories in the chat pane from the agent menu', async () => {
@@ -317,8 +362,8 @@ it('lists the complete catalog and keeps the agent sidebar when opening any skil
       activities: [],
     },
   });
-  client.setQueryData(keys.skills, librarySkills);
-  client.setQueryData(keys.builtinSkills, [
+  client.setQueryData(keys.skills(profile.id), librarySkills);
+  client.setQueryData(keys.builtinSkills(profile.id), [
     {
       name: 'web-research',
       description: 'Search public pages.',
@@ -345,7 +390,13 @@ it('lists the complete catalog and keeps the agent sidebar when opening any skil
   expect(memoryNavigation.current()).toBe(`${path}/web-research`);
   expect(host.querySelector('[data-chat-sidebar]')).not.toBeNull();
   expect(host.querySelector('main')?.textContent).toContain('Read first.');
-  await press('Skills');
+  await act(async () =>
+    document
+      .querySelector<HTMLAnchorElement>(
+        'nav[aria-label="Breadcrumb"] a:last-of-type[href$="/skills"]',
+      )
+      ?.click(),
+  );
   expect(memoryNavigation.current()).toBe(path);
 });
 
@@ -394,19 +445,25 @@ it('creates and imports skills from Add and opens their details under Skills', a
   await fill('textarea[name="instructions"]', 'Read it.');
   await press('Create');
   await vi.waitFor(() => expect(memoryNavigation.current()).toBe(`${path}/new-skill`));
-  expect(gateway.createSkill).toHaveBeenCalledWith({
+  expect(gateway.createSkill).toHaveBeenCalledWith(profile.id, {
     name: 'new-skill',
     description: 'Do a task.',
     instructions: 'Read it.',
   });
-  await press('Skills');
+  await act(async () =>
+    document
+      .querySelector<HTMLAnchorElement>(
+        'nav[aria-label="Breadcrumb"] a:last-of-type[href$="/skills"]',
+      )
+      ?.click(),
+  );
 
   await add('Import skill');
   const repository = 'https://github.com/example/skills/tree/main/example';
   await fill('[role="dialog"] input[type="url"]', repository);
   await press('Import');
   await vi.waitFor(() => expect(memoryNavigation.current()).toBe(`${path}/imported-skill`));
-  expect(gateway.importSkill).toHaveBeenCalledWith(repository);
+  expect(gateway.importSkill).toHaveBeenCalledWith(profile.id, repository);
 });
 
 it('sends a browser without a session to sign in', async () => {
@@ -449,7 +506,7 @@ it('switches between workspace pages and returns to the open thread from the rai
     [...(rail?.querySelectorAll('button') ?? [])].map((button) =>
       button.getAttribute('aria-label'),
     ),
-  ).toEqual(['Agents', 'Artifacts', 'Schedules', 'Plugins']);
+  ).toEqual(['Agents', 'Artifacts', 'Plugins']);
 
   const go = async (name: string, path: string) => {
     await act(async () =>
@@ -460,15 +517,14 @@ it('switches between workspace pages and returns to the open thread from the rai
   await press('Hide the sidebar');
   expect(host.querySelector('nav[aria-label="Chats"]')).toBeNull();
   expect(host.querySelector('nav[aria-label="Workspace"]')).toBe(rail);
-  await go('Artifacts', `/agents/${profile.id}/artifacts`);
-  await go('Schedules', `/agents/${profile.id}/schedules`);
+  await go('Artifacts', `/artifacts`);
+  await go('Plugins', `/plugins`);
   expect(memoryNavigation.canGoBack()).toBe(true);
   await act(async () => memoryNavigation.back());
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/artifacts`);
+  expect(memoryNavigation.current()).toBe(`/artifacts`);
   expect(memoryNavigation.canGoForward()).toBe(true);
   await act(async () => memoryNavigation.forward());
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/schedules`);
-  await go('Plugins', `/agents/${profile.id}/plugins`);
+  expect(memoryNavigation.current()).toBe(`/plugins`);
   expect(host.querySelector('nav[aria-label="Chats"]')).toBeNull();
   await go('Agents', chat);
   await press('Show the sidebar');

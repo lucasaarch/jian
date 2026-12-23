@@ -20,7 +20,7 @@ const gear =
  * on it, and it opens where they wait.
  */
 function SettingsButton() {
-  const open = useAgentOverlay((state) => state.openSettings);
+  const router = useRouter();
   const edit = useAgentOverlay((state) => state.openEditor);
   const profileId = useProfileId();
   const pending = useContacts().filter((contact) => contact.status === 'pending').length;
@@ -31,7 +31,7 @@ function SettingsButton() {
         aria-label="Agent settings"
         className={gear}
         onClick={() => {
-          if (pending > 0) open('channels');
+          if (pending > 0 && profileId) router.push(agentItemsPath(profileId, 'contacts'));
           else if (profileId) edit(profileId);
         }}
       >

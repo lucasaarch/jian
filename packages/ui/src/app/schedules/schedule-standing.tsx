@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { ranOnce } from '../../components/schedules/list';
 import { SettingsRow, StatusPill, SwitchControl } from '../../kit';
 import type { Schedule } from '../../lib/api';
@@ -35,27 +35,15 @@ export function ScheduleSwitch({
   onSwitch,
 }: {
   item: Schedule;
-  /** False when the gateway refused. */
-  onSwitch: (enabled: boolean) => Promise<boolean>;
+  onSwitch: (enabled: boolean) => void;
 }) {
-  // What was pressed and not yet answered, over what the gateway last said.
-  const [pressed, setPressed] = useState<boolean>();
-  const enabled = pressed ?? item.enabled;
   const label = useId();
-
-  const flip = async (on: boolean) => {
-    setPressed(on);
-    await onSwitch(on);
-    // Answered either way: what the gateway holds now is shown, the new value or the old one.
-    setPressed(undefined);
-  };
-
   return (
     <SettingsRow
       title={<span id={label}>Active</span>}
-      description="Paused, it stays here and does not run."
+      description="Pause this schedule to skip future runs without deleting it."
     >
-      <SwitchControl checked={enabled} onCheckedChange={(on) => void flip(on)} labelledBy={label} />
+      <SwitchControl checked={item.enabled} onCheckedChange={onSwitch} labelledBy={label} />
     </SettingsRow>
   );
 }

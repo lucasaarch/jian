@@ -301,9 +301,9 @@ export class Stats {
         turns: lifetime?.turns ?? 0,
         workedMs: Math.round(Number(lifetime?.worked ?? 0)),
         conversations: conversations?.total ?? 0,
-        // The library is the installation's; these are the ones this agent wrote into it.
-        skillsWritten: (await readSkillLibrary(db)).skills.filter(
-          (skill) => skill.authorProfileId === profile.id,
+        // Count routines maintained by this agent.
+        skillsWritten: (await readSkillLibrary(db, profile.id)).skills.filter(
+          (skill) => skill.authorProfileId === profile.id && !skill.sharedFrom,
         ).length,
         memories: kept?.total ?? 0,
       },

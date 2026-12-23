@@ -1,5 +1,6 @@
 /** The glass kit: the pieces the app is drawn with, and the web as it moves to them. */
 export { Action, type ActionTone } from './action';
+export { Breadcrumbs } from './breadcrumbs';
 export { CheckBox } from './checkbox';
 export { ColorField } from './color-field';
 export { type Command, CommandPalette, type PaletteLabels } from './command-palette';
@@ -13,6 +14,7 @@ export {
   MenuChoices,
   MenuDivider,
   MenuEntry,
+  MenuGroup,
   MenuSubmenu,
   MenuSwitch,
   menuPopup,

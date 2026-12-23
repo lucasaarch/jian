@@ -17,10 +17,10 @@ export const queries = {
     queryOptions({ queryKey: keys.providerAccounts, queryFn: () => panelApi().providerAccounts() }),
   /**
    * A provider that is down answers with an empty, stale list instead of failing, so one
-   * unreachable vendor cannot blank the panel. The gateway caches the answer too; this is only
-   * read again when the owner refreshes or changes something.
+   * unreachable vendor cannot blank the panel. Recheck the account catalog on focus after five minutes so
+   * long-lived desktop sessions can discover newly available models without polling.
    */
-  providerModels: (providerId: string) =>
+  providerModels: (providerId: string, codex = false) =>
     queryOptions({
       queryKey: keys.providerModels(providerId),
       queryFn: () =>
@@ -35,7 +35,8 @@ export const queries = {
               reason: error instanceof Error ? error.message : 'The list is unavailable.',
             }),
           ),
-      staleTime: Number.POSITIVE_INFINITY,
+      staleTime: codex ? 5 * 60_000 : Number.POSITIVE_INFINITY,
+      refetchOnWindowFocus: codex,
     }),
   groups: () => queryOptions({ queryKey: keys.groups, queryFn: () => panelApi().groups() }),
   /** The installation's X app and the accounts connected through it. */

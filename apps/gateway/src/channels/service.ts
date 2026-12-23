@@ -4,7 +4,6 @@ import {
   channelPatchSchema,
   type channelSchema,
   contactPatchSchema,
-  DEFAULT_CHANNEL_MESSAGES,
   type deliverySchema,
   type Group,
   type GroupTurn,
@@ -101,7 +100,6 @@ import {
   markPictureSynced,
   setAllowAllContacts,
   setChannelEnabled,
-  setChannelMessages,
   setContactAvatar,
   updateDelivery,
 } from './repository.js';
@@ -517,13 +515,6 @@ export class Channels {
           await this.discardInbox(tx, id);
           await this.cancelAutomationRuns(tx, profileId, id);
         }
-      } else if ('messages' in data) {
-        // Elsewhere approvals and questions are answered in the panel, never in the conversation.
-        if (!isChatChannel(channel.type)) {
-          throw new GatewayError(400, 'Approval and question wording is for WhatsApp and Telegram');
-        }
-        await setChannelMessages(tx, id, data.messages);
-        updated = assertFound(await findChannel(tx, id), 'Channel');
       } else {
         await setAllowAllContacts(tx, id, data.allowAllContacts);
         updated = { ...channel, ...data };
@@ -1611,6 +1602,8 @@ export class Channels {
       current.revokedAt ||
       !person.aiEnabled ||
       person.status !== 'approved' ||
+      // A decision may have been interpreted before this transaction acquired the profile lock.
+      (contact.isOwner && (!person.isOwner || person.sessionId !== contact.sessionId)) ||
       current.automationPausedAt !== channel.automationPausedAt ||
       person.aiPausedAt !== contact.aiPausedAt
     )
@@ -1630,7 +1623,7 @@ export class Channels {
     channelMessage?: IncomingMessage['channelMessage'],
   ) {
     const sessionId = assertFound(contact.sessionId ?? null, 'Session');
-    const reading = await this.readReply(channel, contact, sessionId, text, author);
+    const reading = await this.readReply(channel, contact, sessionId, text);
 
     const run = await this.services.runs
       .submit(
@@ -1645,8 +1638,6 @@ export class Channels {
         },
         {
           activity: 'channel',
-          // A question is the owner's: only a chat the owner let decide for them answers it.
-          mayAnswer: contact.canApprove,
           ...(channelMessage ? { channelMessage } : {}),
           ...(group ? { group } : {}),
           ...(author ? { author } : {}),
@@ -1689,52 +1680,34 @@ export class Channels {
     return run;
   }
 
-  /**
-   * What a message means to the run waiting in its conversation, read before the submission
-   * lock because Jev may be asked. An approval is decided only by a conversation the owner let
-   * approve — on a group, the room's flag covers whoever writes there — and anyone else's
-   * message is ordinary, leaving it pending. The same right answers the owner's question, and a
-   * reply to it may name a choice.
-   */
+  /** Interpret the reply before taking the lock, then check ownership again in assertAutomation. */
   private async readReply(
     channel: ChannelRecord,
     contact: ContactRecord,
     sessionId: string,
-    text: string,
-    author?: { id: string; name?: string },
+    said: string,
   ): Promise<{
     approval?: { id: string; decision: 'approve' | 'reject'; note?: string };
+    ownerQuestionId?: string;
     answer?: string;
   }> {
+    if (!isChatChannel(channel.type) || !contact.isOwner || contact.scope !== 'direct') return {};
     const waiting = await findWaitingSessionRun(
       this.services.store.db,
       channel.profileId,
       sessionId,
     );
-    // In a room the text carries its author's name; the reply itself is what follows it.
-    const said =
-      author?.name && text.startsWith(`${author.name}: `)
-        ? text.slice(author.name.length + 2)
-        : text;
     const judge = this.services.decisions?.judge;
-
-    // Only a chat decides for the owner; an email's sender is not that sure of being who it says.
-    if (!isChatChannel(channel.type)) return {};
-
     if (waiting?.approval && !waiting.approval.decision) {
-      if (!contact.canApprove) return {};
-      const read = await readApprovalReply(
-        judge,
-        channel.messages ?? DEFAULT_CHANNEL_MESSAGES,
-        waiting.approval,
-        said,
-      );
+      const read = await readApprovalReply(judge, waiting.approval, said);
       return { approval: { id: waiting.approval.id, ...read } };
     }
 
-    if (contact.canApprove && waiting?.question?.choices?.length) {
+    if (waiting?.question) {
+      const ownerQuestionId = waiting.question.id;
+      if (!waiting.question.choices?.length) return { ownerQuestionId };
       const answer = await readQuestionReply(judge, waiting.question, said);
-      return answer === said ? {} : { answer };
+      return { ownerQuestionId, answer };
     }
 
     return {};
@@ -1952,6 +1925,7 @@ export class Channels {
       // What the room received from the agent itself, not a failure notice the gateway wrote.
       let spoken = Boolean(delivery.notice) && !delivery.reaction;
       let poll: { question: string; options: string[] } | undefined;
+      let ownerSession: string | undefined;
 
       if (delivery.runId) {
         const run = await this.services.runs.run(delivery.profileId, delivery.runId);
@@ -1970,28 +1944,26 @@ export class Channels {
 
         if (run.status === 'waiting') {
           // Flush earlier commentary, then send the question or the approval once and close
-          // this delivery, in the channel's own wording. The resume run gets its own delivery
+          // this delivery. The resume run gets its own delivery
           // after the reply.
           await saySoFar(commentary);
-          const wording =
-            (await findChannel(this.services.store.db, delivery.channelId))?.messages ??
-            DEFAULT_CHANNEL_MESSAGES;
-          const chat = Boolean(currentChannel && isChatChannel(currentChannel.type));
+          const ownerChat =
+            currentChannel &&
+            isChatChannel(currentChannel.type) &&
+            (await this.chatAnswers(delivery.profileId, run.sessionId));
 
+          if (ownerChat && (run.approval || run.question)) ownerSession = run.sessionId;
           if (run.approval) {
             // Outside a chat the owner decides in the panel, and the conversation hears only
             // what the agent said before asking.
-            if (chat) {
-              const asked = approvalMessage(wording, run.approval);
+            if (ownerChat) {
+              const asked = approvalMessage(run.approval);
               text = asked.text;
               poll = { question: asked.text, options: asked.options };
             }
           } else if (run.question) {
-            // The question is the owner's. A chat they let decide for them is asked it; anyone
-            // else would be answering in their place, so it stays in the panel, and this
-            // delivery closes with only what the agent said before asking.
-            if (chat && (await this.chatAnswers(delivery.profileId, run.sessionId))) {
-              text = questionMessage(wording, run.question);
+            if (ownerChat) {
+              text = questionMessage(run.question);
               if (run.question.choices?.length) {
                 poll = { question: text, options: run.question.choices };
               }
@@ -2052,7 +2024,7 @@ export class Channels {
       const outcome =
         !outbound && !delivery.mediaId && !delivery.reaction
           ? { status: 'sent' as const, remoteMessageIds: [] as string[] }
-          : await this.deliver(delivery, outbound ?? '', poll);
+          : await this.deliver(delivery, outbound ?? '', poll, ownerSession);
 
       await this.services.store.transaction(delivery.profileId, async (tx) => {
         const current = assertFound(await findDelivery(tx, delivery.id), 'Delivery');
@@ -2283,7 +2255,7 @@ export class Channels {
   /** Whether the chat of a conversation may answer the owner's questions: see `readReply`. */
   private async chatAnswers(profileId: string, sessionId: string) {
     const contact = await findContactBySession(this.services.store.db, profileId, sessionId);
-    return Boolean(contact?.canApprove);
+    return Boolean(contact?.isOwner);
   }
 
   /** Also checked between chunks: pausing never replays an old reply after a resume. */
@@ -2308,6 +2280,7 @@ export class Channels {
     delivery: DeliveryRecord,
     text: string,
     poll?: { question: string; options: string[] },
+    ownerSession?: string,
   ): Promise<DeliveryOutcome> {
     let attemptedSend = false;
 
@@ -2412,6 +2385,9 @@ export class Channels {
             remoteMessageIds,
             error: paused,
           };
+        // Ownership can change between bubbles, while the typing delay is in progress.
+        if (ownerSession && !(await this.chatAnswers(delivery.profileId, ownerSession)))
+          return { status: 'failed', remoteMessageIds, error: 'Owner changed before delivery' };
         const outcome = await adapter.send(
           {
             chatId: delivery.chatId,

@@ -80,7 +80,7 @@ export type Services = {
   gatewayVault: GatewayVault;
   sshKeys: SshKeys;
   mcp: McpServers;
-  skillLibrary: SkillLibrary;
+  skillLibrary: (profileId: string) => SkillLibrary;
   remote: Remote;
   push: PushNotifications;
   mobilePush: MobilePush;
@@ -275,7 +275,7 @@ export function buildServices({
     gatewayVault,
     sshKeys,
     mcp: new McpServers(store, gatewayVault, clock),
-    skillLibrary: new SkillLibrary(store, clock),
+    skillLibrary: (profileId: string) => new SkillLibrary(store, profileId, clock),
     remote,
     push,
     // A link is only worth making where its reader can reach it: a server, over https. The

@@ -244,10 +244,17 @@
   .chat-line {
     @apply mb-5 flex w-full flex-col;
   }
-  .history-row:has(> .chat-line.mine:not(.member):not(:has(.message-foot:not(:empty))):last-child)
-    + .history-row
-    > .chat-line.mine:not(.member):first-child {
-    margin-top: -0.5rem;
+  .learning-turn {
+    @apply pb-4;
+  }
+  /* The answer actions already reserve a line before the next review. */
+  .history-row:has(+ .learning-turn) > .chat-line.theirs:last-child:has(.message-tools) {
+    @apply mb-1;
+  }
+  /* Only the last bubble in a run needs room for its receipt. */
+  .history-row:has(+ .history-row > [data-sent-message]:first-child)
+    > [data-sent-message]:last-child {
+    @apply mb-1.5;
   }
   /* Work alone on its line belongs to the turn around it: close to what the agent said before
      it, and as close to what it says next as the first stretch sits inside its message. Before

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
+import { contacts } from '../src/storage/schema.js';
 import { testServices } from './helpers/services.js';
 
 const model = { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' } as const;
@@ -22,8 +23,7 @@ it('makes every conversation that existed before it ask first', async () => {
   await db.execute(sql`ALTER TABLE sessions DROP COLUMN protection`);
   await db.execute(sql`ALTER TABLE runs DROP COLUMN approval`);
   await db.execute(sql`ALTER TABLE runs DROP COLUMN action`);
-  await db.execute(sql`ALTER TABLE contacts DROP COLUMN can_approve`);
-  await db.execute(sql`ALTER TABLE channels DROP COLUMN messages`);
+  await db.execute(sql`ALTER TABLE contacts DROP COLUMN is_owner`);
   const migration = await readFile(
     new URL('../migrations/0075_protection-and-approvals.sql', import.meta.url),
     'utf8',
@@ -32,6 +32,33 @@ it('makes every conversation that existed before it ask first', async () => {
     await db.execute(sql.raw(statement));
   }
 
+  // Earlier releases allowed both rooms and individuals to approve. Neither identifies the owner.
+  const channelId = crypto.randomUUID();
+  await db.execute(sql`INSERT INTO channels (id, profile_id, type, webhook_token_hash)
+    VALUES (${channelId}, ${profile.id}, 'telegram', ${crypto.randomUUID()})`);
+  for (const scope of ['group', 'direct']) {
+    await db.execute(sql`INSERT INTO contacts (id,profile_id,channel_id,scope,chat_id,actor_id,status,can_approve)
+      VALUES (${crypto.randomUUID()},${profile.id},${channelId},${scope},${scope},${scope},'approved',true)`);
+  }
+  const identity = await readFile(
+    new URL('../migrations/0125_contact-owner.sql', import.meta.url),
+    'utf8',
+  );
+  for (const statement of identity.split('--> statement-breakpoint'))
+    await db.execute(sql.raw(statement));
+  await db.execute(
+    sql.raw(
+      await readFile(
+        new URL('../migrations/0126_remove-channel-templates.sql', import.meta.url),
+        'utf8',
+      ),
+    ),
+  );
+  const migrated = await db
+    .select({ isOwner: contacts.isOwner, status: contacts.status })
+    .from(contacts)
+    .where(eq(contacts.profileId, profile.id));
+  expect(migrated).toEqual(Array(2).fill({ isOwner: false, status: 'approved' }));
   expect((await services.sessions.session(profile.id, session.id)).protection).toBe('ask');
   await expect(
     db.execute(sql`UPDATE sessions SET protection = 'none' WHERE id = ${session.id}`),

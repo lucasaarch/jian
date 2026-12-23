@@ -361,7 +361,8 @@ it('makes Ponytail available for code review before tools load, unless the owner
       // Room for the coding tools and instructions together: no compaction between the calls.
       contextPolicy: { inputTokens: 64000 },
     });
-    if (disabled) await services.skillLibrary.setEnabled('ponytail', { enabled: false });
+    if (disabled)
+      await services.skillLibrary(profile.id).setEnabled('ponytail', { enabled: false });
     const session = await services.sessions.createSession(profile.id, { title: 'Code' });
     const run = await services.runs.submit(profile.id, session.id, {
       text: 'Review this code',
@@ -541,9 +542,10 @@ it('keeps Caveman opt-in and scoped to the owner, the conversation and the skill
   expect(await promptFor('stop caveman')).not.toContain('Caveman — concise replies');
   expect(await promptFor('/caveman')).toContain('Caveman mode: full');
 
-  // Switched off, it is off for every agent, whatever a conversation asked for.
-  await services.skillLibrary.setEnabled('caveman', { enabled: false });
-  const disabled = await services.profiles.createProfile({ ...input, name: 'No Caveman' });
+  // The same built-in stays available to another agent.
+  await services.skillLibrary(profile.id).setEnabled('caveman', { enabled: false });
+  expect(await promptFor('/caveman ultra')).not.toContain('Caveman — concise replies');
+  const disabled = await services.profiles.createProfile({ ...input, name: 'Other' });
   const disabledSession = await services.sessions.createSession(disabled.id, { title: 'Disabled' });
   const run = await services.runs.submit(
     disabled.id,
@@ -560,7 +562,7 @@ it('keeps Caveman opt-in and scoped to the owner, the conversation and the skill
       },
     }),
   ).execute(disabled.id, run.id);
-  expect(disabledPrompt).not.toContain('Caveman — concise replies');
+  expect(disabledPrompt).toContain('Caveman — concise replies');
 });
 
 it('hides disabled generation tools but keeps the other media tools available', async () => {
@@ -1730,7 +1732,7 @@ it('writes its own skill through the loop without accepting new capability grant
   const updated = await services.profiles.profile(profile.id);
 
   // The skill joins the shared library under its author; the agent's own profile is untouched.
-  expect(await services.skillLibrary.list()).toMatchObject([
+  expect(await services.skillLibrary(profile.id).list()).toMatchObject([
     { name: 'release', writtenBy: 'agent', authorProfileId: profile.id },
   ]);
   expect(updated.version).toBe(1);

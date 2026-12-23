@@ -1,6 +1,5 @@
 import type {
   AgentCallOrigin,
-  ChannelMessages,
   ContextPolicy,
   GroupTurn,
   Identity,
@@ -262,26 +261,37 @@ export const mcpServers = pgTable('mcp_servers', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-/**
- * The installation's skill library, offered to every agent. `writtenBy` and `origin` say who a
- * skill came from: an agent, an import, or with neither the owner. `authorProfileId` is the agent
- * that wrote it, the only one whose tools may change it; it is cleared when that agent is deleted
- * and the skill stays. Which are switched off is the `disabledSkills` setting, shared with the
- * built-in ones. `version` counts the changes to what a skill says, from 1.
- */
-export const skills = pgTable('skills', {
-  name: text('name').primaryKey(),
-  description: text('description').notNull(),
-  instructions: text('instructions').notNull(),
-  version: integer('version').notNull().default(1),
-  origin: jsonb('origin').$type<SkillOrigin>(),
-  writtenBy: text('written_by').$type<'agent'>(),
-  authorProfileId: uuid('author_profile_id').references(() => profiles.id, {
-    onDelete: 'set null',
-  }),
-  createdAt,
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+type SharedFrom = NonNullable<import('@jian/contracts').LibrarySkill['sharedFrom']>;
+
+export const profileSkillSettings = pgTable('profile_skill_settings', {
+  profileId: uuid('profile_id')
+    .primaryKey()
+    .references(() => profiles.id, { onDelete: 'cascade' }),
+  disabled: jsonb('disabled').$type<string[]>().notNull(),
 });
+
+export const skills = pgTable(
+  'skills',
+  {
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    archived: boolean('archived').notNull().default(false),
+    sharedFrom: jsonb('shared_from').$type<SharedFrom>(),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    instructions: text('instructions').notNull(),
+    version: integer('version').notNull().default(1),
+    origin: jsonb('origin').$type<SkillOrigin>(),
+    writtenBy: text('written_by').$type<'agent'>(),
+    authorProfileId: uuid('author_profile_id').references(() => profiles.id, {
+      onDelete: 'set null',
+    }),
+    createdAt,
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.profileId, table.name] })],
+);
 
 /**
  * Per-agent MCP secrets still waiting to become the installation's. Migration 0071 records one
@@ -557,9 +567,7 @@ export const artifactFolders = pgTable(
   'artifact_folders',
   {
     id: uuid('id').primaryKey(),
-    profileId: uuid('profile_id')
-      .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+    profileId: uuid('profile_id').references(() => profiles.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
     createdAt,
   },
@@ -574,9 +582,8 @@ export const sessionArtifacts = pgTable(
   'session_artifacts',
   {
     id: uuid('id').primaryKey(),
-    profileId: uuid('profile_id')
-      .notNull()
-      .references(() => profiles.id, { onDelete: 'cascade' }),
+    profileId: uuid('profile_id').references(() => profiles.id, { onDelete: 'set null' }),
+    authorName: text('author_name'),
     // The conversation it was made in, which may be gone: an Artifact outlives it (migration
     // 0119), so no key holds it, and every route under that conversation still reaches it.
     sessionId: uuid('session_id').notNull(),
@@ -602,13 +609,30 @@ export const sessionArtifacts = pgTable(
     createdAt,
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('session_artifacts_session').on(table.sessionId, table.createdAt)],
+  (table) => [
+    index('session_artifacts_library').on(table.pinned, table.updatedAt, table.id),
+    index('session_artifacts_recent').on(table.updatedAt, table.id),
+    index('session_artifacts_session').on(table.sessionId, table.createdAt),
+  ],
 );
 
 /**
  * Every content an Artifact had, numbered from 1; an update adds one and changes none. A deck's
  * content is its slides in JSON (`deckContentSchema`), so a version is always the whole deck.
  */
+export const artifactAccess = pgTable(
+  'artifact_access',
+  {
+    sessionId: uuid('session_id')
+      .primaryKey()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    artifactId: uuid('artifact_id')
+      .notNull()
+      .references(() => sessionArtifacts.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index('artifact_access_target').on(t.artifactId)],
+);
+
 export const sessionArtifactVersions = pgTable(
   'session_artifact_versions',
   {
@@ -618,6 +642,7 @@ export const sessionArtifactVersions = pgTable(
     version: integer('version').notNull(),
     content: text('content').notNull(),
     // Who wrote it: the agent with its tools, or the owner editing it by hand in the panel.
+    agentId: uuid('agent_id'),
     author: text('author').$type<SessionArtifactAuthor>().notNull().default('agent'),
     // The owner's editing stretch that wrote it (migration 0111): while it is the latest version,
     // a save with the same key replaces its content instead of adding a version.
@@ -751,6 +776,7 @@ export const messages = pgTable(
 export const memories = pgTable(
   'memories',
   {
+    sharedFrom: jsonb('shared_from').$type<SharedFrom>(),
     title: text('title').notNull().default(''),
     kind: text('kind')
       .$type<NonNullable<import('@jian/contracts').Memory['kind']>>()
@@ -1148,8 +1174,6 @@ export const channels = pgTable(
     // The profile picture last put on the account, as `<address>:<hash>` or `<address>:none`.
     pictureSynced: text('picture_synced'),
     allowAllContacts: boolean('allow_all_contacts').notNull().default(false),
-    // How approvals and questions read on this channel; absent keeps the defaults.
-    messages: jsonb('messages').$type<Partial<ChannelMessages>>(),
     enabled: boolean('enabled').notNull().default(true),
     automationPausedAt: timestamp('automation_paused_at', { withTimezone: true }),
     webhookTokenHash: text('webhook_token_hash').notNull(),
@@ -1268,7 +1292,7 @@ export const contacts = pgTable(
     status: contactStatus('status').notNull(),
     aiEnabled: boolean('ai_enabled').notNull().default(true),
     aiPausedAt: timestamp('ai_paused_at', { withTimezone: true }),
-    canApprove: boolean('can_approve').notNull().default(false),
+    isOwner: boolean('is_owner').notNull().default(false),
     sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'set null' }),
     // The first message, kept until approval releases it exactly once.
     heldMessage: jsonb('held_message'),
@@ -1285,6 +1309,11 @@ export const contacts = pgTable(
   },
   (table) => [
     uniqueIndex('contacts_identity').on(table.channelId, table.chatId, table.actorId),
+    uniqueIndex('contacts_one_owner').on(table.profileId).where(sql`${table.isOwner}`),
+    check(
+      'contacts_owner_direct',
+      sql`NOT ${table.isOwner} OR (${table.scope} = 'direct' AND ${table.status} = 'approved')`,
+    ),
     index('contacts_pending').on(table.profileId, table.status),
   ],
 );

@@ -42,10 +42,10 @@ task.
 ## What an agent is
 
 An installation holds several **profiles**, each an agent with its own identity, memories,
-conversations and channels. You are one of them. One profile cannot read another's memories or
-conversations, and they exchange only the messages they choose to send each other. What the
+skills, conversations and channels. Agents can ask each other for independent copies of
+specific skills or memories. They cannot browse another agent's library or history. What the
 installation holds is shared by every agent: provider credentials, the models for each capability,
-the MCP servers, the GitHub and X integrations, the skill library, SSH keys, connected machines
+the MCP servers, the GitHub and X integrations, SSH keys, connected machines
 and the files on the gateway's machine, which all agents work on together. Integration credentials
 are kept in an encrypted vault no agent can read.
 

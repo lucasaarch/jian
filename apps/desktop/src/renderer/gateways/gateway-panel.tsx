@@ -12,6 +12,7 @@ import {
   SubscriptionMeter,
   type ThisMachine,
   useGatewayOnline,
+  WorkspaceRail,
 } from '@jian/ui';
 import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -59,6 +60,8 @@ export function GatewayPanel({
         connection: connectionFor(item),
         available: item.status === 'online' || (item.status === 'connecting' && Boolean(item.url)),
         status: STATUS_SAID[item.status],
+        state: item.status,
+        local: item.local,
       })),
     [gateways],
   );
@@ -100,10 +103,18 @@ export function GatewayPanel({
       <Unreachable gateway={gateway} retry={() => memory.go('/')} />
     ) : null;
 
-  if (unavailable) {
+  const directory = {
+    gateways: threadGateways,
+    active: gateway.id,
+    open: (gatewayId: string, path: string) => openThread({ gatewayId, page: 'global', path }),
+  };
+  if (unavailable && !/^\/(artifacts|plugins)(\/|$)/.test(navigation.pathname)) {
     return (
       <>
         <div className="flex min-h-0 flex-1">
+          <NavigationProvider navigation={navigation}>
+            <WorkspaceRail />
+          </NavigationProvider>
           <aside
             aria-label="Gateway chats"
             data-chat-sidebar
@@ -123,7 +134,7 @@ export function GatewayPanel({
     // chats: it opens at once, and still reads while the gateway cannot be reached.
     <QueryProvider keep={{ key: gateway.id, release: desktop().version }}>
       <NavigationProvider navigation={navigation}>
-        <ChatsApp thisMachine={thisMachine} threadTree={threadTree} />
+        <ChatsApp directory={directory} thisMachine={thisMachine} threadTree={threadTree} />
         {slots.start && createPortal(<AgentsWorking />, slots.start)}
         {slots.end && createPortal(<SubscriptionMeter />, slots.end)}
         <AppSettings

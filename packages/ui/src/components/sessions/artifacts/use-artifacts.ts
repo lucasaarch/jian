@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { index } from '../../../app/library/directory';
 import type { GatewayApi, ProfileArtifact, SessionArtifact } from '../../../lib/api';
 import { subscribe } from '../../../lib/events';
 import { keys } from '../../../lib/query/keys';
@@ -32,6 +33,13 @@ export type ArtifactsPage = { items: ProfileArtifact[]; nextCursor: string | nul
  * (app/artifacts), which keeps what it knows of the conversation.
  */
 export function artifactChanged(client: QueryClient, profileId: string, next: SessionArtifact) {
+  if (profileId.startsWith('library:')) {
+    const gateway = profileId.slice(8);
+    client.setQueryData<ProfileArtifact>(['library', gateway, next.id], (old) =>
+      old ? { ...old, ...next } : old,
+    );
+    void index.invalidateQueries({ queryKey: [gateway, 'artifacts'] });
+  }
   client.setQueryData<SessionArtifact[]>(keys.sessionArtifacts(profileId, next.sessionId), (all) =>
     all?.map((item) => (item.id === next.id ? next : item)),
   );
@@ -54,6 +62,11 @@ export function artifactChanged(client: QueryClient, profileId: string, next: Se
  * what was saved a moment ago is already in it.
  */
 export function latestKnown(client: QueryClient, profileId: string, artifact: SessionArtifact) {
+  if (profileId.startsWith('library:'))
+    return (
+      client.getQueryData<ProfileArtifact>(['library', profileId.slice(8), artifact.id])?.version ??
+      artifact.version
+    );
   const listed = client
     .getQueryData<SessionArtifact[]>(keys.sessionArtifacts(profileId, artifact.sessionId))
     ?.find((item) => item.id === artifact.id);

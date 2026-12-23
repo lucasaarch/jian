@@ -1,7 +1,11 @@
 import { randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { InlineMedia, ReactionDelivery } from '@jian/contracts';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
+import { AgentRuntime } from '../src/agent/runtime.js';
 import { createApp } from '../src/app.js';
 import type { IncomingMessage } from '../src/channels/channel.js';
 import { ChannelRegistry } from '../src/channels/registry.js';
@@ -17,6 +21,7 @@ import { Media } from '../src/media/service.js';
 import { SecretBox } from '../src/security/crypto.js';
 import { cavemanMode } from '../src/sessions/repository.js';
 import { channelInbox } from '../src/storage/schema.js';
+import { writer } from './helpers/approval-model.js';
 import { authRow, connectionRow, pendingInbox } from './helpers/rows.js';
 import { testServices } from './helpers/services.js';
 
@@ -37,6 +42,7 @@ async function setup(send?: (chatId: string, text: string) => Promise<string>) {
   const services = await testServices();
   const store = services.store;
   const box = new SecretBox({ activeKeyId: 'v1', keys: { v1: randomBytes(32) } });
+  const directory = new Map<string, string>();
   const devices: Array<{ callbacks: DeviceCallbacks; store: DeviceSessionStore }> = [];
   const sent: Array<{ chatId: string; text: string; media?: InlineMedia }> = [];
   const reactions: Array<{ chatId: string; reaction: ReactionDelivery }> = [];
@@ -45,6 +51,7 @@ async function setup(send?: (chatId: string, text: string) => Promise<string>) {
     devices.push({ callbacks, store: sessionStore });
 
     return {
+      names: { get: (id) => directory.get(id), changed: directory },
       start: async () => {},
       react: async (chatId, reaction) => {
         reactions.push({ chatId, reaction });
@@ -77,6 +84,7 @@ async function setup(send?: (chatId: string, text: string) => Promise<string>) {
     services,
     store,
     devices,
+    directory,
     sent,
     reactions,
     whatsapp,
@@ -101,6 +109,118 @@ async function setup(send?: (chatId: string, text: string) => Promise<string>) {
 }
 
 describe('WhatsApp linked device', () => {
+  it('accepts an authenticated Owner assignment and runs the action once after the WhatsApp reply', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'jian-chat-owner-')));
+    vi.stubEnv('JIAN_WORKSPACES', root);
+    const f = await setup();
+    const id = f.profile.id;
+    try {
+      await f.whatsapp.connect(id, f.binding.id);
+      await f.whatsapp.tick(f.receive);
+      const device = f.devices[0]?.callbacks;
+      if (!device) throw new Error('Missing device');
+      await device.ready('5511888888888@c.us');
+      await device.message({ ...message, text: 'Write the notes' });
+      await f.whatsapp.tick(f.receive);
+      const [pending] = await f.channels.contacts(id);
+      if (!pending) throw new Error('Missing contact');
+      const url = `/v1/profiles/${id}/contacts/${pending.id}`;
+      const mark = (headers: Record<string, string>) =>
+        f.app.inject({ method: 'PATCH', url, headers, payload: { isOwner: true } });
+      expect((await mark({})).statusCode).toBe(401);
+      expect((await mark(admin)).statusCode).toBe(400);
+      await f.approve();
+      expect((await mark(admin)).json()).toMatchObject({ id: pending.id, isOwner: true });
+      const [run] = await f.services.runs.activities(id);
+      if (!run) throw new Error('Missing run');
+      const file = join(root, id, 'notes.txt');
+      const runtime = new AgentRuntime(f.services, () => writer(file, []));
+      await runtime.execute(id, run.id);
+      await f.channels.dispatch();
+      expect(f.sent.map((s) => s.text).join(' ')).toContain('Write the file');
+      expect(existsSync(file)).toBe(false);
+      for (let i = 0; i < 2; i++) {
+        await device.message({ ...message, requestKey: 'same-answer', text: 'yes' });
+        await f.whatsapp.tick(f.receive);
+      }
+      const resumes = (await f.services.runs.activities(id)).filter(
+        (r) => r.continuationOf === run.id,
+      );
+      expect(resumes).toHaveLength(1);
+      if (!resumes[0]) throw new Error('Missing continuation');
+      await runtime.execute(id, resumes[0].id);
+      expect(readFileSync(file, 'utf8')).toBe('hello');
+      await f.channels.dispatch();
+      expect(f.sent.at(-1)).toMatchObject({ chatId: actorId, text: 'Done.' });
+    } finally {
+      await f.whatsapp.stop();
+      await f.app.close();
+      vi.unstubAllEnvs();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('fills missing WhatsApp names on pending and existing chats without replacing owner edits', async () => {
+    const f = await setup();
+    try {
+      const id = f.profile.id;
+      await f.whatsapp.connect(id, f.binding.id);
+      await f.whatsapp.tick(f.receive);
+      const callbacks = f.devices[0]?.callbacks;
+      if (!callbacks) throw new Error('Device missing');
+      await callbacks.ready('5511888888888@c.us');
+      const send = async (requestKey: string, displayName?: string) => {
+        await callbacks.message({
+          ...message,
+          requestKey,
+          ...(displayName ? { displayName } : {}),
+        });
+        await f.whatsapp.tick(f.receive);
+      };
+      await send('unknown');
+      await send('named', 'Robin West');
+      const [pending] = await f.channels.contacts(id);
+      if (!pending) throw new Error('Contact missing');
+      expect(pending).toMatchObject({
+        displayName: 'Robin West',
+        status: 'pending',
+        message: 'Hello\n\nHello',
+      });
+      await f.approve();
+      await f.channels.updateContact(id, pending.id, { displayName: 'Robin at Harbor' });
+      await send('new-profile', 'Robin W.');
+      f.directory.set(actorId, 'Other name');
+      const other = '5511000000001@c.us';
+      await f.channels.update(id, f.binding.id, { allowAllContacts: true });
+      await callbacks.message({
+        ...message,
+        requestKey: 'existing',
+        actorId: other,
+        chatId: other,
+      });
+      await f.whatsapp.tick(f.receive);
+      f.directory.set(other, 'Avery North');
+      f.directory.set('5511000000022@c.us', 'Not a chat');
+      await f.whatsapp.tick(f.receive);
+      const contacts = await f.channels.contacts(id);
+      expect(contacts).toHaveLength(2);
+      for (const [sender, name] of [
+        [actorId, 'Robin at Harbor'],
+        [other, 'Avery North'],
+      ]) {
+        const contact = contacts.find((c) => c.actorId === sender);
+        expect(contact?.displayName).toBe(name);
+        if (!contact?.sessionId) throw new Error('Missing conversation');
+        expect((await f.services.sessions.session(id, contact.sessionId)).title).toBe(
+          `WhatsApp · ${name}`,
+        );
+      }
+    } finally {
+      await f.whatsapp.stop();
+      await f.app.close();
+    }
+  });
+
   it('keeps the linked device and auth while discarding inbox work before and during a pause', async () => {
     const f = await setup();
     try {
@@ -243,6 +363,7 @@ describe('WhatsApp linked device', () => {
       await f.channels.blockContact(f.profile.id, blocked.id);
       await f.channels.update(f.profile.id, f.binding.id, { allowAllContacts: true });
 
+      f.directory.set(actorId, 'Blocked name');
       await callbacks.message({ ...message, requestKey: 'blocked-again' });
       const newcomer = '5511000000000@c.us';
       const incoming = {
@@ -263,6 +384,7 @@ describe('WhatsApp linked device', () => {
       await f.whatsapp.tick(f.receive);
       const contacts = await f.channels.contacts(f.profile.id);
       expect(contacts.find((c) => c.id === blocked.id)?.status).toBe('blocked');
+      expect(contacts.find((c) => c.id === blocked.id)?.displayName).toBeUndefined();
       expect(contacts.find((c) => c.scope === 'group')).toMatchObject({ status: 'pending' });
       expect(contacts.find((c) => c.scope === 'group')?.sessionId).toBeUndefined();
       const approved = contacts.find((c) => c.actorId === newcomer);
@@ -339,6 +461,48 @@ describe('WhatsApp linked device', () => {
       await expect(
         f.whatsapp.status(randomBytes(16).toString('hex'), f.binding.id),
       ).rejects.toThrow('Channel not found');
+    } finally {
+      await f.whatsapp.stop();
+      await f.app.close();
+    }
+  });
+
+  it('keeps the Owner and conversation when pairing WhatsApp again', async () => {
+    const f = await setup();
+    const id = f.profile.id;
+    const pair = async (requestKey: string) => {
+      await f.whatsapp.connect(id, f.binding.id);
+      await f.whatsapp.tick(f.receive);
+      const device = f.devices.at(-1)?.callbacks;
+      if (!device) throw new Error('Missing device');
+      await device.ready('5511888888888@c.us');
+      await device.message({ ...message, requestKey, text: requestKey });
+      await f.whatsapp.tick(f.receive);
+    };
+    try {
+      await pair('before');
+      const contact = await f.approve();
+      if (!contact.sessionId) throw new Error('Missing session');
+      await f.channels.updateContact(id, contact.id, { isOwner: true });
+      const response = await f.app.inject({
+        method: 'POST',
+        url: `${f.base}/disconnect`,
+        headers: admin,
+      });
+      expect(response.json()).toMatchObject({ status: 'disconnected' });
+      await pair('after');
+      expect(await f.channels.contacts(id)).toMatchObject([
+        {
+          id: contact.id,
+          sessionId: contact.sessionId,
+          isOwner: true,
+          status: 'approved',
+        },
+      ]);
+      const history = await f.services.sessions.messages(id, contact.sessionId);
+      expect(history.map((row) => row.content)).toEqual(
+        expect.arrayContaining(['before', 'after']),
+      );
     } finally {
       await f.whatsapp.stop();
       await f.app.close();

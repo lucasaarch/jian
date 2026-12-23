@@ -4,6 +4,7 @@ import {
   mcpAppOf,
   mcpDraftCheckSchema,
   mcpRenameSchema,
+  mcpSchema,
   mcpServerListInputSchema,
 } from '@jian/contracts';
 import {
@@ -94,6 +95,64 @@ export class McpServers {
     return (await this.list()).filter(inCatalog);
   }
 
+  async active(): Promise<McpServer[]> {
+    return (await this.list()).filter((s) => inCatalog(s) || s.customEnabled === true);
+  }
+
+  async customIndex() {
+    return (await this.list())
+      .filter((s) => !inCatalog(s))
+      .map((s) => ({ name: s.name, enabled: s.customEnabled === true }));
+  }
+
+  async custom(name: string) {
+    const server = await this.server(name);
+    if (inCatalog(server)) throw new GatewayError(404, 'Custom connector not found');
+    return server;
+  }
+
+  async addCustom(input: unknown) {
+    const server = mcpSchema.parse(input);
+    if (inCatalog(server)) throw new GatewayError(400, 'Connect this app from the catalog.');
+    return this.store.transaction(GATEWAY_SCOPE, async (tx) => {
+      const previous = await this.list(tx);
+      if (previous.some((s) => s.name === server.name))
+        throw new GatewayError(409, 'This connector name is in use.');
+      const stored = await this.write(
+        tx,
+        [...previous, { ...server, customEnabled: true }],
+        previous,
+      );
+      return stored.at(-1);
+    });
+  }
+
+  async modifyCustom(
+    name: string,
+    patch: { enabled?: boolean | undefined; disabledTools?: string[] | undefined } | null,
+  ) {
+    return this.store.transaction(GATEWAY_SCOPE, async (tx) => {
+      const previous = await this.list(tx);
+      const found = previous.find((s) => s.name === name && !inCatalog(s));
+      if (!found) throw new GatewayError(404, 'Custom connector not found');
+      const next = previous.flatMap((s) =>
+        s !== found
+          ? [s]
+          : patch
+            ? [
+                {
+                  ...s,
+                  customEnabled: patch.enabled ?? s.customEnabled,
+                  disabledTools: patch.disabledTools ?? s.disabledTools,
+                },
+              ]
+            : [],
+      );
+      const stored = await this.write(tx, next, previous);
+      return stored.find((s) => s.name === name);
+    });
+  }
+
   async server(name: string): Promise<McpServer> {
     const server = (await this.list()).find((item) => item.name === name);
 
@@ -120,30 +179,40 @@ export class McpServers {
       if (retired.some((server) => servers.some((next) => next.name === server.name))) {
         throw new GatewayError(409, 'The connector name belongs to a saved connection');
       }
-      const { stored, values, oauthSecrets } = stripMcpValues(servers);
-
-      for (const { server, kind, name, value } of values) {
-        await this.vault.put(mcpValueSecret(server, kind, name), value, tx);
-      }
-
-      for (const { server, value } of oauthSecrets) {
-        await this.vault.put(mcpOauthClientSecretKey(server), value, tx);
-      }
-
-      for (const server of stored) {
-        await this.discardStaleValues(server, previous, tx);
-      }
-
-      for (const stale of previous) {
-        if (!retired.includes(stale) && !stored.some((server) => server.name === stale.name)) {
-          await this.discardValues(stale, tx);
-        }
-      }
-
-      await replaceMcpServers(tx, [...stored, ...retired], new Date(this.clock()));
-
-      return stored;
+      return this.write(tx, servers, previous, retired);
     });
+  }
+
+  private async write(
+    tx: Queryable,
+    servers: McpServer[],
+    previous: McpServer[],
+    retired: McpServer[] = [],
+  ) {
+    mcpServerListInputSchema.parse({ servers });
+    const { stored, values, oauthSecrets } = stripMcpValues(servers);
+
+    for (const { server, kind, name, value } of values) {
+      await this.vault.put(mcpValueSecret(server, kind, name), value, tx);
+    }
+
+    for (const { server, value } of oauthSecrets) {
+      await this.vault.put(mcpOauthClientSecretKey(server), value, tx);
+    }
+
+    for (const server of stored) {
+      await this.discardStaleValues(server, previous, tx);
+    }
+
+    for (const stale of previous) {
+      if (!retired.includes(stale) && !stored.some((server) => server.name === stale.name)) {
+        await this.discardValues(stale, tx);
+      }
+    }
+
+    await replaceMcpServers(tx, [...stored, ...retired], new Date(this.clock()));
+
+    return stored;
   }
 
   /**

@@ -9,10 +9,10 @@ import {
   onArtifacts,
   onPlugins,
   onPulls,
-  onSchedules,
 } from '../lib/navigation';
 import { useAgents, useContacts, useProjects, useSessions } from '../lib/query/agent';
 import { useParams, usePathname, useRouter } from '../platform/navigation';
+import { AgentBreadcrumbs } from './agent-breadcrumbs';
 
 const button =
   'grid size-10 shrink-0 place-items-center rounded-full text-ink transition-colors active:bg-glass-press';
@@ -33,19 +33,13 @@ export function PhoneBar({ profileId }: { profileId: string }) {
   const items = agentItemsAt(pathname);
   const title = session
     ? conversationName(session, { projects, contacts, profiles })
-    : items === 'skills'
-      ? 'Skills'
-      : items === 'memories'
-        ? 'Memories'
-        : onSchedules(pathname)
-          ? 'Schedules'
-          : onPulls(pathname)
-            ? 'Pull requests'
-            : onArtifacts(pathname)
-              ? 'Artifacts'
-              : onPlugins(pathname)
-                ? 'Plugins'
-                : 'New chat';
+    : onPulls(pathname)
+      ? 'Pull requests'
+      : onArtifacts(pathname)
+        ? 'Artifacts'
+        : onPlugins(pathname)
+          ? 'Plugins'
+          : 'New chat';
 
   return (
     <header className="glass-bar flex shrink-0 items-center gap-1 border-b border-line px-1.5 pt-[env(safe-area-inset-top)]">
@@ -58,9 +52,13 @@ export function PhoneBar({ profileId }: { profileId: string }) {
         >
           <ChevronLeft size={22} />
         </button>
-        <span className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold">
-          {title}
-        </span>
+        {items ? (
+          <AgentBreadcrumbs page={items} />
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold">
+            {title}
+          </span>
+        )}
         <button
           type="button"
           className={button}

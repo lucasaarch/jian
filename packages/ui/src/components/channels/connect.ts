@@ -25,7 +25,8 @@ export const channelUrl = (channel: Pick<Channel, 'id' | 'type'>) =>
 export type IngressSecret = { url: string; token: string };
 
 /** Said once a channel is created. */
-export const connectedMessage = (type: ChannelType) => `${kindName(type)} connected.`;
+export const connectedMessage = (type: ChannelType) =>
+  type === 'whatsapp' ? 'WhatsApp pairing requested.' : `${kindName(type)} connected.`;
 
 /**
  * Creates a channel and does what connecting means for its kind: WhatsApp starts pairing at

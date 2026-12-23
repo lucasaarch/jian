@@ -5,6 +5,7 @@ import { profileTools } from '../src/agent/tools.js';
 import { markSteering } from '../src/agent/untrusted.js';
 import { Contexts } from '../src/context/service.js';
 import { type Answer, Decisions, type Judge, type Question } from '../src/decisions/service.js';
+import { recordExperience } from '../src/learning/queue.js';
 import { Learning } from '../src/learning/service.js';
 import { lightEffort } from '../src/providers/effort.js';
 import { testServices } from './helpers/services.js';
@@ -326,15 +327,11 @@ describe('looking back on work', () => {
       [0.02, false],
       [0.8, true],
     ] as const) {
-      const f = await fixture('Prepare the weekly report');
+      const f = await fixture('Thanks');
       const { judge } = fakeJudge(() => yes(teaches));
       const learning = new Learning({ ...f.services, judge });
-      const work = {
-        tools: Array.from({ length: 12 }, () => ({ name: 'read_memories' })),
-        answer: 'Report ready.',
-      };
-
-      expect(Boolean(await learning.consider(f.run, work))).toBe(expected);
+      await recordExperience(f.services.store.db, f.run, [], Date.now());
+      expect(Boolean(await learning.schedule(f.profile.id, f.run.id))).toBe(expected);
     }
   });
 });

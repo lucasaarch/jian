@@ -5,6 +5,7 @@ import {
   Blocks,
   Brain,
   Compass,
+  ContactRound,
   Globe,
   MessagesSquare,
   Plus,
@@ -23,14 +24,7 @@ import {
 } from '../../components/sessions/inspector-host';
 import { AgentFace } from '../../kit/face';
 import type { Profile } from '../../lib/api';
-import {
-  agentItemsPath,
-  agentPath,
-  artifactsPath,
-  newChatPath,
-  pluginsPath,
-  schedulesPath,
-} from '../../lib/navigation';
+import { agentItemsPath, agentPath, artifactsPath, newChatPath } from '../../lib/navigation';
 import { useAgentOverlay } from '../../lib/stores/agent-overlay';
 import { useOnboarding } from '../../lib/stores/onboarding';
 import { useRouter } from '../../platform/navigation';
@@ -72,9 +66,52 @@ export function useAgentCommands({
       icon: <Compass size={15} />,
       run: () => useOnboarding.getState().show(),
     };
-    if (!current) return [create, onboarding];
-    const id = current.id;
+
     const place = (path: string) => () => router.push(path);
+    const globalPages: AppCommand[] = [
+      {
+        id: 'artifacts',
+        group: 'App',
+        title: 'Artifacts',
+        detail: 'All gateways',
+        keywords: [
+          'artifact',
+          'page',
+          'document',
+          'deck',
+          'slides',
+          'diagram',
+          'spreadsheet',
+          'made',
+        ],
+        icon: <Shapes size={15} />,
+        run: place(artifactsPath()),
+      },
+      {
+        id: 'plugins',
+        group: 'App',
+        title: 'Plugins',
+        detail: 'All gateways',
+        keywords: [
+          'connector',
+          'app',
+          'mcp',
+          'server',
+          'tools',
+          'github',
+          'x',
+          'twitter',
+          'aws',
+          'account',
+          'connect',
+          'integrations',
+        ],
+        icon: <Blocks size={15} />,
+        run: place('/plugins'),
+      },
+    ];
+    if (!current) return [create, onboarding, ...globalPages];
+    const id = current.id;
     return [
       {
         id: 'new-chat',
@@ -126,48 +163,9 @@ export function useAgentCommands({
         detail: current.name,
         keywords: ['schedule', 'reminder', 'recurring', 'cron', 'later'],
         icon: <AlarmClock size={15} />,
-        run: place(schedulesPath(current.id)),
+        run: place(agentItemsPath(current.id, 'schedules')),
       },
-      {
-        id: 'artifacts',
-        group: 'Agent',
-        title: 'Artifacts',
-        detail: current.name,
-        keywords: [
-          'artifact',
-          'page',
-          'document',
-          'deck',
-          'slides',
-          'diagram',
-          'spreadsheet',
-          'made',
-        ],
-        icon: <Shapes size={15} />,
-        run: place(artifactsPath(current.id)),
-      },
-      {
-        id: 'plugins',
-        group: 'Agent',
-        title: 'Plugins',
-        detail: current.name,
-        keywords: [
-          'connector',
-          'app',
-          'mcp',
-          'server',
-          'tools',
-          'github',
-          'x',
-          'twitter',
-          'aws',
-          'account',
-          'connect',
-          'integrations',
-        ],
-        icon: <Blocks size={15} />,
-        run: place(pluginsPath(current.id)),
-      },
+      ...globalPages,
       {
         id: 'skills',
         group: 'Agent',
@@ -196,7 +194,16 @@ export function useAgentCommands({
         detail: current.name,
         keywords: ['agent', 'whatsapp', 'telegram', 'email', 'api', 'connect'],
         icon: <MessagesSquare size={15} />,
-        run: () => useAgentOverlay.getState().openSettings('channels'),
+        run: place(agentItemsPath(current.id, 'channels')),
+      },
+      {
+        id: 'contacts',
+        group: 'Agent',
+        title: 'Contacts',
+        detail: current.name,
+        keywords: ['agent', 'people', 'groups', 'approve', 'block'],
+        icon: <ContactRound size={15} />,
+        run: place(agentItemsPath(current.id, 'contacts')),
       },
       {
         id: 'agent-settings',

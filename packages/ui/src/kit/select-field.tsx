@@ -416,7 +416,8 @@ export function FilterSelect({
       width="min-w-(--anchor-width) w-max max-w-[min(20rem,calc(100vw-2rem))]"
       shown={
         <>
-          <span className="truncate">{chosen?.label ?? label}</span>
+          {chosen?.icon}
+          <span className="min-w-0 flex-1 truncate text-left">{chosen?.label ?? label}</span>
           <ChevronDown size={14} aria-hidden="true" className="shrink-0 text-muted" />
         </>
       }

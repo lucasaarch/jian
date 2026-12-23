@@ -99,7 +99,8 @@ export function AgentMaintenanceDialog() {
         run={() => void remove()}
         busy={working === 'delete'}
       >
-        It goes with its conversations, memories, schedules and channels. This cannot be undone.
+        Its conversations, memories, schedules and channels are deleted. Artifacts and their public
+        links stay in the gateway library. This cannot be undone.
       </ConfirmDialog>
     </>
   );

@@ -15,6 +15,7 @@ import { API_SESSION_START } from './api-conversation.js';
 import type { ChannelType, IncomingMessage } from './channel.js';
 import { isChatChannel } from './kinds.js';
 import {
+  currentOwner,
   findChannel,
   findContact,
   findContactByIdentity,
@@ -67,6 +68,55 @@ type ContactServices = {
   store: Store;
 };
 
+function contactTitle(contact: Pick<ContactRecord, 'type' | 'scope' | 'actorId' | 'displayName'>) {
+  return `${CHANNEL_NAMES[contact.type]} · ${contact.displayName ?? contact.actorId}`.slice(0, 160);
+}
+
+/** The owner-facing shape of a contact. */
+function contactView({
+  requestKey: _key,
+  channelMessage: _native,
+  agentTurns: _turns,
+  seen: _seen,
+  avatarCheckedAt: _checked,
+  aiPausedAt: _paused,
+  ...contact
+}: ContactRecord): Contact {
+  return contact;
+}
+
+/** Late device metadata may fill a missing name, never overwrite an owner's edit. */
+export async function fillWhatsAppName(
+  tx: Queryable,
+  clock: Clock,
+  contact: ContactRecord,
+  name: string,
+) {
+  if (
+    contact.type !== 'whatsapp' ||
+    contact.scope !== 'direct' ||
+    contact.displayName ||
+    contact.status === 'blocked'
+  )
+    return contact;
+  const updated = { ...contact, displayName: name, updatedAt: nowIso(clock) };
+  await updateContact(tx, updated);
+  await recordEvent(tx, clock, contact.profileId, 'contact.updated', contactView(updated));
+  await syncTitle(tx, clock, updated);
+  return updated;
+}
+
+async function syncTitle(tx: Queryable, clock: Clock, contact: ContactRecord) {
+  if (!contact.sessionId) return;
+  const session = await renameSession(
+    tx,
+    contact.profileId,
+    contact.sessionId,
+    contactTitle(contact),
+  );
+  if (session) await recordEvent(tx, clock, contact.profileId, 'session.renamed', session);
+}
+
 /** Who may talk to the agent, decided by the owner and never by the sender. */
 export class Contacts {
   constructor(
@@ -74,25 +124,7 @@ export class Contacts {
     private readonly clock: Clock = Date.now,
   ) {}
 
-  private title(contact: Pick<ContactRecord, 'type' | 'scope' | 'actorId' | 'displayName'>) {
-    return `${CHANNEL_NAMES[contact.type]} · ${contact.displayName ?? contact.actorId}`.slice(
-      0,
-      160,
-    );
-  }
-
-  /** The owner-facing shape of a contact. */
-  view({
-    requestKey: _key,
-    channelMessage: _native,
-    agentTurns: _turns,
-    seen: _seen,
-    avatarCheckedAt: _checked,
-    aiPausedAt: _paused,
-    ...contact
-  }: ContactRecord): Contact {
-    return contact;
-  }
+  view = contactView;
 
   async read(profileId: string, id: string, reader: Queryable = this.services.store.db) {
     const contact = await findContact(reader, id);
@@ -103,7 +135,7 @@ export class Contacts {
   private async openSession(tx: Queryable, contact: ContactRecord) {
     const session = await this.services.sessions.createSession(
       contact.profileId,
-      { title: this.title(contact), channel: contact.type },
+      { title: contactTitle(contact), channel: contact.type },
       tx,
       contact.scope,
       contact.type === 'api' ? API_SESSION_START : undefined,
@@ -148,7 +180,7 @@ export class Contacts {
         status: allow ? 'approved' : 'pending',
         aiEnabled: true,
         // Being let in to talk is not being let in to approve: that stays the owner's call.
-        canApprove: false,
+        isOwner: false,
         // Nothing is held for a room. Releasing it on approval would answer a message that
         // named nobody, which is exactly what a group with several agents must not do.
         ...(group || allow
@@ -184,6 +216,10 @@ export class Contacts {
       return { status: 'blocked' };
     }
 
+    if (!group && channel.type === 'whatsapp' && !existing.displayName && message.displayName) {
+      existing = await fillWhatsAppName(tx, this.clock, existing, message.displayName);
+    }
+
     // A waiting stranger is told once, and what they keep writing is appended to the same
     // request instead of producing another one. No event is recorded for those later messages:
     // nothing a stranger sends may drive an automatic reply or a panel update in a loop.
@@ -216,13 +252,7 @@ export class Contacts {
       return { status: 'approved', contact: existing, duplicate: true };
 
     // A renamed room keeps its request: the owner approved the conversation, not its subject.
-    // A private WhatsApp contact can first arrive without a push name. Fill it when WhatsApp
-    // supplies one, keeping any name already saved by the owner.
-    const name = group
-      ? message.groupName
-      : channel.type === 'whatsapp' && !existing.displayName
-        ? message.displayName
-        : undefined;
+    const name = group ? message.groupName : undefined;
     const renamed = name && name !== existing.displayName ? { displayName: name } : {};
 
     const current = { ...existing, ...renamed };
@@ -265,15 +295,11 @@ export class Contacts {
       );
   }
 
-  /**
-   * The owner's switches on one conversation: whether the agent answers it, whether the people
-   * in it may approve the agent's actions, and what a person is called. Only chat channels have
-   * any of them.
-   */
+  /** Ownership is transferred under the same profile lock as intake and blocking. */
   async setSettings(
     profileId: string,
     id: string,
-    patch: { aiEnabled?: boolean; canApprove?: boolean; displayName?: string },
+    patch: { aiEnabled?: boolean; isOwner?: boolean; displayName?: string },
     tx: Queryable,
   ): Promise<ContactRecord> {
     const current = await this.read(profileId, id, tx);
@@ -282,9 +308,14 @@ export class Contacts {
       throw new GatewayError(409, 'The channel of this contact is disconnected');
     if (channel.type === 'api')
       throw new GatewayError(400, 'Conversation controls are for WhatsApp and Telegram');
-    // Approving is answered in the conversation itself, which only a chat channel has.
-    if (patch.canApprove && !isChatChannel(channel.type))
-      throw new GatewayError(400, 'Approving from the conversation is for WhatsApp and Telegram');
+    if (
+      patch.isOwner &&
+      (!isChatChannel(channel.type) || current.scope !== 'direct' || current.status !== 'approved')
+    )
+      throw new GatewayError(
+        400,
+        'Only an approved direct WhatsApp or Telegram contact can be Owner.',
+      );
     // A room is called what its members named it, and intake takes that name again each time
     // they change it, so a name given here would not last.
     if (patch.displayName !== undefined && current.scope === 'group')
@@ -292,11 +323,19 @@ export class Contacts {
     if (patch.displayName !== undefined && !isChatChannel(channel.type))
       throw new GatewayError(400, 'Renaming a contact is for WhatsApp and Telegram');
     const now = nowIso(this.clock);
+    if (patch.isOwner && !current.isOwner) {
+      const previous = await currentOwner(tx, profileId);
+      if (previous) {
+        const removed = { ...previous, isOwner: false, updatedAt: now };
+        await updateContact(tx, removed);
+        await recordEvent(tx, this.clock, profileId, 'contact.updated', this.view(removed));
+      }
+    }
     const aiEnabled = patch.aiEnabled ?? current.aiEnabled;
     const contact: ContactRecord = {
       ...current,
       aiEnabled,
-      canApprove: patch.canApprove ?? current.canApprove,
+      isOwner: patch.isOwner ?? current.isOwner,
       ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
       updatedAt: now,
       ...(current.aiEnabled !== aiEnabled ? { aiPausedAt: now } : {}),
@@ -308,10 +347,7 @@ export class Contacts {
     await recordEvent(tx, this.clock, profileId, 'contact.updated', this.view(contact));
     // The conversation carries the name too: notifications and the agent's own list of
     // conversations read it from there.
-    if (patch.displayName !== undefined && contact.sessionId) {
-      const session = await renameSession(tx, profileId, contact.sessionId, this.title(contact));
-      if (session) await recordEvent(tx, this.clock, profileId, 'session.renamed', session);
-    }
+    if (patch.displayName !== undefined) await syncTitle(tx, this.clock, contact);
     return contact;
   }
 
@@ -341,7 +377,7 @@ export class Contacts {
         chatId: address,
         status: 'pending',
         aiEnabled: true,
-        canApprove: false,
+        isOwner: false,
         createdAt: now,
         updatedAt: now,
       };
@@ -420,6 +456,7 @@ export class Contacts {
       const contact: ContactRecord = {
         ...current,
         status: 'blocked',
+        isOwner: false,
         message: undefined,
         channelMessage: undefined,
         requestKey: undefined,

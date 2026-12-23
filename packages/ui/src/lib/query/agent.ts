@@ -61,7 +61,7 @@ export function useProviderModels(): Record<string, ProviderModelList> {
   return useQueries({
     queries: providers
       .filter((provider) => !provider.revokedAt)
-      .map((provider) => queries.providerModels(provider.id)),
+      .map((provider) => queries.providerModels(provider.id, provider.authMode === 'codex')),
     combine: byProvider,
   });
 }

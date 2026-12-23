@@ -19,7 +19,8 @@ import { artifactProject } from './folders.js';
 export async function pageProfileArtifacts(
   db: Queryable,
   where: {
-    profileId: string;
+    profileId: string | null;
+    id?: string | undefined;
     before?: string | undefined;
     q?: string | undefined;
     type?: SessionArtifactType | undefined;
@@ -29,7 +30,8 @@ export async function pageProfileArtifacts(
     limit: number;
   },
 ) {
-  const conditions = [eq(sessionArtifacts.profileId, where.profileId)];
+  const scope = where.profileId ? eq(sessionArtifacts.profileId, where.profileId) : undefined;
+  const conditions = [scope, where.id ? eq(sessionArtifacts.id, where.id) : undefined];
 
   // To the owner a Mermaid diagram and a diagram are one kind, so asking for one finds both.
   if (where.type === 'diagram') {
@@ -53,9 +55,7 @@ export async function pageProfileArtifacts(
     const [cursor] = await db
       .select({ id: sessionArtifacts.id })
       .from(sessionArtifacts)
-      .where(
-        and(eq(sessionArtifacts.id, where.before), eq(sessionArtifacts.profileId, where.profileId)),
-      )
+      .where(and(eq(sessionArtifacts.id, where.before), scope))
       .limit(1);
     assertFound(cursor, 'Artifact cursor');
     // Compared inside the database, where a time keeps the precision it was stored with.

@@ -1,3 +1,9 @@
+import { Pin } from 'lucide-react';
+
+export function ThreadPin() {
+  return <Pin size={13} role="img" aria-label="Pinned" className="shrink-0 text-muted" />;
+}
+
 const states = {
   idle: { label: 'Idle', color: 'bg-muted' },
   running: { label: 'Running', color: 'bg-(--info)' },

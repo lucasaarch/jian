@@ -6,9 +6,9 @@ import { accountHeaders } from './model.js';
  *
  * `client_version` is read as a Codex CLI version and decides what the backend will show: it
  * hides anything whose minimum version is newer, and the request is refused outright without
- * it. Use the catalog version from Jian V2 so accounts see the same eligible models.
+ * it. Keep this compatibility version aligned with the tested Codex CLI release.
  */
-const CATALOG = 'https://chatgpt.com/backend-api/codex/models?client_version=0.177.3';
+const CATALOG = 'https://chatgpt.com/backend-api/codex/models?client_version=0.179.0';
 const effort = z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
 const catalog = z.object({

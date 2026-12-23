@@ -1,14 +1,15 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Action, Overlay, OverlayActions } from '../kit';
-import type { Profile, ProfilePatch } from '../lib/api';
+import type { Profile, ProfilePatch, RequestBody } from '../lib/api';
 import { panelApi } from '../lib/query/client';
 import { queries, useProfiles } from '../lib/query/profile';
 import { useAgentOverlay } from '../lib/stores/agent-overlay';
 import { AgentAvatar } from './agent-avatar';
 import { AgentIdentity } from './agent-identity';
+import { LearningFields } from './learning-fields';
 
 export function AgentEditDialog() {
   const profileId = useAgentOverlay((state) => state.editingId);
@@ -57,6 +58,15 @@ function AgentEditForm({
   const client = useQueryClient();
   // Pin the version the draft came from so edits elsewhere cannot be overwritten silently.
   const [original] = useState(profile);
+  const key = ['profile', original.id, 'learning-settings'];
+  const { data } = useQuery({
+    queryKey: key,
+    queryFn: () => panelApi().learningSettings(original.id),
+    retry: false,
+  });
+  const [draft, setDraft] = useState<RequestBody<'setLearningSettings'>>();
+  const learningChanged = draft && JSON.stringify(data) !== JSON.stringify(draft);
+
   const [identity, setIdentity] = useState({
     name: original.name,
     instructions: original.instructions,
@@ -69,19 +79,24 @@ function AgentEditForm({
   if (name !== original.name) patch.name = name;
   if (instructions !== original.instructions) patch.instructions = instructions;
   if (avatar !== original.avatar) patch.avatar = avatar;
-  const changed = Object.keys(patch).length > 1;
+  const identityChanged = Object.keys(patch).length > 1;
+  const changed = identityChanged || learningChanged;
   const valid = Boolean(name && instructions);
   const submit = async () => {
     if (!valid || !changed || saving) return;
     setSaving(true);
     setError(undefined);
     try {
-      const saved = await panelApi().updateProfile(original.id, patch);
-      client.setQueryData(queries.profiles().queryKey, (profiles = []) =>
-        profiles.map((item) =>
-          item.id === saved.id && item.version <= saved.version ? saved : item,
-        ),
-      );
+      if (draft && learningChanged)
+        client.setQueryData(key, await panelApi().setLearningSettings(original.id, draft));
+      if (identityChanged) {
+        const saved = await panelApi().updateProfile(original.id, patch);
+        client.setQueryData(queries.profiles().queryKey, (profiles = []) =>
+          profiles.map((item) =>
+            item.id === saved.id && item.version <= saved.version ? saved : item,
+          ),
+        );
+      }
       close();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The agent could not be saved.');
@@ -101,6 +116,7 @@ function AgentEditForm({
       <fieldset disabled={saving} className="m-0 grid min-w-0 gap-6 border-0 p-0">
         <AgentAvatar name={name || original.name} avatar={avatar} onChange={setAvatar} />
         <AgentIdentity draft={identity} change={setIdentity} />
+        {data && <LearningFields value={draft ?? data} change={setDraft} />}
       </fieldset>
       <OverlayActions>
         {error && (

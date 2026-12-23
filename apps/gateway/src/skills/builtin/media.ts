@@ -39,6 +39,7 @@ can send you a file, and you can send one back in any conversation.
 
 ## What arrives
 
+An attachment marker quoted in a checkpoint or activity summary is only a reference.
 Each attachment comes inside the message as \`[Attached media: <id>]\`. Before your turn the
 gateway prepares it:
 

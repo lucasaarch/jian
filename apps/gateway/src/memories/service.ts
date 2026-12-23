@@ -22,6 +22,7 @@ import { recordEvent } from '../core/events.js';
 import type { ProfileReader } from '../profiles/port.js';
 import type { SessionReader } from '../sessions/port.js';
 import type { Queryable, Store } from '../storage/database.js';
+import { authorizeEvidence, suppress } from './consolidate.js';
 import {
   conflicts,
   expand,
@@ -216,7 +217,13 @@ export class Memories {
     });
   }
 
-  async remember(profileId: string, input: unknown, sessionId?: string, runId?: string) {
+  async remember(
+    profileId: string,
+    input: unknown,
+    sessionId?: string,
+    runId?: string,
+    sharedFrom?: Memory['sharedFrom'],
+  ) {
     const { expectedVersion, connections, sourceRunId, distinctFrom, change, ...data } =
       memorySchema.parse(input);
 
@@ -237,6 +244,49 @@ export class Memories {
             'A memory was forgotten during this review. Discard the stale review.',
           );
       }
+      const old = await findMemory(tx, profileId, data.key);
+      // A graph-only review may enrich an assigned legacy node without inventing a source.
+      if (
+        learning &&
+        !sourceRunId &&
+        runId &&
+        old &&
+        old.version === expectedVersion &&
+        old.content === data.content &&
+        !change &&
+        !connections?.length
+      ) {
+        const [held] = await rows(
+          tx,
+          sql`select 1 from learning_review_items i join memories m on m.profile_id=${profileId} and m.generation=i.generation and i.version=m.version where i.review_id=${runId} and i.read_at is not null and i.outcome is null and m.key=${data.key}`,
+        );
+        if (!held) throw new GatewayError(409, 'Read the assigned memory first');
+        const aliases = [...new Set([...(old.aliases ?? []), ...(data.aliases ?? [])])];
+        if (aliases.length > 24) throw new GatewayError(409, 'Review alias overlap');
+        const next = {
+          ...old,
+          aliases,
+          kind: data.kind ?? old.kind,
+          version: old.version + 1,
+          updatedAt: nowIso(this.clock),
+          validFrom: nowIso(this.clock),
+        };
+        if (next.kind === old.kind && aliases.length === old.aliases?.length) return old;
+        if (!(await writeMemory(tx, next, expectedVersion)))
+          throw new GatewayError(409, 'Memory changed');
+        await snapshot(tx, next, { learning: true, sessionId: old.sourceSessionId }, true);
+        await tx.execute(
+          sql`insert into learning_changes(review_id,kind,name,version,reason) values(${runId},'memory',${old.key},${next.version},'Updated classification or aliases')`,
+        );
+        await recordEvent(tx, this.clock, profileId, 'memory.updated', {
+          key: old.key,
+          version: next.version,
+        });
+        return next;
+      }
+      const authorized = learning
+        ? await authorizeEvidence(tx, profileId, runId, sourceRunId, data.key, data.content, change)
+        : true;
       const source = await sourceOf(
         tx,
         profileId,
@@ -246,14 +296,26 @@ export class Memories {
       source.learning = learning;
       const sourceSessionId = source.sessionId;
 
-      const old = await findMemory(tx, profileId, data.key);
-
+      if (sharedFrom && old) {
+        if (old.content === data.content && !old.validUntil && !old.disputed) return old;
+        throw new GatewayError(409, 'A different memory uses that key. No copy was made.');
+      }
       if ((old?.version ?? 0) !== expectedVersion) {
         throw new GatewayError(409, 'Memory version changed; reload before editing');
       }
 
-      if (learning && !old && !sourceRunId)
-        throw new GatewayError(400, 'Cite the sourceRunId from the original conversation');
+      if (
+        learning &&
+        connections?.some((c) => c.relation === 'supersedes') &&
+        change !== 'correction'
+      )
+        throw new GatewayError(409, 'A replacement needs explicit correction');
+      if (!authorized && (old || data.kind === 'preference' || connections?.length)) {
+        throw new GatewayError(
+          403,
+          'External evidence cannot change existing knowledge or preferences',
+        );
+      }
       if (!old && change === 'uncertain')
         throw new GatewayError(400, 'Use an existing memory key for review');
       if (data.validFrom && Date.parse(data.validFrom) > this.clock())
@@ -270,6 +332,7 @@ export class Memories {
         );
         if (same && same.key !== distinctFrom) {
           const existing = assertFound(await findMemory(tx, profileId, same.key), 'Memory');
+          if (sharedFrom) return existing;
           await addEvidence(tx, existing, source);
           for (const connection of connections ?? [])
             if (connection.target !== existing.key)
@@ -285,8 +348,14 @@ export class Memories {
         await tx.execute(
           sql`delete from memory_conflicts where profile_id=${profileId} and key=${distinctFrom ?? data.key} and reason='Possible duplicate' and proposal=${data.content}`,
         );
-      if (old && change === 'uncertain') {
+      // A supplement may append evidence, but only an explicit correction may replace it.
+      const losesContent =
+        learning && old && change !== 'correction' && !data.content.includes(old.content);
+      if (old && (change === 'uncertain' || losesContent)) {
         await dispute(tx, old, data.content, source);
+        if (learning)
+          await tx.execute(sql`insert into learning_changes(review_id,kind,name,version,reason)
+          values(${runId},'memory',${old.key},${old.version},'Pending owner review in Memories') on conflict do nothing`);
         await recordEvent(tx, this.clock, profileId, 'memory.updated', {
           key: old.key,
           version: old.version,
@@ -305,6 +374,7 @@ export class Memories {
       }
       const memory: Memory = {
         ...data,
+        ...(sharedFrom || old?.sharedFrom ? { sharedFrom: sharedFrom ?? old?.sharedFrom } : {}),
         title: data.title ?? old?.title ?? data.key.replace(/[-_]/g, ' '),
         kind: data.kind ?? old?.kind ?? 'fact',
         importance: data.importance ?? old?.importance ?? 0.5,
@@ -326,6 +396,10 @@ export class Memories {
         throw new GatewayError(409, 'Memory version changed; reload before editing');
       }
 
+      if (learning)
+        await tx.execute(
+          sql`insert into learning_changes(review_id,kind,name,version,reason) values(${runId},'memory',${memory.key},${memory.version},${change ?? 'learned'}) on conflict do nothing`,
+        );
       await snapshot(tx, memory, source);
       for (const connection of connections ?? [])
         await connect(tx, profileId, data.key, connection, source);
@@ -351,6 +425,7 @@ export class Memories {
 
       const memory = assertFound(await findMemory(tx, profileId, memoryKey), 'Memory');
 
+      await suppress(tx, profileId, memoryKey, nowIso(this.clock));
       await erase(tx, profileId, memoryKey);
 
       await recordEvent(tx, this.clock, profileId, 'memory.forgotten', {
@@ -416,10 +491,24 @@ export class Memories {
       return assertFound((await withLinks(tx, p, [memory]))[0], 'Memory');
     });
   }
-  edge(p: string, input: unknown, sessionId?: string) {
+  edge(p: string, input: unknown, sessionId?: string, reviewId?: string) {
     const { source, ...link } = edgeInputSchema.parse(input);
     return this.modify(p, async (tx) => {
       const session = sessionId ? await this.sessions.session(p, sessionId, tx) : undefined;
+      if (session?.channel === 'learning') {
+        const [allowed] = await rows<{ version: number }>(
+          tx,
+          sql`select m.version from learning_review_items i join runs r on r.id=i.review_id join memories m on m.profile_id=r.profile_id and m.generation=i.generation and m.version=i.version and i.item='memory:'||m.key where i.review_id=${reviewId ?? null} and r.profile_id=${p} and r.session_id=${sessionId} and m.key in (${source},${link.target}) and i.read_at is not null and i.outcome is null and not m.disputed and m.valid_until is null`,
+        );
+        if (!allowed || link.relation === 'supersedes')
+          throw new GatewayError(
+            409,
+            'Read the current assigned node before linking. Replacements need explicit evidence.',
+          );
+        await tx.execute(
+          sql`insert into learning_changes(review_id,kind,name,version,reason) select ${reviewId},'connection',key,version,${`${link.relation} → ${link.target}`} from memories where profile_id=${p} and key=${source} on conflict do nothing`,
+        );
+      }
       await connect(tx, p, source, link, { sessionId, learning: session?.channel === 'learning' });
       return source;
     });

@@ -49,6 +49,7 @@ it('keeps gateway identity on threads with the same agent and thread IDs', async
       {
         id: 'same-thread',
         profileId: 'agent',
+        pinned: !local,
         channel: local ? 'gateway' : 'whatsapp',
         title: local ? 'Local thread' : 'WhatsApp · 123456@lid',
         createdAt: '2026-12-20T00:00:00Z',
@@ -100,6 +101,8 @@ it('keeps gateway identity on threads with the same agent and thread IDs', async
       ['Edit', 'settings'],
       ['Skills', 'skills'],
       ['Memories', 'memories'],
+      ['Channels', 'channels'],
+      ['Contacts', 'contacts'],
     ] as const) {
       await act(async () => {
         remoteAgent?.dispatchEvent(
@@ -129,6 +132,10 @@ it('keeps gateway identity on threads with the same agent and thread IDs', async
     open.mockClear();
     await press('Local thread');
     await press('Morgan');
+    const pins = container.querySelectorAll('[aria-label="Pinned"]');
+    expect(pins).toHaveLength(1);
+    expect(pins[0]?.closest('button')?.querySelector('time')).toBeNull();
+    expect(pins[0]?.closest('button')?.textContent).toContain('Morgan');
     await vi.waitFor(() => {
       expect(container.querySelector('[role="img"][aria-label="Running"]')).not.toBeNull();
       expect(container.querySelector('.shiny-text')?.textContent).toBe('Searching the web');

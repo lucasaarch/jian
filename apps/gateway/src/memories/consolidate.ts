@@ -1,36 +1,62 @@
+import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import type { Store } from '../storage/database.js';
+import { GatewayError } from '../core/errors.js';
+import type { Queryable } from '../storage/database.js';
 import { rows } from './graph.js';
 
-type Pending = {
-  key: string;
-  generation: string;
-  version: number;
+const fingerprint = (value: string) =>
+  createHash('sha256')
+    .update(value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' '))
+    .digest('hex');
 
-  runId: string | null;
-};
-// A completed review acknowledges just the versions it saw. Failed or interrupted reviews
-// leave the items retryable. No provider call holds the desktop's single connection.
-export async function pendingReview(store: Store, p: string) {
-  return store.transaction(p, async (tx) => {
+export async function suppress(tx: Queryable, p: string, key: string, now: string) {
+  const revisions = await rows<{ content: string }>(
+    tx,
+    sql`select content from memory_revisions where profile_id=${p} and key=${key}`,
+  );
+  for (const value of [key, ...revisions.map((r) => r.content)]) {
     await tx.execute(
-      sql`delete from memory_jobs j using runs u where j.profile_id=${p} and u.profile_id=j.profile_id and u.id=j.review_id and u.status='completed'`,
+      sql`insert into memory_suppressions(profile_id,fingerprint,forgotten_at) values(${p},${fingerprint(value)},${now}) on conflict(profile_id,fingerprint) do update set forgotten_at=excluded.forgotten_at`,
     );
-    return rows<Pending>(
-      tx,
-      sql`select j.key,j.version,m.generation,
- (select run_id from memory_evidence where profile_id=j.profile_id and key=j.key and version=j.version order by created_at desc limit 1) as "runId"
- from memory_jobs j join memories m using(profile_id,key,version) left join runs u on u.id=j.review_id
- where j.profile_id=${p} and j.available_at<=now() and (u.id is null or u.status in ('failed','cancelled','interrupted'))
- and m.valid_until is null and not m.disputed order by j.available_at,j.key limit 4`,
-    );
-  });
+  }
+  // Old, even unlinked conversation excerpts cannot serve as new evidence after a forget.
+  await tx.execute(
+    sql`delete from learning_candidates where profile_id=${p} and (source_id in (select run_id from memory_evidence where profile_id=${p} and key=${key}) or position(lower(${key}) in lower(detail))>0)`,
+  );
+  await tx.execute(
+    sql`delete from learning_review_items i using runs r where r.id=i.review_id and r.profile_id=${p} and (i.item=${`memory:${key}`} or i.outcome is null)`,
+  );
+  await tx.execute(
+    sql`delete from learning_changes c using runs r where r.id=c.review_id and r.profile_id=${p} and c.kind='memory' and c.name=${key}`,
+  );
+  await tx.execute(
+    sql`update learning_experiences set outcome='suppressed' where profile_id=${p} and outcome is null and id in (select run_id from memory_evidence where profile_id=${p} and key=${key})`,
+  );
 }
-export async function markReview(store: Store, p: string, id: string, batch: Pending[]) {
-  if (!batch.length) return;
-  await store.transaction(p, async (tx) => {
-    await tx.execute(sql`update memory_jobs j set review_id=${id},available_at=now()+interval '10 minutes'
- from jsonb_to_recordset(${JSON.stringify(batch.map(({ key, version, generation }) => ({ key, version, generation })))}::jsonb) b(key text,version integer,generation uuid) join memories m on m.generation=b.generation and m.key=b.key
- where m.profile_id=j.profile_id and j.profile_id=${p} and j.key=b.key and j.version=b.version`);
-  });
+
+export async function authorizeEvidence(
+  tx: Queryable,
+  p: string,
+  review: string | undefined,
+  source: string | undefined,
+  key: string,
+  content: string,
+  change?: string,
+) {
+  if (!review || !source)
+    throw new GatewayError(400, 'Cite the original sourceRunId for each learned change');
+  const [valid] = await rows<{ owner: boolean; old: boolean }>(
+    tx,
+    sql`select
+ (s.channel='gateway' and r.call is null and r.subagent is null or exists(select 1 from contacts c where c.profile_id=${p} and c.session_id=s.id and c.is_owner)) as owner,
+ exists(select 1 from memory_suppressions f where f.profile_id=${p} and f.forgotten_at>=r.created_at and f.fingerprint in (${fingerprint(key)},${fingerprint(content)})) as old
+ from learning_review_items i join runs r on r.id=i.source_id join sessions s on s.id=r.session_id
+ where i.review_id=${review} and i.read_at is not null and i.outcome is null and i.source_id=${source} and r.profile_id=${p} and s.channel<>'learning'
+ and i.item='run:'||r.id and i.generation is null`,
+  );
+  if (!valid || valid.old)
+    throw new GatewayError(409, 'Use only active, fully read original evidence for this review');
+  if (!valid.owner && (change === 'correction' || change === 'confirm'))
+    throw new GatewayError(403, 'Only an owner can confirm or correct a fact in Learning');
+  return valid.owner;
 }

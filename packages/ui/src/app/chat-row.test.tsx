@@ -193,6 +193,8 @@ it('tells how it stands before its name, the time staying at the end', () => {
 it.each([false, true])('offers the pin action for pinned=%s', async (pinned) => {
   const pin = vi.fn();
   const view = await render(undefined, pinned, pin);
+  expect(Boolean(view.host.querySelector('time'))).toBe(!pinned);
+  expect(Boolean(view.host.querySelector('[aria-label="Pinned"]'))).toBe(pinned);
   const items = await view.menu();
   const item = items.find((entry) => entry.textContent === (pinned ? 'Unpin' : 'Pin'));
   expect(item).toBeDefined();

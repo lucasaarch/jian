@@ -259,12 +259,16 @@ export class Runs {
         );
       }
 
-      // `ask_user` asks the owner, so only the owner, or a chat the owner let decide for them,
+      // `ask_user` asks the owner, so only the panel or the designated owner chat
       // answers it. Anything else (a contact without that right, a subagent's report, an
       // objective's nudge, a schedule, a relayed reply, another agent's call) joins the waiting
       // turn as data, read when it resumes, and the question stays the owner's. Joining, not
       // waiting: the message is kept, and a flow that delivers the run it was given still has one.
-      if (waiting?.question && !options.ownerMessage && !options.mayAnswer) {
+      if (
+        waiting?.question &&
+        !options.ownerMessage &&
+        options.ownerQuestionId !== waiting.question.id
+      ) {
         const stored = await insertKeyedMessage(
           tx,
           {
@@ -460,6 +464,7 @@ export class Runs {
         return this.sameRequest(collided, data.text, data.model);
       }
 
+      await options.onInserted?.(tx, run);
       await bindMedia(tx, profileId, sessionId, data.mediaIds ?? [], run.id);
 
       // The message references the run, so it can only be written once the run exists.
@@ -597,7 +602,7 @@ export class Runs {
 
   /**
    * The panel's decision on a waiting action. A chat channel's conversation is decided in its
-   * chat, by a contact the owner allowed to approve, so this route refuses it: an owner who
+   * chat, by the direct contact marked Owner, so this route refuses it: an owner who
    * wants to approve from here gives the conversation full access instead.
    */
   async decideApproval(profileId: string, runId: string, input: unknown) {
@@ -913,6 +918,7 @@ export class Runs {
       ...(chosen ? { model: chosen.config, contextPolicy: chosen.policy } : {}),
       ...(selection ? { modelSelection: selection } : {}),
       ...(waiting.call ? { call: waiting.call } : {}),
+      ...(waiting.relayTo ? { relayTo: waiting.relayTo } : {}),
       ...(waiting.group ? { group: waiting.group } : {}),
       status: 'queued',
       continuationOf: waiting.id,

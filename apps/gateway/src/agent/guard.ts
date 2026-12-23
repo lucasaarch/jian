@@ -37,6 +37,7 @@ const ACTION_KINDS: Partial<Record<string, ActionKind>> = {
   message_contact: 'message',
   send_email: 'message',
   ask_agent: 'message',
+  share_knowledge: 'message',
   ...X_ACTION_KINDS,
 };
 
@@ -62,11 +63,11 @@ export type Protection =
   { mode: 'run' } | { mode: 'pause' } | { mode: 'guard' } | { mode: 'decline'; reason: string };
 
 export const NO_APPROVER =
-  'Not run: this conversation asks before acting, and nobody in it may approve. This is a protection setting, not a missing key or permission: say what you would do, and that the owner can let it act by setting this conversation to Auto, or by allowing this contact to approve in Jian.';
+  'Not run: this conversation asks before acting, and nobody in it may approve. This is a protection setting, not a missing key or permission: say what you would do, and stop. Only the direct contact marked Owner in Contacts may decide here.';
 
 /**
  * Scoped subagents always use Auto. Principal runs keep their conversation protection; chat
- * approvals still require a contact the owner allowed to approve.
+ * approvals still require the designated Owner.
  */
 export function protectionFor(input: {
   /** The conversation protection, used only by principal runs. */
@@ -74,13 +75,13 @@ export function protectionFor(input: {
   subagent: boolean;
   channel: string;
   /** Whether the contact of a chat channel conversation may approve; ignored elsewhere. */
-  contactCanApprove: boolean;
+  contactIsOwner: boolean;
 }): Protection {
   if (input.subagent) return { mode: 'guard' };
   if (input.mode === 'full') return { mode: 'run' };
   // Auto waits for nobody, so a subagent and a channel's contact act under it as the chat does.
   if (input.mode === 'auto') return { mode: 'guard' };
-  if (isChatChannel(input.channel) && !input.contactCanApprove) {
+  if (isChatChannel(input.channel) && !input.contactIsOwner) {
     return { mode: 'decline', reason: NO_APPROVER };
   }
 
@@ -97,10 +98,10 @@ export const OWNER_DECIDES =
  */
 export function ownerProtection(
   protection: Protection,
-  input: { subagent: boolean; channel: string; contactCanApprove: boolean },
+  input: { subagent: boolean; channel: string; contactIsOwner: boolean },
 ): Protection {
   if (protection.mode === 'run') return protection;
-  if (input.subagent || (isChatChannel(input.channel) && !input.contactCanApprove)) {
+  if (input.subagent || (isChatChannel(input.channel) && !input.contactIsOwner)) {
     return { mode: 'decline', reason: OWNER_DECIDES };
   }
   return { mode: 'pause' };
@@ -300,8 +301,15 @@ const PLAIN: Record<
       .join('\n\n'),
     confirm: 'Send',
   }),
+  share_knowledge: (input) => ({
+    title: 'Share knowledge with the requesting agent',
+    detail: `${field(input, 'kind')} · ${field(input, 'key')}`,
+    confirm: 'Share',
+  }),
   ask_agent: (input) => ({
-    title: 'Ask another agent',
+    title: (input as { requestKnowledge?: boolean })?.requestKnowledge
+      ? 'Request knowledge from another agent'
+      : 'Ask another agent',
     detail: field(input, 'text'),
     confirm: 'Ask',
   }),

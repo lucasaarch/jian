@@ -6,7 +6,8 @@ import {
   sessionArtifactVersionParamsSchema,
 } from '@jian/contracts';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { GatewayError } from '../core/errors.js';
+import { z } from 'zod';
+import { assertFound, GatewayError } from '../core/errors.js';
 import type { ProfileParams, SessionParams } from '../http/params.js';
 import { artifactFrame, artifactPolicy, publishedArtifact } from './document.js';
 import { passCookie, passOf } from './password.js';
@@ -48,6 +49,107 @@ export function registerArtifactRoutes(
   app: FastifyInstance,
   deps: { artifacts: SessionArtifacts },
 ): void {
+  app.get('/v1/session-artifacts', async (request) => {
+    const { author, ...query } = z
+      .object({ author: z.uuid().optional() })
+      .passthrough()
+      .parse(request.query);
+    return deps.artifacts.listAll(null, query, undefined, author);
+  });
+  app.get<{ Params: { artifactId: string } }>(
+    '/v1/session-artifacts/:artifactId',
+    async (request) => {
+      const page = await deps.artifacts.listAll(null, {}, request.params.artifactId);
+      return assertFound(page.items[0], 'Artifact');
+    },
+  );
+  app.get('/v1/session-artifacts/:artifactId/versions/:version', async (request) => {
+    const params = sessionArtifactVersionParamsSchema
+      .omit({ profileId: true, sessionId: true })
+      .parse(request.params);
+
+    return deps.artifacts.version(null, '', params.artifactId, params.version);
+  });
+
+  app.get('/v1/session-artifacts/:artifactId/versions/:version/export', async (request) => {
+    const params = sessionArtifactVersionParamsSchema
+      .omit({ profileId: true, sessionId: true })
+      .parse(request.params);
+
+    return deps.artifacts.export(null, '', params.artifactId, params.version, request.query);
+  });
+
+  app.post<{ Params: { artifactId: string } }>(
+    '/v1/session-artifacts/:artifactId/versions',
+    { bodyLimit: EDIT_BODY_LIMIT },
+    async (request, reply) => {
+      if (request.device) {
+        throw new GatewayError(403, 'A paired device cannot edit an Artifact.');
+      }
+      return reply
+        .code(201)
+        .send(await deps.artifacts.edit(null, '', request.params.artifactId, request.body));
+    },
+  );
+
+  app.post<{ Params: { artifactId: string } }>(
+    '/v1/session-artifacts/:artifactId/slides',
+    { bodyLimit: EDIT_BODY_LIMIT },
+    async (request, reply) => {
+      if (request.device) {
+        throw new GatewayError(403, 'A paired device cannot edit an Artifact.');
+      }
+      return reply
+        .code(201)
+        .send(await deps.artifacts.editSlides(null, '', request.params.artifactId, request.body));
+    },
+  );
+
+  app.patch<{ Params: { artifactId: string } }>(
+    '/v1/session-artifacts/:artifactId',
+    async (request) => {
+      const asked = (request.body ?? {}) as { visibility?: unknown; password?: unknown };
+      if (request.device && (asked.visibility !== undefined || asked.password !== undefined)) {
+        throw new GatewayError(403, 'A paired device cannot change who sees an Artifact.');
+      }
+
+      return deps.artifacts.update(null, '', request.params.artifactId, request.body);
+    },
+  );
+
+  app.post<{ Params: { artifactId: string } }>(
+    '/v1/session-artifacts/:artifactId/duplicate',
+    async (request, reply) =>
+      reply.code(201).send(await deps.artifacts.duplicate(null, '', request.params.artifactId)),
+  );
+
+  app.get('/v1/artifact-folders', async () => deps.artifacts.folders(null));
+
+  app.post('/v1/artifact-folders', async (request, reply) =>
+    reply.code(201).send(await deps.artifacts.createFolder(null, request.body)),
+  );
+
+  app.patch<{ Params: { folderId: string } }>('/v1/artifact-folders/:folderId', async (request) =>
+    deps.artifacts.renameFolder(null, request.params.folderId, request.body),
+  );
+
+  app.delete<{ Params: { folderId: string } }>(
+    '/v1/artifact-folders/:folderId',
+    async (request, reply) => {
+      await deps.artifacts.deleteFolder(null, request.params.folderId);
+
+      return reply.code(204).send();
+    },
+  );
+
+  app.delete<{ Params: { artifactId: string } }>(
+    '/v1/session-artifacts/:artifactId',
+    async (request, reply) => {
+      await deps.artifacts.delete(null, '', request.params.artifactId);
+
+      return reply.code(204).send();
+    },
+  );
   // Every Artifact of the agent, for the panel's page of them. Its address is not `artifacts`,
   // which at this level reads a stored tool result.
   app.get<{ Params: ProfileParams }>('/v1/profiles/:profileId/session-artifacts', async (request) =>

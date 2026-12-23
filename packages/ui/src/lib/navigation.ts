@@ -5,7 +5,8 @@ export function agentPath(profileId: string, path = ''): string {
   return `/agents/${encodeURIComponent(profileId)}${rest ? `/${rest}` : ''}`;
 }
 
-export type AgentItemPage = 'skills' | 'memories';
+export type AgentItemPage =
+  'skills' | 'memories' | 'learning' | 'schedules' | 'channels' | 'contacts';
 
 /** An agent's own items, in the conversation's place. */
 export const agentItemsPath = (profileId: string, page: AgentItemPage) =>
@@ -14,6 +15,10 @@ export const agentItemsPath = (profileId: string, page: AgentItemPage) =>
 const AGENT_SKILL = /^\/agents\/[^/]+\/skills\/([^/]+)\/?$/;
 
 export function agentItemsAt(pathname: string): AgentItemPage | undefined {
+  if (/^\/agents\/[^/]+\/schedules\/?$/.test(pathname)) return 'schedules';
+  if (/^\/agents\/[^/]+\/channels\/?$/.test(pathname)) return 'channels';
+  if (/^\/agents\/[^/]+\/contacts\/?$/.test(pathname)) return 'contacts';
+  if (/^\/agents\/[^/]+\/learning\/?$/.test(pathname)) return 'learning';
   if (/^\/agents\/[^/]+\/memories\/?$/.test(pathname)) return 'memories';
   if (/^\/agents\/[^/]+\/skills\/?$/.test(pathname) || AGENT_SKILL.test(pathname)) return 'skills';
 }
@@ -30,18 +35,23 @@ export const pullsPath = (profileId: string) => agentPath(profileId, 'pulls');
 /** Whether a pathname is an agent's pull requests. */
 export const onPulls = (pathname: string) => /^\/agents\/[^/]+\/pulls\/?$/.test(pathname);
 
-/** Every Artifact the agent made, in place of its chat. */
-export const artifactsPath = (profileId: string) => agentPath(profileId, 'artifacts');
+/** Global by default. Existing links under an agent redirect to the same library. */
+export const artifactsPath = (profileId?: string) =>
+  profileId ? agentPath(profileId, 'artifacts') : '/artifacts';
 
 /** Whether a pathname is an agent's Artifacts. */
-export const onArtifacts = (pathname: string) => /^\/agents\/[^/]+\/artifacts\/?$/.test(pathname);
+export const onArtifacts = (pathname: string) =>
+  pathname === '/artifacts' ||
+  pathname.startsWith('/artifacts/') ||
+  /^\/agents\/[^/]+\/artifacts\/?$/.test(pathname);
 
 /**
- * What the agent can use, in place of its chat: the connectors and the skills every agent
- * shares. Given a tab, the address opens Plugins on it.
+ * What the agent can use, in place of its chat: shared connectors and this agent’s skills. Given a tab, the address opens Plugins on it.
  */
 export const pluginsPath = (profileId: string, tab?: 'connectors' | 'skills') =>
-  agentPath(profileId, tab ? `plugins?tab=${tab}` : 'plugins');
+  tab === 'skills'
+    ? agentItemsPath(profileId, 'skills')
+    : agentPath(profileId, tab ? `plugins?tab=${tab}` : 'plugins');
 
 /** One skill's own page, under Plugins: built-in or of the library, by its name. */
 export const skillPath = (profileId: string, name: string) =>
@@ -83,15 +93,11 @@ export const connectorAt = (pathname: string) => namedAt(CONNECTOR, pathname);
 
 /** Whether a pathname is an agent's Plugins, or the page of one skill or connector under them. */
 export const onPlugins = (pathname: string) =>
+  pathname === '/plugins' ||
+  pathname.startsWith('/plugins/') ||
   /^\/agents\/[^/]+\/plugins\/?$/.test(pathname) ||
   SKILL.test(pathname) ||
   CONNECTOR.test(pathname);
-
-/** What the agent does at a time, in place of its chat. */
-export const schedulesPath = (profileId: string) => agentPath(profileId, 'schedules');
-
-/** Whether a pathname is an agent's schedules. */
-export const onSchedules = (pathname: string) => /^\/agents\/[^/]+\/schedules\/?$/.test(pathname);
 
 /** Where an agent's new chat opens: its chats, asked to start one, in a project when given. */
 export function newChatPath(profileId: string, projectId?: string): string {

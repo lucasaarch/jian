@@ -1,268 +1,478 @@
 'use client';
-
-import { FolderPlus } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FolderPlus, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArtifactFrameOrigin } from '../../components/sessions/artifacts/artifact-frame';
 import { ArtifactView } from '../../components/sessions/artifacts/artifact-view';
 import { TYPE_FILTERS } from '../../components/sessions/artifacts/source';
 import {
   Action,
   FilterSelect,
+  Overlay,
+  OverlayActions,
   PageBody,
   PageHeading,
   PageToolbar,
   SearchField,
   SectionHeading,
-  SkeletonRegion,
   surfaceCard,
 } from '../../kit';
 import type { ProfileArtifact, SessionArtifact } from '../../lib/api';
-import { agentPath, artifactsPath, newChatPath } from '../../lib/navigation';
-import { useProjects } from '../../lib/query/agent';
+import { agentPath } from '../../lib/navigation';
 import { panelApi } from '../../lib/query/client';
+import { keys } from '../../lib/query/keys';
 import { useCrew } from '../../lib/stores/crew';
 import { draftKey, useDrafts } from '../../lib/stores/drafts';
-import { sendNow } from '../../lib/stores/outbox';
-import { useNoInspector } from '../../lib/stores/screen';
+import { useLastProfile } from '../../lib/stores/last-profile';
 import { useUsage } from '../../lib/usage';
-import { useRouter, useSearchParams } from '../../platform/navigation';
-import type { CardActions } from './artifact-card';
+import { useRouter } from '../../platform/navigation';
+import { index, type Source, useDirectory } from '../library/directory';
+import { usePages } from '../library/pages';
+import { ArtifactCard } from './artifact-card';
 import { attempt, useArtifactDialogs } from './artifact-dialogs';
 import { ArtifactFolders } from './artifact-folders';
 import { ArtifactStarters } from './artifact-starters';
-import { ArtifactsGrid, ArtifactsGridSkeleton } from './artifacts-grid';
-import { ALL, EVERYTHING, homeName, placeProject, placeQuery, placesOf } from './folders';
-import {
-  type ArtifactsFilter,
-  type ArtifactsPageApi,
-  useArtifactFolders,
-  useArtifactKeeping,
-  useArtifactsPageFollow,
-  useProfileArtifacts,
-} from './use-profile-artifacts';
+import { ArtifactsGridSkeleton, CARD_COLUMNS } from './artifacts-grid';
+import { ALL, EVERYTHING, placeProject, placeQuery, placesOf } from './folders';
+import { useArtifactKeeping } from './use-profile-artifacts';
 
-/** How long typing rests before the search goes to the gateway, in milliseconds. */
-const SEARCH_PAUSE = 300;
-
-/**
- * Every Artifact the agent made, whatever the conversation, in place of the chat as its activity
- * is: a page of the kit's one anatomy, searched by title and narrowed to one type. They are
- * cards in a grid, the pinned ones first, kept in folders: the project of the conversation each
- * was made in until the owner moves it to a folder of their own. A row of shortcuts starts a
- * conversation that asks for a new one. One opens here as it does in the Inspector, drawn by the
- * same view (artifact-view.tsx), which then takes the page's whole room. It goes with no
- * conversation, so it has no Inspector beside it. The one open is in the address
- * (`?artifact=`), so the browser's back comes to the cards as the view's own back does.
- */
-export function ArtifactsScreen({
-  profileId,
-  api = panelApi(),
-}: {
-  profileId: string;
-  api?: ArtifactsPageApi;
-}) {
-  useNoInspector();
+const root = '/artifacts';
+const initial = { typed: '', gateway: '', author: '', place: ALL, type: '', recent: 1, pinned: 1 };
+const viewKey = ['view', 'artifacts'];
+export function Library() {
   useUsage('artifacts_page');
-  useArtifactsPageFollow(profileId);
-  const router = useRouter();
-  const projects = useProjects();
-  const [typed, setTyped] = useState('');
-  const [filter, setFilter] = useState<ArtifactsFilter>({ q: '', type: '' });
-  useEffect(() => {
-    const timer = setTimeout(
-      () => setFilter((was) => (was.q === typed.trim() ? was : { ...was, q: typed.trim() })),
-      SEARCH_PAUSE,
-    );
-    return () => clearTimeout(timer);
-  }, [typed]);
-  const [placeKey, setPlaceKey] = useState(ALL);
-  const opened = useSearchParams().get('artifact') ?? undefined;
-  // The one last opened from the cards, whose way back is the history's step back; one the
-  // address opened has nothing behind it here, and the cards take its place instead.
-  const pushed = useRef<string>(undefined);
-  const open = (id: string) => {
-    pushed.current = id;
-    router.push(`${artifactsPath(profileId)}?artifact=${encodeURIComponent(id)}`);
-  };
-  const close = () => {
-    const back = opened !== undefined && pushed.current === opened;
-    pushed.current = undefined;
-    if (back) router.back();
-    else router.replace(artifactsPath(profileId));
-  };
-
-  const found = useArtifactFolders(api, profileId).data;
-  const places = useMemo(() => placesOf(found), [found]);
-  // A place that is gone, as a folder just deleted, leaves the page looking at all of them.
-  const place = places.find((one) => one.key === placeKey) ?? EVERYTHING;
-  const reading = { ...filter, ...placeQuery(place) };
-  const pinned = useProfileArtifacts(api, profileId, { ...reading, pinned: 'true' });
-  const rest = useProfileArtifacts(api, profileId, { ...reading, pinned: 'false' });
-  const first = pinned.data?.pages.flatMap((page) => page.items);
-  const others = rest.data?.pages.flatMap((page) => page.items);
-  const narrowed = Boolean(filter.q || filter.type);
-  // One deleted meanwhile is no longer listed: the grid. Its conversation going leaves it listed.
-  const artifact = opened
-    ? [...(first ?? []), ...(others ?? [])].find((item) => item.id === opened)
-    : undefined;
-
-  const keeping = useArtifactKeeping(api, profileId);
-  const { name, doom, dialogs } = useArtifactDialogs(keeping, (folder) =>
-    setPlaceKey(`folder:${folder.id}`),
+  const { sources, open, active } = useDirectory();
+  const client = useQueryClient();
+  const [state, set] = useState(() => index.getQueryData<typeof initial>(viewKey) ?? initial);
+  const change = (patch: Partial<typeof initial>) =>
+    set((s) => ({ ...s, recent: 1, pinned: 1, ...patch }));
+  const { typed, gateway, author, type } = state;
+  const [q, search] = useState(typed.trim());
+  // Chat edits can change the ordering while the library is closed. Keep the
+  // visible window for navigation, but revalidate its cursors on return.
+  useEffect(
+    () => () => {
+      index.removeQueries({
+        predicate: ({ queryKey }) => queryKey[1] === 'artifacts' && queryKey[2] === 'chunk',
+      });
+    },
+    [],
   );
-  const home = (item: ProfileArtifact) => homeName(item, projects);
-
-  const on: CardActions = {
-    open: (item) => open(item.id),
-    pin: (item) => void attempt(() => keeping.change(item, { pinned: !item.pinned })),
-    rename: (item) => name({ kind: 'artifact', artifact: item }),
-    duplicate: (item) => void attempt(() => keeping.duplicate(item), `Duplicated ${item.title}.`),
-    go: (item) => {
-      useCrew.getState().showArtifactIn(item.sessionId, item.id);
-      router.push(agentPath(profileId, `sessions/${encodeURIComponent(item.sessionId)}`));
+  useEffect(() => {
+    index.setQueryData(viewKey, state);
+    const timer = setTimeout(() => search(typed.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [state, typed]);
+  const profiles = useQueries(
+    {
+      queries: sources.map((s) => ({
+        queryKey: [s.id, 'authors'],
+        queryFn: () => s.api.profiles(),
+        enabled: s.available,
+      })),
     },
-    move: (item, folderId) => {
-      const to = folderId
-        ? found?.folders.find((folder) => folder.id === folderId)?.name
-        : home(item);
-      void attempt(() => keeping.change(item, { folderId }), `Moved to ${to ?? 'the folder'}.`);
+    index,
+  );
+  const agents = sources.flatMap((source, i) =>
+    source.available ? (profiles[i]?.data ?? []).map((agent) => ({ source, agent })) : [],
+  );
+  const chosen =
+    sources.find((s) => s.id === gateway) ?? (sources.length === 1 ? sources[0] : undefined);
+  const folders = useQueries(
+    {
+      queries: sources.map((s) => ({
+        queryKey: [s.id, 'artifacts', 'folders'],
+        queryFn: () => s.library.artifactFolders(s.id),
+        enabled: s.available,
+      })),
     },
-    moveToNew: (item) => name({ kind: 'new', moving: item }),
-    delete: (item) => doom({ artifact: item }),
+    index,
+  );
+  const folderData = (s: Source) => folders[sources.indexOf(s)]?.data;
+  const places = placesOf(chosen ? folderData(chosen) : undefined);
+  const place = places.find((p) => p.key === state.place) ?? EVERYTHING;
+  const filter = {
+    ...(q ? { q } : {}),
+    ...(type ? { type: type as SessionArtifact['type'] } : {}),
+    ...(author ? { author } : {}),
+    ...placeQuery(place),
   };
-
-  // The new conversation's field reads what was left written for it, which is how a request
-  // begun here is found there; in a project's folder, it starts in that project.
-  const start = (prompt: string) => {
-    useDrafts.getState().write(draftKey(profileId), prompt);
-    router.push(newChatPath(profileId, placeProject(place)));
+  const scope = chosen ? [chosen] : sources;
+  const pinned = usePages(scope, { ...filter, pinned: 'true' }, state.pinned);
+  const recent = usePages(scope, { ...filter, pinned: 'false' }, state.recent);
+  const [editing, edit] = useState('');
+  const target = editing ? sources.find((s) => s.id === editing) : (chosen ?? sources[0]);
+  const keeping = useArtifactKeeping(target?.library ?? panelApi().library, target?.id ?? '');
+  const { name, doom, dialogs } = useArtifactDialogs(keeping, (folder) =>
+    change({ gateway: target?.id ?? '', place: `folder:${folder.id}` }),
+  );
+  const [create, start] = useState(false);
+  const [prompt, pick] = useState('');
+  const [sharing, share] = useState<{ source: Source; item: ProfileArtifact }>();
+  const [busy, wait] = useState(false);
+  const preferred = useLastProfile((s) => s.profileId);
+  const [adding, add] = useState(false);
+  const begin = async (source: Source, id: string) => {
+    wait(true);
+    await attempt(async () => {
+      const projectId = placeProject(place);
+      const session = await source.api.createGatewaySession(
+        id,
+        sharing ? { artifactId: sharing.item.id } : projectId ? { projectId } : {},
+      );
+      useDrafts
+        .getState()
+        .begin(
+          draftKey(id, session.id),
+          sharing ? `Read Artifact ${sharing.item.id} before editing it. ` : prompt,
+        );
+      if (sharing) useCrew.getState().showArtifactIn(session.id, sharing.item.id);
+      if (active === source.id) void client.invalidateQueries({ queryKey: keys.sessions(id) });
+      open(source.id, agentPath(id, `sessions/${session.id}`));
+    });
+    wait(false);
   };
-
-  if (artifact) {
-    const send = api.send;
-    return (
-      // The view is the Inspector's, but its bar is the screen's own (screen-header.tsx), in the
-      // host's title bar; what lies under it keeps a page's wider edge.
-      <section
-        aria-label={artifact.title}
-        className="flex h-full min-h-0 flex-col [--inspector-inset:1rem] phone:[--inspector-inset:0.5rem]"
-      >
-        <ArtifactView
-          key={artifact.id}
-          api={api}
-          profileId={profileId}
-          artifact={artifact}
-          page
-          onBack={close}
-          // Asked in the conversation it was made in, which is where the agent then mends it,
-          // in the Inspector: the page goes there with it. Once that is deleted, no agent can.
-          onFix={
-            send && !artifact.sessionDeleted
-              ? (text) => {
-                  sendNow({
-                    sessionId: artifact.sessionId,
-                    text,
-                    mediaIds: [],
-                    deliver: (key) => send(profileId, artifact.sessionId, text, [], key),
-                    delivered: () => {},
-                  });
-                  on.go(artifact);
-                }
-              : undefined
-          }
-        />
+  const group = (label: string, result: typeof pinned, key: 'pinned' | 'recent') =>
+    result.rows.length > 0 && (
+      <section className="grid min-w-0 gap-3">
+        <SectionHeading title={label} />
+        <ul
+          aria-label={key === 'recent' ? 'Artifacts' : 'Pinned artifacts'}
+          className={CARD_COLUMNS.page}
+        >
+          {result.rows.map(({ source: s, item, offline }) => {
+            const id = JSON.stringify([s.id, item.id]);
+            const by =
+              agents.find((a) => a.source === s && a.agent.id === item.authorId)?.agent.name ??
+              item.authorName ??
+              'Deleted agent';
+            if (offline)
+              return (
+                <li
+                  key={id}
+                  className={`${surfaceCard} grid content-center gap-1 p-4 text-sm text-muted`}
+                >
+                  <span className="truncate">{item.title}</span>
+                  <span>
+                    {by} · {s.name} · Offline
+                  </span>
+                </li>
+              );
+            const api = s.library;
+            const refresh = () => index.invalidateQueries({ queryKey: [s.id, 'artifacts'] });
+            const update = (patch: { pinned?: boolean; folderId?: string | null }) =>
+              attempt(async () => {
+                await api.updateSessionArtifact(s.id, item.sessionId, item.id, patch);
+                await refresh();
+              });
+            return (
+              <ArtifactFrameOrigin.Provider key={id} value={s.connection.origin}>
+                <ArtifactCard
+                  api={api}
+                  profileId={`library:${s.id}`}
+                  artifact={item}
+                  byline={`${by} · ${s.name}`}
+                  origin={s.connection.publicOrigin ?? s.connection.origin}
+                  onOpen={() => open(s.id, `${root}/${encodeURIComponent(s.id)}/${item.id}`)}
+                  tools={{
+                    rename: () => {
+                      edit(s.id);
+                      name({ kind: 'artifact', artifact: item });
+                    },
+                    duplicate: () =>
+                      void attempt(async () => {
+                        await api.duplicateSessionArtifact(s.id, item.sessionId, item.id);
+                        await refresh();
+                      }),
+                    delete: () => {
+                      edit(s.id);
+                      doom({ artifact: item });
+                    },
+                    keeping: {
+                      pinned: item.pinned,
+                      pin: () => void update({ pinned: !item.pinned }),
+                      folderId: item.folderId,
+                      folders: folderData(s)?.folders ?? [],
+                      home: 'Original location',
+                      go:
+                        item.sessionDeleted || !item.authorId
+                          ? undefined
+                          : () => {
+                              useCrew.getState().showArtifactIn(item.sessionId, item.id);
+                              open(
+                                s.id,
+                                agentPath(item.authorId ?? '', `sessions/${item.sessionId}`),
+                              );
+                            },
+                      collaborate: () => share({ source: s, item }),
+                      move: (folderId) => void update({ folderId }),
+                      moveToNew: () => {
+                        edit(s.id);
+                        name({ kind: 'new', moving: item });
+                      },
+                    },
+                  }}
+                />
+              </ArtifactFrameOrigin.Provider>
+            );
+          })}
+        </ul>
+        {result.more && (
+          <div className="flex justify-center">
+            <Action onClick={() => set((v) => ({ ...v, [key]: v[key] + 1 }))}>Load more</Action>
+          </div>
+        )}
       </section>
     );
-  }
-
-  const failed = pinned.isError ? pinned.error : rest.isError ? rest.error : undefined;
-  const grid = { api, profileId, folders: found?.folders ?? [], home, on };
-
+  const failed = new Set([...recent.failed, ...pinned.failed]);
   return (
-    <div className="flex h-full min-h-0">
-      <PageBody labelledBy="artifacts-title">
+    <>
+      <PageBody label="Artifacts" restoreKey="artifacts">
         <PageHeading
-          id="artifacts-title"
           title="Artifacts"
-          description="Everything this agent made to look at, in any conversation."
+          description="Documents, slides and apps created across your gateways."
+          actions={
+            <Action
+              tone="outline"
+              size="field"
+              onClick={() => {
+                pick('');
+                start(true);
+              }}
+            >
+              <Plus size={15} />
+              New artifact
+            </Action>
+          }
         />
         <PageToolbar>
           <SearchField
-            label="Search artifacts"
             className="min-w-44 flex-1"
+            label="Search artifacts"
             value={typed}
-            onValueChange={setTyped}
+            onValueChange={(typed) => change({ typed })}
           />
           <FilterSelect
             label="Type"
-            value={filter.type}
             options={TYPE_FILTERS}
-            onValueChange={(type) =>
-              setFilter((was) => ({ ...was, type: type as SessionArtifact['type'] | '' }))
-            }
+            value={type}
+            onValueChange={(type) => change({ type })}
           />
-          <Action tone="outline" size="field" onClick={() => name({ kind: 'new' })}>
-            <FolderPlus size={14} aria-hidden="true" />
+          {sources.length > 1 && (
+            <FilterSelect
+              label="Gateway"
+              options={[
+                { label: 'All gateways', value: '' },
+                ...sources.map((s) => ({ label: s.name, value: s.id })),
+              ]}
+              value={chosen?.id ?? ''}
+              onValueChange={(gateway) => change({ gateway, author: '', place: ALL })}
+            />
+          )}
+          <FilterSelect
+            label="Author"
+            options={[
+              { label: 'All authors', value: '' },
+              ...agents
+                .filter((a) => !chosen || a.source === chosen)
+                .map(({ source, agent }) => ({
+                  value: `${source.id}/${agent.id}`,
+                  label: agent.name + (chosen ? '' : ` · ${source.name}`),
+                })),
+            ]}
+            value={author && chosen ? `${chosen.id}/${author}` : ''}
+            onValueChange={(key) => {
+              const [gateway, author] = key.split('/');
+              change({ gateway: gateway || chosen?.id || '', author: author ?? '', place: ALL });
+            }}
+          />
+          <Action
+            tone="outline"
+            size="field"
+            onClick={() => {
+              if (chosen) {
+                edit(chosen.id);
+                name({ kind: 'new' });
+              } else add(true);
+            }}
+            disabled={chosen && !chosen.available}
+          >
+            <FolderPlus size={14} />
             New folder
           </Action>
         </PageToolbar>
-        {places.length > 1 && (
+        {chosen && places.length > 1 && (
           <ArtifactFolders
             places={places}
             at={place}
-            onGo={setPlaceKey}
-            onRename={(folder) => name({ kind: 'folder', folder })}
-            onDelete={(folder) => doom({ folder })}
+            onGo={(place) => change({ place })}
+            onRename={(folder) => {
+              edit(chosen.id);
+              name({ kind: 'folder', folder });
+            }}
+            onDelete={(folder) => {
+              edit(chosen.id);
+              doom({ folder });
+            }}
           />
         )}
-        {!narrowed && <ArtifactStarters onStart={start} />}
-        {failed && !(first && others) ? (
-          <div className="grid justify-items-start gap-3">
-            <p role="alert" className="text-sm text-muted">
-              {failed instanceof Error ? failed.message : 'The Artifacts could not be read.'}
-            </p>
-            <Action onClick={() => void Promise.all([pinned.refetch(), rest.refetch()])}>
-              Try again
-            </Action>
+        {failed.size > 0 && (
+          <div role="status" className="flex items-center gap-3 text-sm text-muted">
+            {[...failed]
+              .map((s) => `${s.name} · ${s.available ? 'Could not load' : s.status}`)
+              .join(', ')}
+            <Action onClick={() => void index.invalidateQueries()}>Retry</Action>
           </div>
-        ) : !(first && others) ? (
-          <SkeletonRegion label="Loading artifacts…">
-            <ArtifactsGridSkeleton />
-          </SkeletonRegion>
+        )}
+        {group('Pinned', pinned, 'pinned')}
+        {group('Recent', recent, 'recent')}
+        {recent.loading || pinned.loading ? (
+          <ArtifactsGridSkeleton count={3} />
         ) : (
-          <>
-            {first.length > 0 && (
-              <section aria-label="Pinned" className="grid min-w-0 grid-cols-1 gap-2">
-                <SectionHeading title="Pinned" />
-                <ArtifactsGrid label="Pinned artifacts" artifacts={first} {...grid} />
-              </section>
-            )}
-            {others.length > 0 ? (
-              <section aria-label="Artifacts" className="grid min-w-0 grid-cols-1 gap-2">
-                {first.length > 0 && <SectionHeading title="Everything else" />}
-                <ArtifactsGrid label="Artifacts" artifacts={others} {...grid} />
-              </section>
-            ) : (
-              first.length === 0 && (
-                <p className={`px-4 py-3 text-[13px] text-muted ${surfaceCard}`}>
-                  {narrowed
-                    ? 'No Artifact matches.'
-                    : place.key === ALL
-                      ? 'Nothing here yet. What the agent makes to look at, such as a page, a document, a diagram or slides, is kept here.'
-                      : 'Nothing in this folder yet. Move an Artifact here from the menu on its card.'}
-                </p>
-              )
-            )}
-            {rest.hasNextPage && (
-              <div className="flex justify-center">
-                <Action busy={rest.isFetchingNextPage} onClick={() => void rest.fetchNextPage()}>
-                  Load more
-                </Action>
-              </div>
-            )}
-          </>
+          !failed.size &&
+          !recent.rows.length &&
+          !pinned.rows.length && (
+            <p className={`${surfaceCard} p-4 text-sm text-muted`}>
+              {q || type || author
+                ? 'No matching artifacts.'
+                : place.key === ALL
+                  ? 'No artifacts here yet.'
+                  : 'Nothing in this folder yet.'}
+            </p>
+          )
         )}
       </PageBody>
-      {dialogs}
-    </div>
+      {target?.available && dialogs}
+      <Overlay open={adding} onOpenChange={add} size="form" title="Choose a gateway">
+        <div className="grid gap-2 p-7">
+          {sources
+            .filter((s) => s.available)
+            .map((s) => (
+              <Action
+                key={s.id}
+                onClick={() => {
+                  add(false);
+                  edit(s.id);
+                  name({ kind: 'new' });
+                }}
+              >
+                {s.name}
+              </Action>
+            ))}
+          <OverlayActions>
+            <Action onClick={() => add(false)}>Cancel</Action>
+          </OverlayActions>
+        </div>
+      </Overlay>
+      <Overlay
+        open={create || !!sharing}
+        size="form"
+        onOpenChange={() => {
+          start(false);
+          share(undefined);
+        }}
+        title={sharing ? 'Open with agent' : prompt ? 'Choose an agent' : 'New artifact'}
+      >
+        <div className="grid gap-4 p-7">
+          {create && !prompt ? (
+            <ArtifactStarters onStart={pick} />
+          ) : (
+            <>
+              {sharing && (
+                <p className="text-sm text-muted">
+                  This new chat can read and edit the original artifact. Changes are saved in its
+                  version history.
+                </p>
+              )}
+              {sources
+                .filter(
+                  (s) =>
+                    s.available &&
+                    (sharing
+                      ? s === sharing.source || s.id === sharing.source.id
+                      : !placeProject(place) || s === chosen),
+                )
+                .map((s) => (
+                  <section key={s.id} className="grid gap-2">
+                    <SectionHeading title={s.name} />
+                    {agents
+                      .filter((a) => a.source === s)
+                      .sort(
+                        (a, b) =>
+                          Number(b.agent.id === preferred) - Number(a.agent.id === preferred),
+                      )
+                      .map(({ agent }) => (
+                        <Action
+                          key={agent.id}
+                          disabled={busy}
+                          onClick={() => void begin(s, agent.id)}
+                        >
+                          {agent.name}
+                        </Action>
+                      ))}
+                  </section>
+                ))}
+              {!agents.length && <p className="text-sm text-muted">No agents available.</p>}
+            </>
+          )}
+          <OverlayActions>
+            <Action
+              tone="quiet"
+              onClick={() => {
+                start(false);
+                share(undefined);
+              }}
+            >
+              Cancel
+            </Action>
+          </OverlayActions>
+        </div>
+      </Overlay>
+    </>
+  );
+}
+
+export function Detail({ source, id }: { source: Source; id: string }) {
+  const router = useRouter();
+  const back = () => router.push(root);
+  const query = useQuery({
+    queryKey: ['library', source.id, id],
+    queryFn: () => source.library.detail(id),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const item = query.data;
+  if (!item)
+    return (
+      <PageBody label="Artifact">
+        <PageHeading
+          onBack={back}
+          title={query.isError ? 'Artifact unavailable' : 'Opening artifact…'}
+        />
+      </PageBody>
+    );
+  const author = item.authorId;
+  return (
+    <section
+      aria-label={item.title}
+      className="flex h-full min-h-0 flex-col [--inspector-inset:1rem]"
+    >
+      <ArtifactView
+        page
+        api={source.library}
+        profileId={`library:${source.id}`}
+        artifact={item}
+        onBack={back}
+        onFix={
+          author && !item.sessionDeleted
+            ? (text) =>
+                void attempt(async () => {
+                  await source.api.send(author, item.sessionId, text, [], crypto.randomUUID());
+                  router.push(agentPath(author, `sessions/${item.sessionId}`));
+                })
+            : undefined
+        }
+      />
+    </section>
   );
 }

@@ -63,7 +63,7 @@ export function ConnectorPage({ id }: { id: string }) {
   const profileId = useProfileId();
   const router = useRouter();
   const from = useSearchParams().get('from') === 'connectors' ? 'connectors' : undefined;
-  const plugins = profileId ? pluginsPath(profileId, from) : '/';
+  const plugins = profileId ? pluginsPath(profileId, from) : `/plugins/${encodeURIComponent(id)}`;
   const back = () => router.push(plugins);
 
   // Until GitHub, X and the saved servers have answered, what the connector is cannot be told.

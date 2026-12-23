@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { SessionArtifact } from '../../../lib/api';
+import { GatewayAnswer } from '../../../lib/api/result';
 import { keys } from '../../../lib/query/keys';
 import { collectEdit, editChanged } from './edit';
 import { type ArtifactsApi, artifactChanged } from './use-artifacts';
@@ -106,7 +107,13 @@ export function useAutosave({
         }
         setState('saved');
         return true;
-      } catch {
+      } catch (error) {
+        if (error instanceof GatewayAnswer && error.status === 409) {
+          toast.error(error.message);
+          dirty.current = true;
+          setState('idle');
+          return false;
+        }
         // Nothing typed is lost: it is tried again, and the frame keeps what was written.
         dirty.current = true;
         setState('retrying');

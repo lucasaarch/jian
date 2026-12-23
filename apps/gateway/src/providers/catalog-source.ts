@@ -218,8 +218,8 @@ export class ModelCatalog {
     private readonly clock: Clock = Date.now,
     private readonly url = CATALOG_URL,
     private readonly report: (reason: string) => void = (reason) =>
-      console.error(`jian: could not read the model catalog (${reason})`),
-    /** Undefined skips OpenRouter's listing. */
+      console.warn(`jian: could not refresh ${reason}`),
+    /** An empty URL skips OpenRouter's listing. */
     private readonly routerUrl: string | undefined = OPENROUTER_MODELS_URL,
   ) {}
 

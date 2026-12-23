@@ -25,7 +25,7 @@ import { unread } from '../lib/unread';
 import type { GatewayConnection } from '../platform/gateway';
 import { AgentActionEntries, AgentEditMenu } from './agent-edit-menu';
 import { lastAt } from './chat-sections';
-import { ThreadStatus } from './thread-status';
+import { ThreadPin, ThreadStatus } from './thread-status';
 
 export type ThreadGateway = {
   id: string;
@@ -36,6 +36,7 @@ export type ThreadGateway = {
 };
 
 export type GatewayThreadTarget =
+  | { gatewayId: string; page: 'global'; path: string }
   | {
       gatewayId: string;
       profileId: string;
@@ -294,7 +295,7 @@ function AgentGroup({
   return (
     <div
       data-selected={selected || undefined}
-      className="group/agent grid min-w-0 rounded-xl transition-colors hover:bg-glass-hover data-selected:bg-glass-press"
+      className="group/agent grid min-w-0 rounded-xl transition-colors hover:bg-glass-hover/60 data-selected:bg-glass-press/55"
     >
       <div className="relative flex min-w-0 items-center">
         <AgentEditMenu
@@ -435,12 +436,12 @@ function ThreadList({
     );
   }
   return (
-    <ul className="grid min-w-0 gap-px">
+    <ul className="grid min-w-0 grid-cols-1 gap-px">
       {sorted.map((session) => (
         <li key={session.id} className="min-w-0">
           <button
             type="button"
-            className={`${row} min-h-7 w-full bg-glass-hover px-2 hover:bg-glass-press focus-visible:outline-2 focus-visible:outline-accent`}
+            className={`${row} min-h-7 w-full bg-glass-hover/25 px-2 hover:bg-glass-hover/75 focus-visible:outline-2 focus-visible:outline-accent`}
             onClick={() => open(session.id)}
           >
             <ThreadStatus
@@ -456,9 +457,13 @@ function ThreadList({
             <span className="min-w-0 flex-1 truncate text-ink">
               {conversationName(session, { profiles, projects: [], contacts })}
             </span>
-            <time className="shrink-0 text-[11px] text-muted" dateTime={lastAt(session)}>
-              {ago(lastAt(session))}
-            </time>
+            {session.pinned ? (
+              <ThreadPin />
+            ) : (
+              <time className="shrink-0 text-[11px] text-muted" dateTime={lastAt(session)}>
+                {ago(lastAt(session))}
+              </time>
+            )}
           </button>
         </li>
       ))}

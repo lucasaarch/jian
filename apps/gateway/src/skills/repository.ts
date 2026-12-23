@@ -1,11 +1,8 @@
 import { type LibrarySkill, OPT_IN_SKILLS } from '@jian/contracts';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, notInArray, sql } from 'drizzle-orm';
 import type { Queryable } from '../storage/database.js';
-import { gatewaySettings, skills } from '../storage/schema.js';
+import { profileSkillSettings, skills } from '../storage/schema.js';
 import type { SkillLibraryState } from './builtin/index.js';
-
-/** The setting that names what is switched off, built-in and library skills alike. */
-const DISABLED_SKILLS = 'disabledSkills';
 
 type Row = typeof skills.$inferSelect;
 
@@ -17,38 +14,72 @@ function toSkill(row: Row, enabled: boolean): LibrarySkill {
     ...(row.origin ? { origin: row.origin } : {}),
     ...(row.writtenBy ? { writtenBy: row.writtenBy } : {}),
     ...(row.authorProfileId ? { authorProfileId: row.authorProfileId } : {}),
-    enabled,
+    ...(row.archived ? { archived: true } : {}),
+    enabled: enabled && !row.archived,
+    ...(row.sharedFrom ? { sharedFrom: row.sharedFrom } : {}),
     version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-/** Until the owner switches anything, the opt-in skills are what is off. */
-async function disabledSkills(db: Queryable): Promise<string[]> {
-  const [row] = await db
-    .select({ value: gatewaySettings.value })
-    .from(gatewaySettings)
-    .where(eq(gatewaySettings.key, DISABLED_SKILLS))
-    .limit(1);
-
-  return row ? (row.value as string[]) : [...OPT_IN_SKILLS];
-}
-
-/** In the order they were added; those added together, as an import adds them, by name. */
-export async function readSkillLibrary(db: Queryable): Promise<SkillLibraryState> {
-  const disabled = await disabledSkills(db);
+export async function readSkillLibrary(
+  db: Queryable,
+  profileId: string,
+  filter?: {
+    query?: string;
+    after?: string;
+    name?: string;
+    session?: string;
+    enabledOnly?: boolean;
+  },
+): Promise<SkillLibraryState> {
+  const [settings] = await db
+    .select()
+    .from(profileSkillSettings)
+    .where(eq(profileSkillSettings.profileId, profileId));
+  const disabled = settings?.disabled ?? [...OPT_IN_SKILLS];
   const off = new Set(disabled);
-  const rows = await db.select().from(skills).orderBy(asc(skills.createdAt), asc(skills.name));
-
+  const query = filter?.query?.trim() ?? '';
+  const search = sql`to_tsvector('simple',name||' '||description) @@ plainto_tsquery('simple',${query})`;
+  const rows = await db
+    .select()
+    .from(skills)
+    .where(
+      and(
+        eq(skills.profileId, profileId),
+        filter?.session || filter?.enabledOnly ? eq(skills.archived, false) : undefined,
+        (filter?.session || filter?.enabledOnly) && disabled.length
+          ? notInArray(skills.name, disabled)
+          : undefined,
+        filter?.name ? eq(skills.name, filter.name) : undefined,
+        filter?.after ? sql`name > ${filter.after}` : undefined,
+        query && !filter?.session
+          ? sql`(${search} or position(lower(${query}) in lower(name||' '||description))>0)`
+          : undefined,
+      ),
+    )
+    .orderBy(
+      ...(filter?.session
+        ? [
+            sql`exists(select 1 from session_loads l where l.session_id=${filter.session} and l.kind='skill' and l.name=skills.name) desc`,
+            sql`ts_rank(to_tsvector('simple',name||' '||description),replace(plainto_tsquery('simple',${query})::text,' & ',' | ')::tsquery) desc`,
+          ]
+        : []),
+      ...(filter ? [asc(skills.name)] : [asc(skills.createdAt), asc(skills.name)]),
+    )
+    .limit(filter ? 32 : 2147483647);
   return { skills: rows.map((row) => toSkill(row, !off.has(row.name))), disabled };
 }
 
-export async function writeDisabledSkills(db: Queryable, names: string[], at: Date): Promise<void> {
-  const value = [...new Set(names)];
-
+export async function writeDisabledSkills(
+  db: Queryable,
+  profileId: string,
+  names: string[],
+): Promise<void> {
+  const disabled = [...new Set(names)];
   await db
-    .insert(gatewaySettings)
-    .values({ key: DISABLED_SKILLS, value, updatedAt: at })
-    .onConflictDoUpdate({ target: gatewaySettings.key, set: { value, updatedAt: at } });
+    .insert(profileSkillSettings)
+    .values({ profileId, disabled })
+    .onConflictDoUpdate({ target: profileSkillSettings.profileId, set: { disabled } });
 }

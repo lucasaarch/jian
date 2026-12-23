@@ -418,12 +418,12 @@ describe('working on code', () => {
         output: 'content',
         limit: 2,
       });
-    writeFileSync(file, 'needle one\nneedle two\n' + 'needle three\n'.repeat(60000));
+    writeFileSync(file, `needle one\nneedle two\n${'needle three\n'.repeat(60000)}`);
     expect(await search()).toEqual({
       matches: '1:needle one\n2:needle two',
       truncated: expect.any(String),
     });
-    writeFileSync(file, 'needle' + 'x'.repeat(700000));
+    writeFileSync(file, `needle${'x'.repeat(700000)}`);
     const result = (await search()) as { matches: string; truncated?: string };
     expect(result.matches.startsWith('1:needle')).toBe(true);
     expect(result.matches.length).toBeLessThanOrEqual(60000);

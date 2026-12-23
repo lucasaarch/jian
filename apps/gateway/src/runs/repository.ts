@@ -506,7 +506,7 @@ export async function listQueuedRuns(db: Queryable, limit: number): Promise<RunA
     .select({ id: runs.id, profileId: runs.profileId })
     .from(runs)
     .where(eq(runs.status, 'queued'))
-    .orderBy(asc(runs.createdAt))
+    .orderBy(sql`${runs.requestKey} like 'learn:%'`, asc(runs.createdAt))
     .limit(limit);
 }
 

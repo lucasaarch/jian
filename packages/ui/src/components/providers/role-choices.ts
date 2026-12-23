@@ -26,21 +26,9 @@ const claudeSubscriptionModels = new Set([
   'claude-haiku-5-5',
 ]);
 
-const codexModels = new Set([
-  'gpt-6.1-sol',
-  'gpt-6-astra',
-  'gpt-6.1-terra',
-  'gpt-6-sol',
-  'gpt-6-luna',
-  'gpt-5.6-sol',
-  'gpt-5.6-terra',
-  'gpt-5.6-luna',
-]);
-
-/** Keep subscription pickers aligned with the model choices their native CLIs expose. */
+/** The gateway already filters ChatGPT models by account visibility. */
 function isSelectableModel(provider: Provider, model: ProviderModel) {
   const id = model.id.toLowerCase().replace(/-\d{8}$/, '');
-  if (provider.authMode === 'codex') return codexModels.has(id);
   if (provider.kind === 'anthropic' && provider.credential === 'subscription') {
     return claudeSubscriptionModels.has(id);
   }
@@ -109,7 +97,9 @@ export function preferredModelSelection(
   const gptChoices = [...openaiChoices, ...otherChoices];
   const ordered = [
     anthropicChoices.find((model) => /opus[-_. ]?5[-_. ]?5/i.test(`${model.value} ${model.label}`)),
-    gptChoices.find((model) => /gpt-?6[-_. ]?astra/i.test(`${model.value} ${model.label}`)),
+    gptChoices.find((model) =>
+      /gpt-?6(?:[._-][0-9]+)?[-_. ]?astra/i.test(`${model.value} ${model.label}`),
+    ),
     anthropicChoices.find((model) =>
       /opus[-_. ]?5(?:[-_.]|$)/i.test(`${model.value} ${model.label}`),
     ),

@@ -910,10 +910,11 @@ describe('what each run is told it can do with the web', () => {
 
   it('loads the skill for this run, and leaves an owner’s own of that name alone', async () => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({ name: 'Atlas', instructions: 'Help.' });
     const load = () => {
       const run = {
         id: 'r',
-        profileId: scope.profileId,
+        profileId: owner.id,
         sessionId: scope.sessionId,
         profile: { capabilities: {} },
       } as unknown as Run;
@@ -926,9 +927,9 @@ describe('what each run is told it can do with the web', () => {
     };
 
     expect((await load()).instructions).toContain('agent that started you');
-    await services.skillLibrary.addImported([
-      { name: 'web-research', description: 'Mine', instructions: 'As I wrote it.' },
-    ]);
+    await services
+      .skillLibrary(owner.id)
+      .addImported([{ name: 'web-research', description: 'Mine', instructions: 'As I wrote it.' }]);
     expect((await load()).instructions).toBe('As I wrote it.');
   });
 });

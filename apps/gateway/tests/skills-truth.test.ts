@@ -21,8 +21,10 @@ import { builtinSkillNames, builtinSkills } from '../src/skills/builtin/index.js
 import { machineToolsFor } from '../src/skills/builtin/machine-tools.js';
 import { managingContext } from '../src/skills/builtin/managing-context.js';
 import { mediaFor } from '../src/skills/builtin/media.js';
+import { learningGuide } from '../src/skills/builtin/skill-creator.js';
 import { sshKeysFor } from '../src/skills/builtin/ssh-keys.js';
 import { videoProductionFor } from '../src/skills/builtin/video-production.js';
+import { respondingToKnowledgeRequest } from '../src/skills/builtin/working-with-agents.js';
 import { xFor } from '../src/skills/builtin/x.js';
 
 const source = fileURLToPath(new URL('../src', import.meta.url));
@@ -55,6 +57,7 @@ const github = {
 // With what only a desktop's run is told: this file runs as a server.
 const everything = [
   ...builtinSkills([github], { worktrees: true }),
+  respondingToKnowledgeRequest(),
   machineToolsFor(true),
   machineToolsFor(false),
   sshKeysFor(true),
@@ -64,7 +67,7 @@ const everything = [
   // As a run on a server with an https:// public address reads it.
   mediaFor(true),
 ];
-const text = everything.map(({ instructions }) => instructions).join('\n');
+const text = learningGuide + everything.map(({ instructions }) => instructions).join('\n');
 
 /** Written like a tool in a skill, and no tool: fields, actions and values the skills teach. */
 const NOT_TOOLS = new Set([

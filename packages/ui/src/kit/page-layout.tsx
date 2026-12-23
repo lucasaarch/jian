@@ -30,12 +30,15 @@ const TO_TOP_AFTER_PX = 96;
  * and one of cards side by side are as wide, so going from one to another nothing jumps. It runs
  * up under the host's title bar. On a phone the page starts below the host bar.
  */
+const offsets = new Map<string, number>();
 export function PageBody({
+  restoreKey,
   label,
   labelledBy,
   className = '',
   children,
 }: {
+  restoreKey?: string;
   label?: string;
   labelledBy?: string;
   className?: string;
@@ -48,11 +51,16 @@ export function PageBody({
   useEffect(() => {
     const page = scroller.current;
     if (!page) return;
-    const mark = () => setScrolled(page.scrollTop > TO_TOP_AFTER_PX);
+    const saved = restoreKey ? offsets.get(restoreKey) : 0;
+    if (saved) page.scrollTop = saved;
+    const mark = () => {
+      setScrolled(page.scrollTop > TO_TOP_AFTER_PX);
+      if (restoreKey) offsets.set(restoreKey, page.scrollTop);
+    };
     mark();
     page.addEventListener('scroll', mark, { passive: true });
     return () => page.removeEventListener('scroll', mark);
-  }, []);
+  }, [restoreKey]);
   return (
     <section
       ref={scroller}

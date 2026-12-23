@@ -12,8 +12,8 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { watchSize } from '../lib/watch-size';
 import { OverlayForm } from './action';
+import { useScrollGutter } from './use-scroll-gutter';
 
 /**
  * On a phone a room or a page fills the screen, clear of the status bar and home indicator; with
@@ -113,7 +113,6 @@ export function Overlay({
   onKeyDown?: Dialog.Popup.Props['onKeyDown'];
   children: ReactNode;
 }) {
-  const page = useRef<HTMLDivElement>(null);
   const [heading, setHeading] = useState<HTMLDivElement | null>(null);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const centered = size === 'form' || size === 'page' || size === 'settings';
@@ -127,17 +126,7 @@ export function Overlay({
           ? 'bg-black'
           : 'bg-black/25 backdrop-blur-[3px]';
   const inset = centered ? 'px-7' : 'px-4';
-  useLayoutEffect(() => {
-    const scroller = page.current;
-    if (!footer || !scroll || !scroller) return;
-    const align = () => {
-      // Both edges reserve a gutter. Use that space as part of the content's existing inset.
-      const gutter = (scroller.offsetWidth - scroller.clientWidth) / 2;
-      scroller.style.setProperty('--overlay-gutter', `${gutter}px`);
-    };
-    align();
-    return watchSize(align, scroller);
-  }, [footer, scroll]);
+  const page = useScrollGutter(!!footer && scroll);
 
   return (
     <Dialog.Root
@@ -189,7 +178,7 @@ export function Overlay({
                 className={`min-h-0 min-w-0 flex-1 outline-none ${scroll ? 'scroll-inset overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable_both-edges]' : 'overflow-hidden'}`}
               >
                 {scroll ? (
-                  <div className="mx-[calc(-1*var(--overlay-gutter,0px))]">{children}</div>
+                  <div className="mx-[calc(-1*var(--scroll-gutter,0px))]">{children}</div>
                 ) : (
                   children
                 )}

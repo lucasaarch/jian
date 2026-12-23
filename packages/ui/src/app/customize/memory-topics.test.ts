@@ -45,3 +45,28 @@ it('separates types even when the memories are directly connected', () => {
   expect(groups[0]).not.toBe(groups[1]);
   expect([...links]).toEqual([1, 0]);
 });
+
+it('keeps a lone type close to the hub it belongs to instead of assigning it a distant sector', () => {
+  const nodes: MemoryMap['nodes'] = Array.from({ length: 16 }, (_, i) => ({
+    key: `key_${i}`,
+    title: 'Example',
+    kind: i === 0 ? 'project' : i === 15 ? 'preference' : 'person',
+    importance: 0.5,
+    disputed: false,
+  }));
+  const map: MemoryMap = {
+    nodes,
+    pending: 0,
+    edges: nodes.slice(1).map((n) => ({ source: 'key_0', target: n.key, relation: 'related_to' })),
+  };
+  const { positions } = arrange(map);
+  const distances = nodes
+    .slice(1)
+    .map((_, i) =>
+      Math.hypot(...positions.slice((i + 1) * 3, (i + 2) * 3).map((x, k) => x - positions[k])),
+    );
+  const median = [...distances].sort((a, b) => a - b)[7];
+  expect(distances.at(-1)).toBeLessThan(2 * median);
+  expect(Math.min(...distances)).toBeGreaterThan(0);
+  expect(arrange(map).positions).toEqual(positions);
+});

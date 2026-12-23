@@ -111,7 +111,7 @@ export function builtinSkills(
 }
 
 /**
- * The installation's library as a run reads it: its skills, and the names switched off, which
+ * This agent's library as a run reads it: its skills, and the names switched off, which
  * may be a library skill's or a built-in one's.
  */
 export type SkillLibraryState = {

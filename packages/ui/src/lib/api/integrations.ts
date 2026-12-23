@@ -101,6 +101,14 @@ export const integrationCalls = (client: Client) => ({
     result(client.PUT('/v1/integrations/github/reviews', { body })),
   // Points the App's webhook here with a new secret; the events are chosen on GitHub.
   setUpGithubWebhook: () => result(client.POST('/v1/integrations/github/reviews/webhook')),
+  customConnectors: () => result(client.GET('/v1/custom-connectors')),
+  customConnector: (name: string) =>
+    result(client.GET('/v1/custom-connectors/{name}', { params: { path: { name } } })),
+  addCustomConnector: (body: McpServer) => result(client.POST('/v1/custom-connectors', { body })),
+  updateCustomConnector: (name: string, body: { enabled?: boolean; disabledTools?: string[] }) =>
+    result(client.PATCH('/v1/custom-connectors/{name}', { params: { path: { name } }, body })),
+  deleteCustomConnector: (name: string) =>
+    result(client.DELETE('/v1/custom-connectors/{name}', { params: { path: { name } } })),
   mcpServers: () => result(client.GET('/v1/mcp-servers')),
   // The whole list at once: a value left out of a header keeps the stored one.
   replaceMcpServers: (servers: McpServer[]) =>

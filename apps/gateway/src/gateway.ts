@@ -182,7 +182,8 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
   services.work.useTiers(new TierModels(services.providers, providerModels, catalog));
 
   // Skill import reaches GitHub through the same guarded client, and only for the owner.
-  const skills = new Skills(services.skillLibrary, outbound.fetch);
+  const skills = (profileId: string) =>
+    new Skills(services.skillLibrary(profileId), outbound.fetch);
 
   // An MCP server that wants OAuth sends the owner's browser back here, so a gateway with no
   // public address configured cannot offer that sign-in at all.
@@ -227,7 +228,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
   services.profiles.useBeforeDelete((profileId, tx) => channels.revokeAll(profileId, tx));
 
   const runtime = new AgentRuntime(
-    { ...services, mcp: { list: () => services.mcp.listCatalog() } },
+    { ...services, mcp: { list: () => services.mcp.active() } },
     undefined,
     {
       gatewayVault,
@@ -305,6 +306,11 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
         whatsapp?.start((id, input, generation) => channels.receiveLinked(id, input, generation));
         channels.start();
         loops.push(
+          everyAfter(
+            () => services.learning.tick(),
+            15000,
+            () => console.error('jian: learning queue will retry'),
+          ),
           everyAfter(
             () => services.schedules.fireDue(),
             SCHEDULE_TICK_MS,

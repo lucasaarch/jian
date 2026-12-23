@@ -1,5 +1,5 @@
 import type { LibrarySkill, SkillOrigin, SkillUpstream } from '@jian/contracts';
-import { MAX_LIBRARY_SKILLS, skillImportSchema } from '@jian/contracts';
+import { skillImportSchema } from '@jian/contracts';
 import { type Clock, nowIso } from '../core/clock.js';
 import { GatewayError } from '../core/errors.js';
 import { BodyTooLarge, readCappedText } from '../core/read-capped.js';
@@ -97,15 +97,7 @@ export class Skills {
     } else {
       const directory = await this.skillDirectory(source);
       for (const child of directory.entries) {
-        // More than the library holds could not be kept, so the folder is not read past it.
-        if (
-          child.type !== 'dir' ||
-          child.name.startsWith('.') ||
-          found.length >= MAX_LIBRARY_SKILLS
-        ) {
-          continue;
-        }
-
+        if (child.type !== 'dir' || child.name.startsWith('.')) continue;
         const childPath = `${directory.path ? `${directory.path}/` : ''}${child.name}/SKILL.md`;
         const body = await this.read(rawUrl(source, childPath));
 

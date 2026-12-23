@@ -26,6 +26,7 @@ import { useStepDetails } from './use-step-details';
 const NO_AGENTS: Pick<Profile, 'id' | 'name' | 'avatar'>[] = [];
 
 export type HistoryProps = {
+  reviewRow?: (message: Message) => React.ReactNode;
   api: Pick<GatewayApi, 'messages' | 'activities'> &
     Partial<
       Pick<
@@ -77,6 +78,7 @@ export type HistoryProps = {
  * followed through the event stream while it is on screen.
  */
 export function History({
+  reviewRow,
   api,
   agent,
   agents = NO_AGENTS,
@@ -190,7 +192,11 @@ export function History({
     [api, profileId, sessionId, agent, agents, group, chat, replies, settle, store],
   );
 
-  const entries = useMemo(() => mapEntries(messages, asks), [messages, asks]);
+  const learning = Boolean(reviewRow);
+  const entries = useMemo(
+    () => (learning ? null : mapEntries(messages, asks)),
+    [learning, messages, asks],
+  );
   // The reader asks for brief tools; one the owner opens is read whole from here.
   const details = useStepDetails(api, profileId, sessionId, store);
 
@@ -200,6 +206,12 @@ export function History({
         <RowContext.Provider value={env}>
           <DecidingContext.Provider value={deciding}>
             <div className="session-history">
+              <div className="conversation-glass-top" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </div>
               <p role="status" className="sr-only">
                 {loading ? 'Loading conversation…' : ''}
               </p>
@@ -229,14 +241,23 @@ export function History({
                           <p className="text-sm">{empty}</p>
                         </div>
                       )}
-                      {rows.map((row) => (
-                        <RowView key={row.key} row={row} />
-                      ))}
+                      {rows.map((row) => {
+                        if (reviewRow && row.kind === 'message') {
+                          const review = reviewRow(row.message);
+                          if (review !== undefined)
+                            return (
+                              <div className="learning-turn" key={row.key}>
+                                {review}
+                              </div>
+                            );
+                        }
+                        return <RowView key={row.key} row={row} />;
+                      })}
                     </>
                   )}
                 </div>
               </section>
-              <ConversationMap scroller={scroller} entries={entries} />
+              {entries && <ConversationMap scroller={scroller} entries={entries} />}
               <ToLatest scroller={scroller} toEnd={toEnd} />
               {/* A chat on WhatsApp or Telegram has no screen there to throw it on. */}
               <Confetti runs={tools} off={Boolean(chat)} />

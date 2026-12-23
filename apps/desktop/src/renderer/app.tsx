@@ -83,6 +83,11 @@ function Window() {
 
   const openThread = useCallback(
     (target: GatewayThreadTarget) => {
+      if (target.page === 'global') {
+        openIn(target.gatewayId, target.path);
+        select(target.gatewayId);
+        return;
+      }
       if (target.page === 'create') {
         select(target.gatewayId);
         startAgentCreation();
@@ -93,7 +98,12 @@ function Window() {
       const path =
         page === 'reset' || page === 'delete'
           ? `${agentSettingsPath(profileId)}?agentAction=${page}`
-          : page === 'memories' || page === 'skills'
+          : page === 'memories' ||
+              page === 'skills' ||
+              page === 'learning' ||
+              page === 'schedules' ||
+              page === 'channels' ||
+              page === 'contacts'
             ? agentItemsPath(profileId, page)
             : page === 'settings'
               ? agentSettingsPath(profileId)

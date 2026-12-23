@@ -42,7 +42,7 @@ function SkillForm({ busy, onSave, onCancel }: FormProps & { onCancel: () => voi
           <h2 className="text-lg font-semibold tracking-tight">Create a skill</h2>
         </div>
       </OverlayHeading>
-      <p className="text-sm text-muted">Instructions every agent loads when it needs them.</p>
+      <p className="text-sm text-muted">Instructions this agent loads when it needs them.</p>
       <SkillIdentityFields />
       <SkillInstructionsField rows={9} />
       <OverlayActions>

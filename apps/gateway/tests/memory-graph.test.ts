@@ -173,8 +173,8 @@ describe('knowledge graph', () => {
       expectedVersion: 0,
       connections: [{ target: 'deadline', relation: 'derived_from' }],
     });
-    const review = await services.learning.consider(request, { tools: [], answer: 'Recorded.' });
-    expect(review?.input).toContain(request.id);
+    const review = await services.learning.schedule(id);
+    expect(review?.input).toContain('memory:deadline');
     if (!review) throw new Error('Missing review');
     advance();
     await mem.forget(id, 'deadline');

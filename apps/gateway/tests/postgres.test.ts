@@ -19,7 +19,7 @@ import { isPullCreation } from '../src/sessions/created-pulls.js';
 import { pageMessages } from '../src/sessions/repository.js';
 import { migrationsFolder } from '../src/storage/database.js';
 import { PostgresStore } from '../src/storage/postgres.js';
-import { channels, sessionWorktrees } from '../src/storage/schema.js';
+import { channels, contacts, sessionWorktrees } from '../src/storage/schema.js';
 import { mockModel } from './helpers/model.js';
 import { events, runRows } from './helpers/rows.js';
 
@@ -117,6 +117,42 @@ describe('PostgreSQL durability', () => {
     expect(await applied()).toEqual(expected);
     await store.migrate();
     expect(await applied()).toEqual(expected);
+  });
+
+  it('serializes competing Owner assignments per agent and leaves another agent alone', async () => {
+    const service = new Channels(services, fetch);
+    const make = async () => {
+      const { id: profileId } = await services.profiles.createProfile(input);
+      const channelId = randomUUID();
+      await store.db.execute(sql`insert into channels (id, profile_id, type, webhook_token_hash)
+        values (${channelId},${profileId},'telegram',${randomUUID()})`);
+      const ids = [randomUUID(), randomUUID()];
+      for (const id of ids)
+        await store.db.insert(contacts).values({
+          id,
+          profileId,
+          channelId,
+          actorId: id,
+          chatId: id,
+          status: 'approved',
+          scope: 'direct',
+        });
+      return { profileId, ids };
+    };
+    const a = await make();
+    const b = await make();
+    const assign = (agent: typeof a) =>
+      Promise.all(
+        agent.ids.map((id) => service.updateContact(agent.profileId, id, { isOwner: true })),
+      );
+    await Promise.all([assign(a), assign(b)]);
+    for (const agent of [a, b]) {
+      const owners = await store.db
+        .select()
+        .from(contacts)
+        .where(eq(contacts.profileId, agent.profileId));
+      expect(owners.filter((c) => c.isOwner)).toHaveLength(1);
+    }
   });
 
   it('atomically pauses channel runs across pools and rejects ingress overtaken by pause/resume', async () => {
@@ -757,3 +793,54 @@ it('applies migrations repeatedly and searches old records through stable cursor
 
   expect(await services.memories.memories(profile.id)).toHaveLength(1);
 });
+
+it('drains a thousand pending experiences across two schedulers with no lost or duplicate sources', async () => {
+  const { rows } = await import('../src/memories/graph.js');
+  const { reviewTools } = await import('../src/learning/tools.js');
+  const p = await services.profiles.createProfile({ ...input, name: 'Learning' });
+  const session = await services.sessions.createGatewaySession(p.id, {});
+  await store.db.execute(sql`with entries as (
+ insert into runs(id,profile_id,session_id,profile_version,request_key,input,status,output)
+ select gen_random_uuid(),${p.id},${session.id},${p.version},'task-'||i,'Example '||i,'completed','Done' from generate_series(1,1000) i returning id)
+ insert into learning_experiences(id,profile_id,available_at) select id,${p.id},now()-interval '1 minute' from entries`);
+  const second = new PostgresStore(connectionString);
+  const other = buildServices({
+    store: second,
+    vault: new Vault(second, box),
+    gatewayVault: new GatewayVault(second, box),
+  });
+  try {
+    const reviewed = new Set<string>();
+    for (let index = 0; index < 200; index++) {
+      const results = await Promise.allSettled([
+        services.learning.schedule(p.id),
+        other.learning.schedule(p.id),
+      ]);
+      const reviews = results.flatMap((r) =>
+        r.status === 'fulfilled' && r.value ? [r.value] : [],
+      );
+      if (!reviews.length) break;
+      expect(reviews).toHaveLength(1);
+      const review = reviews[0];
+      if (!review) throw new Error('Missing review');
+      await services.lifecycle.claim(review.id, p.id, 'learning-test');
+      const tools = reviewTools(store, review);
+      const call = (name: string, data: unknown) =>
+        (tools[name] as unknown as { execute: (v: unknown) => Promise<unknown> }).execute(data);
+      const items = await rows<{ item: string }>(
+        store.db,
+        sql`select item from learning_review_items where review_id=${review.id}`,
+      );
+      for (const { item } of items) {
+        expect(reviewed.has(item)).toBe(false);
+        await call('read_experience', { item, offset: 0 });
+        await call('finish_review', { item, outcome: 'discarded', appliedSkills: [] });
+        reviewed.add(item);
+      }
+      await services.lifecycle.finish(p.id, review.id, 'learning-test', 'completed', 'Reviewed.');
+    }
+    expect(reviewed.size).toBe(1000);
+  } finally {
+    await second.close();
+  }
+}, 60000);

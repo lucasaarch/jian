@@ -9,6 +9,7 @@ import {
 } from '@jian/contracts';
 import { onOwnerComputer } from '../agent/workspace-home.js';
 import { gatewayTimeZone } from '../core/time-zone.js';
+import { type Signal, signalWeight } from '../memories/signals.js';
 import { sanitizeObjectiveText } from '../sessions/objective.js';
 import { availableSkills, NO_LIBRARY, type SkillLibraryState } from '../skills/builtin/index.js';
 import { tokenCounter } from './budget.js';
@@ -17,9 +18,10 @@ import { defaultScale } from './scale.js';
 import { type Kept, renderKept } from './survivors.js';
 
 export interface ContextSources {
+  signals?: Map<string, Signal>;
   /** The MCP servers this run reaches: the skills it is offered follow them. */
   servers: readonly McpServer[];
-  /** The installation's skill library; left out, only the built-in skills are offered. */
+  /** This agent's skill library; left out, only the built-in skills are offered. */
   library?: SkillLibraryState;
   /** The run has the worktree tools, so the skill about them is offered. */
   worktrees?: boolean;
@@ -38,7 +40,13 @@ export interface ContextSources {
   pinned?: Memory[];
   activities: Run[];
   /** This chat and the approved channel ones: whom it talks to, and where. */
-  conversations?: Array<{ sessionId: string; channel: string; with: string; group?: boolean }>;
+  conversations?: Array<{
+    sessionId: string;
+    channel: string;
+    with: string;
+    isOwner?: boolean;
+    group?: boolean;
+  }>;
   history: Message[];
   /** What the turns before this history held, once they stopped fitting in a request. */
   summary?: string;
@@ -59,7 +67,7 @@ export interface ContextSources {
   loadedSkills?: readonly string[];
   /** Instructions from the conversation's workspaces, written by their repositories' authors. */
   project?: string[];
-  /** Skills the conversation's workspaces offer, beside the installation's. */
+  /** Skills the conversation's workspaces offer, beside this agent's. */
   projectSkills?: ReadonlyArray<Pick<Skill, 'name' | 'description'>>;
   /**
    * Provider tokens per token of the estimate (`scale.ts`): the session's last measured one, or
@@ -150,7 +158,7 @@ export function terms(text: string): Set<string> {
  * The memories that share words with the request, most shared words first, then most recently
  * changed. This is the fast shortlist; a judgement on meaning, when there is one, reorders it.
  */
-export function rankMemories(input: string, memories: Memory[]) {
+export function rankMemories(input: string, memories: Memory[], signals?: Map<string, Signal>) {
   const query = terms(input);
 
   return memories
@@ -163,7 +171,8 @@ export function rankMemories(input: string, memories: Memory[]) {
         memory,
         score:
           [...query].filter((word) => words.has(word)).length *
-          (0.75 + (memory.importance ?? 0.5) / 2),
+          (0.75 + (memory.importance ?? 0.5) / 2) *
+          signalWeight(signals?.get(memory.key)),
       };
     })
     .filter(({ score }) => score > 0)
@@ -194,7 +203,7 @@ export function buildContext(
   const judged = (key: string) => relevance[key] ?? -1;
   // Judged memories lead, by how much they help; those the judgement did not reach follow in
   // the order the words gave them, and those it found irrelevant are left out.
-  const ranked = rankMemories(run.input, sources.memories)
+  const ranked = rankMemories(run.input, sources.memories, sources.signals)
     .filter(({ memory }) => judged(memory.key) === -1 || judged(memory.key) >= IRRELEVANT)
     .map((entry, order) => ({ ...entry, order }))
     .sort((a, b) => judged(b.memory.key) - judged(a.memory.key) || a.order - b.order);
@@ -226,7 +235,11 @@ export function buildContext(
 
     if (memoryTokens + cost <= policy.memoryTokens) {
       relevant.push(entry);
-      sources.onRecall?.(memory, reason, path);
+      const signal = sources.signals?.get(memory.key);
+      const evidence = signal && signal.evidence > 1 ? ` · ${signal.evidence} conversations` : '';
+      const feedback = signal?.useful ? ` · Useful in ${signal.useful} conversations` : '';
+      const stale = signal && signal.freshness < 0.5 ? ' · May need updating' : '';
+      sources.onRecall?.(memory, reason + evidence + feedback + stale, path);
       memoryTokens += cost;
     }
   };
@@ -297,7 +310,9 @@ export function buildContext(
     ...(run.call
       ? [
           `This turn comes from the agent ${JSON.stringify(run.call.fromName)}, not from your owner.`,
-          'Answer them directly: they read your reply and nothing else of yours.',
+          run.call.requestKnowledge && !run.subagent
+            ? 'They requested knowledge. Decide whether to share. Review each specific item with inspect_knowledge and use share_knowledge for an independent copy. Mark sensitive or uncertain items private for owner approval. Never include secrets or private material in your reply.'
+            : 'Answer them directly. They read your reply.',
         ]
       : []),
     // A room is public: what is written here is read by everyone in it, agents included, and

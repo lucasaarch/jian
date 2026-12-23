@@ -1,10 +1,4 @@
-import {
-  type ChannelMessages,
-  channelSchema,
-  contactSchema,
-  DEFAULT_CHANNEL_MESSAGES,
-  deliverySchema,
-} from '@jian/contracts';
+import { channelSchema, contactSchema, deliverySchema } from '@jian/contracts';
 import {
   and,
   asc,
@@ -41,9 +35,6 @@ function toChannel(row: ChannelRow): ChannelRecord {
       type: row.type,
       allowAllContacts: row.allowAllContacts,
       enabled: row.enabled,
-      // A chat channel always answers with its full wording: what the owner left alone is the
-      // default, so a field added later reaches channels saved before it.
-      ...(row.type === 'api' ? {} : { messages: { ...DEFAULT_CHANNEL_MESSAGES, ...row.messages } }),
       createdAt: row.createdAt.toISOString(),
       ...(row.revokedAt ? { revokedAt: row.revokedAt.toISOString() } : {}),
     }),
@@ -158,22 +149,6 @@ export async function setAllowAllContacts(
   await db.update(channels).set({ allowAllContacts: value }).where(eq(channels.id, id));
 }
 
-/** What the owner changed of the wording, merged over what they changed before. */
-export async function setChannelMessages(
-  db: Queryable,
-  id: string,
-  messages: Partial<ChannelMessages>,
-): Promise<void> {
-  const [row] = await db
-    .select({ messages: channels.messages })
-    .from(channels)
-    .where(eq(channels.id, id));
-  await db
-    .update(channels)
-    .set({ messages: { ...row?.messages, ...messages } })
-    .where(eq(channels.id, id));
-}
-
 export async function setChannelEnabled(
   db: Queryable,
   id: string,
@@ -188,6 +163,10 @@ export async function setChannelEnabled(
 
 /** Written unconditionally, as before: revoking twice carries the second instant. */
 export async function markChannelRevoked(db: Queryable, id: string, at: Date): Promise<void> {
+  await db
+    .update(contacts)
+    .set({ isOwner: false, updatedAt: at })
+    .where(and(eq(contacts.channelId, id), eq(contacts.isOwner, true)));
   await db.update(channels).set({ revokedAt: at }).where(eq(channels.id, id));
 }
 
@@ -212,7 +191,7 @@ export function toContact(row: ContactRow, type: ChannelType): ContactRecord {
       ...(row.title ? { displayName: row.title } : {}),
       status: row.status,
       aiEnabled: row.aiEnabled,
-      canApprove: row.canApprove,
+      isOwner: row.isOwner,
       ...(row.sessionId ? { sessionId: row.sessionId } : {}),
       ...(typeof row.heldMessage === 'string' ? { message: row.heldMessage } : {}),
       ...(row.avatar ? { avatar: row.avatar } : {}),
@@ -253,7 +232,7 @@ function toContactRow(contact: ContactRecord): typeof contacts.$inferInsert {
     status: contact.status,
     aiEnabled: contact.aiEnabled,
     aiPausedAt: contact.aiPausedAt ? new Date(contact.aiPausedAt) : null,
-    canApprove: contact.canApprove,
+    isOwner: contact.isOwner,
     sessionId: contact.sessionId ?? null,
     heldMessage: contact.message ?? null,
     heldMessageId: contact.requestKey ?? null,
@@ -294,31 +273,31 @@ export async function findContactBySession(
   return row ? toContact(row.contact, row.type) : null;
 }
 
-/**
- * Whether a session is a conversation with someone other than the owner, on any channel,
- * including an app's user on the API Server, whose session has the `api` channel the owner's own
- * do. Unlike `findContactBySession`, a disconnected channel still counts: the conversation stays
- * theirs. Its contact may approve only while that channel is connected.
- */
-export async function sessionContact(
-  db: Queryable,
-  profileId: string,
-  sessionId: string,
-): Promise<{ canApprove: boolean } | null> {
-  const [row] = await db
-    .select({ canApprove: contacts.canApprove, revokedAt: channels.revokedAt })
-    .from(contacts)
-    .innerJoin(channels, eq(channels.id, contacts.channelId))
-    .where(and(eq(contacts.profileId, profileId), eq(contacts.sessionId, sessionId)))
+// The profile lock serializes transfers. The contact list is capped and may omit the old owner.
+export async function currentOwner(db: Queryable, profileId: string) {
+  const [row] = await contactQuery(db)
+    .where(and(eq(contacts.profileId, profileId), eq(contacts.isOwner, true)))
     .limit(1);
-
-  return row ? { canApprove: row.canApprove && !row.revokedAt } : null;
+  return row ? toContact(row.contact, row.type) : null;
 }
 
 export async function findContact(db: Queryable, id: string): Promise<ContactRecord | null> {
   const [row] = await contactQuery(db).where(eq(contacts.id, id)).limit(1);
 
   return row ? toContact(row.contact, row.type) : null;
+}
+
+export async function unnamedDirectContacts(db: Queryable, channelId: string, ids: string[]) {
+  const rows = await contactQuery(db).where(
+    and(
+      eq(contacts.channelId, channelId),
+      eq(contacts.scope, 'direct'),
+      isNull(contacts.title),
+      ne(contacts.status, 'blocked'),
+      inArray(contacts.actorId, ids),
+    ),
+  );
+  return rows.map((row) => toContact(row.contact, row.type));
 }
 
 /**
@@ -358,7 +337,7 @@ export async function findContactByChat(
 export async function listContacts(db: Queryable, profileId: string): Promise<ContactRecord[]> {
   const rows = await contactQuery(db)
     .where(eq(contacts.profileId, profileId))
-    .orderBy(desc(contacts.createdAt))
+    .orderBy(desc(contacts.isOwner), desc(contacts.createdAt))
     .limit(200);
 
   return rows.map((row) => toContact(row.contact, row.type));
@@ -378,7 +357,7 @@ export async function listConversations(
         isNull(channels.revokedAt),
       ),
     )
-    .orderBy(desc(contacts.updatedAt))
+    .orderBy(desc(contacts.isOwner), desc(contacts.updatedAt))
     .limit(40);
 
   return rows.map((row) => toContact(row.contact, row.type));

@@ -25,13 +25,13 @@ it('reports host authorization errors instead of claiming a chat was paused', as
   ).rejects.toThrow('This action needs the host token.');
 });
 
-it('marks a contact as one who may approve actions, and nothing else', async () => {
-  const fetch = vi.fn(async () => Response.json({ id: 'contact', canApprove: true }));
+it('changes only the owner identity', async () => {
+  const fetch = vi.fn(async () => Response.json({ id: 'contact', isOwner: true }));
   vi.stubGlobal('fetch', fetch);
-  await gatewayApi().updateContact('profile', 'contact', { canApprove: true });
+  await gatewayApi().updateContact('profile', 'contact', { isOwner: true });
   const [request] = fetch.mock.calls[0] as unknown as [Request];
   expect(request.method).toBe('PATCH');
-  expect(await request.json()).toEqual({ canApprove: true });
+  expect(await request.json()).toEqual({ isOwner: true });
 });
 
 it('sends each approval decision with a key of its own, so a retry is not a second decision', async () => {

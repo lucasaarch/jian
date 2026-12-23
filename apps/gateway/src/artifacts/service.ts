@@ -35,7 +35,7 @@ import {
   sessionArtifactRevisionSchema,
   sessionArtifactUpdateSchema,
 } from '@jian/contracts';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { transform } from 'sucrase';
 import type { Clock } from '../core/clock.js';
 import { assertFound, GatewayError } from '../core/errors.js';
@@ -43,7 +43,7 @@ import { recordEvent } from '../core/events.js';
 import { findProfile } from '../profiles/repository.js';
 import type { SessionReader } from '../sessions/port.js';
 import type { Queryable, Store } from '../storage/database.js';
-import { sessionArtifacts, sessionArtifactVersions } from '../storage/schema.js';
+import { artifactAccess, sessionArtifacts, sessionArtifactVersions } from '../storage/schema.js';
 import {
   changedSlides,
   deckContent,
@@ -231,23 +231,62 @@ export class SessionArtifacts {
    * as a deck's is when one slide changes, needs it: two changes at once would otherwise each
    * start from the same slides, and the later would undo the earlier.
    */
+  // Null is used only by authenticated library routes. Grants never authorize publishing,
+  // delivery, deletion or access to the source conversation.
+  private scope(profileId: string | null, sessionId: string, shared = false) {
+    if (profileId === null) return undefined;
+    const origin = and(
+      eq(sessionArtifacts.profileId, profileId),
+      eq(sessionArtifacts.sessionId, sessionId),
+    );
+    return shared
+      ? or(
+          origin,
+          sql`exists(select 1 from artifact_access a join sessions s on s.id=a.session_id
+      where a.artifact_id=${sessionArtifacts.id} and s.id=${sessionId} and s.profile_id=${profileId})`,
+        )
+      : origin;
+  }
+
+  private async collaborated(reader: Queryable, id: string) {
+    const [grant] = await reader
+      .select({ id: artifactAccess.sessionId })
+      .from(artifactAccess)
+      .where(eq(artifactAccess.artifactId, id))
+      .limit(1);
+    return !!grant;
+  }
+
+  private async checkBase(
+    reader: Queryable,
+    row: typeof sessionArtifacts.$inferSelect,
+    sessionId: string,
+    base?: number,
+  ) {
+    if (
+      base !== row.version &&
+      (sessionId !== row.sessionId ||
+        base !== undefined ||
+        (await this.collaborated(reader, row.id)))
+    )
+      throw new GatewayError(
+        409,
+        'Read the latest Artifact and pass its version as baseVersion before editing.',
+      );
+  }
+
   private async find(
     reader: Queryable,
-    profileId: string,
+    profileId: string | null,
     sessionId: string,
     id: string,
     lock = false,
+    shared = false,
   ) {
     const query = reader
       .select()
       .from(sessionArtifacts)
-      .where(
-        and(
-          eq(sessionArtifacts.id, id),
-          eq(sessionArtifacts.profileId, profileId),
-          eq(sessionArtifacts.sessionId, sessionId),
-        ),
-      )
+      .where(and(eq(sessionArtifacts.id, id), this.scope(profileId, sessionId, shared)))
       .limit(1);
     const [row] = await (lock ? query.for('update') : query);
 
@@ -277,6 +316,7 @@ export class SessionArtifacts {
     author: SessionArtifactAuthor,
     title?: string,
     editKey?: string,
+    agentId?: string,
   ): Promise<SessionArtifact> {
     const now = new Date(this.clock());
     const [row] = await tx
@@ -294,6 +334,7 @@ export class SessionArtifacts {
       version: revised.version,
       content,
       author,
+      agentId,
       ...(editKey ? { editKey } : {}),
       createdAt: now,
     });
@@ -351,6 +392,7 @@ export class SessionArtifacts {
           id: randomUUID(),
           profileId,
           sessionId,
+          authorName: (await findProfile(tx, profileId))?.name,
           title: data.title,
           type: data.type,
           createdAt: now,
@@ -360,7 +402,7 @@ export class SessionArtifacts {
       const made = assertFound(row, 'Artifact');
       await tx
         .insert(sessionArtifactVersions)
-        .values({ artifactId: made.id, version: 1, content, createdAt: now });
+        .values({ artifactId: made.id, version: 1, content, agentId: profileId, createdAt: now });
       await this.shown(tx, profileId, sessionId, made.id);
 
       return recordOf(made);
@@ -372,13 +414,16 @@ export class SessionArtifacts {
     const data = sessionArtifactRevisionSchema.parse(input);
 
     return this.store.transaction(profileId, async (tx) => {
-      const current = await this.find(tx, profileId, sessionId, data.artifactId);
+      const current = await this.find(tx, profileId, sessionId, data.artifactId, true, true);
+      await this.checkBase(tx, current, sessionId, data.baseVersion);
       const revised = await this.versioned(
         tx,
         current,
         kept(current.type, data),
         'agent',
         data.title,
+        undefined,
+        profileId,
       );
       await this.shown(tx, profileId, sessionId, revised.id);
 
@@ -396,10 +441,11 @@ export class SessionArtifacts {
     op: keyof typeof SLIDE_INPUT,
     input: unknown,
   ): Promise<SessionArtifact & { slides: number }> {
-    const { artifactId, ...change } = SLIDE_INPUT[op].parse(input);
+    const { artifactId, baseVersion, ...change } = SLIDE_INPUT[op].parse(input);
 
     return this.store.transaction(profileId, async (tx) => {
-      const current = await this.find(tx, profileId, sessionId, artifactId, true);
+      const current = await this.find(tx, profileId, sessionId, artifactId, true, true);
+      await this.checkBase(tx, current, sessionId, baseVersion);
       if (current.type !== 'deck') {
         throw new GatewayError(
           400,
@@ -408,7 +454,15 @@ export class SessionArtifacts {
       }
       const latest = await this.stored(tx, current.id, current.version);
       const slides = changedSlides(slidesOf(latest.content), { op, ...change } as SlideChange);
-      const revised = await this.versioned(tx, current, deckContent(slides), 'agent');
+      const revised = await this.versioned(
+        tx,
+        current,
+        deckContent(slides),
+        'agent',
+        undefined,
+        undefined,
+        profileId,
+      );
       await this.shown(tx, profileId, sessionId, revised.id);
 
       return { ...revised, slides: slides.length };
@@ -426,10 +480,11 @@ export class SessionArtifacts {
     sessionId: string,
     input: unknown,
   ): Promise<SessionArtifact & { slides?: number }> {
-    const { artifactId, edits, slide } = artifactSourceEditSchema.parse(input);
+    const { artifactId, baseVersion, edits, slide } = artifactSourceEditSchema.parse(input);
 
     return this.store.transaction(profileId, async (tx) => {
-      const current = await this.find(tx, profileId, sessionId, artifactId, true);
+      const current = await this.find(tx, profileId, sessionId, artifactId, true, true);
+      await this.checkBase(tx, current, sessionId, baseVersion);
       const latest = await this.stored(tx, current.id, current.version);
       let content: string;
       let slides: number | undefined;
@@ -465,7 +520,15 @@ export class SessionArtifacts {
         if (edited.length > SESSION_ARTIFACT_MAX) throw tooLong('The source');
         content = kept(current.type, { content: edited });
       }
-      const revised = await this.versioned(tx, current, content, 'agent');
+      const revised = await this.versioned(
+        tx,
+        current,
+        content,
+        'agent',
+        undefined,
+        undefined,
+        profileId,
+      );
       await this.shown(tx, profileId, sessionId, revised.id);
 
       return slides === undefined ? revised : { ...revised, slides };
@@ -481,14 +544,14 @@ export class SessionArtifacts {
    * The panel that saved it already shows it, so nothing is told to bring it forward.
    */
   private byHand(
-    profileId: string,
+    profileId: string | null,
     sessionId: string,
     artifactId: string,
     asked: { version: number; editKey?: string | undefined },
     made: (type: SessionArtifactType, from: string) => string,
   ): Promise<SessionArtifact> {
-    return this.store.transaction(profileId, async (tx) => {
-      const current = await this.find(tx, profileId, sessionId, artifactId, true);
+    return this.store.transaction(profileId ?? artifactId, async (tx) => {
+      const current = await this.find(tx, profileId, sessionId, artifactId, true, true);
       if (!EDITABLE_ARTIFACT_TYPES.includes(current.type)) {
         throw new GatewayError(
           409,
@@ -501,12 +564,33 @@ export class SessionArtifacts {
         latest.author === 'owner' &&
         latest.editKey === asked.editKey;
       // A stretch that goes on builds on its own version, which already holds its earlier changes.
+      if (
+        !again &&
+        asked.version !== current.version &&
+        (profileId === null ||
+          current.sessionId !== sessionId ||
+          (await this.collaborated(tx, current.id)))
+      )
+        throw new GatewayError(
+          409,
+          'This Artifact has changed. Reload the latest version before saving.',
+        );
       const from = again ? latest : await this.stored(tx, current.id, asked.version);
       const content = made(current.type, from.content);
 
-      return again
+      const next = await (again
         ? this.replaced(tx, current, content)
-        : this.versioned(tx, current, content, 'owner', undefined, asked.editKey);
+        : this.versioned(tx, current, content, 'owner', undefined, asked.editKey));
+      return profileId !== null && sessionId !== current.sessionId
+        ? {
+            ...next,
+            attached: true,
+            sessionId,
+            visibility: 'private' as const,
+            publicPath: null,
+            passwordProtected: false,
+          }
+        : next;
     });
   }
 
@@ -515,7 +599,7 @@ export class SessionArtifacts {
    * as the agent's is and kept as it came; a deck gets that one slide.
    */
   edit(
-    profileId: string,
+    profileId: string | null,
     sessionId: string,
     artifactId: string,
     input: unknown,
@@ -541,7 +625,7 @@ export class SessionArtifacts {
    * copied, deleted or moved (`byHand`).
    */
   editSlides(
-    profileId: string,
+    profileId: string | null,
     sessionId: string,
     artifactId: string,
     input: unknown,
@@ -560,7 +644,14 @@ export class SessionArtifacts {
    */
   async read(profileId: string, sessionId: string, input: unknown) {
     const data = sessionArtifactReadSchema.parse(input);
-    const artifact = await this.find(this.store.db, profileId, sessionId, data.artifactId);
+    const artifact = await this.find(
+      this.store.db,
+      profileId,
+      sessionId,
+      data.artifactId,
+      false,
+      true,
+    );
     const found = await this.stored(this.store.db, artifact.id, data.version ?? artifact.version);
     const about = {
       artifactId: artifact.id,
@@ -599,26 +690,44 @@ export class SessionArtifacts {
     const rows = await this.store.db
       .select()
       .from(sessionArtifacts)
-      .where(
-        and(eq(sessionArtifacts.profileId, profileId), eq(sessionArtifacts.sessionId, sessionId)),
-      )
+      .where(this.scope(profileId, sessionId, true))
       .orderBy(desc(sessionArtifacts.updatedAt));
 
-    return rows.map((row) => recordOf(row));
+    return rows.map((row) => ({
+      ...recordOf(row),
+      sessionId,
+      ...(row.sessionId !== sessionId
+        ? {
+            attached: true,
+            visibility: 'private' as const,
+            publicPath: null,
+            passwordProtected: false,
+          }
+        : {}),
+    }));
   }
 
   /** Every Artifact of the profile, whatever conversation it was made in (listing.ts). */
   async listAll(
-    profileId: string,
+    profileId: string | null,
     input: unknown,
+    id?: string,
+    author?: string,
   ): Promise<{ items: ProfileArtifact[]; nextCursor: string | null }> {
     const query = profileArtifactsQuerySchema.parse(input);
-    assertFound(await findProfile(this.store.db, profileId), 'Profile');
-    const page = await pageProfileArtifacts(this.store.db, { profileId, ...query });
+    if (profileId) assertFound(await findProfile(this.store.db, profileId), 'Profile');
+    const page = await pageProfileArtifacts(this.store.db, {
+      profileId: author ?? profileId,
+      id,
+      ...query,
+    });
 
     return {
       items: page.items.map((row) => ({
         ...recordOf(row.artifact),
+        ...(profileId === null || id
+          ? { authorId: row.artifact.profileId, authorName: row.artifact.authorName }
+          : {}),
         sessionTitle: row.sessionTitle,
         sessionDeleted: row.sessionDeleted,
         projectId: row.projectId,
@@ -633,26 +742,27 @@ export class SessionArtifacts {
    * The owner's removal of one, for good: its versions go with it in the database, and its
    * public link answers nothing from then on.
    */
-  async delete(profileId: string, sessionId: string, artifactId: string): Promise<void> {
-    await this.store.transaction(profileId, async (tx) => {
+  async delete(profileId: string | null, sessionId: string, artifactId: string): Promise<void> {
+    await this.store.transaction(profileId ?? artifactId, async (tx) => {
       const current = await this.find(tx, profileId, sessionId, artifactId, true);
       await tx.delete(sessionArtifacts).where(eq(sessionArtifacts.id, current.id));
     });
   }
 
   async version(
-    profileId: string,
+    profileId: string | null,
     sessionId: string,
     artifactId: string,
     version: number,
   ): Promise<SessionArtifactVersion> {
-    const artifact = await this.find(this.store.db, profileId, sessionId, artifactId);
+    const artifact = await this.find(this.store.db, profileId, sessionId, artifactId, false, true);
     const found = await this.stored(this.store.db, artifact.id, version);
 
     return {
       artifactId: artifact.id,
       version: found.version,
       author: found.author,
+      ...(found.agentId ? { agentId: found.agentId } : {}),
       content: found.content,
       ...(artifact.type === 'react' ? { compiled: compiled(found.content) } : {}),
       ...(artifact.type === 'deck' ? { slides: slidesOf(found.content) } : {}),
@@ -667,14 +777,14 @@ export class SessionArtifacts {
    * nothing. Whatever can be refused is refused before a browser is started.
    */
   async export(
-    profileId: string,
+    profileId: string | null,
     sessionId: string,
     artifactId: string,
     version: number,
     input: unknown,
   ): Promise<DeckExport> {
     const wanted = deckExportQuerySchema.parse(input);
-    const artifact = await this.find(this.store.db, profileId, sessionId, artifactId);
+    const artifact = await this.find(this.store.db, profileId, sessionId, artifactId, false, true);
 
     const { content } = await this.stored(this.store.db, artifact.id, version);
     return this.drawnFile(artifact, content, wanted);
@@ -766,21 +876,22 @@ export class SessionArtifacts {
    * and starting again at version 1 with the latest content, whoever wrote it.
    */
   async duplicate(
-    profileId: string,
+    profileId: string | null,
     sessionId: string,
     artifactId: string,
   ): Promise<SessionArtifact> {
     const now = new Date(this.clock());
 
-    return this.store.transaction(profileId, async (tx) => {
+    return this.store.transaction(profileId ?? artifactId, async (tx) => {
       const current = await this.find(tx, profileId, sessionId, artifactId);
       const latest = await this.stored(tx, current.id, current.version);
       const [row] = await tx
         .insert(sessionArtifacts)
         .values({
           id: randomUUID(),
-          profileId,
-          sessionId,
+          profileId: current.profileId,
+          authorName: current.authorName,
+          sessionId: current.sessionId,
           // A title is at most 120 characters, the copy's too.
           title: `${current.title.slice(0, 120 - COPY.length)}${COPY}`,
           type: current.type,
@@ -797,6 +908,7 @@ export class SessionArtifacts {
         version: 1,
         content: latest.content,
         author: latest.author,
+        agentId: latest.agentId,
         createdAt: now,
       });
 
@@ -805,19 +917,23 @@ export class SessionArtifacts {
   }
 
   /** Where the owner keeps this profile's Artifacts on their page of them (folders.ts). */
-  folders(profileId: string): Promise<ArtifactFolders> {
+  folders(profileId: string | null): Promise<ArtifactFolders> {
     return listFolders(this.store.db, profileId);
   }
 
-  createFolder(profileId: string, input: unknown): Promise<ArtifactFolder> {
+  createFolder(profileId: string | null, input: unknown): Promise<ArtifactFolder> {
     return createFolder(this.store, this.clock, profileId, input);
   }
 
-  renameFolder(profileId: string, folderId: string, input: unknown): Promise<ArtifactFolder> {
+  renameFolder(
+    profileId: string | null,
+    folderId: string,
+    input: unknown,
+  ): Promise<ArtifactFolder> {
     return renameFolder(this.store, profileId, folderId, input);
   }
 
-  deleteFolder(profileId: string, folderId: string): Promise<void> {
+  deleteFolder(profileId: string | null, folderId: string): Promise<void> {
     return deleteFolder(this.store, profileId, folderId);
   }
 
@@ -831,7 +947,7 @@ export class SessionArtifacts {
    * password, or none, ends every pass a reader was given with the old one (password.ts).
    */
   async update(
-    profileId: string,
+    profileId: string | null,
     sessionId: string,
     artifactId: string,
     input: unknown,
@@ -849,8 +965,8 @@ export class SessionArtifacts {
     const publicPassword =
       password === undefined ? undefined : password && (await hashPassword(password));
 
-    return this.store.transaction(profileId, async (tx) => {
-      const current = await this.find(tx, profileId, sessionId, artifactId);
+    return this.store.transaction(profileId ?? artifactId, async (tx) => {
+      const current = await this.find(tx, profileId, sessionId, artifactId, true);
       // Only a folder of the same profile: another agent's is not found.
       if (folderId) await ownFolder(tx, profileId, folderId);
       const change = {

@@ -113,7 +113,7 @@ export function NavigationProvider({
   return <NavigationContext.Provider value={navigation}>{children}</NavigationContext.Provider>;
 }
 
-function useNavigation(): Navigation {
+export function useNavigation(): Navigation {
   const given = useContext(NavigationContext);
   const pathname = useSyncExternalStore(
     memoryNavigation.subscribe,

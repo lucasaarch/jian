@@ -119,6 +119,7 @@ function fromRevision(row: Revision): Memory {
     aliases: row.aliases,
     importance: row.importance,
     version: row.version,
+    ...(row.sharedFrom ? { sharedFrom: row.sharedFrom } : {}),
     updatedAt: date(row.updatedAt),
     ...(row.sourceSessionId ? { sourceSessionId: row.sourceSessionId } : {}),
     ...(row.validFrom ? { validFrom: date(row.validFrom) } : {}),
@@ -128,7 +129,7 @@ function fromRevision(row: Revision): Memory {
   };
 }
 const fields = sql`r.profile_id as "profileId",r.key,r.version,r.title,r.kind,r.content,r.importance,r.aliases,r.valid_from as "validFrom",
- r.valid_until as "validUntil",r.updated_at as "updatedAt",r.source_session_id as "sourceSessionId",m.created_at as "createdAt"`;
+ r.valid_until as "validUntil",r.updated_at as "updatedAt",r.source_session_id as "sourceSessionId",m.created_at as "createdAt",m.shared_from as "sharedFrom"`;
 
 export async function history(db: Queryable, profile: string, key: string) {
   return (

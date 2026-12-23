@@ -17,7 +17,7 @@ import {
   surfaceCard,
 } from '../../kit';
 import type { Schedule } from '../../lib/api';
-import { agentPath, schedulesPath } from '../../lib/navigation';
+import { agentItemsPath, agentPath } from '../../lib/navigation';
 import { useAgents, useContacts, useSessions } from '../../lib/query/agent';
 import { useNoInspector } from '../../lib/stores/screen';
 import { useUsage } from '../../lib/usage';
@@ -40,7 +40,7 @@ function ScheduleRows({
   onOpen: (id: string) => void;
 }) {
   return (
-    <section aria-label={title} className="grid min-w-0 grid-cols-1 gap-2">
+    <section aria-label={title} className="grid min-w-0 grid-cols-1 gap-2 @container">
       <SectionHeading title={title} />
       <ul className={`divide-y divide-glass-edge overflow-hidden ${surfaceCard}`}>
         {items.map((item) => (
@@ -48,7 +48,7 @@ function ScheduleRows({
             <button
               type="button"
               onClick={() => onOpen(item.id)}
-              className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-glass-press"
+              className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-glass-press @lg:grid-cols-[auto_minmax(0,1fr)_auto]"
             >
               <span className="grid size-4 shrink-0 place-items-center text-muted">
                 {item.cron ? (
@@ -61,7 +61,7 @@ function ScheduleRows({
                 <span className="truncate text-[13px] text-ink">{item.name}</span>
                 <span className="truncate text-xs text-muted">{item.instruction}</span>
               </span>
-              <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+              <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-1.5 @lg:col-start-3 @lg:justify-end">
                 <SchedulePills item={item} />
               </span>
             </button>
@@ -72,14 +72,7 @@ function ScheduleRows({
   );
 }
 
-/**
- * What the agent does at a time — reminders, summaries, recurring checks — in place of the chat,
- * with the sidebar beside it as every screen there has: a page of the kit's one anatomy, its
- * list searched from the toolbar, a new one written from its end. One opens in full on the
- * same page, its way back in its heading. The one open is in the address (`?schedule=`, `new`
- * for one being written), so the browser's back comes to the list as the heading's does. The
- * owner and the agent manage the same list; removing one asks for its name first.
- */
+/** The toolbar links back to the list. Direct links also open the editor via ?schedule=. */
 export function SchedulesScreen({ profileId }: { profileId: string }) {
   useNoInspector();
   useUsage('schedules');
@@ -102,13 +95,13 @@ export function SchedulesScreen({ profileId }: { profileId: string }) {
   const pushed = useRef<string>(undefined);
   const open = (id: string) => {
     pushed.current = id;
-    router.push(`${schedulesPath(profileId)}?schedule=${encodeURIComponent(id)}`);
+    router.push(`${agentItemsPath(profileId, 'schedules')}?schedule=${encodeURIComponent(id)}`);
   };
   const close = () => {
     const back = opened !== undefined && pushed.current === opened;
     pushed.current = undefined;
     if (back) router.back();
-    else router.replace(schedulesPath(profileId));
+    else router.replace(agentItemsPath(profileId, 'schedules'));
   };
 
   const writing = opened === NEW;
@@ -138,7 +131,7 @@ export function SchedulesScreen({ profileId }: { profileId: string }) {
     return (
       <div className="flex h-full min-h-0">
         <PageBody label={title}>
-          <PageHeading title={title} onBack={close} backLabel="Schedules" />
+          <PageHeading title={title} />
           <ScheduleForm
             key={schedule?.id ?? NEW}
             api={api}
@@ -184,7 +177,7 @@ export function SchedulesScreen({ profileId }: { profileId: string }) {
         <PageHeading
           id="schedules-title"
           title="Schedules"
-          description="What the agent does at a time: reminders, summaries, recurring checks."
+          description="Set up reminders, reports and recurring tasks for this agent."
         />
         <PageToolbar>
           <SearchField
@@ -214,7 +207,7 @@ export function SchedulesScreen({ profileId }: { profileId: string }) {
             <p className={`px-4 py-3 text-[13px] text-muted ${surfaceCard}`}>
               {words
                 ? 'No schedule matches.'
-                : 'Nothing scheduled yet. Create one here, or ask the agent in a chat to do something later or on a repetition.'}
+                : 'No schedules yet. Create one here or ask this agent to schedule a task in chat.'}
             </p>
           )
         ) : (

@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react';
 import { ConfirmDialog, RenameDialog, type Renaming } from '../kit';
 import { MenuEntry, menuPopup } from '../kit/menu';
 import { ago } from '../lib/format';
-import { ThreadStatus } from './thread-status';
+import { ThreadPin, ThreadStatus } from './thread-status';
 
 export type ChatRowProps = {
   name: string;
@@ -47,6 +47,11 @@ export function ChatRow(props: ChatRowProps) {
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const standing = standingOf(props);
+  const appearance = !props.compact
+    ? 'h-8 hover:bg-glass-hover aria-[current=page]:bg-glass-press'
+    : props.selected
+      ? 'h-7 bg-glass-press inset-ring inset-ring-glass-edge'
+      : 'h-7 bg-glass-hover/25 hover:bg-glass-hover/75';
 
   const actions = (
     <>
@@ -74,13 +79,13 @@ export function ChatRow(props: ChatRowProps) {
       <ContextMenu.Root>
         <ContextMenu.Trigger
           render={<li />}
-          className="group/row relative rounded-lg data-popup-open:bg-glass-hover"
+          className="group/row relative min-w-0 rounded-lg data-popup-open:bg-glass-hover"
         >
           <button
             type="button"
             onClick={props.open}
             aria-current={props.selected ? 'page' : undefined}
-            className={`flex w-full items-center gap-2 rounded-lg ${props.remote ? 'pr-17' : 'pr-12'} ${props.nested ? 'pl-8.5' : 'pl-2.5'} text-left text-[13px] text-ink transition-colors hover:bg-glass-hover aria-[current=page]:bg-glass-press phone:h-10 phone:text-sm ${props.compact ? 'h-7 bg-glass-hover hover:bg-glass-press' : 'h-8'}`}
+            className={`flex w-full min-w-0 items-center gap-2 rounded-lg ${props.pinned ? (props.remote ? 'pr-13' : 'pr-8') : props.remote ? 'pr-17' : 'pr-12'} ${props.nested ? 'pl-8.5' : 'pl-2.5'} text-left text-[13px] text-ink transition-colors phone:h-10 phone:text-sm ${appearance}`}
           >
             {props.compact && (
               <ThreadStatus
@@ -97,7 +102,9 @@ export function ChatRow(props: ChatRowProps) {
                 {(!standing || props.compact) && props.icon}
               </span>
             )}
-            <span className="min-w-0 flex-1 truncate">{props.name}</span>
+            <span className="min-w-0 flex-1 truncate" title={props.name}>
+              {props.name}
+            </span>
           </button>
           {/* Where the row's icon is, or a folder's mark above a nested row: the same box. */}
           {standing && !props.compact && (
@@ -113,7 +120,7 @@ export function ChatRow(props: ChatRowProps) {
             {props.remote && (
               <Cloud size={13} className="mr-1.5 text-muted" role="img" aria-label="Remote" />
             )}
-            <time dateTime={props.at}>{ago(props.at)}</time>
+            {props.pinned ? <ThreadPin /> : <time dateTime={props.at}>{ago(props.at)}</time>}
           </span>
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
