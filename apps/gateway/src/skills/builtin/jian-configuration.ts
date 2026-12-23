@@ -13,7 +13,7 @@ The palette (Cmd+Shift+P, Ctrl+Shift+P outside macOS) finds most pages.
 
 Shared by the whole installation.
 
-- **General, Appearance, Keymaps**: the app itself. General also holds Privacy: the gateway's
+- **General, Appearance**: the app itself. General also holds Privacy: the gateway's
   anonymous daily report, on by default: counts under a random id (version, system, agents, runs,
   Artifacts, models, tools, apps, panel screens and features used, why runs failed), never a
   message, name, address, file or credential. The owner turns it off there; a host with

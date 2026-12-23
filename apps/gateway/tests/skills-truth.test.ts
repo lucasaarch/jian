@@ -108,6 +108,7 @@ const GONE = [
   // Settings → Apps and Settings → MCP servers became Plugins → Connectors, and each agent's
   // Skills page became Plugins → Skills.
   /Settings (→|>) (Apps|MCP servers)/,
+  /\bKeymaps\b/,
   /list_secrets|save_secret|delete_secret|share_secret/,
   /command secrets?\b/i,
   // Only the linked-device WhatsApp channel remains.

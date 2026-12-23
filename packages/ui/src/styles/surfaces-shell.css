@@ -72,7 +72,10 @@
   .message-history {
     @apply min-h-0 flex-1 overscroll-contain overflow-auto p-1;
     overflow-anchor: none;
-    /* Keep the reading column centered as a classic scrollbar appears or disappears. */
+  }
+  /* Keep page columns centered as a classic scrollbar appears or disappears. */
+  .message-history,
+  .page-scroller {
     scrollbar-gutter: stable both-edges;
   }
 

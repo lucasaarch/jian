@@ -3,7 +3,6 @@
 import {
   CloudDownload,
   Cpu,
-  Keyboard,
   KeyRound,
   Maximize2,
   Monitor,
@@ -33,12 +32,6 @@ const pages: { id: string; title: string; keywords: string[]; icon: ReactNode }[
     title: 'Appearance',
     keywords: ['theme', 'font', 'motion'],
     icon: <Palette size={15} />,
-  },
-  {
-    id: 'keymaps',
-    title: 'Keymaps',
-    keywords: ['keyboard', 'shortcut', 'binding'],
-    icon: <Keyboard size={15} />,
   },
   {
     id: 'providers',
@@ -108,7 +101,6 @@ export function useAppCommands(
         detail: 'Settings',
         keywords: ['settings', ...page.keywords],
         icon: page.icon,
-        ...(page.id === 'keymaps' ? { keys: { key: ',', shift: true } } : {}),
         run: () => openSettings(page.id),
       })),
       {

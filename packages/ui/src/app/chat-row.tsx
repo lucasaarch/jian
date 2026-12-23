@@ -173,7 +173,6 @@ export function DeleteChatDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`Delete ${name}?`}
-      phrase={name}
       action="Delete chat"
       busy={busy}
       run={async () => {

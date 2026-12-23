@@ -67,35 +67,37 @@ export function SettingsLayout({
         label={backLabel}
         hidden={collapsed}
         resizable={!phone}
-        className="min-h-0 gap-3 px-2 pt-[calc(var(--chrome-top,0px)+0.5rem)] pb-2.5 phone:w-full phone:border-r-0 phone:bg-canvas phone:group-data-[reading=true]/settings:hidden"
+        className="h-full min-h-0 phone:w-full phone:border-r-0 phone:bg-canvas phone:pb-(--home-gap) phone:group-data-[reading=true]/settings:hidden"
       >
-        {action && <div className="flex items-center justify-end gap-2">{action}</div>}
-        {/* One column the sidebar's width, not its longest name's: an implicit `auto` column
-            grows to a label that does not wrap, and the list then scrolls sideways instead of
-            truncating it. The sidebar never scrolls sideways. */}
-        <div className="grid min-h-0 grid-cols-1 content-start gap-3 overflow-x-hidden overflow-y-auto">
-          {groups.map((group) => (
-            <div key={group} className="grid grid-cols-1 gap-0.5">
-              {group && (
-                <span className="px-2.5 pt-1 pb-1 text-xs font-medium text-muted">{group}</span>
-              )}
-              {pages
-                .filter((page) => (page.group ?? '') === group)
-                .map((page) => (
-                  <button
-                    key={page.id}
-                    type="button"
-                    onClick={() => select(page.id)}
-                    aria-current={page.id === current ? 'page' : undefined}
-                    className="flex h-8 items-center phone:aria-[current=page]:bg-transparent gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-ink/80 transition-colors hover:bg-glass-hover hover:text-ink aria-[current=page]:bg-glass-press aria-[current=page]:text-ink"
-                  >
-                    <span className="grid size-4 place-items-center text-muted">{page.icon}</span>
-                    <span className="min-w-0 flex-1 truncate">{page.label}</span>
-                    {page.trailing}
-                  </button>
-                ))}
-            </div>
-          ))}
+        {/* Keep page navigation on the same inset and rhythm as the normal sidebar. */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-2 pt-(--chrome-top) pb-4">
+          {action && <div className="mb-2 flex justify-end">{action}</div>}
+          <div className="grid min-w-0 content-start gap-2">
+            {groups.map((group) => (
+              <div key={group} className="grid min-w-0 grid-cols-1 gap-px">
+                {group && (
+                  <span className="flex h-8 items-center px-2.5 text-xs font-medium text-muted">
+                    {group}
+                  </span>
+                )}
+                {pages
+                  .filter((page) => (page.group ?? '') === group)
+                  .map((page) => (
+                    <button
+                      key={page.id}
+                      type="button"
+                      onClick={() => select(page.id)}
+                      aria-current={page.id === current ? 'page' : undefined}
+                      className="flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-ink/80 transition-colors hover:bg-glass-hover hover:text-ink aria-[current=page]:bg-glass-press aria-[current=page]:text-ink phone:aria-[current=page]:bg-transparent"
+                    >
+                      <span className="grid size-4 place-items-center text-muted">{page.icon}</span>
+                      <span className="min-w-0 flex-1 truncate">{page.label}</span>
+                      {page.trailing}
+                    </button>
+                  ))}
+              </div>
+            ))}
+          </div>
         </div>
       </SidebarShell>
       <PageBody

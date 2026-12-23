@@ -8,7 +8,6 @@ import { usePhone } from '../lib/phone';
 import { useChatSearch } from '../lib/stores/chat-search';
 import { useLayout } from '../lib/stores/layout';
 import { shortcutOf } from './commands/keybindings';
-import { useKeymaps } from './commands/registry';
 
 /** Going back and forward through the places the host's navigation has been. */
 export type History = {
@@ -44,14 +43,11 @@ export function SidebarBar({
   trailing?: ReactNode;
   shortcuts?: SidebarShortcuts;
 }) {
-  const keymaps = useKeymaps();
-  const bound = keymaps
-    ? {
-        ...shortcuts,
-        sidebar: shortcutOf(keymaps.commands.find((command) => command.id === 'sidebar')?.keys),
-        search: shortcutOf(keymaps.commands.find((command) => command.id === 'search-chats')?.keys),
-      }
-    : shortcuts;
+  const bound = {
+    sidebar: shortcuts.sidebar ?? shortcutOf({ key: 'b' }),
+    search: shortcuts.search ?? shortcutOf({ key: 'k' }),
+    ...shortcuts,
+  };
   const phone = usePhone();
   const collapsed = useLayout((state) => state.chatList) && !phone;
   const toggle = useLayout((state) => state.toggle);

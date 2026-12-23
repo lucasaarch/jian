@@ -5,7 +5,7 @@ import { GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import { ChevronRight, Ellipsis, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useInView, useIsPresent, useReducedMotion } from 'motion/react';
-import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useId, useMemo, useRef } from 'react';
 import { agentActivity } from '../components/sessions/activity-labels';
 import { WhatsAppLogo } from '../components/ui';
 import { AgentFace, iconButton, menuPopup, type Renaming } from '../kit';
@@ -21,6 +21,7 @@ import {
 import { conversationName, renamedContact } from '../lib/conversation-name';
 import type { AgentItemPage } from '../lib/navigation';
 import { type AgentMaintenance, useAgentOverlay } from '../lib/stores/agent-overlay';
+import { useLayout } from '../lib/stores/layout';
 import { unread } from '../lib/unread';
 import { notifyError } from '../lib/workspace';
 import type { GatewayConnection } from '../platform/gateway';
@@ -63,24 +64,18 @@ const index = new QueryClient({
 
 const groupKey = (gatewayId: string, profileId?: string) => JSON.stringify([gatewayId, profileId]);
 
-const disclosures = new Map<string, boolean>();
 function useDisclosure(key: string, initiallyOpen: boolean) {
-  const [choice, setChoice] = useState(() => disclosures.get(key));
-  const opened = choice ?? initiallyOpen;
-  return [
-    opened,
-    () => {
-      disclosures.set(key, !opened);
-      setChoice(!opened);
-    },
-  ] as const;
+  const saved = useLayout((state) => state.agentGroups[key]);
+  const setExpanded = useLayout((state) => state.setAgentGroupExpanded);
+  const opened = saved ?? initiallyOpen;
+  return [opened, () => setExpanded(key, !opened)] as const;
 }
 
 const row =
   'flex min-w-0 items-center gap-2 rounded-md text-left text-[13px] text-muted transition-colors hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink';
 
 const hoverActions =
-  'flex items-center gap-0.5 opacity-0 transition-opacity group-hover/agent:opacity-100 group-focus-within/agent:opacity-100 pointer-coarse:opacity-100';
+  'flex items-center gap-1 opacity-0 transition-opacity group-hover/agent:opacity-100 group-focus-within/agent:opacity-100 pointer-coarse:opacity-100';
 
 function Disclosure({ id, open, children }: { id: string; open: boolean; children: ReactNode }) {
   return (
@@ -157,16 +152,25 @@ function GatewayGroup({
           aria-controls={contentId}
           title={gateway.status}
         >
-          <span className="min-w-0 flex-1 truncate">{gateway.name}</span>
+          <span className="min-w-0 truncate">{gateway.name}</span>
           <span
             role="img"
             aria-label={gateway.status}
             className={`size-1.5 shrink-0 rounded-full ${gateway.available ? 'bg-good' : 'bg-muted'}`}
           />
+        </button>
+        <button
+          type="button"
+          className={iconButton}
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${gateway.name}`}
+          aria-expanded={expanded}
+          aria-controls={contentId}
+          onClick={toggle}
+        >
           <ChevronRight
             size={14}
             aria-hidden="true"
-            className={`shrink-0 motion-safe:transition-transform ${expanded ? 'rotate-90' : ''}`}
+            className={`motion-safe:transition-transform ${expanded ? 'rotate-90' : ''}`}
           />
         </button>
         <button
@@ -327,7 +331,7 @@ function AgentGroup({
             </button>
           }
         />
-        <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center gap-0.5">
+        <div className="pointer-events-none absolute inset-y-0 right-0.5 flex items-center gap-1">
           <div className={hoverActions}>
             <Menu.Root>
               <Menu.Trigger
@@ -372,7 +376,7 @@ function AgentGroup({
         </div>
       </div>
       <Disclosure id={threadListId} open={expanded}>
-        <div className="mt-1 grid min-w-0 gap-px px-1.5 pb-1.5">
+        <div className="mt-2 grid min-w-0 gap-px px-1.5 pb-1.5">
           {useActiveRows ? (
             activeThreads
           ) : (

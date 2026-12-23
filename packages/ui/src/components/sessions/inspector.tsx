@@ -34,13 +34,13 @@ export function InspectorBar({
   return (
     <div
       data-inspector-head="bar"
-      className="flex h-10 shrink-0 items-center gap-2 pr-[calc(var(--window-controls,0px)+var(--inspector-inset))] pl-(--inspector-inset) text-muted"
+      className="flex h-10 shrink-0 items-center gap-1 pr-[calc(var(--window-controls,0px)+var(--inspector-inset))] pl-(--inspector-inset) text-muted"
     >
       {children}
       {!spread && <span className="flex-1" />}
       {/* Nothing to hold, it takes no place: an empty one would still cost the line its gap. */}
       {(options || !hosted) && (
-        <span className="flex items-center gap-0.5">
+        <span className="flex items-center gap-1">
           {options}
           {!hosted && (
             <button

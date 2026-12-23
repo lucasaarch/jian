@@ -11,15 +11,7 @@ import {
 } from 'react';
 import { type Command, CommandPalette } from '../../kit';
 import { countUsage, useUsage } from '../../lib/usage';
-import {
-  type Binding,
-  type Bindings,
-  bindingId,
-  bindingOf,
-  readBindings,
-  reserved,
-  shortcutOf,
-} from './keybindings';
+import { type Binding, bindingId, bindingOf, reserved, shortcutOf } from './keybindings';
 
 /** The parts of the palette: what is done most first, the app's housekeeping last. */
 const GROUPS = ['Chats', 'Inspector', 'Agent', 'View', 'Settings', 'Gateway', 'App'] as const;
@@ -30,17 +22,8 @@ export type AppCommand = Omit<Command, 'shortcut' | 'group'> & {
 };
 type Registry = { register(source: string, commands: AppCommand[]): () => void };
 const Context = createContext<Registry | null>(null);
-const SAVED = 'jian-keymaps';
 const PALETTE = 'command-palette';
-type Keymaps = {
-  commands: AppCommand[];
-  overrides: Bindings;
-  browser: boolean;
-  setBinding: (id: string, keys: Binding | null | undefined) => string | undefined;
-  reset: () => void;
-};
-const KeymapsContext = createContext<Keymaps | null>(null);
-export const useKeymaps = () => useContext(KeymapsContext);
+
 export { isMac } from './keybindings';
 
 /**
@@ -71,22 +54,6 @@ export function CommandsProvider({
   const [sources, setSources] = useState<Record<string, AppCommand[]>>({});
   const [open, setOpen] = useState(false);
   useUsage(open ? 'command_palette_opened' : undefined);
-  const [overrides, setOverrides] = useState<Bindings>({});
-  useEffect(() => {
-    try {
-      setOverrides(readBindings(localStorage.getItem(SAVED)));
-    } catch {
-      /* Storage is optional. */
-    }
-  }, []);
-  const save = useCallback((next: Bindings) => {
-    setOverrides(next);
-    try {
-      localStorage.setItem(SAVED, JSON.stringify(next));
-    } catch {
-      /* Keep this visit's choice. */
-    }
-  }, []);
 
   const register = useCallback((source: string, commands: AppCommand[]) => {
     setSources((current) => ({ ...current, [source]: commands }));
@@ -115,49 +82,17 @@ export function CommandsProvider({
   );
 
   const commands = useMemo(() => {
-    // Explicit choices win over defaults, including defaults offered by a newly opened agent.
     const claimed = new Set<string>();
-    const resolved = new Map<string, Binding>();
-    const ordered = [...offered].sort(
-      (a, b) => Number(Object.hasOwn(overrides, b.id)) - Number(Object.hasOwn(overrides, a.id)),
-    );
-    for (const command of ordered) {
-      const keys = Object.hasOwn(overrides, command.id) ? overrides[command.id] : command.keys;
-      if (!keys || reserved(keys, browser) || claimed.has(bindingId(keys))) continue;
+    return offered.map(({ keys, ...command }): AppCommand => {
+      if (!keys || reserved(keys, browser) || claimed.has(bindingId(keys))) return command;
       claimed.add(bindingId(keys));
-      resolved.set(command.id, keys);
-    }
-    return offered.map(({ keys: _default, ...command }): AppCommand => {
-      const keys = resolved.get(command.id);
-      return keys ? { ...command, keys } : command;
+      return { ...command, keys };
     });
-  }, [offered, overrides, browser]);
+  }, [offered, browser]);
 
   useEffect(() => {
     onBound?.(commands.flatMap((command) => (command.keys ? [bindingId(command.keys)] : [])));
   }, [commands, onBound]);
-
-  const setBinding = useCallback(
-    (id: string, keys: Binding | null | undefined) => {
-      const candidate =
-        keys === undefined ? offered.find((command) => command.id === id)?.keys : keys;
-      if (candidate) {
-        if (reserved(candidate, browser))
-          return 'This shortcut is reserved by the system or browser.';
-        const conflict = commands.find(
-          (command) =>
-            command.id !== id && command.keys && bindingId(command.keys) === bindingId(candidate),
-        );
-        if (conflict) return `Already assigned to ${conflict.title}. Clear that shortcut first.`;
-      }
-      const next = { ...overrides };
-      if (keys === undefined) delete next[id];
-      else next[id] = keys;
-      save(next);
-      return undefined;
-    },
-    [offered, commands, browser, overrides, save],
-  );
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -181,7 +116,7 @@ export function CommandsProvider({
   const listed = useMemo(
     () =>
       commands
-        // Already open: its key can be changed in Keymaps, but it has nothing to offer here.
+        // Already open: the palette has nothing to offer itself.
         .filter((command) => command.id !== PALETTE)
         .map(({ keys, ...item }) => {
           const command = {
@@ -199,15 +134,8 @@ export function CommandsProvider({
 
   return (
     <Context.Provider value={useMemo(() => ({ register }), [register])}>
-      <KeymapsContext.Provider
-        value={useMemo(
-          () => ({ commands, overrides, browser, setBinding, reset: () => save({}) }),
-          [commands, overrides, browser, setBinding, save],
-        )}
-      >
-        {children}
-        <CommandPalette open={open} onOpenChange={setOpen} commands={listed} />
-      </KeymapsContext.Provider>
+      {children}
+      <CommandPalette open={open} onOpenChange={setOpen} commands={listed} />
     </Context.Provider>
   );
 }

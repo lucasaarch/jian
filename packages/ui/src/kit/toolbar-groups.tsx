@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-/** Aligns leading, centered and trailing toolbar groups; peers inside each group use an 8px gap. */
+/** Aligns leading, centered and trailing toolbar groups; peers inside each group use a 4px gap. */
 export function ToolbarGroups({
   leading,
   center,
@@ -14,7 +14,7 @@ export function ToolbarGroups({
   className?: string;
   ariaLabel?: string;
 }) {
-  const group = 'flex min-w-0 items-center gap-2';
+  const group = 'flex min-w-0 items-center gap-1';
   return (
     <div
       role="toolbar"

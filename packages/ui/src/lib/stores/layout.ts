@@ -10,6 +10,8 @@ type Panels = {
   chatList: boolean;
   /** The sidebar's sections folded to their heading, by section id. */
   closedSections: string[];
+  /** Whether each gateway or agent group in the workspace rail is expanded. */
+  agentGroups: Record<string, boolean>;
   /** The owner's own sidebar width in pixels; the default until they resize it. */
   sidebarWidth: number | null;
 };
@@ -23,15 +25,19 @@ export const MAX_SIDEBAR_WIDTH = 420;
 type Layout = Panels & {
   toggle: (panel: 'chatList') => void;
   toggleSection: (id: string) => void;
+  setAgentGroupExpanded: (id: string, expanded: boolean) => void;
   setSidebarWidth: (width: number | null) => void;
   /** The sidebar came or went: nothing kept changes, but whoever measures it has to hear. */
   sidebarMoved: () => void;
   load: (saved: Panels) => void;
 };
 
-function save({ chatList, closedSections, sidebarWidth }: Panels) {
+function save({ chatList, closedSections, agentGroups, sidebarWidth }: Panels) {
   try {
-    window.localStorage.setItem(SAVED, JSON.stringify({ chatList, closedSections, sidebarWidth }));
+    window.localStorage.setItem(
+      SAVED,
+      JSON.stringify({ chatList, closedSections, agentGroups, sidebarWidth }),
+    );
   } catch {
     // No storage: the choice holds for this visit.
   }
@@ -45,6 +51,7 @@ function save({ chatList, closedSections, sidebarWidth }: Panels) {
 export const useLayout = create<Layout>()((set, get) => ({
   chatList: false,
   closedSections: [],
+  agentGroups: {},
   sidebarWidth: null,
   setSidebarWidth: (sidebarWidth) => {
     set({ sidebarWidth });
@@ -62,6 +69,10 @@ export const useLayout = create<Layout>()((set, get) => ({
     });
     save(get());
   },
+  setAgentGroupExpanded: (id, expanded) => {
+    set({ agentGroups: { ...get().agentGroups, [id]: expanded } });
+    save(get());
+  },
   load: (saved) => set(saved),
 }));
 
@@ -77,6 +88,14 @@ export function useSavedLayout() {
         closedSections: Array.isArray(saved.closedSections)
           ? saved.closedSections.filter((id): id is string => typeof id === 'string')
           : [],
+        agentGroups:
+          saved.agentGroups && typeof saved.agentGroups === 'object'
+            ? Object.fromEntries(
+                Object.entries(saved.agentGroups).filter(
+                  (entry): entry is [string, boolean] => typeof entry[1] === 'boolean',
+                ),
+              )
+            : {},
         sidebarWidth: typeof saved.sidebarWidth === 'number' ? saved.sidebarWidth : null,
       });
     } catch {

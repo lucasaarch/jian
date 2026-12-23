@@ -1,7 +1,5 @@
 /** App shortcuts use the platform's primary modifier, with optional Shift and Alt. */
 export type Binding = { key: string; shift?: boolean; alt?: boolean };
-export type Bindings = Record<string, Binding | null>;
-
 export const isMac = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 export function shortcutOf(keys: Binding | undefined): string | undefined {
@@ -55,28 +53,4 @@ export function reserved(keys: Binding, browser: boolean): boolean {
     ((!keys.shift && ['n', 't', ',', 'l', 'j', 'u', 'd', 'p', 's', 'f'].includes(keys.key)) ||
       (keys.shift === true && ['n', 't', 'b', 'j', 'o', 'delete'].includes(keys.key)))
   );
-}
-
-/** Storage is untrusted and may belong to an older version. Invalid entries are ignored. */
-export function readBindings(raw: string | null): Bindings {
-  try {
-    const saved: unknown = JSON.parse(raw ?? '{}');
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
-    return Object.fromEntries(
-      Object.entries(saved).filter(
-        ([, value]) =>
-          value === null ||
-          (value &&
-            typeof value === 'object' &&
-            typeof value.key === 'string' &&
-            value.key.length === 1 &&
-            !/\s/.test(value.key) &&
-            value.key === value.key.toLowerCase() &&
-            (value.shift === undefined || typeof value.shift === 'boolean') &&
-            (value.alt === undefined || typeof value.alt === 'boolean')),
-      ),
-    );
-  } catch {
-    return {};
-  }
 }

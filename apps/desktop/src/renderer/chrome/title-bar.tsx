@@ -62,7 +62,7 @@ export function TitleBar({
       <div aria-hidden="true" className={`${drag} absolute inset-x-0 top-0 h-(--title-bar)`} />
       {/* Nothing to put away, search or go back to while the onboarding is up: only the window's own. */}
       {!staged && (
-        <header className="absolute top-0 left-0 z-30 flex h-(--title-bar) pt-2 select-none over-sidebar:left-(--rail-width)">
+        <header className="absolute top-0 left-0 z-30 flex h-(--title-bar) items-center select-none over-sidebar:left-(--rail-width)">
           <SidebarBar
             // With the Rail hidden, keep the sidebar toggle clear of macOS traffic lights.
             leading={

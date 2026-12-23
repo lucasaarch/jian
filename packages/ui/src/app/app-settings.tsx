@@ -4,7 +4,6 @@ import { panelFeatureOf } from '@jian/contracts';
 import {
   CloudDownload,
   Cpu,
-  Keyboard,
   KeyRound,
   Link2,
   Monitor,
@@ -23,7 +22,6 @@ import { GatewayPage, type GatewayPageId, GatewayPageWaiting } from './gateway-p
 import type { ThreadGateway } from './gateway-threads';
 import { type AppHost, GeneralSettings } from './general-settings';
 import { GatewayScope } from './settings/gateway-scope';
-import { KeymapsPage } from './settings/keymaps-page';
 import type { ThisComputer } from './settings/machines-page';
 
 export type { AppHost } from './general-settings';
@@ -37,7 +35,7 @@ export type GatewaySettings = {
   thisComputer?: ThisComputer;
 };
 
-type Page = 'general' | 'appearance' | 'keymaps' | GatewayPageId | 'connection';
+type Page = 'general' | 'appearance' | GatewayPageId | 'connection';
 
 /**
  * Settings, from ⌘, or the status bar's gear: the app's own, and under them the gateway in use's,
@@ -155,7 +153,6 @@ function PageOf({
       />
     );
   if (page === 'appearance') return <Appearance />;
-  if (page === 'keymaps') return <KeymapsPage />;
   if (!gateway && page !== 'models' && page !== 'providers') return null;
   if (page === 'connection') {
     if (!gateway?.actions) return null;
@@ -202,13 +199,6 @@ const appPages: SettingsPage[] = [
     icon: <Palette size={15} />,
     group: APP,
     keywords: ['theme', 'dark', 'light'],
-  },
-  {
-    id: 'keymaps',
-    label: 'Keymaps',
-    icon: <Keyboard size={15} />,
-    group: APP,
-    keywords: ['keyboard', 'shortcut', 'binding', 'command'],
   },
 ];
 
