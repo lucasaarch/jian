@@ -206,6 +206,14 @@ describe('what the file tools reach on a desktop', () => {
     await expect(read(join(earlier, 'machines.json'))).rejects.toThrow("Jian's own data");
   });
 
+  it('returns the matched line even with a one-line anchor budget', async () => {
+    const path = join(outside, 'anchor.txt');
+    writeFileSync(path, 'one\ntwo\nthree\nfour\nfive\nneedle\nlast');
+    expect(
+      await call(fileTools().read_file, { path, offset: 1, limit: 1, anchor: 'needle' }),
+    ).toMatchObject({ content: '6\tneedle' });
+  });
+
   it('refuses the gateway’s own process', async () => {
     await expect(confine(`/proc/${process.pid}/environ`, 'read')).rejects.toThrow(
       "Jian's own data",

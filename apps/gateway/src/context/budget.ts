@@ -56,8 +56,11 @@ export function promptText(value: unknown, onImage?: () => void): string {
       onImage?.();
       return { type: 'text', text: '[Image attachment]' };
     }
-    if (item.type === 'file' || item.type === 'file-data')
+    if (item.type === 'file' || item.type === 'file-data') {
+      // Visual PDFs are single-page slices. Charge a page like a screenshot.
+      if (item.mediaType === 'application/pdf') onImage?.();
       return { type: 'text', text: '[File attachment]' };
+    }
     return item;
   });
 }
@@ -185,15 +188,85 @@ export function fitPrompt(input: {
   };
 }
 
+/** Evict batches, never a sliding slice on every call. Tool IDs survive SDK message
+ * reconstruction, and keeping the last two tool rounds protects the work in progress. */
+export function workingSet(window: number, worker: boolean) {
+  const retired = new Set<string>();
+  // Only evict observation tools with a trustworthy checkpoint and a way to reread.
+  const observations = new Set([
+    'read_file',
+    'search_files',
+    'find_files',
+    'list_directory',
+    'run_command',
+    'process_output',
+    'read_memories',
+    'explore_memory',
+    'read_artifact',
+    'read_run_checkpoints',
+    'fetch_url',
+    'web_search',
+    'analyze_media',
+    'inspect_page',
+    'browser_control',
+  ]);
+  const ceiling = Math.min(worker ? 32_000 : 64_000, Math.floor(window * 0.3));
+  return (messages: ModelMessage[], scale: number, count: Counter) => {
+    const rounds = messages.filter((message) => message.role === 'tool');
+    if (rounds.length < 3) return messages;
+    const recent = rounds.slice(-2);
+    let total = 0;
+    const candidates = [];
+    const identical = new Set<string>();
+    for (const round of rounds.slice().reverse()) {
+      for (const part of round.content) {
+        if (part.type !== 'tool-result' || retired.has(part.toolCallId)) continue;
+        if (
+          part.output.type === 'error-text' ||
+          part.output.type === 'error-json' ||
+          part.output.type === 'execution-denied'
+        )
+          continue;
+        let images = 0;
+        const text = promptText(part.output, () => images++);
+        const size = Math.ceil((count(text) + images * 8192) * scale);
+        if (observations.has(part.toolName) && !recent.includes(round) && size > 256) {
+          if (!images && identical.has(text)) {
+            retired.add(part.toolCallId);
+            continue;
+          }
+          candidates.push({ id: part.toolCallId, size });
+        }
+        if (!images && size > 256) identical.add(text);
+        total += size;
+      }
+    }
+    if (total > ceiling) {
+      for (const candidate of candidates.reverse()) {
+        if (total <= ceiling * 0.6) break;
+        retired.add(candidate.id);
+        total -= candidate.size;
+      }
+    }
+    if (!retired.size) return messages;
+    return messages.map((message) =>
+      message.role === 'tool' ? (shedResults([message], retired).block[0] ?? message) : message,
+    );
+  };
+}
+
 /** A tool result put aside to fit the window; its step checkpoint keeps it for read_artifact. */
-function shedResults(block: ModelMessage[]): { block: ModelMessage[]; shed: number } {
+function shedResults(
+  block: ModelMessage[],
+  retired?: ReadonlySet<string>,
+): { block: ModelMessage[]; shed: number } {
   let shed = 0;
   const next = block.map((message) => {
     if (message.role !== 'tool') return message;
     return {
       ...message,
       content: message.content.map((part) => {
-        if (part.type !== 'tool-result') return part;
+        if (part.type !== 'tool-result' || (retired && !retired.has(part.toolCallId))) return part;
         shed++;
         const note = `[Result removed to fit the context window; read_artifact with toolCallId "${part.toolCallId}" returns it.]`;
         // A Claude tool reference stays: it is what keeps a loaded tool in the context, and

@@ -75,6 +75,15 @@ export class Learning {
       );
       return;
     }
+    // Acknowledgements without tools or a substantive reply teach no procedure.
+    // Keep explicit history requests and retries eligible, even without a judge.
+    if (!force)
+      await db.execute(sql`update learning_experiences e set outcome='discarded'
+      from runs r join sessions s on s.id=r.session_id
+      where e.profile_id=${p} and r.profile_id=e.profile_id and e.id=r.id and e.review_id is null
+      and e.outcome is null and e.attempts=0 and e.priority=0 and e.steps='[]'::jsonb
+      and r.status='completed' and s.channel in ('gateway','api') and length(coalesce(r.output,''))<=100
+      and lower(trim(r.input)) in ('ok','thanks','obrigado','obrigada','valeu','thank you')`);
     const candidates = await pending(db, p, new Date(now).toISOString(), force);
     const items: Item[] = [];
     let remaining = Math.min(

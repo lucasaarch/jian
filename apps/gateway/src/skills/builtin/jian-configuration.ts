@@ -119,40 +119,26 @@ Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or 
   AGENTS.md of each (CLAUDE.md where there is none) is in your instructions, and the skills in
   their .agents/skills and .claude/skills folders are in your catalog. They are read again when
   they change; nested instruction files are listed for you to read when you work there.
-- **The Inspector**, beside the conversation, holds Changes, Files, pull requests, subagents and,
-  in the desktop app, the browser. Changes reads the checkout or worktree the conversation works
-  in, on its machine too when it targets one, and lays every changed file's diff in one list,
-  as a pull request's Changes does, with the totals, a filter and line wrapping. Files lists
-  every file of the conversation's projects, or of its worktrees, with the changed ones marked;
-  the owner filters them and opens one in the conversation's place, with find, for Markdown a
-  rendered page or its code, and for a changed file its diff laid into it (View diff). View diff
-  and line wrapping are remembered per browser or app. It only reads, and does not show the
-  files of a conversation on a machine yet.
-  The owner can also open Terminal tabs there, on the web and in the desktop app: each is their
-  own shell on the machine the gateway runs on (never on a machine the conversation targets),
-  starting in the conversation's worktree or checkout when the gateway has it, and the gateway
-  keeps at most ${TERMINALS_MAX} open. You neither see nor type in them: ask the owner for what
-  one printed.
-  Its Artifacts tab shows this conversation's Artifacts as cards, as the Artifacts page does, with
-  no pins or folders; Create something new begins the request, unsent, in this conversation's own
-  field. It opens on one while you write it, with Writing…, or Updating… as you change it. It draws
-  one sealed, in the panel's theme: History opens an earlier version, a button switches to its code,
-  and it is copied, downloaded, and set Private or Public. A React component stands on a dotted
-  canvas, with Tweaks beside it: the props it declares and its theme, never saved. A deck, named Slide
-  in the panel, shows its slides small in a row over one large, with Present to fill the screen; it
-  has no code view. Its Download saves a PDF, a page a slide, a PowerPoint file
-  (each slide a picture, its text in the notes) in its own fonts or basic ones, or the slide in view
-  as a web page or a picture. A document downloads as Word, PDF or Markdown; a spreadsheet as Excel
-  or CSV. Only a server gateway draws PDFs, PowerPoint files and pictures: on the desktop app's own,
-  a deck downloads as the slide's web page alone. A document, a spreadsheet and a diagram open
-  ready to edit: type anywhere in a document, \`/\` for its blocks, in a spreadsheet's cells, or
-  move a diagram's nodes. A web page and a deck's slide have Edit, and Done to stop. A deck is built
-  by hand too: New slide adds a layout in the deck's look, or a copy; a slide's right-click menu, a
-  drag or Delete (with Undo) copies, moves or deletes it; an edited slide takes text boxes and
-  pictures. No Save: what the owner changes keeps itself when they pause or leave, and the bar
-  says Saving… or Saved; a version you wrote is never written over. Public gives a link anyone opens
-  without signing in, to the latest version only; private again ends that link for good. A deck's
-  link has Present too. Only a server gateway offers Public.
+- **The Inspector** beside chat holds pull requests, subagents, the desktop browser and:
+  - Changes shows checkout or worktree diffs, including targeted machines, with totals,
+    filters and wrapping. Files lists local project or worktree files with change markers,
+    filters, find, Markdown preview and View diff. Read-only. Wrapping and View diff persist
+    per browser or app.
+  - Terminal opens owner-only shells on the gateway in the checkout or worktree if available,
+    up to ${TERMINALS_MAX} tabs on web or desktop. Ask for output. You cannot see or type there.
+  - Artifacts lists this conversation's cards without folders or pins. Create something new
+    drafts a request. Writing… and Updating… show progress. Open a card for History, code
+    (except decks), copy, download and visibility. React Tweaks previews props and themes
+    temporarily. Edit documents (slash for blocks), cells and diagram nodes directly. For
+    pages and slides use Edit and Done. Slide decks have thumbnails and Present. New slide
+    adds a layout or copy. Right-click, drag or Delete with Undo to organize slides. Insert
+    text boxes and pictures while editing. Changes autosave on pause or exit (Saving… then
+    Saved), preserving agent versions.
+    Download documents as Word, PDF or Markdown and sheets as Excel or CSV. Desktop's local
+    gateway exports slides as web pages. Server gateways also offer pictures, PDF and
+    PowerPoint (slide images with text in notes, original or basic fonts). Only servers offer
+    Public links, which show the latest version without sign-in and support Present. Private
+    permanently revokes that link.
 - **The conversation's badges**, where it runs, show its objective and how many pull requests
   you created in it through GitHub's MCP server, your subagents' included; one you only linked or
   read is not counted. That one opens the list of them with how each stands — Watching while the

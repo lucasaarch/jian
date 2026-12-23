@@ -732,3 +732,40 @@ it('will not show a conversation what belongs to another one', async () => {
     answered(media.tools(stranger).analyze_media, { mediaId: id, question: 'What is it?' }),
   ).rejects.toThrow('not part of this conversation');
 });
+
+it('opens PDFs by page and keeps the full binary out of repeated requests', async () => {
+  const { PDFDocument } = await import('pdf-lib');
+  const file = await PDFDocument.create();
+  for (let i = 1; i <= 8; i++) file.addPage().drawText(`Chapter ${i}`);
+  const data = await file.saveAsBase64();
+  const f = await mediaFixture(readsImages(['text', 'pdf']));
+  await f.incoming('Review this', 'pdf', [{ mimeType: 'application/pdf', data }]);
+  const [contact] = await f.channels.contacts(f.profile.id);
+  if (!contact) throw new Error('Missing contact');
+  await f.channels.approveContact(f.profile.id, contact.id);
+  const [run] = await f.services.runs.recent(f.profile.id);
+  if (!run) throw new Error('Missing run');
+  const messages: ModelMessage[] = [{ role: 'user', content: run.input }];
+  await f.services.media.prepare(messages, run, AbortSignal.timeout(5000));
+  expect(JSON.stringify(messages)).toContain('Chapter 1');
+  expect(JSON.stringify(messages)).not.toContain(data);
+  expect(JSON.stringify(messages)).not.toContain('Chapter 8');
+  const mediaId = mediaIdsIn(run.input)[0];
+  const tool = f.services.media.tools(run).analyze_media;
+  const last = await answered(tool, { mediaId, page: 7, question: 'Read the ending' });
+  expect(last).toMatchObject({ next: null });
+  expect(JSON.stringify(last)).toContain('Chapter 8');
+  const { pdfPage } = await import('../src/media/pdf.js');
+  const visual = await PDFDocument.load(await pdfPage(data, 8));
+  expect(visual.getPageCount()).toBe(1);
+  await expect(answered(tool, { mediaId, page: 9, question: 'Next' })).rejects.toThrow(
+    'out of range',
+  );
+  const earlier: ModelMessage[] = [
+    { role: 'user', content: run.input },
+    { role: 'user', content: 'Next' },
+  ];
+  await f.services.media.prepare(earlier, run, AbortSignal.timeout(1000), undefined, 1);
+  expect(JSON.stringify(earlier)).not.toContain('Chapter');
+  expect(JSON.stringify(earlier)).toContain(mediaId);
+});

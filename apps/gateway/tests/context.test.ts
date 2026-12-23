@@ -608,7 +608,8 @@ describe('context', () => {
     });
 
     expect(tokens).toBeGreaterThan(8192);
-    expect(tokens).toBeLessThan(10_000);
+    expect(tokens).toBeGreaterThan(16_384);
+    expect(tokens).toBeLessThan(18_000);
   });
 
   it('fails if the mandatory current turn and tool schemas cannot fit with output reserved', () => {
@@ -861,4 +862,32 @@ it('reserves pixel tokens for image files without counting their base64 transpor
     });
   expect(cost('AA==')).toBeGreaterThan(8192);
   expect(cost('AA==')).toBe(cost('AA=='.repeat(10000)));
+});
+
+it('retires old observation batches, preserving the latest results and their call pairs', async () => {
+  const { workingSet } = await import('../src/context/budget.js');
+  const reduce = workingSet(1000000, false);
+  const messages: import('ai').ModelMessage[] = [];
+  for (let index = 0; index < 10; index++) {
+    const call = { toolCallId: `read-${index}`, toolName: 'read_file' };
+    messages.push(
+      { role: 'assistant', content: [{ type: 'tool-call', ...call, input: {} }] },
+      {
+        role: 'tool',
+        content: [
+          {
+            type: 'tool-result',
+            ...call,
+            output: { type: 'text', value: `sample-${index}${'x'.repeat(12000)}` },
+          },
+        ],
+      },
+    );
+  }
+  const reduced = reduce(messages, 1, (text) => text.length);
+  expect(JSON.stringify(reduced)).toContain('read_artifact');
+  expect(JSON.stringify(reduced)).not.toContain('sample-0');
+  expect(JSON.stringify(reduced)).toContain('sample-9');
+  expect(reduced).toHaveLength(messages.length);
+  expect(JSON.stringify(reduce(messages, 1, (text) => text.length))).toBe(JSON.stringify(reduced));
 });

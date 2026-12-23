@@ -10,7 +10,9 @@ Load the activity tool group with load_tools.
 
 - read_activity_stats gives totals and breakdowns by day, model, channel and tool for
   the requested period.
-- read_usage_runs gives individual runs and their token, tool and cost details;
+- read_usage_runs gives individual runs and their token, tool and cost details. Set diagnostics
+  for approximate prompt parts, prefix changes, auxiliary usage and Learning changes. Skills
+  overlap the system estimate. Inclusive totals include child runs. Never add them twice;
   paginate when the period contains more runs than one result.
 
 These tools read only this profile's activity. Metered cost is an estimate from recorded

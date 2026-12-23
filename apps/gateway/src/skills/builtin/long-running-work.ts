@@ -154,9 +154,9 @@ back with \`release_resource\` when done.
 
 ## Context and results
 
-A large tool result is stored as an artifact; use \`read_artifact\` for the pages needed.
+A large tool result is stored as an artifact; use \`read_artifact\` for the pages needed. Its find field locates literal text from offset.
 See \`managing-context\` before long stretches of work. \`read_run_checkpoints\` shows
-what an earlier run actually did; inspect it before repeating an external action.
+what an earlier run did. Page by offset in batches of 100 and set full for results. Inspect uncertain effects before repeating an action.
 
 Use a schedule for work that should resume at a specific time. Never claim an effect before its
 tool returns.`;

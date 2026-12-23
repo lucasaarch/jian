@@ -29,7 +29,13 @@ import {
 import { z } from 'zod';
 import { isChatChannel } from '../channels/kinds.js';
 import { findContactBySession } from '../channels/repository.js';
-import { fitPrompt, promptTokens, tokenCounter, truncatePrompt } from '../context/budget.js';
+import {
+  fitPrompt,
+  promptTokens,
+  tokenCounter,
+  truncatePrompt,
+  workingSet,
+} from '../context/budget.js';
 import { withTurnNote } from '../context/build.js';
 import {
   compactionThreshold,
@@ -144,6 +150,7 @@ import { withFittedImages } from './model-images.js';
 import { ModelWaitTooLong, ROUND, withModelRetry } from './model-retry.js';
 import { Narrator, ToolCalls } from './narrator.js';
 import { ProgressReporter } from './progress.js';
+import { measureParts, observeCodex } from './prompt-audit.js';
 import {
   boundToolResult,
   carriesMedia,
@@ -260,7 +267,7 @@ const CACHE_LIFETIME_MS: Record<CacheTtl, number> = { '5m': 5 * 60_000, '1h': 60
  * ride in every step. Past it the least recently used goes, and is loaded again if needed.
  */
 export const PINNED_SHARE = 0.1;
-export const PINNED_CEILING = 16_000;
+export const PINNED_CEILING = 12_000;
 
 export type { RuntimeOptions } from './types.js';
 
@@ -358,7 +365,7 @@ export class AgentRuntime {
   /**
    * The instructions of the skills this conversation loaded, written for this run, to sit at the
    * end of its instructions. One no longer offered is forgotten; past a tenth of the
-   * model's window, or 16k of its tokens, the least recently used go, and the catalog offers
+   * model's window, or 12k of its tokens, the least recently used go, and the catalog offers
    * them again.
    */
   private async pinnedSkills(
@@ -730,11 +737,12 @@ export class AgentRuntime {
 
       // Every call of the run goes through this one model, so no image leaves at a size the
       // provider refuses the whole request for, whichever path put it in the messages.
+      const audit = config.provider === 'openai-codex' ? observeCodex(outbound.fetch) : undefined;
       const model = withFittedImages(
         await this.model(
           config,
           process.env,
-          withConversationAffinity(outbound.fetch, config.baseURL, run.sessionId),
+          withConversationAffinity(audit?.send ?? outbound.fetch, config.baseURL, run.sessionId),
           providerKey,
         ),
       );
@@ -1029,6 +1037,7 @@ export class AgentRuntime {
             usage.inputTokens,
             '',
             0,
+            'media',
           );
         }),
         ...this.services.web?.tools(
@@ -1099,6 +1108,7 @@ export class AgentRuntime {
               .filter((load) => load.kind === 'tool' && load.name in tools)
               .map((load) => load.name),
       );
+      if (tools.read_artifact && !learning) loadedTools.add('read_artifact');
       const keptTools = new Set(loadedTools);
       const { gated } = deferTools(tools, loadedTools, {
         ...(machineFiles ? { files: MACHINE_FILES_SUMMARY } : {}),
@@ -1238,7 +1248,7 @@ export class AgentRuntime {
                 model,
                 subscription,
                 ...(lowEffort ? { providerOptions: lowEffort } : {}),
-                account: (usage, text) => account(usage, 0, text, 0),
+                account: (usage, text) => account(usage, 0, text, 0, 'guardrail'),
               },
               signal,
             })
@@ -1252,6 +1262,8 @@ export class AgentRuntime {
       let defers = deferring;
       let carries = deferring && carriesTools(config.modelId);
       const loadable = new Set([...gated, ...mcpToolNames]);
+      // Already present on every normal turn. Carrying it again invalidates Claude's prefix.
+      loadable.delete('read_artifact');
       const broughtIn = new Map<string, string[]>();
       const builtOptions = new Map<string, Tool['providerOptions']>();
       let referencedNow = new Set<string>();
@@ -1285,6 +1297,9 @@ export class AgentRuntime {
       };
       // Serializing tool execution prevents another effect from starting after one remote outcome is uncertain.
       let toolQueue: Promise<void> = Promise.resolve();
+      // Cleared at each model boundary. An approval continuation must establish its
+      // own evidence before running a dependent command.
+      const successfulEdits = new Set<string>();
 
       for (const [name, definition] of Object.entries(tools)) {
         const execute = definition.execute;
@@ -1372,6 +1387,22 @@ export class AgentRuntime {
                         : ''
                   }`,
                 );
+              }
+              if (name === 'edit_file' || name === 'write_file')
+                successfulEdits.delete((input as { path: string }).path);
+              if (name === 'run_command') {
+                const required = (input as { afterEdits?: string[] }).afterEdits;
+                if (required?.some((path) => !successfulEdits.has(path))) {
+                  const reason =
+                    'Skipped command: required edits have not succeeded in this step. Check the file state before retrying.';
+                  await this.services.lifecycle.checkpoint(profileId, runId, owner, {
+                    phase: 'tool-refused',
+                    toolName: name,
+                    toolCallId: options.toolCallId,
+                    reason,
+                  });
+                  return { declined: reason };
+                }
               }
               const offeredBefore = defers ? new Set([...loadable].filter(offeredNow)) : undefined;
 
@@ -1490,6 +1521,15 @@ export class AgentRuntime {
                 // result is bounded, so it can neither cost context nor push the result into an
                 // artifact.
                 const { output, diff } = splitDiff(name, raw);
+                if (
+                  (name === 'edit_file' || name === 'write_file') &&
+                  raw &&
+                  typeof raw === 'object' &&
+                  'path' in raw &&
+                  refusedNow === undefined
+                ) {
+                  successfulEdits.add((input as { path: string }).path);
+                }
 
                 if (diff) {
                   await this.services.lifecycle.checkpoint(profileId, runId, owner, {
@@ -1549,7 +1589,8 @@ export class AgentRuntime {
                   this.options,
                   scale,
                 );
-                for (const mate of groupMates(name, tools)) loadedTools.add(mate);
+                if (name !== 'read_artifact')
+                  for (const mate of groupMates(name, tools)) loadedTools.add(mate);
                 if (
                   fullRemember &&
                   guarded.remember &&
@@ -1683,7 +1724,7 @@ export class AgentRuntime {
         speedProviderOptions(config),
       );
       let preparedInputTokens = 0;
-      let preparedPrompt: unknown;
+      let preparedPrompt: Record<string, unknown> = {};
       let lastMessages = context.messages as ModelMessage[];
       let currentStartIndex = context.currentStartIndex;
       const estimate = tokenCounter(config.provider, config.modelId);
@@ -1762,6 +1803,7 @@ export class AgentRuntime {
         fallbackInput: number,
         text: string,
         steps: number,
+        purpose = 'closing',
       ) => {
         const reported = usage.inputTokens !== undefined && usage.outputTokens !== undefined;
         const inputTokens = usage.inputTokens ?? fallbackInput;
@@ -1782,10 +1824,28 @@ export class AgentRuntime {
           estimated: !reported,
           steps,
         });
-        return { inputTokens, outputTokens, cachedInputTokens, estimated: !reported };
+        const measured = {
+          inputTokens,
+          outputTokens,
+          cachedInputTokens,
+          cacheWriteTokens,
+          estimated: !reported,
+        };
+        if (!steps)
+          await this.services.lifecycle.checkpoint(profileId, runId, owner, {
+            phase: 'auxiliary-usage',
+            purpose,
+            usage: measured,
+          });
+        return measured;
       };
 
-      describer = { model, subscription, account, config };
+      describer = {
+        model,
+        subscription,
+        account: (usage, input, text, steps) => account(usage, input, text, steps, 'approval'),
+        config,
+      };
 
       /**
        * What a step hands the SDK. Only Anthropic needs the cache marks: OpenAI and xAI match a
@@ -1812,6 +1872,7 @@ export class AgentRuntime {
           profileId,
           config.provider,
           config.modelId,
+          run.sessionId,
         ),
       });
       /**
@@ -1848,7 +1909,7 @@ export class AgentRuntime {
           model,
           subscription,
           ...(options ? { providerOptions: options } : {}),
-          account: (usage, text) => account(usage, 0, text, 0),
+          account: (usage, text) => account(usage, 0, text, 0, 'title'),
         });
       }
 
@@ -1890,6 +1951,12 @@ export class AgentRuntime {
         instructionsForCaveman(instructionsForMode(currentPonytailMode)),
       );
 
+      let expensiveSteps = 0;
+      let attemptedEconomySummary = false;
+      const reduceTools = workingSet(
+        policy.inputTokens - policy.outputTokens,
+        Boolean(run.subagent),
+      );
       const agent = new ToolLoopAgent({
         model: deferring
           ? withDeferralFallback(steady, {
@@ -1917,6 +1984,7 @@ export class AgentRuntime {
         maxOutputTokens: policy.outputTokens,
         ...(reasoning ? { providerOptions: reasoning } : {}),
         prepareStep: async ({ messages, stepNumber }) => {
+          successfulEdits.clear();
           alive();
           if (externalUncertain) {
             throw new Error('External tool outcome is uncertain');
@@ -1964,20 +2032,27 @@ export class AgentRuntime {
             progress.redirected();
           }
 
-          await this.services.media?.prepare(messages, run, signal, async (usage) => {
-            await account(
-              {
-                inputTokens: usage.inputTokens,
-                outputTokens: usage.outputTokens,
-                totalTokens: usage.inputTokens + usage.outputTokens,
-                inputTokenDetails: { cacheReadTokens: usage.cachedInputTokens },
-                outputTokenDetails: {},
-              } as LanguageModelUsage,
-              usage.inputTokens,
-              '',
-              0,
-            );
-          });
+          await this.services.media?.prepare(
+            messages,
+            run,
+            signal,
+            async (usage) => {
+              await account(
+                {
+                  inputTokens: usage.inputTokens,
+                  outputTokens: usage.outputTokens,
+                  totalTokens: usage.inputTokens + usage.outputTokens,
+                  inputTokenDetails: { cacheReadTokens: usage.cachedInputTokens },
+                  outputTokenDetails: {},
+                } as LanguageModelUsage,
+                usage.inputTokens,
+                '',
+                0,
+                'media',
+              );
+            },
+            currentStartIndex,
+          );
 
           // On Claude a tool the messages reference is in the context whether or not it is still
           // loaded: counted once, like a definition sent, and callable. Deferred definitions
@@ -1989,6 +2064,9 @@ export class AgentRuntime {
           // (OpenRouter answers 404), so it gets plain conversation instead.
           const takesTools =
             (await this.services.providers?.loadCapabilities?.(config))?.tools !== false;
+          if (takesTools && offeredNow('read_artifact') && !learning && !compactCommand) {
+            messages = reduceTools(messages, scale, estimate);
+          }
           const pick = () => {
             const names = takesTools
               ? Object.keys(guarded).filter((name) => offeredNow(name) || inContext.has(name))
@@ -2076,12 +2154,21 @@ export class AgentRuntime {
           const compactionHeld =
             compactionFailures >= MAX_COMPACTION_FAILURES ||
             (compactionFailures > 0 && before < retryCompactionPast && before <= limit);
+          // A cold, repeatedly expensive history can pay for one summary well before
+          // the window fills. Never chase a warm prefix or a single large user request.
+          const economySummary =
+            !attemptedEconomySummary &&
+            expensiveSteps >= 3 &&
+            before > 160_000 &&
+            (currentStartIndex ?? 0) > 2 &&
+            !learning;
           if (
             compactionRequested ||
             (!compactionHeld &&
-              needsCompaction(before, limit) &&
+              (needsCompaction(before, limit) || economySummary) &&
               (stepNumber - lastCompactionAttempt >= 4 || before > limit))
           ) {
+            attemptedEconomySummary = true;
             compactionRequested = false;
             lastCompactionAttempt = stepNumber;
             // What the summary calls cost, in the checkpoint: a cached read shows as
@@ -2215,7 +2302,7 @@ export class AgentRuntime {
                   );
                 },
                 onUsage: async (usage, tokens, text) => {
-                  const measured = await account(usage, tokens, text, 0);
+                  const measured = await account(usage, tokens, text, 0, 'compaction');
                   spent.inputTokens += measured.inputTokens;
                   spent.outputTokens += measured.outputTokens;
                   spent.cachedInputTokens += measured.cachedInputTokens;
@@ -2414,6 +2501,7 @@ export class AgentRuntime {
             scale,
             model: { provider: config.provider, modelId: config.modelId },
             ...fitted.breakdown,
+            parts: measureParts(config, fitted.messages, pinned),
             activeTools: activeNames,
           };
           lastMessages = fitted.messages;
@@ -2436,6 +2524,10 @@ export class AgentRuntime {
             JSON.stringify({ text, toolCalls }),
             1,
           );
+          expensiveSteps =
+            !measured.estimated && measured.inputTokens - measured.cachedInputTokens > 120_000
+              ? expensiveSteps + 1
+              : 0;
           const measuredNow = measured.estimated
             ? undefined
             : measuredScale(measured.inputTokens, preparedEstimate);
@@ -2449,7 +2541,7 @@ export class AgentRuntime {
             phase: 'step-completed',
             finishReason,
             usage: measured,
-            prompt: preparedPrompt,
+            prompt: { ...preparedPrompt, cachePrefix: audit?.take() },
             // As the model was given them: a result the step's fitting cut is recorded cut, so
             // the turns after this one read what this one did.
             tools: toolResults.map((result) => {

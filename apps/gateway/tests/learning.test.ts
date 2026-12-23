@@ -71,6 +71,20 @@ const looks = async (f: Awaited<ReturnType<typeof profileWith>>) => {
     : [];
 };
 
+it('does not trigger a paid review for simple acknowledgements', async () => {
+  const f = await profileWith();
+  for (let index = 0; index < 4; index++) {
+    const run = await f.services.runs.submit(f.profile.id, f.session.id, {
+      text: 'Thanks',
+      requestKey: `ack-${index}`,
+    });
+    const model = mockModel({ doGenerate: async () => answer('You are welcome.') });
+    await new AgentRuntime(f.services, () => model).execute(f.profile.id, run.id);
+  }
+  await f.services.learning.tick();
+  expect(await looks(f)).toEqual([]);
+});
+
 it('waits for four routine turns before starting an automatic review', async () => {
   const f = await profileWith();
   const first = await turn(f, 0, 'batch-1');

@@ -52,7 +52,7 @@ it('refuses the retired per-agent compaction setting', async () => {
  * The same long conversation across model windows. The provider reports 0.6 tokens per byte,
  * while the initial estimate for this model is one token per byte.
  */
-async function longConversation(inputTokens: number) {
+async function longConversation(inputTokens: number, warm = false) {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     ...input,
@@ -90,7 +90,12 @@ async function longConversation(inputTokens: number) {
           0.6,
       );
       const usage = {
-        inputTokens: { total, noCache: total, cacheRead: 0, cacheWrite: 0 },
+        inputTokens: {
+          total,
+          noCache: warm ? 0 : total,
+          cacheRead: warm ? total : 0,
+          cacheWrite: 0,
+        },
         outputTokens: { total: 10, text: 10, reasoning: 0 },
       };
       const said = (text: string) => ({
@@ -132,8 +137,13 @@ async function longConversation(inputTokens: number) {
 }
 
 describe('a run', () => {
-  it('does not compact a 1M-token conversation at a few hundred thousand tokens', async () => {
+  it('compacts a repeatedly cold history before exhausting a million-token window', async () => {
     const { summaries, sizes } = await longConversation(1_000_000);
+    expect(summaries).toBe(1);
+    expect(sizes.at(-1)).toBeLessThan(100_000);
+  });
+  it('preserves an already warm history at the same size', async () => {
+    const { summaries, sizes } = await longConversation(1_000_000, true);
     expect(Math.min(...sizes)).toBeGreaterThan(300_000);
     expect(summaries).toBe(0);
   });

@@ -152,12 +152,35 @@ export function createCodexModel(token: string, modelId: string, fetcher: typeof
     headers.set('user-agent', 'Jian/0.1.0');
     for (const [name, value] of Object.entries(accountHeaders(token))) headers.set(name, value);
 
-    const response = await fetcher(String(input), {
-      ...init,
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    });
+    // Keep stable instructions in the initial developer block on newer Responses models.
+    // Some subscription endpoints only accept the legacy instructions envelope.
+    const reusable =
+      /^gpt-6\.(?:[2-9]|\d{2,})(?:-|$)/.test(modelId) && instructions && original.prompt_cache_key;
+    const send = (payload: typeof body) =>
+      fetcher(String(input), {
+        ...init,
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+    let response = await send(
+      reusable
+        ? {
+            ...body,
+            instructions: 'Follow the developer instructions.',
+            input: [{ role: 'developer', content: instructions }, ...body.input],
+          }
+        : body,
+    );
+    if (
+      reusable &&
+      response.status === 400 &&
+      /developer|unsupported role/i.test(await response.clone().text())
+    ) {
+      await response.body?.cancel();
+      response = await send(body);
+    }
 
     // Codex only answers with events. A streaming caller reads them as they are; folding them
     // into one body is only for a caller that asked for one, and a streaming parser that gets

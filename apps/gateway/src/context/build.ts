@@ -276,7 +276,13 @@ export function buildContext(
     if (relevant.some((entry) => entry.key === memory.key)) return;
     const entry: Recalled = {
       key: memory.key,
-      content: memory.content,
+      content:
+        (recalledWith || relevant.length >= 4) &&
+        reason !== 'Pinned to this project' &&
+        memory.content.length > 420
+          ? memory.content.slice(0, 420) +
+            '… [Preview. Use read_memories with key for full content before relying on this.]'
+          : memory.content,
       version: memory.version,
       sourceSessionId: memory.sourceSessionId,
       ...(recalledWith ? { recalledWith } : {}),

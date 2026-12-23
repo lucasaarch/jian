@@ -6,7 +6,7 @@ import {
   statsQuerySchema,
   type Usage,
 } from '@jian/contracts';
-import { and, count, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { ProviderKind } from '../providers/catalog.js';
 import type { CatalogEntry } from '../providers/catalog-source.js';
 import type { SubscriptionUsageReader } from '../providers/subscription-usage.js';
@@ -95,7 +95,13 @@ export class Stats {
     return this.subscriptionUsage ? this.subscriptionUsage.read() : [];
   }
 
-  async usageRuns(profileId: string, days: number, limit: number, offset: number) {
+  async usageRuns(
+    profileId: string,
+    days: number,
+    limit: number,
+    offset: number,
+    diagnostics = false,
+  ) {
     await this.profiles.profile(profileId);
     await this.prices.prime();
 
@@ -122,6 +128,14 @@ export class Stats {
       .limit(limit)
       .offset(offset);
 
+    const details =
+      diagnostics && rows.length
+        ? await usageDetails(
+            this.store,
+            profileId,
+            rows.map((row) => row.id),
+          )
+        : undefined;
     return rows.map((row) => {
       const mix = mixOf(row.usage);
       const kind = row.model && catalogKind(row.model);
@@ -145,6 +159,7 @@ export class Stats {
             }
           : null,
         tokens: mix,
+        ...(details ? { diagnostics: details.get(row.id) } : {}),
         estimatedCostUsd: price ? priced(mix, price) : null,
       };
     });
@@ -330,4 +345,103 @@ export class Stats {
       })),
     });
   }
+}
+
+// Subagents cannot spawn children. Read usage directly so an unfinished or asynchronous
+// child's contribution is included once, independently of the report delivery state.
+async function usageDetails(store: Store, profileId: string, ids: string[]) {
+  const details = new Map(
+    ids.map((id) => [
+      id,
+      {
+        inclusive: empty(),
+        subagents: 0,
+        stepsMeasured: 0,
+        zeroCacheSteps: 0,
+        estimatedParts: {} as Record<string, number>,
+        prefixChanges: {} as Record<string, number>,
+        auxiliary: empty(),
+        auxiliaryByPurpose: {} as Record<string, ReturnType<typeof empty>>,
+        learningChanges: 0,
+      },
+    ]),
+  );
+  const parent = sql<string>`${runs.subagent}->>'parentRunId'`;
+  const family = await store.db
+    .select({
+      id: runs.id,
+      parent,
+      usage: runs.usage,
+      changes: sql<number>`(select count(*)::int from learning_changes lc where lc.review_id=${runs.id})`,
+    })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.profileId, profileId),
+        sql`(${inArray(runs.id, ids)} or ${inArray(parent, ids)})`,
+      ),
+    );
+  for (const row of family) {
+    const own = details.get(row.id);
+    if (own) {
+      add(own.inclusive, mixOf(row.usage));
+      own.learningChanges = row.changes;
+    }
+    const root = details.get(row.parent);
+    if (root) {
+      root.subagents++;
+      add(root.inclusive, mixOf(row.usage));
+    }
+  }
+  const steps = await store.db
+    .select({
+      runId: checkpoints.runId,
+      phase: sql<string>`${checkpoints.data}->>'phase'`,
+      purpose: sql<string | null>`${checkpoints.data}->>'purpose'`,
+      usage: sql<Usage | null>`${checkpoints.data}->'usage'`,
+      prompt: sql<{
+        parts?: Record<string, number>;
+        system: number;
+        tools: number;
+        estimatedTokens: number;
+        cachePrefix?: { divergence: string };
+      } | null>`${checkpoints.data}->'prompt'`,
+    })
+    .from(checkpoints)
+    .where(
+      and(
+        eq(checkpoints.profileId, profileId),
+        inArray(checkpoints.runId, ids),
+        sql`${checkpoints.data}->>'phase' in ('step-completed','auxiliary-usage')`,
+      ),
+    );
+  for (const { runId, phase, usage, prompt, purpose } of steps) {
+    const report = details.get(runId);
+    if (!report || !usage) continue;
+    if (phase === 'auxiliary-usage') {
+      add(report.auxiliary, mixOf(usage));
+      const key = purpose ?? 'other';
+      report.auxiliaryByPurpose[key] ??= empty();
+      add(report.auxiliaryByPurpose[key], mixOf(usage));
+      continue;
+    }
+    if (!usage.estimated && usage.cachedInputTokens === 0) report.zeroCacheSteps++;
+    if (!prompt?.parts || !prompt.estimatedTokens) continue;
+    report.stepsMeasured++;
+    const change = prompt.cachePrefix?.divergence;
+    if (change) report.prefixChanges[change] = (report.prefixChanges[change] ?? 0) + 1;
+    const scale = usage.inputTokens / prompt.estimatedTokens;
+    const { visualPages = 0, skills = 0, ...rest } = prompt.parts;
+    const amounts = {
+      ...rest,
+      skills,
+      visualPages: visualPages * 8192,
+      systemIncludingPinned: prompt.system,
+      schemas: prompt.tools,
+    };
+    for (const [key, n] of Object.entries(amounts)) {
+      report.estimatedParts[key] = (report.estimatedParts[key] ?? 0) + Math.round(n * scale);
+    }
+  }
+  return details;
 }

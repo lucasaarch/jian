@@ -184,6 +184,44 @@ describe('a conversation that asks first', () => {
 });
 
 describe('full access', () => {
+  it('runs a preplanned check only after its required write succeeded in this step', async () => {
+    const { services, profile, session, file, ask } = await setup();
+    await services.sessions.setProtection(profile.id, session.id, { protection: 'full' });
+    const run = await ask();
+    const check = call('check', 'run_command', { command: 'printf verified', afterEdits: [file] });
+    const blocked = call('blocked', 'run_command', {
+      command: 'printf unauthorized',
+      afterEdits: [`${file}.missing`],
+    });
+    let step = 0;
+    const model = mockModel({
+      doGenerate: async (options) => {
+        if (!options.tools?.length) return stop('ALLOW');
+        if (step++ === 0) return call('load', 'load_tools', { groups: ['files', 'shell'] });
+        if (step === 2)
+          return {
+            ...check,
+            content: [
+              ...call('save', 'write_file', { path: file, content: 'check this' }).content,
+              ...check.content,
+              ...blocked.content,
+            ],
+          };
+        return stop('Done.');
+      },
+    });
+    await new AgentRuntime(services, () => model).execute(profile.id, run.id);
+    const records = (await services.lifecycle.checkpoints(profile.id, run.id)).map((c) => c.data);
+    expect(readFileSync(file, 'utf8')).toBe('check this');
+    expect(records).toContainEqual(
+      expect.objectContaining({ phase: 'tool-started', toolCallId: 'check' }),
+    );
+    expect(records).not.toContainEqual(
+      expect.objectContaining({ phase: 'tool-started', toolCallId: 'blocked' }),
+    );
+    expect(JSON.stringify(records)).toContain('Skipped command');
+    expect(JSON.stringify(records)).toContain('"stdout":"verified"');
+  });
   it('runs actions without asking', async () => {
     const { services, profile, session, file, runtime, ask } = await setup();
     await services.sessions.setProtection(profile.id, session.id, { protection: 'full' });

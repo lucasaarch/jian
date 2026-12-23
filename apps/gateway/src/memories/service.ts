@@ -91,10 +91,23 @@ export class Memories {
     );
   }
 
-  async readForRun(run: { id: string; profileId: string }, query: string, at?: string) {
+  async readForRun(
+    run: { id: string; profileId: string },
+    query: string,
+    at?: string,
+    key?: string,
+  ) {
     const topic = query.trim();
     let direct: Memory[];
-    if (at) {
+    if (key) {
+      const item = await this.get(run.profileId, key);
+      direct =
+        item.disputed ||
+        item.validUntil ||
+        (item.validFrom && Date.parse(item.validFrom) > this.clock())
+          ? []
+          : [item];
+    } else if (at) {
       direct = (await this.browse(run.profileId, { q: topic, validAt: at })).nodes.slice(0, 30);
     } else if (topic) {
       const matches = await searchMemories(
@@ -116,12 +129,12 @@ export class Memories {
     const traces: Trace[] = direct.map((m) => ({
       key: m.key,
       version: m.version,
-      reason: at ? 'Historical search' : topic ? 'Memory search' : 'Recent memories',
+      reason: at ? 'Historical search' : key || topic ? 'Memory search' : 'Recent memories',
       path: [],
     }));
     const results: Array<Memory & { via?: string[] }> = direct;
     const directCount = direct.length;
-    if (!at && topic && direct.length) {
+    if (!at && !key && topic && direct.length) {
       const seeds = direct.slice(0, 6);
       for (const { memory, path } of await expand(this.store.db, run.profileId, seeds)) {
         if (!trustedAssociation(path) || results.some((entry) => entry.key === memory.key))

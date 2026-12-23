@@ -86,6 +86,17 @@ describe('ChatGPT Codex model adapter', () => {
     });
 
     expect(request.prompt_cache_key).toBe('profile-cache');
+    await generateText({
+      model: createCodexModel('synthetic-token', 'gpt-6.3-astra', fetcher),
+      system: 'Stable developer policy.',
+      prompt: 'Check',
+      providerOptions: { openai: { promptCacheKey: 'session-cache' } },
+    });
+    expect(request.input).toMatchObject([
+      { role: 'developer', content: 'Stable developer policy.' },
+      { role: 'user' },
+    ]);
+    expect(request.prompt_cache_key).toBe('session-cache');
   });
 
   it('passes tool calls through the same agent interface', async () => {

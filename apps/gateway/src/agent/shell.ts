@@ -160,6 +160,14 @@ export function shellTools(
 ): ToolSet {
   const plain = z.object({
     command: z.string().trim().min(1).max(4000),
+    afterEdits: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(32)
+      .optional()
+      .describe(
+        'Only run if these exact file paths were edited successfully earlier in this same batch. Use for dependent checks.',
+      ),
     cwd: absolute.optional(),
     timeoutMs: z.number().int().min(1000).max(TIMEOUT_MS).default(30_000),
   });

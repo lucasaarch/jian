@@ -178,6 +178,23 @@ it('keeps full local output in an artifact and shows both ends of it', async () 
   expect(tokenCounter('openai', 'test')(JSON.stringify(result))).toBeLessThanOrEqual(2560);
 });
 
+it('stores a verbose passing test log before folding repetitive lines', async () => {
+  const { run } = await fixture();
+  const stdout = `${' ✓ passes a sufficiently long example test case name\n'.repeat(150)}Tests 150 passed`;
+  const result = await boundToolResult(
+    { exitCode: 0, stdout, stderr: '' },
+    'run_command',
+    run,
+    new Set(),
+    stored,
+  );
+  expect(result).toMatchObject({
+    artifactId: 'stored-result',
+    omittedPassLines: 150,
+    stdout: 'Tests 150 passed',
+  });
+});
+
 it('keeps the end of a long command output, where its error is, with what was left out', async () => {
   const { run } = await fixture();
   const stdout = `START\n${'compiling module\n'.repeat(3000)}error: build failed at step 9\n`;

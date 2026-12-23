@@ -7,11 +7,11 @@ export const managingContext: Skill = {
   instructions: `# Your context
 
 Your context is everything sent to the model on each step: your instructions, the
-conversation so far, the turn context, and every tool result of this turn. It has a budget.
+conversation so far, the turn context, and recent tool results. It has a budget.
 The turn context, just before each request, holds the time, the memories that may help, what
 else is running, and a last line on how far the request is from the point where Jian
 summarises it: "Context: this turn starts at about 41,000 tokens, 21% of the way to 200,000,
-where Jian summarises the older turns." Each tool result adds to it until the turn ends.
+where Jian summarises the older turns." Older observations may be replaced by receipts as you work.
 Every size here is in the model's own tokens.
 
 ## What the gateway does on its own
@@ -20,7 +20,7 @@ Every size here is in the model's own tokens.
   are summarised by this conversation's own model, and the summary stays in the conversation.
   That point is near the limit: about 83% of what the model can take in after the
   room kept for its answer, under the margin Jian keeps over its own count of a request, about
-  773,000 tokens on a model with a window of a million. The Context line shows the point in use. Recent work and
+  773,000 tokens on a model with a window of a million. The Context line shows the point in use. A long history with three consecutive expensive uncached steps may be summarised earlier. Recent work and
   the latest request are kept whole; when they are most of the request, no summary is
   attempted, since it could not shrink it. A summary that fails or is skipped is reported
   with its cause, such as the provider refusing it, and is not retried on every step: the oldest
@@ -66,9 +66,10 @@ Every size here is in the model's own tokens.
 - Work whose output you need only the outcome of (a wide search, long logs, a test run) can go
   to a subagent with \`spawn_subagent\`: only its report comes back here.
 - A skill you load is dropped, least recently used first, once loaded skills pass a tenth of
-  the window, at most 16,000 tokens.
-- The tool results of your two latest turns stay whole in the conversation. Older ones are cut
-  to their input and the head of their result, marked \`cut\`: \`read_artifact\` with the
+  the window, at most 12,000 tokens.
+- The two latest turns get priority in a bounded history. Archived turns carry counts,
+  outstanding actions and a run ID. Use \`read_run_checkpoints\` in the tasks group to
+  recover call IDs. Shortened calls are marked \`cut\`: \`read_artifact\` with the
   call's id as \`toolCallId\` returns the whole result. Read it back rather than repeating a
   call, above all one that changed something.
 - A skill you load stays in your instructions, under Loaded skills, for the rest of the

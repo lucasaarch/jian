@@ -305,6 +305,43 @@ export async function boundToolResult(
   const { count } = resultTokens(run, scale);
   const limit = within?.limit ?? (run.contextPolicy ?? run.profile.contextPolicy).toolResultTokens;
 
+  // A successful test runner can emit thousands of passing case names. Preserve the
+  // exact log before reducing it, and leave failures, warnings and mixed logs alone.
+  if (
+    !within &&
+    toolName === 'run_command' &&
+    options.storeArtifact &&
+    sanitized &&
+    typeof sanitized === 'object'
+  ) {
+    const command = sanitized as Record<string, unknown>;
+    if (
+      command.exitCode === 0 &&
+      !command.stderr &&
+      typeof command.stdout === 'string' &&
+      command.stdout.length > 4096 &&
+      !/warn|error|fail|deprecated|skipped|todo/i.test(command.stdout)
+    ) {
+      const lines = command.stdout.split('\n');
+      const summary = lines.filter((line) => !/^\s*[✓✔]\s/.test(line));
+      if (
+        summary.length + 20 < lines.length &&
+        summary.some((line) => /^\s*Tests\s+\d+ passed/.test(line))
+      ) {
+        const saved = await options.storeArtifact(run, toolName, sanitized).catch(() => undefined);
+        if (saved) {
+          const compact = {
+            ...command,
+            stdout: summary.join('\n'),
+            omittedPassLines: lines.length - summary.length,
+            artifactId: saved.artifactId,
+          };
+          if (count(JSON.stringify(compact)) <= limit) return compact;
+          within = { limit, artifactId: saved.artifactId };
+        }
+      }
+    }
+  }
   if (count(json) <= limit) {
     return sanitized;
   }

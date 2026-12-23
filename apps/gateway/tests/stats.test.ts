@@ -50,7 +50,7 @@ it('adds up tokens, list-price cost, days, models, channels and tools', async ()
     metered,
   );
 
-  await turn(
+  const child = await turn(
     gateway.id,
     'b',
     now - 2 * 86_400_000,
@@ -141,6 +141,25 @@ it('adds up tokens, list-price cost, days, models, channels and tools', async ()
     { id: first.id, tokens: { input: 600_000, cached: 400_000, output: 100_000 } },
   ]);
   expect(firstPage[0]?.estimatedCostUsd).toBeCloseTo(2.2, 6);
+  // A child outside this page contributes to the family without changing the parent's meter.
+  await services.store.db
+    .update(runs)
+    .set({
+      subagent: {
+        role: 'review',
+        name: 'Reviewer',
+        identity: 'Review',
+        parentRunId: first.id,
+        spawnKey: 'review',
+        inputHash: '0'.repeat(64),
+      },
+    })
+    .where(eq(runs.id, child.id));
+  const [family] = await stats.usageRuns(profile.id, 7, 1, 0, true);
+  expect(family).toMatchObject({
+    tokens: { input: 600000 },
+    diagnostics: { subagents: 1, inclusive: { input: 800000, cached: 400000, output: 120000 } },
+  });
   expect(secondPage[0]).toMatchObject({
     model: { billing: 'subscription' },
     estimatedCostUsd: null,
@@ -204,12 +223,51 @@ it('lets an agent read its own full activity without exposing another profile', 
   expect(result.tools).toHaveLength(10);
   expect(result.totals.turns).toBe(1);
 
+  for (const data of [
+    {
+      phase: 'step-completed',
+      usage: { inputTokens: 8, cachedInputTokens: 0, estimated: false },
+      prompt: {
+        estimatedTokens: 16,
+        system: 4,
+        tools: 2,
+        parts: { historyTools: 10 },
+        cachePrefix: { divergence: 'input' },
+      },
+    },
+    {
+      phase: 'auxiliary-usage',
+      purpose: 'title',
+      usage: {
+        inputTokens: 2,
+        cachedInputTokens: 0,
+        cacheWriteTokens: 0,
+        outputTokens: 0,
+        estimated: false,
+      },
+    },
+  ])
+    await services.store.db
+      .insert(checkpoints)
+      .values({ id: randomUUID(), profileId: mine.id, runId: ownRun.id, data });
   const page = (await profileTools(services, ownRun).read_usage_runs?.execute?.(
-    { days: 7, limit: 25, offset: 0 },
+    { days: 7, limit: 25, offset: 0, diagnostics: true },
     { toolCallId: 'runs', messages: [], context: {} },
   )) as Array<{ id: string; tokens: { input: number } }>;
 
   expect(page).toHaveLength(1);
-  expect(page[0]).toMatchObject({ id: ownRun.id, tokens: { input: 10 } });
+  expect(page[0]).toMatchObject({
+    id: ownRun.id,
+    tokens: { input: 10 },
+    diagnostics: {
+      inclusive: { input: 10 },
+      subagents: 0,
+      stepsMeasured: 1,
+      zeroCacheSteps: 1,
+      estimatedParts: { historyTools: 5 },
+      prefixChanges: { input: 1 },
+      auxiliaryByPurpose: { title: { input: 2 } },
+    },
+  });
   expect(JSON.stringify(page)).not.toContain('Private');
 });

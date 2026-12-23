@@ -87,6 +87,11 @@ it('tells a long history the same when its older runs are read a few at a time',
     for (const [id, records] of toolRecordsByRun(rows)) cut.set(id, cutToolEvidence(records));
   }
   const recent = await listContextToolCheckpoints(db, profile.id, [...whole]);
+  const bounded = withToolHistory(history, toolRecordsByRun(recent), current, cut, 3000);
+  const receipts = bounded.filter((m) => m.content.startsWith('Recorded tool activity'));
+  expect(receipts[0]?.content).toContain('"archived":true');
+  expect(receipts.at(-1)?.content).toContain('r'.repeat(1200));
+  expect(bounded.filter((m) => m.content.startsWith('Answer'))).toEqual(history);
 
   expect(withToolHistory(history, toolRecordsByRun(recent), current, cut)).toEqual(
     withToolHistory(history, toolRecordsByRun(everything), current),

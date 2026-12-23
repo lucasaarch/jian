@@ -8,11 +8,12 @@ function openAiPromptCacheOptions(
   profileId: string,
   provider: string,
   modelId: string,
+  sessionId: string,
 ): { openai: { promptCacheKey: string } } | undefined {
   if (provider !== 'openai' && provider !== 'openai-codex') return undefined;
 
   const promptCacheKey = createHash('sha256')
-    .update(`jian:${profileId}:${provider}:${modelId}`)
+    .update(`jian:${profileId}:${sessionId}:${provider}:${modelId}`)
     .digest('hex')
     .slice(0, 48);
 
@@ -43,8 +44,9 @@ export function withOpenAiPromptCache(
   profileId: string,
   provider: string,
   modelId: string,
+  sessionId: string,
 ): Record<string, Record<string, JSONValue>> | undefined {
-  const cache = openAiPromptCacheOptions(profileId, provider, modelId);
+  const cache = openAiPromptCacheOptions(profileId, provider, modelId, sessionId);
   if (!cache) return options;
 
   return { ...options, openai: { ...options?.openai, ...cache.openai } };

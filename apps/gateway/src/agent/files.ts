@@ -417,13 +417,14 @@ export function fileTools(backend: FileBackend = localBackend()): ToolSet {
 
   return {
     read_file: tool({
-      description: `Read a text file, numbered by line (the number, a tab, then the line). Reads the first 2000 lines unless told where to start and how many. Read a file before editing it.${backend.readLimit ? ` ${backend.readLimit}` : ''}`,
+      description: `Read a text file, numbered by line (the number, a tab, then the line). Use anchor for a literal symbol or passage, or offset for a line. Defaults to the first 2000 lines. Read a file before editing it.${backend.readLimit ? ` ${backend.readLimit}` : ''}`,
       inputSchema: z.object({
         path,
+        anchor: z.string().min(1).max(300).optional(),
         offset: z.number().int().min(1).default(1).describe('First line to read, from 1.'),
         limit: z.number().int().min(1).max(10_000).default(READ_LINES),
       }),
-      execute: async ({ path, offset, limit }, { abortSignal }) => {
+      execute: async ({ path, offset, limit, anchor }, { abortSignal }) => {
         const file = await backend.confine(path, 'read');
         const { text, mtimeMs } = await backend.read(file, abortSignal);
         const lines = text.split('\n');
@@ -433,6 +434,12 @@ export function fileTools(backend: FileBackend = localBackend()): ToolSet {
           lines.pop();
         }
 
+        if (anchor) {
+          const index = lines.findIndex((line, i) => i >= offset - 1 && line.includes(anchor));
+          if (index < 0) return { path: file, totalLines: lines.length, found: false };
+          offset = Math.max(1, index + 1 - Math.min(5, limit - 1));
+          if (limit === READ_LINES) limit = 80;
+        }
         seen.set(file, mtimeMs);
 
         const slice = lines.slice(offset - 1, offset - 1 + limit);

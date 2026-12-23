@@ -29,6 +29,15 @@ The file tools are in the \`files\` group and commands in the \`shell\` group; l
 A file must be read in this run before you edit or overwrite it, and the edit is refused if
 it changed since you read it. That is protecting someone else's change: read it again.
 
+## Batch independent work
+
+Request independent file reads and searches together in one step. Use anchor with
+\`read_file\` to locate a literal symbol and limit for a narrow range. For a local command
+that depends only on successful edits, include it after them in the same step when its
+schema offers afterEdits, naming the exact paths. Check each result. Stop for a new
+decision when a check fails. Reuse previous findings and report the changed paths,
+decisions, checks and anything outstanding at task boundaries.
+
 ## The cycle
 
 1. **Find** where the thing lives: \`search_files\` for a name or a message, \`find_files\`

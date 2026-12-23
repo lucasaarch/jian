@@ -239,7 +239,11 @@ export class Contexts {
       }
     }
     const checkpoints = await listContextToolCheckpoints(this.store.db, run.profileId, [...whole]);
-    return withToolHistory(history, toolRecordsByRun(checkpoints, summary), run.id, cut);
+    const policy = run.contextPolicy ?? run.profile.contextPolicy;
+    // About 32k tokens for large windows. A stable byte limit avoids changing the
+    // history prefix every time the tokenizer scale is recalibrated.
+    const budget = Math.min(112_000, Math.floor((policy.inputTokens - policy.outputTokens) * 0.6));
+    return withToolHistory(history, toolRecordsByRun(checkpoints, summary), run.id, cut, budget);
   }
 
   /**

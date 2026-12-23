@@ -709,26 +709,46 @@ export function profileTools(
           }),
           read_usage_runs: tool({
             description:
-              'Page through your own individual runs, with model, channel, duration, fresh/cached/output tokens and estimated metered cost in USD. No message text or secrets are returned.',
+              'Page through your own individual runs, with model, channel, duration, fresh/cached/output tokens and estimated metered cost in USD. Set diagnostics for context estimates, cache divergence, Learning outcomes and inclusive subagent totals.',
             inputSchema: z.object({
               days: z.number().int().min(1).max(3660).default(30),
               limit: z.number().int().min(1).max(50).default(25),
               offset: z.number().int().min(0).default(0),
+              diagnostics: z.boolean().optional(),
             }),
-            execute: async ({ days, limit, offset }) =>
-              services.stats?.usageRuns(run.profileId, days, limit, offset),
+            execute: async ({ days, limit, offset, diagnostics }) =>
+              services.stats?.usageRuns(run.profileId, days, limit, offset, diagnostics),
           }),
         }
       : {}),
 
     read_memories: tool({
       description:
-        'Look up saved knowledge during the turn. Include the project or technology and the specific topic. Search before remember. Use at for history.',
+        'Search by project and topic before remember. Use key for a full current entry, at for historical search, full for complete search results.',
       inputSchema: z.object({
         query: z.string().max(200).optional(),
         at: z.string().optional(),
+        key: memoryKeySchema.optional(),
+        full: z.boolean().optional(),
       }),
-      execute: async ({ query, at }) => services.memories.readForRun(run, query ?? '', at),
+      execute: async ({ query, at, key, full }) => {
+        if (key && at) throw new GatewayError(400, 'Use query with at for historical memories.');
+        const matches = await services.memories.readForRun(run, query ?? '', at, key);
+        if (key || full || at) return matches;
+        return matches.map((item, index) =>
+          index < 2 || item.content.length <= 320
+            ? item
+            : {
+                key: item.key,
+                title: item.title,
+                version: item.version,
+                kind: item.kind,
+                via: item.via,
+                preview: item.content.slice(0, 320),
+                truncated: true,
+              },
+        );
+      },
     }),
     explore_memory: tool({
       description:
@@ -737,8 +757,24 @@ export function profileTools(
         key: memoryKeySchema,
         depth: z.enum(['1', '2', '3', '4']).optional(),
       }),
-      execute: async ({ key, depth }) =>
-        services.memories.browse(run.profileId, { focus: key, depth }),
+      execute: async ({ key, depth }) => {
+        const graph = await services.memories.browse(run.profileId, { focus: key, depth });
+        return {
+          ...graph,
+          nodes: graph.nodes.map((node) =>
+            node.key === key
+              ? node
+              : {
+                  key: node.key,
+                  title: node.title,
+                  kind: node.kind,
+                  version: node.version,
+                  disputed: node.disputed,
+                  validUntil: node.validUntil,
+                },
+          ),
+        };
+      },
     }),
     memory_history: tool({
       description: 'Read the revisions of one memory, newest first, for questions about changes.',
@@ -925,14 +961,25 @@ export function profileTools(
 
     read_artifact: tool({
       description:
-        'Read a stored result by artifactId or a cut result from this conversation by toolCallId. Start at 0 and follow nextOffset until null. Offsets count UTF-16 units. Never advance by bytes or limit. At or past the end the page is empty. Read every page before reviewing a diff or claiming full coverage.',
+        'Read a stored result by artifactId or a cut result from this conversation by toolCallId. Optional find locates a literal substring from offset. Start at 0 and follow nextOffset until null. Offsets count UTF-16 units. Never advance by bytes or limit. At or past the end the page is empty. Read every page before reviewing a diff or claiming full coverage.',
       inputSchema: z.object({
         artifactId: z.string().uuid().optional(),
         toolCallId: z.string().min(1).max(200).optional(),
+        find: z.string().min(1).max(500).optional(),
         offset: z.number().int().min(0).default(0),
         limit: z.number().int().min(1).max(16000).default(16000),
       }),
-      execute: async ({ artifactId, toolCallId, offset, limit }) => {
+      execute: async ({ artifactId, toolCallId, offset, limit, find }) => {
+        const page = (content: string) => {
+          if (!find) return artifactPage(content, offset, limit, run, artifactId, scale?.());
+          const match = content.indexOf(find, offset);
+          if (match < 0) return { found: false, nextOffset: null };
+          return {
+            found: true,
+            match,
+            ...artifactPage(content, match, limit, run, artifactId, scale?.()),
+          };
+        };
         if (!artifactId === !toolCallId) {
           throw new GatewayError(400, 'Name either an artifactId or a toolCallId.');
         }
@@ -946,7 +993,7 @@ export function profileTools(
           if (recorded === undefined) throw new GatewayError(404, 'Tool call not found');
           const content =
             typeof recorded === 'string' ? recorded : (JSON.stringify(recorded, null, 2) ?? '');
-          return { toolCallId, ...artifactPage(content, offset, limit, run, undefined, scale?.()) };
+          return { toolCallId, ...page(content) };
         }
         // The profile in the where clause is the owner check: another profile's artifact is
         // not found rather than read, whatever id the model guesses.
@@ -959,15 +1006,19 @@ export function profileTools(
           .limit(1);
 
         const { content } = assertFound(record, 'Artifact');
-        return artifactPage(content, offset, limit, run, artifactId, scale?.());
+        return page(content);
       },
     }),
 
     read_run_checkpoints: tool({
       description:
-        'Inspect saved results before continuing a run; unknown external effects require reconciliation.',
-      inputSchema: z.object({ runId: z.string().uuid() }),
-      execute: async ({ runId }) => {
+        'Inspect a run, newest first in pages of 100 checkpoints. Advance offset by 100. Set full for results. Reconcile uncertain effects before repeating them.',
+      inputSchema: z.object({
+        runId: z.string().uuid(),
+        offset: z.number().int().nonnegative().optional(),
+        full: z.boolean().optional(),
+      }),
+      execute: async ({ runId, offset = 0, full }) => {
         // Reading the run first is the owner check: a run of another profile is not found, so
         // its checkpoints are never selected.
         await services.runs.run(run.profileId, runId);
@@ -980,7 +1031,8 @@ export function profileTools(
           })
           .from(checkpoints)
           .where(and(eq(checkpoints.profileId, run.profileId), eq(checkpoints.runId, runId)))
-          .orderBy(desc(checkpoints.createdAt))
+          .orderBy(desc(checkpoints.createdAt), desc(checkpoints.id))
+          .offset(offset)
           .limit(100);
 
         return saved.map((checkpoint) => {
@@ -1006,7 +1058,7 @@ export function profileTools(
                     toolCallId: tool.toolCallId,
                     artifactId: tool.artifactId,
                     bytes: tool.bytes,
-                    result: tool.result,
+                    ...(full ? { result: tool.result } : {}),
                   };
                 })
               : undefined,
