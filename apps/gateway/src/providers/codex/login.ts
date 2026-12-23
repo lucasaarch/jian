@@ -23,7 +23,11 @@ type LoginState = {
 export class CodexLogin {
   private pending = new Map<string, LoginState>();
   private starting = new Map<string, Promise<LoginState>>();
-  private stopped = false;
+  private readonly lifetime = new AbortController();
+
+  private get stopped() {
+    return this.lifetime.signal.aborted;
+  }
 
   constructor(
     private readonly services: { profiles: ProfileReader; providers: ProviderAdmin },
@@ -32,7 +36,7 @@ export class CodexLogin {
   ) {}
 
   stop() {
-    this.stopped = true;
+    this.lifetime.abort();
     this.pending.clear();
   }
 
@@ -68,17 +72,23 @@ export class CodexLogin {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ client_id: clientId }),
-      signal: AbortSignal.timeout(15_000),
+      signal: this.loginSignal(),
     });
     if (!response.ok) throw new GatewayError(502, 'OpenAI login could not start');
 
-    const payload = z
+    const challenge = z
       .object({
         user_code: z.string().min(1),
         device_auth_id: z.string().min(1),
         interval: z.coerce.number().int().min(3).max(30).default(5),
       })
-      .parse(await response.json());
+      .safeParse(await response.json().catch(() => undefined));
+    if (!challenge.success) {
+      throw new GatewayError(502, 'OpenAI returned an invalid login challenge');
+    }
+    if (this.stopped) throw new GatewayError(503, 'Codex login is unavailable');
+
+    const payload = challenge.data;
     const state: LoginState = {
       status: 'pending',
       verificationUrl: `${authOrigin}/codex/device`,
@@ -106,7 +116,7 @@ export class CodexLogin {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ device_auth_id: deviceId, user_code: userCode }),
-          signal: AbortSignal.timeout(15_000),
+          signal: this.loginSignal(),
         });
         if (response.status === 403 || response.status === 404) continue;
         if (!response.ok) throw new Error('OpenAI rejected the login request');
@@ -130,6 +140,10 @@ export class CodexLogin {
     }
   }
 
+  private loginSignal() {
+    return AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(15_000)]);
+  }
+
   private async exchange(code: string, verifier: string) {
     const response = await this.fetcher(`${authOrigin}/oauth/token`, {
       method: 'POST',
@@ -141,7 +155,7 @@ export class CodexLogin {
         client_id: clientId,
         code_verifier: verifier,
       }),
-      signal: AbortSignal.timeout(15_000),
+      signal: this.loginSignal(),
     });
     if (!response.ok) throw new Error('Token exchange failed');
     return tokensSchema.parse(await response.json());

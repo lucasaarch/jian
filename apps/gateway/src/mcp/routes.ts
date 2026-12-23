@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import type { McpLogins } from '../agent/mcp-login.js';
 import { GatewayError } from '../core/errors.js';
 import type { McpServers } from './service.js';
@@ -22,9 +23,40 @@ const page = (title: string, detail: string) =>
   `<body style="font-family:system-ui;padding:3rem"><h1>${title}</h1><p>${detail}</p>`;
 
 export function registerMcpRoutes(app: FastifyInstance, deps: McpRouteServices): void {
-  app.get('/v1/mcp-servers', async () => deps.mcp.list());
+  app.register(async (owner) => {
+    owner.addHook('preHandler', async (request) => {
+      if (request.device)
+        throw new GatewayError(403, 'Only the owner can manage custom connectors.');
+    });
+    owner.get('/v1/custom-connectors', () => deps.mcp.customIndex());
+    owner.get<{ Params: ServerParams }>('/v1/custom-connectors/:name', (request) =>
+      deps.mcp.custom(request.params.name),
+    );
+    owner.post('/v1/custom-connectors', async (request, reply) =>
+      reply.code(201).send(await deps.mcp.addCustom(request.body)),
+    );
+    owner.patch<{ Params: ServerParams }>('/v1/custom-connectors/:name', (request) =>
+      deps.mcp.modifyCustom(
+        request.params.name,
+        z
+          .strictObject({
+            enabled: z.boolean().optional(),
+            disabledTools: z.array(z.string()).optional(),
+          })
+          .parse(request.body),
+      ),
+    );
+    owner.delete<{ Params: ServerParams }>(
+      '/v1/custom-connectors/:name',
+      async (request, reply) => {
+        await deps.mcp.modifyCustom(request.params.name, null);
+        return reply.code(204).send();
+      },
+    );
+  });
+  app.get('/v1/mcp-servers', async () => deps.mcp.listCatalog());
 
-  app.put('/v1/mcp-servers', async (request) => deps.mcp.replace(request.body));
+  app.put('/v1/mcp-servers', async (request) => deps.mcp.replace(request.body, true));
 
   app.post('/v1/mcp-servers/check', async (request) =>
     deps.mcp.checkDraft(request.body, deps.fetcher, deps.mcpLogins),

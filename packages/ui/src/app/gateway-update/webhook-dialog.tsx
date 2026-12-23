@@ -2,7 +2,15 @@
 
 import type { UpdateComponent, UpdateWebhookMethod } from '@jian/contracts';
 import { useEffect, useState } from 'react';
-import { Action, Overlay, OverlayActions, SelectField, TextArea, TextField } from '../../kit';
+import {
+  Action,
+  Overlay,
+  OverlayActions,
+  OverlayHeading,
+  SelectField,
+  TextArea,
+  TextField,
+} from '../../kit';
 import { PairsField } from './pairs-field';
 import { blankDraft, type WebhookDraft, webhookInput } from './webhook-draft';
 
@@ -49,14 +57,16 @@ export function WebhookDialog({
           void save(shown, draft).then((saved) => saved && onOpenChange(false));
         }}
       >
-        <header className="grid gap-1 pr-10">
-          <h2 className="text-xl font-semibold tracking-tight">Webhook of the {name}</h2>
-          <p className="text-sm text-muted">
-            Your platform must deploy the exact tag it is sent, never <code>latest</code>.{' '}
-            <code>{'{version}'}</code> becomes the release, such as 1.13.0, and{' '}
-            <code>{'{component}'}</code> becomes {shown}, in the URL, the values and the body.
-          </p>
-        </header>
+        <OverlayHeading>
+          <div className="grid gap-1">
+            <h2 className="text-xl font-semibold tracking-tight">Webhook of the {name}</h2>
+          </div>
+        </OverlayHeading>
+        <p className="text-sm text-muted">
+          Your platform must deploy the exact tag it is sent, never <code>latest</code>.{' '}
+          <code>{'{version}'}</code> becomes the release, such as 1.13.0, and{' '}
+          <code>{'{component}'}</code> becomes {shown}, in the URL, the values and the body.
+        </p>
         <TextField
           label="URL"
           hint="On Cubeship: https://host/hooks/deploy/<token>, with a parameter tag = {version}."

@@ -13,22 +13,28 @@ export const repositoryName = z
   .regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, 'Use owner/name, as GitHub shows it')
   .refine((value) => !/\/\.{1,2}$/.test(value), 'Use owner/name, as GitHub shows it');
 
-/** A ref name as git's rules allow it, never starting with `-`. */
-const REF_NAME = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock$)[A-Za-z0-9._/+-]+(?<![/.])$/;
+// OpenAI accepts the character set in a tool schema. Keep the sequence checks local
+// so the provider never has to interpret regex lookahead or lookbehind.
+function refName(kind: 'branch' | 'tag') {
+  const message = `Not a ${kind} name git accepts`;
+  return z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .regex(/^[A-Za-z0-9._/+][A-Za-z0-9._/+-]*$/, message)
+    .refine(
+      (name) =>
+        !name.includes('..') &&
+        !name.includes('//') &&
+        !name.endsWith('.lock') &&
+        !/[/.]$/.test(name),
+      message,
+    );
+}
 
-export const branchName = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  .regex(REF_NAME, { message: 'Not a branch name git accepts' });
-
-export const tagName = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  .regex(REF_NAME, { message: 'Not a tag name git accepts' });
+export const branchName = refName('branch');
+export const tagName = refName('tag');
 
 /** A checkout path; quotes and control characters are refused so no shell can misread it. */
 export const checkoutPath = z

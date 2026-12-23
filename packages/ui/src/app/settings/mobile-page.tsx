@@ -10,6 +10,7 @@ import {
   ConfirmDialog,
   Overlay,
   OverlayActions,
+  OverlayHeading,
   SettingsGroup,
   SettingsPageSkeleton,
   SettingsRow,
@@ -158,6 +159,7 @@ export function MobilePage() {
         open={asking}
         onOpenChange={setAsking}
         title={`Revoke ${removing?.name ?? 'this phone'}?`}
+        phrase={removing?.name ?? ''}
         action="Revoke phone"
         busy={busy}
         run={() => void revoke()}
@@ -252,13 +254,15 @@ function PairPhone({
   return (
     <Overlay open={open} onOpenChange={onOpenChange} title="Pair a phone" size="form">
       <div className="grid w-full gap-5 p-7">
-        <header className="grid gap-1.5 pr-10">
-          <h2 className="text-lg font-semibold tracking-tight">Pair a phone</h2>
-          <ol className="list-decimal pl-5 text-sm leading-relaxed text-muted">
-            <li>Open Jian on your phone and scan this code.</li>
-            <li>The phone appears here once it is paired.</li>
-          </ol>
-        </header>
+        <OverlayHeading>
+          <div className="grid gap-1.5">
+            <h2 className="text-lg font-semibold tracking-tight">Pair a phone</h2>
+          </div>
+        </OverlayHeading>
+        <ol className="list-decimal pl-5 text-sm leading-relaxed text-muted">
+          <li>Open Jian on your phone and scan this code.</li>
+          <li>The phone appears here once it is paired.</li>
+        </ol>
         <div className="grid min-h-64 place-items-center gap-3 rounded-xl border border-glass-edge bg-glass-hover p-5 text-center">
           {problem ? (
             <p role="alert" className="text-sm text-bad">
@@ -286,7 +290,7 @@ function PairPhone({
         </div>
         <OverlayActions>
           <Action tone="quiet" onClick={() => onOpenChange(false)}>
-            Close
+            Cancel
           </Action>
         </OverlayActions>
       </div>

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { BackLink } from '../../kit';
 import { LOCALE } from '../../lib/format';
 import { ConnectorIcon } from './connector-icon';
-import { type Connector, connectorMeta, isVerified } from './connectors';
+import { type Connector, connectorMeta } from './connectors';
 import { VerifiedBadge } from './plugin-list';
 import { Detail, PluginDetails, PluginHeader, pluginColumns } from './plugin-page';
 
@@ -52,8 +52,6 @@ export function ConnectorFrame({
   details: [label: string, value: ReactNode][];
   children?: ReactNode;
 }) {
-  const verified = isVerified(connector);
-
   return (
     <>
       <div className="grid grid-cols-1 gap-3">
@@ -62,13 +60,8 @@ export function ConnectorFrame({
           titleId="connector-title"
           icon={<ConnectorIcon connector={connector} large />}
           name={connector.name}
-          verified={verified}
-          // A custom connector's description is its address, which its Connection says.
-          subline={
-            connector.source.kind === 'custom'
-              ? connectorMeta(connector)
-              : `${connectorMeta(connector)} · ${connector.description}`
-          }
+          verified
+          subline={`${connectorMeta(connector)} · ${connector.description}`}
         >
           {actions}
         </PluginHeader>
@@ -81,8 +74,8 @@ export function ConnectorFrame({
           </div>
           <PluginDetails>
             <Detail label="Made by">
-              {verified ? 'Jian' : 'You'}
-              {verified && <VerifiedBadge />}
+              Jian
+              <VerifiedBadge />
             </Detail>
             {details.map(
               ([label, value]) =>

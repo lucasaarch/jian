@@ -10,8 +10,17 @@ import { draftKey, useDrafts } from '../../lib/stores/drafts';
 import { flushUsage, setUsageReporting } from '../../lib/usage';
 import { memoryNavigation } from '../../platform/navigation';
 import { AgentCache, agentClient } from '../../test/agent';
+import { enterConfirmation } from '../../test/confirmation';
 import { profile } from '../../test/fixtures';
-import { ArtifactsScreen } from './artifacts-screen';
+import { index } from '../library/directory';
+import { GlobalPage } from '../library/global-page';
+
+const apiFor = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/api', async (original) => ({
+  ...(await original<typeof import('../../lib/api')>()),
+  gatewayApi: apiFor,
+}));
+
 import type { ArtifactsPageApi } from './use-profile-artifacts';
 
 const at = '2026-11-18T10:00:00.000Z';
@@ -73,7 +82,13 @@ type Wanted = NonNullable<Parameters<ArtifactsPageApi['profileArtifacts']>[1]>;
  * what it is asked to change as the real one does.
  */
 function gateway(artifacts: ProfileArtifact[] = [landing, notes, diagram], made = [keepers]) {
-  const held = artifacts.map((item) => ({ ...item }));
+  const held = artifacts.map(
+    (item, i): ProfileArtifact => ({
+      ...item,
+      authorId: profile.id,
+      updatedAt: new Date(Date.parse(at) - i * 1000).toISOString(),
+    }),
+  );
   const folders = made.map((folder) => ({ ...folder }));
   const one = (artifactId: string) =>
     held.find((item) => item.id === artifactId) as ProfileArtifact;
@@ -194,6 +209,7 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  index.clear();
   localStorage.clear();
   useDrafts.getState().forgetAll();
   container = document.createElement('div');
@@ -253,17 +269,26 @@ const place = (label: string) =>
   );
 
 async function render(api: ArtifactsPageApi, mode: 'server' | 'local' = 'server') {
+  apiFor.mockReturnValue({
+    profiles: async () => [profile],
+    library: {
+      ...api,
+      detail: async (id: string) =>
+        (api as ReturnType<typeof gateway>).held.find((a) => a.id === id),
+    },
+    createGatewaySession: async () => ({ id: 'draft' }),
+  });
   const client = agentClient({
     profile,
     slices: { sessions: [chat], projects: [site], contacts: [] },
   });
   client.setQueryData(keys.gateway, { status: 'ok', mode });
   // Where the page is, which the agent's cache alone leaves at the agent.
-  memoryNavigation.go(artifactsPath(profile.id));
+  memoryNavigation.go(artifactsPath());
   await act(async () =>
     root.render(
       <AgentCache profile={profile} client={client}>
-        <ArtifactsScreen profileId={profile.id} api={api} />
+        <GlobalPage phone={false} />
       </AgentCache>,
     ),
   );
@@ -275,9 +300,9 @@ it('shows what the agent made in every conversation as cards, a page at a time',
   await render(api);
 
   expect(titles()).toEqual(['Landing', 'Release notes']);
-  expect(card(landing).textContent).toContain('Web page · ');
+  expect(card(landing).textContent).toContain(profile.name);
   expect(card(landing).textContent).toContain('Public');
-  expect(card(notes).textContent).toContain('Document · ');
+  expect(card(notes).textContent).toContain('This gateway');
   expect(card(notes).textContent).not.toContain('Public');
   // Neither is something cheap to draw: each is its kind's picture.
   expect(card(landing).querySelector('[data-thumbnail]')?.getAttribute('data-thumbnail')).toBe(
@@ -287,10 +312,14 @@ it('shows what the agent made in every conversation as cards, a page at a time',
   await click(button('Load more'));
   await settled(() => titles().length === 3);
   expect(titles()).toEqual(['Landing', 'Release notes', 'Flow']);
-  expect(api.profileArtifacts).toHaveBeenLastCalledWith(profile.id, {
-    pinned: 'false',
-    before: notes.id,
-  });
+  expect(api.profileArtifacts).toHaveBeenLastCalledWith(
+    'web',
+    {
+      pinned: 'false',
+      before: notes.id,
+    },
+    expect.any(AbortSignal),
+  );
   expect(button('Load more')).toBeUndefined();
 });
 
@@ -315,7 +344,12 @@ it('draws a deck’s first slide on its card once the card is near the screen', 
     'slide',
   );
   expect(card(deck).querySelector('iframe')?.title).toBe('Pitch, first slide');
-  expect(api.sessionArtifactVersion).toHaveBeenCalledWith(profile.id, deck.sessionId, deck.id, 1);
+  expect(api.sessionArtifactVersion).toHaveBeenCalledWith(
+    'library:web',
+    deck.sessionId,
+    deck.id,
+    1,
+  );
 });
 
 it('narrows the cards by title, asking the gateway once typing rests', async () => {
@@ -323,7 +357,7 @@ it('narrows the cards by title, asking the gateway once typing rests', async () 
   await render(api);
   const search = container.querySelector<HTMLInputElement>('input[type=search]');
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-  expect(container.querySelector('section[aria-label="Create something new"]')).not.toBeNull();
+  expect(button('New artifact')).toBeDefined();
 
   await act(async () => {
     set?.call(search, 'flow');
@@ -332,7 +366,11 @@ it('narrows the cards by title, asking the gateway once typing rests', async () 
   await settled(() => titles().length === 1);
 
   expect(titles()).toEqual(['Flow']);
-  expect(api.profileArtifacts).toHaveBeenLastCalledWith(profile.id, { q: 'flow', pinned: 'false' });
+  expect(api.profileArtifacts).toHaveBeenLastCalledWith(
+    'web',
+    { q: 'flow', pinned: 'false' },
+    expect.any(AbortSignal),
+  );
   // Looking for one is not the moment to offer making another.
   expect(container.querySelector('section[aria-label="Create something new"]')).toBeNull();
 });
@@ -356,13 +394,13 @@ it('opens one in the page with the Inspector’s own view, and comes back to the
   await settled(() => Boolean(container.querySelector('iframe')));
 
   expect(container.querySelector('section')?.getAttribute('aria-label')).toBe('Landing');
-  expect(api.sessionArtifactVersion).toHaveBeenCalledWith(profile.id, chat.id, landing.id, 2);
+  expect(api.sessionArtifactVersion).toHaveBeenCalledWith('library:web', chat.id, landing.id, 2);
   // No Inspector here to put away.
   expect(button('Close', container)).toBeUndefined();
 
   await click(button('All artifacts', container));
   expect(titles()).toEqual(['Landing', 'Release notes']);
-  expect(memoryNavigation.current()).toBe(artifactsPath(profile.id));
+  expect(memoryNavigation.current()).toBe(artifactsPath());
 });
 
 it('counts the page and the Artifact opened, by type, for the anonymous report', async () => {
@@ -388,18 +426,18 @@ it('keeps the one open in the address, so the browser’s back comes to the card
 
   await click(button('Open Landing'));
   await settled(() => Boolean(container.querySelector('iframe')));
-  expect(memoryNavigation.current()).toBe(`${artifactsPath(profile.id)}?artifact=${landing.id}`);
+  expect(memoryNavigation.current()).toBe(`${artifactsPath()}/web/${landing.id}`);
 
   await act(async () => memoryNavigation.back());
   expect(titles()).toEqual(['Landing', 'Release notes']);
-  expect(memoryNavigation.current()).toBe(artifactsPath(profile.id));
+  expect(memoryNavigation.current()).toBe(artifactsPath());
 
   // One the address opened has nothing of the page behind it: back is to the cards in its place.
-  await act(async () => memoryNavigation.go(`${artifactsPath(profile.id)}?artifact=${notes.id}`));
+  await act(async () => memoryNavigation.go(`${artifactsPath()}/web/${notes.id}`));
   await settled(() => button('All artifacts', container) !== undefined);
   await click(button('All artifacts', container));
   expect(titles()).toEqual(['Landing', 'Release notes']);
-  expect(memoryNavigation.current()).toBe(artifactsPath(profile.id));
+  expect(memoryNavigation.current()).toBe(artifactsPath());
 });
 
 it('offers a card’s menu, with the link only of one that is public', async () => {
@@ -419,6 +457,7 @@ it('offers a card’s menu, with the link only of one that is public', async () 
     'Pin',
     'Rename',
     'Duplicate',
+    'Open with agent',
     'Open conversation',
     'Move to folder',
     'Delete',
@@ -437,6 +476,7 @@ it('keeps one whose conversation was deleted, with no conversation to open', asy
     'Pin',
     'Rename',
     'Duplicate',
+    'Open with agent',
     'Move to folder',
     'Delete',
   ]);
@@ -449,7 +489,7 @@ it('pins one, which then leads the page in a section of its own', async () => {
   await click(button('Pin Release notes'));
   await settled(() => titles('Pinned artifacts').length === 1);
 
-  expect(api.updateSessionArtifact).toHaveBeenCalledWith(profile.id, notes.sessionId, notes.id, {
+  expect(api.updateSessionArtifact).toHaveBeenCalledWith('web', notes.sessionId, notes.id, {
     pinned: true,
   });
   expect(titles('Pinned artifacts')).toEqual(['Release notes']);
@@ -467,13 +507,13 @@ it('renames one from a dialog, and copies one beside it', async () => {
   await entry(landing, 'Rename');
   await name('Home page');
   await settled(() => titles().includes('Home page'));
-  expect(api.updateSessionArtifact).toHaveBeenCalledWith(profile.id, chat.id, landing.id, {
+  expect(api.updateSessionArtifact).toHaveBeenCalledWith('web', chat.id, landing.id, {
     title: 'Home page',
   });
 
   await entry(notes, 'Duplicate');
   await settled(() => titles().includes('Release notes (copy)'));
-  expect(api.duplicateSessionArtifact).toHaveBeenCalledWith(profile.id, notes.sessionId, notes.id);
+  expect(api.duplicateSessionArtifact).toHaveBeenCalledWith('web', notes.sessionId, notes.id);
 });
 
 it('goes to the conversation with the Artifact open in its Inspector', async () => {
@@ -508,10 +548,14 @@ it('keeps each under its conversation’s project until it is moved to a folder'
   await click(place('Site'));
   await settled(() => titles().length === 1);
   expect(titles()).toEqual(['Landing']);
-  expect(api.profileArtifacts).toHaveBeenLastCalledWith(profile.id, {
-    project: site.id,
-    pinned: 'false',
-  });
+  expect(api.profileArtifacts).toHaveBeenLastCalledWith(
+    'web',
+    {
+      project: site.id,
+      pinned: 'false',
+    },
+    expect.any(AbortSignal),
+  );
 
   // Moved from its card's menu, to a folder the owner made.
   await click(button(`Actions for ${landing.title}`));
@@ -520,7 +564,7 @@ it('keeps each under its conversation’s project until it is moved to a folder'
   await settled(() => entries().some((item) => item.textContent === 'Keepers'));
   await click(entries().find((item) => item.textContent === 'Keepers'));
   await settled(() => api.updateSessionArtifact.mock.calls.length > 0);
-  expect(api.updateSessionArtifact).toHaveBeenCalledWith(profile.id, chat.id, landing.id, {
+  expect(api.updateSessionArtifact).toHaveBeenCalledWith('web', chat.id, landing.id, {
     folderId: keepers.id,
   });
 
@@ -528,10 +572,14 @@ it('keeps each under its conversation’s project until it is moved to a folder'
   await settled(() => !place('Site'));
   await click(place('Keepers'));
   await settled(() => titles().length === 1 && titles()[0] === 'Landing');
-  expect(api.profileArtifacts).toHaveBeenLastCalledWith(profile.id, {
-    folder: keepers.id,
-    pinned: 'false',
-  });
+  expect(api.profileArtifacts).toHaveBeenLastCalledWith(
+    'web',
+    {
+      folder: keepers.id,
+      pinned: 'false',
+    },
+    expect.any(AbortSignal),
+  );
 });
 
 it('makes a folder and goes to it, renames it, and deletes it alone', async () => {
@@ -541,7 +589,7 @@ it('makes a folder and goes to it, renames it, and deletes it alone', async () =
   await click(button('New folder', container));
   await name('Drafts');
   await settled(() => Boolean(place('Drafts')));
-  expect(api.createArtifactFolder).toHaveBeenCalledWith(profile.id, 'Drafts');
+  expect(api.createArtifactFolder).toHaveBeenCalledWith('web', 'Drafts');
   await settled(() => container.textContent?.includes('Nothing in this folder yet') ?? false);
 
   await click(place('Keepers'));
@@ -551,7 +599,7 @@ it('makes a folder and goes to it, renames it, and deletes it alone', async () =
   await click(entries().find((item) => item.textContent === 'Rename folder'));
   await name('Kept');
   await settled(() => Boolean(place('Kept')));
-  expect(api.renameArtifactFolder).toHaveBeenCalledWith(profile.id, keepers.id, 'Kept');
+  expect(api.renameArtifactFolder).toHaveBeenCalledWith('web', keepers.id, 'Kept');
 
   await settled(() => entries().length === 0 && Boolean(button('Actions for folder Kept')));
   await click(button('Actions for folder Kept'));
@@ -560,32 +608,28 @@ it('makes a folder and goes to it, renames it, and deletes it alone', async () =
   await settled(() => Boolean(button('Delete folder', dialog())));
   expect(dialog().textContent).toContain('Only the folder is deleted');
   expect(api.deleteArtifactFolder).not.toHaveBeenCalled();
+  await enterConfirmation();
   await click(button('Delete folder', dialog()));
   await settled(() => !place('Kept'));
 
-  expect(api.deleteArtifactFolder).toHaveBeenCalledWith(profile.id, keepers.id);
+  expect(api.deleteArtifactFolder).toHaveBeenCalledWith('web', keepers.id);
   // What it held is back under its project, and the page back at all of them.
   await settled(() => titles().length === 2);
   expect(titles()).toEqual(['Landing', 'Release notes']);
   expect(api.deleteSessionArtifact).not.toHaveBeenCalled();
 });
 
-it('starts a conversation that asks for a new one, in the project of the folder open', async () => {
+it('creates an unsent request for the selected agent', async () => {
   await render(gateway());
-  const shortcut = () =>
-    [...container.querySelectorAll('section[aria-label="Create something new"] button')].find(
-      (item) => item.textContent === 'Slide',
-    );
-
-  await click(shortcut());
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions?new`);
-  // Left written where the new conversation's field reads it; nothing was sent.
-  expect(useDrafts.getState().texts[draftKey(profile.id)]).toMatch(/Create slides as an Artifact/);
-
-  await click(place('Site'));
-  await settled(() => titles().length === 1);
-  await click(shortcut());
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions?new&project=${site.id}`);
+  await click(button('New artifact'));
+  await settled(() => !!button('Slide'));
+  await click(button('Slide'));
+  await settled(() => !!button(profile.name));
+  await click(button(profile.name));
+  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions/draft`);
+  expect(useDrafts.getState().texts[draftKey(profile.id, 'draft')]).toMatch(
+    /Create slides as an Artifact/,
+  );
 });
 
 it('deletes one only after asking', async () => {
@@ -598,10 +642,11 @@ it('deletes one only after asking', async () => {
   expect(dialog().textContent).toContain('its public link stops working');
   expect(api.deleteSessionArtifact).not.toHaveBeenCalled();
 
+  await enterConfirmation();
   await click(button('Delete Artifact', dialog()));
   await settled(() => !titles().includes('Landing'));
 
-  expect(api.deleteSessionArtifact).toHaveBeenCalledWith(profile.id, chat.id, landing.id);
+  expect(api.deleteSessionArtifact).toHaveBeenCalledWith('web', chat.id, landing.id);
   expect(titles()).toEqual(['Release notes', 'Flow']);
 });
 
@@ -617,6 +662,7 @@ it('keeps the page as it was when the gateway refuses a change', async () => {
 
   await entry(notes, 'Delete');
   await settled(() => Boolean(dialog()));
+  await enterConfirmation();
   await click(button('Delete Artifact', dialog()));
   await settled(() => api.deleteSessionArtifact.mock.calls.length > 0);
 

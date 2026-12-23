@@ -4,8 +4,14 @@ import { assertFound, GatewayError } from '../../core/errors.js';
 import type { SecretBox } from '../../security/crypto.js';
 import type { Queryable, Store } from '../../storage/database.js';
 import type { DeliveryOutcome, IncomingMessage, OutgoingMessage } from '../channel.js';
+import { fillWhatsAppName } from '../contacts.js';
 import { channelLog } from '../logging.js';
-import { findChannel, findContactByIdentity, setChannelAddress } from '../repository.js';
+import {
+  findChannel,
+  findContactByIdentity,
+  setChannelAddress,
+  unnamedDirectContacts,
+} from '../repository.js';
 import { InboxRetries } from './inbox-retries.js';
 import {
   claimConnection,
@@ -475,6 +481,34 @@ export class WhatsAppConnections {
       }
 
       await this.drainInbox(claimed, receive);
+      const names = this.devices.get(claimed.id)?.device.names;
+      if (channel.enabled && names?.changed.size) {
+        // A failed directory refresh must not block the other devices' inboxes.
+        await this.syncNames(claimed, names.changed).catch((error) =>
+          channelLog('whatsapp.contacts.failed', { channelId: claimed.id }, error),
+        );
+      }
+    }
+  }
+
+  private async syncNames(claimed: ConnectionRecord, changed: Map<string, string>) {
+    // Bound each pass under the profile lock. A later notification may arrive while
+    // this batch commits, so acknowledge only the names we actually checked.
+    const batch = new Map<string, string>();
+    for (const [id, name] of changed) {
+      batch.set(id, name);
+      if (batch.size === 200) break;
+    }
+    await this.store.transaction(claimed.profileId, async (tx) => {
+      await this.owned(tx, claimed);
+      const unnamed = await unnamedDirectContacts(tx, claimed.id, [...batch.keys()]);
+      for (const contact of unnamed) {
+        const name = batch.get(contact.actorId);
+        if (name) await fillWhatsAppName(tx, this.clock, contact, name);
+      }
+    });
+    for (const [id, name] of batch) {
+      if (changed.get(id) === name) changed.delete(id);
     }
   }
 
@@ -521,6 +555,11 @@ export class WhatsAppConnections {
         status = 'discarded';
       } else {
         try {
+          // Contact updates may arrive between enqueue and delivery.
+          if (item.message.scope === 'direct' && !item.message.displayName) {
+            const name = this.devices.get(claimed.id)?.device.names?.get(item.message.actorId);
+            if (name) item.message.displayName = name;
+          }
           await receive(claimed.id, item.message, claimed.generation);
         } catch (error) {
           if (error instanceof GatewayError && [400, 403, 404].includes(error.statusCode)) {

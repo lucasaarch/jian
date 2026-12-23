@@ -2,9 +2,13 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Channel, Contact, GatewayApi } from '../../lib/api';
-import { AgentCache } from '../../test/agent';
+import { keys } from '../../lib/query/keys';
+import { memoryNavigation } from '../../platform/navigation';
+import { AgentCache, agentClient } from '../../test/agent';
 import { profile } from '../../test/fixtures';
+import { AgentBreadcrumbs } from '../agent-breadcrumbs';
 import { ChannelsPage } from './channels-page';
+import { ContactsPage } from './contacts-page';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -41,7 +45,7 @@ const visitor: Contact = {
   displayName: 'Mira Holt',
   status: 'pending',
   aiEnabled: true,
-  canApprove: false,
+  isOwner: false,
   message: 'Hello, is this the front desk?',
   createdAt: '2026-10-02T00:00:00Z',
   updatedAt: '2026-10-02T00:00:00Z',
@@ -56,14 +60,23 @@ afterEach(() => {
 async function render(api: Record<string, unknown>, contacts: Contact[] = []) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   actions.api = api as unknown as GatewayApi;
+  const client = agentClient({ profile, slices: { channels: [telegram], contacts, groups: [] } });
+  client.setQueryData(keys.gateway, { status: 'ok', mode: 'server' });
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
   roots.push(() => root.unmount());
   await act(async () =>
     root.render(
-      <AgentCache profile={profile} slices={{ channels: [telegram], contacts, groups: [] }}>
-        <ChannelsPage />
+      <AgentCache profile={profile} client={client}>
+        {contacts.length ? (
+          <ContactsPage />
+        ) : (
+          <>
+            <AgentBreadcrumbs page="channels" />
+            <ChannelsPage />
+          </>
+        )}
       </AgentCache>,
     ),
   );
@@ -86,12 +99,29 @@ async function render(api: Record<string, unknown>, contacts: Contact[] = []) {
 
 const lastDialog = () => [...document.querySelectorAll('[role="dialog"]')].at(-1);
 
+it('navigates from a channel opened directly to its list and the same agent’s chats', async () => {
+  const view = await render({});
+  const path = `/agents/${profile.id}`;
+  await act(async () => memoryNavigation.go(`${path}/channels?channel=${telegram.id}`));
+  const trail = () => document.querySelector('nav[aria-label="Breadcrumb"]');
+  expect(trail()?.querySelector('[aria-current="page"]')?.textContent).toBe('Telegram');
+  const follow = async (label: string) => {
+    const link = [...(trail()?.querySelectorAll('a') ?? [])].find((a) => a.textContent === label);
+    if (!link) throw new Error(`Missing breadcrumb for ${label}`);
+    await act(async () => link.click());
+  };
+  await follow('Channels');
+  expect(view.button('Configure Telegram')).toBeDefined();
+  await follow(profile.name);
+  expect(memoryNavigation.current()).toBe(`${path}/sessions`);
+});
+
 it('disconnects a channel only once its name is typed', async () => {
   const revokeChannel = vi.fn(async () => telegram);
   const view = await render({ revokeChannel });
 
   await act(async () => view.button('Configure Telegram')?.click());
-  await act(async () => view.button('Disconnect', lastDialog())?.click());
+  await act(async () => view.button('Disconnect')?.click());
   const confirm = view.button('Disconnect', lastDialog());
   expect(confirm?.disabled).toBe(true);
   expect(revokeChannel).not.toHaveBeenCalled();
@@ -113,7 +143,7 @@ it('moves the enabled switch at once, and puts it back when the gateway refuses'
   const view = await render({ updateChannel });
   await act(async () => view.button('Configure Telegram')?.click());
   const enabled = () =>
-    [...(lastDialog()?.querySelectorAll<HTMLElement>('[role="switch"]') ?? [])].find(
+    [...(document.querySelectorAll<HTMLElement>('[role="switch"]') ?? [])].find(
       (item) =>
         document.getElementById(item.getAttribute('aria-labelledby') ?? '')?.textContent ===
         'Channel enabled',
@@ -133,10 +163,16 @@ it('approves a contact waiting on the owner, and declines one only as asked', as
   const blockContact = vi.fn(async () => ({}));
   const view = await render({ approveContact, blockContact }, [visitor]);
 
-  await act(async () => view.button('Configure Telegram')?.click());
-  expect(lastDialog()?.textContent).toContain('Hello, is this the front desk?');
-  await act(async () => view.button('Approve Mira Holt', lastDialog())?.click());
-
+  expect(document.body.textContent).toContain('Hello, is this the front desk?');
+  await act(async () => view.button('Access for Mira Holt')?.click());
+  const approve = await vi.waitFor(() => {
+    const item = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (el) => el.textContent === 'Approved',
+    );
+    if (!item) throw new Error('Approval option missing');
+    return item;
+  });
+  await act(async () => approve.click());
   expect(approveContact).toHaveBeenCalledWith(profile.id, visitor.id);
   expect(blockContact).not.toHaveBeenCalled();
 });

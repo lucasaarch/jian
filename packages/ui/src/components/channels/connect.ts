@@ -25,7 +25,8 @@ export const channelUrl = (channel: Pick<Channel, 'id' | 'type'>) =>
 export type IngressSecret = { url: string; token: string };
 
 /** Said once a channel is created. */
-export const connectedMessage = (type: ChannelType) => `${kindName(type)} connected.`;
+export const connectedMessage = (type: ChannelType) =>
+  type === 'whatsapp' ? 'WhatsApp pairing requested.' : `${kindName(type)} connected.`;
 
 /**
  * Creates a channel and does what connecting means for its kind: WhatsApp starts pairing at
@@ -57,7 +58,7 @@ export async function connectChannel(
     // fixes it is the public address, not a secret to paste somewhere by hand.
     if (channel.webhookRegistered === false)
       toast.error(
-        `${channel.webhookError ?? 'Telegram refused the webhook.'} Set JIAN_PUBLIC_URL to the gateway's public HTTPS address, then disconnect and connect again.`,
+        `${channel.webhookError ?? 'Telegram refused the webhook.'} Check the gateway’s public HTTPS address, then disconnect and connect again.`,
         { duration: 20_000 },
       );
   } else if (channel.type === 'api' && !channel.webhookRegistered) {

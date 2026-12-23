@@ -2,10 +2,10 @@
 
 import { type FormEvent, useState } from 'react';
 import { skillImportHint, skillImportPlaceholder } from '../../components/skills/skill-fields';
-import { Action, Overlay, OverlayActions, TextField } from '../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading, TextField } from '../../kit';
 
 /**
- * Copies a skill, or a folder of them, from GitHub into the library every agent shares. The
+ * Copies a skill, or a folder of them, from GitHub into this agent’s library. The
  * address is forgotten once it is imported, so the next opening starts empty.
  */
 export function SkillImportDialog({
@@ -33,10 +33,12 @@ export function SkillImportDialog({
   return (
     <Overlay open={open} onOpenChange={onOpenChange} title="Import from GitHub" size="form">
       <form className="grid w-full gap-5 p-7" onSubmit={submit}>
-        <header className="grid gap-1.5 pr-10">
-          <h2 className="text-lg font-semibold tracking-tight">Import from GitHub</h2>
-          <p className="text-sm text-muted">Copied into the library every agent shares.</p>
-        </header>
+        <OverlayHeading>
+          <div className="grid gap-1.5">
+            <h2 className="text-lg font-semibold tracking-tight">Import from GitHub</h2>
+          </div>
+        </OverlayHeading>
+        <p className="text-sm text-muted">Copied into this agent’s library.</p>
         <TextField
           label="Address"
           hint={skillImportHint}

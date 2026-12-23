@@ -5,7 +5,7 @@ import { type SkillItem, skillMeta } from '../../components/skills/skill-items';
 import { type PluginItem, PluginList, PluginSection } from './plugin-list';
 
 /** A skill as a row of Plugins: a page of writing for its mark, since a skill has none. */
-export const skillRow = (item: SkillItem): PluginItem => ({
+const skillRow = (item: SkillItem): PluginItem => ({
   id: item.key,
   icon: <ScrollText size={16} />,
   name: item.name,
@@ -16,7 +16,7 @@ export const skillRow = (item: SkillItem): PluginItem => ({
 });
 
 /**
- * The skills every agent shares, in two groups: the library, which the owner and the agents
+ * This agent’s skills, in two groups: the library, which the owner and the agents
  * write and the owner imports into, then the ones built into Jian. A group with nothing left
  * in it is not drawn.
  */

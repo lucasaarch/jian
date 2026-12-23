@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { AgentFace } from '../../../kit';
 import type { Profile } from '../../../lib/api';
 
-/** Live and stored messages keep the same author header and text origin. */
+/** The speaker of a message carried from another agent. */
 export function ChatSpeaker({ agent }: { agent?: Pick<Profile, 'name' | 'avatar'> }) {
   return (
     <span className="chat-speaker" data-author="assistant">
@@ -34,7 +34,7 @@ export function AgentLine({
   messageId?: string;
   /** Still being written: read out as it changes. */
   pending?: boolean;
-  /** Beside the speaker: copy, reply and react, for a stored answer. */
+  /** Below a stored answer: copy, reply and react. */
   actions?: ReactNode;
   /** Above the text: the tools used to write it, or the work under way, and agents spawned. */
   before?: ReactNode;
@@ -48,14 +48,12 @@ export function AgentLine({
       data-message-id={messageId}
       aria-live={pending ? 'polite' : undefined}
     >
-      <div className="chat-author-row">
-        <ChatSpeaker agent={agent} />
-        {actions}
-      </div>
+      <span className="sr-only">{agent?.name ?? 'Agent'}</span>
       {before}
       {text}
       {children}
       {reactions}
+      {actions}
     </article>
   );
 }

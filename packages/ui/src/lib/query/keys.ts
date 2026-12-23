@@ -26,8 +26,6 @@ export const keys = {
     ['integrations', 'github', kind, owner.toLowerCase(), repo.toLowerCase(), number] as const,
   remoteMachines: ['remote-machines'] as const,
   mcpServers: ['mcp-servers'] as const,
-  skills: ['skills'] as const,
-  builtinSkills: ['built-in-skills'] as const,
   releases: ['releases'] as const,
   repository: ['repository'] as const,
   updates: ['updates'] as const,
@@ -35,12 +33,14 @@ export const keys = {
   settings: ['settings'] as const,
 
   profile: (profileId: string) => ['profile', profileId] as const,
+  learningThread: (profileId: string) => ['profile', profileId, 'learning-thread'] as const,
   sessions: (profileId: string) => ['profile', profileId, 'sessions'] as const,
   projects: (profileId: string) => ['profile', profileId, 'projects'] as const,
   channels: (profileId: string) => ['profile', profileId, 'channels'] as const,
   contacts: (profileId: string) => ['profile', profileId, 'contacts'] as const,
+  skills: (profileId: string) => ['profile', profileId, 'skills'] as const,
+  builtinSkills: (profileId: string) => ['profile', profileId, 'built-in-skills'] as const,
   memories: (profileId: string) => ['profile', profileId, 'memories'] as const,
-  secrets: (profileId: string) => ['profile', profileId, 'secrets'] as const,
   activities: (profileId: string) => ['profile', profileId, 'activities'] as const,
   /** Every conversation's context at once, which a turn anywhere in the profile makes stale. */
   contexts: (profileId: string) => ['profile', profileId, 'context'] as const,
@@ -100,7 +100,4 @@ export const keys = {
   channelQr: (profileId: string, channelId: string) =>
     ['profile', profileId, 'channels', channelId, 'qr'] as const,
   codexLogin: ['providers', 'openai', 'oauth'] as const,
-  stats: (profileId: string, days: number) => ['profile', profileId, 'stats', days] as const,
-  activityCalendar: (profileId: string, zone: string) =>
-    ['profile', profileId, 'activity-calendar', zone] as const,
 };

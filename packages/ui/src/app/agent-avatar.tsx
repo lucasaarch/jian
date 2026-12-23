@@ -1,78 +1,38 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
-import { Camera, LoaderCircle } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { toast } from 'sonner';
-import { AgentFace } from '../kit';
-import type { Profile } from '../lib/api';
-import { AVATAR_TYPES, encodeAvatar } from '../lib/avatar';
-import { panelApi } from '../lib/query/client';
-import { queries } from '../lib/query/profile';
+import { Palette } from 'lucide-react';
+import { useState } from 'react';
+import { BotStudio } from '../components/avatar/studio/BotStudio';
+import { Action, AgentFace } from '../kit';
+import { botOf } from '../lib/bot/descriptor';
 
-/**
- * The agent's picture, which a click replaces with one chosen from this computer. It is made
- * square and small here, so a photo straight from a camera never reaches the gateway, and saved
- * at once against the agent's newest version.
- */
-export function AgentAvatar({ profile, size }: { profile: Profile; size: number }) {
-  const client = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
-  const [saving, setSaving] = useState(false);
-
-  const choose = async (file: File | undefined) => {
-    if (!file) return;
-    if (!AVATAR_TYPES.includes(file.type)) {
-      toast.error('Choose a PNG, JPEG or WebP picture.');
-      return;
-    }
-    setSaving(true);
-    try {
-      const avatar = await encodeAvatar(file);
-      const newest =
-        client.getQueryData(queries.profiles().queryKey)?.find((item) => item.id === profile.id)
-          ?.version ?? profile.version;
-      const saved = await panelApi().updateProfile(profile.id, {
-        expectedVersion: newest,
-        avatar,
-      });
-      client.setQueryData(queries.profiles().queryKey, (profiles = []) =>
-        profiles.map((item) => (item.id === saved.id ? saved : item)),
-      );
-    } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : 'The picture was not saved.');
-    } finally {
-      setSaving(false);
-    }
-  };
+export function AgentAvatar({
+  name,
+  avatar,
+  onChange,
+}: {
+  name: string;
+  avatar: string | null;
+  onChange: (avatar: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
 
   return (
-    <button
-      type="button"
-      onClick={() => input.current?.click()}
-      disabled={saving}
-      aria-label={`Change ${profile.name}'s picture`}
-      title="Change picture"
-      className="group relative shrink-0 rounded-full disabled:cursor-progress"
-    >
-      <AgentFace name={profile.name} avatar={profile.avatar} size={size} />
-      <span
-        className={`absolute inset-0 grid place-items-center rounded-full bg-black/55 text-white transition-opacity ${saving ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}
-        aria-hidden="true"
-      >
-        {saving ? <LoaderCircle size={16} className="animate-spin" /> : <Camera size={16} />}
-      </span>
-      <input
-        ref={input}
-        type="file"
-        accept={AVATAR_TYPES.join(',')}
-        hidden
-        onChange={(event) => {
-          void choose(event.target.files?.[0]);
-          // The same picture chosen again is still a choice.
-          event.target.value = '';
+    <div className="flex items-center gap-3.5">
+      <AgentFace name={name} avatar={avatar} size={3} interactive />
+      <Action tone="outline" size="field" onClick={() => setOpen(true)}>
+        <Palette size={15} aria-hidden="true" /> Customize
+      </Action>
+      <BotStudio
+        open={open}
+        bot={botOf({ name, avatar })}
+        avatar={avatar}
+        onOpenChange={setOpen}
+        onDone={(next) => {
+          onChange(next);
+          setOpen(false);
         }}
       />
-    </button>
+    </div>
   );
 }

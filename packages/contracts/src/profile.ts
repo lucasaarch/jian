@@ -34,7 +34,7 @@ export const modelSchema = z
     apiKeyEnv: z
       .string()
       .regex(
-        /^(?:JIAN_PROVIDER_[A-Z0-9_]+|ANTHROPIC_API_KEY|ANTHROPIC_API_TOKEN|GEMINI_API_TOKEN|OPENAI_API_KEY)$/,
+        /^(?:JIAN_PROVIDER_[A-Z0-9_]+|ANTHROPIC_API_KEY|ANTHROPIC_API_TOKEN|GEMINI_API_TOKEN|GEMINI_API_KEY|GOOGLE_GENERATIVE_AI_API_KEY|OPENAI_API_KEY)$/,
       )
       .optional(),
     providerId: z.uuid().optional(),
@@ -125,6 +125,8 @@ export const mcpSchema = z
     name: mcpNameSchema,
     /** `http` talks to a URL; `stdio` runs a command on this machine and speaks over its pipes. */
     transport: z.enum(['http', 'stdio']).default('http'),
+    // Non-catalog entries saved before the plugin manager stay dormant until explicitly enabled.
+    customEnabled: z.boolean().optional(),
     url: endpointSchema.optional(),
     auth: mcpAuthSchema.default('none'),
     headers: z.array(mcpValueSchema).max(10).default([]),
@@ -238,26 +240,7 @@ export const identitySchema = z.strictObject({
   role: z.string().max(1000).default(''),
   tone: z.string().max(1000).default(''),
   goals: z.array(z.string().max(500)).max(10).default([]),
-  boundaries: z.array(z.string().max(500)).max(10).default([]),
 });
-
-/**
- * The least a fixed compaction point may be, in tokens. Below it an agent with its tools and
- * instructions loaded would summarise every few steps, and each summary costs a call.
- */
-export const MIN_COMPACT_AT = 50_000;
-/** The most a fixed compaction point may be, in tokens: past any model's window. */
-export const MAX_COMPACT_AT = 20_000_000;
-
-/**
- * Where an agent's conversations are summarised. `auto` is near the end of the model's window;
- * a number is a size in the model's tokens, held at run time to no later than `auto` for the
- * model in use, since past that the next answer might not fit.
- */
-export const compactAtSchema = z.union([
-  z.literal('auto'),
-  z.number().int().min(MIN_COMPACT_AT).max(MAX_COMPACT_AT),
-]);
 
 export const contextPolicySchema = z
   .strictObject({
@@ -271,9 +254,6 @@ export const contextPolicySchema = z
     toolResultTokens: z.number().int().min(128).max(32000).default(1500),
     // A runaway-loop backstop, not a context or cumulative token limit.
     maxSteps: z.number().int().min(1).max(500).default(500),
-    // The owner's, per agent: a run keeps the profile's choice over the policy its model gives.
-    // A policy stored before there was a choice reads as `auto`.
-    compactAt: compactAtSchema.default('auto'),
     // Accepted for stored profiles and old clients; no longer stops a run. Remove only after
     // those records and clients have migrated.
     maxRunTokens: z.number().int().min(32000).max(20_000_000).optional(),
@@ -297,19 +277,9 @@ export const avatarSchema = z
   )
   .max(100_000, 'The picture must stay under 100 kB encoded');
 
-/**
- * The one line the other agents of this installation read about this one. Discovery shows the
- * name and this text, and nothing else ever crosses: instructions, identity, memories and
- * history stay inside the profile. Empty until the owner writes it.
- */
-const summaryText = z.string().trim().max(280);
-
-export const summarySchema = summaryText.default('');
-
 export const profileSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
   instructions: z.string().trim().min(1).max(8_000),
-  summary: summarySchema,
   avatar: avatarSchema.nullable().default(null),
   // Retained for existing installations and old runs; new profiles choose models per run.
   model: modelSchema.default({ provider: 'openai', modelId: 'unconfigured' }),
@@ -325,15 +295,11 @@ export const profileSchema = z.strictObject({
 
 export const profilePatchSchema = profileSchema.partial().extend({
   expectedVersion: z.number().int().positive(),
-  // Without the default: a patch that does not mention the summary was filling one in, and
-  // every edit made elsewhere, such as a renamed agent, erased it.
-  summary: summaryText.optional(),
   // Absent keeps the current picture; an explicit null removes it.
   avatar: avatarSchema.nullable().optional(),
   model: modelSchema.optional(),
   identity: identitySchema.optional(),
-  // Replaced whole, not merged: a client changing one field (`compactAt`) sends the rest as it
-  // read it, or what it left out goes back to its default.
+  // A replacement policy uses the defaults for any fields omitted by its caller.
   contextPolicy: contextPolicySchema.optional(),
   allowShell: z.boolean().optional(),
 });
@@ -364,6 +330,7 @@ const sessionWorkspaceFields = {
 };
 
 export const gatewaySessionInputSchema = z.strictObject({
+  artifactId: z.uuid().optional(),
   projectId: z.uuid().optional(),
   remoteMachineId: z.uuid().nullable().optional(),
   ...sessionWorkspaceFields,
@@ -471,25 +438,53 @@ export const submitSchema = z
 
 export const memoryKeySchema = z.string().regex(/^[a-z0-9_-]{1,100}$/);
 
-/** How long a flash memory lasts, in hours: a day unless the agent asks for less. */
-export const FLASH_MEMORY_HOURS = { min: 1, max: 24, default: 24 } as const;
-
-/**
- * A memory as the agent writes it. `flash` makes it temporary: recalled like any other until
- * `expiresInHours` pass, then gone. Left out on an update, the memory keeps what it is and,
- * when flash, when it expires; `flash: false` makes a flash memory permanent.
- */
+export const memoryKindSchema = z.enum([
+  'person',
+  'organization',
+  'project',
+  'concept',
+  'fact',
+  'preference',
+  'decision',
+  'event',
+  'commitment',
+]);
+export const relationSchema = z.enum([
+  'related_to',
+  'about',
+  'part_of',
+  'uses',
+  'depends_on',
+  'works_on',
+  'prefers',
+  'motivated_by',
+  'caused_by',
+  'supports',
+  'contradicts',
+  'supersedes',
+  'derived_from',
+]);
+export const connectionSchema = z.strictObject({
+  target: memoryKeySchema,
+  relation: relationSchema,
+  strength: z.number().min(0).max(1).optional(),
+});
+export const memoryFields = {
+  title: z.string().trim().min(1).max(160).optional(),
+  kind: memoryKindSchema.optional(),
+  aliases: z.array(z.string().trim().min(1).max(120)).max(24).optional(),
+  importance: z.number().min(0).max(1).optional(),
+  validFrom: z.iso.datetime().optional(),
+};
 export const memorySchema = z.strictObject({
+  ...memoryFields,
+  connections: z.array(connectionSchema).max(24).optional(),
+  sourceRunId: z.uuid().optional(),
+  distinctFrom: memoryKeySchema.optional(),
+  change: z.enum(['correction', 'supplement', 'uncertain', 'confirm']).optional(),
   key: memoryKeySchema,
   content: z.string().trim().min(1).max(4_000),
   expectedVersion: z.number().int().nonnegative(),
-  flash: z.boolean().optional(),
-  expiresInHours: z
-    .number()
-    .int()
-    .min(FLASH_MEMORY_HOURS.min)
-    .max(FLASH_MEMORY_HOURS.max)
-    .optional(),
 });
 
 /** How many memories one can be linked to: enough for a topic, few enough to stay a topic. */
@@ -505,6 +500,7 @@ export const memoryProjectsSchema = z.strictObject({
 
 /** The owner rewriting a memory from the panel, against the version they read. */
 export const memoryEditSchema = z.strictObject({
+  ...memoryFields,
   content: z.string().trim().min(1).max(4_000),
   expectedVersion: z.number().int().positive(),
 });
@@ -516,6 +512,5 @@ export type SessionObjective = z.infer<typeof sessionObjectiveSchema>;
 export type McpValue = z.infer<typeof mcpValueSchema>;
 export type Identity = z.infer<typeof identitySchema>;
 export type ContextPolicy = z.infer<typeof contextPolicySchema>;
-export type CompactAt = z.infer<typeof compactAtSchema>;
 
 export type ProtectionMode = z.infer<typeof protectionModeSchema>;

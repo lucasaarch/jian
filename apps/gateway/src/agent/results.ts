@@ -87,7 +87,15 @@ export function artifactPage(
   /** The run's scale; the page must pass `boundToolResult` counted the same way. */
   scale?: number,
 ) {
-  if (offset > content.length) throw new Error('Artifact offset is beyond the end of the result');
+  // Match the artifact API at EOF, including speculative reads past the last page.
+  if (offset >= content.length) {
+    return {
+      ...(artifactId ? { artifactId } : {}),
+      totalCharacters: content.length,
+      content: '',
+      nextOffset: null,
+    };
+  }
   const { count } = resultTokens(run, scale);
   const budget = (run.contextPolicy ?? run.profile.contextPolicy).toolResultTokens;
   const metadata: { artifactId?: string; totalCharacters?: number; instruction?: string } =

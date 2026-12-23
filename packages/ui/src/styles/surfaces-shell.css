@@ -72,6 +72,8 @@
   .message-history {
     @apply min-h-0 flex-1 overscroll-contain overflow-auto p-1;
     overflow-anchor: none;
+    /* Keep the reading column centered as a classic scrollbar appears or disappears. */
+    scrollbar-gutter: stable both-edges;
   }
 
   /* The conversation, the whole area beside the sidebar, which lists the chats. */

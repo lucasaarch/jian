@@ -1,4 +1,4 @@
-import { Action, Overlay, OverlayActions, TextField } from '@jian/ui';
+import { Action, Overlay, OverlayActions, OverlayHeading, TextField } from '@jian/ui';
 import { ShieldCheck } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import type { GatewaySummary } from '../../shared/bridge';
@@ -38,12 +38,14 @@ export function AddGateway({
   return (
     <Overlay open={open} onOpenChange={onOpenChange} title="Connect a gateway" size="form">
       <form onSubmit={submit} className="grid w-full gap-5 p-7">
-        <header className="grid gap-1">
-          <h2 className="text-xl font-semibold tracking-tight">Connect a gateway</h2>
-          <p className="text-sm text-muted">
-            One you run on a server: its address and host token, as you sign in on the web.
-          </p>
-        </header>
+        <OverlayHeading>
+          <div className="grid gap-1">
+            <h2 className="text-xl font-semibold tracking-tight">Connect a gateway</h2>
+          </div>
+        </OverlayHeading>
+        <p className="text-sm text-muted">
+          One you run on a server: its address and host token, as you sign in on the web.
+        </p>
         <TextField
           label="Address"
           name="url"

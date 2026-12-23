@@ -1,16 +1,28 @@
 import { create } from 'zustand';
 
-export type AgentSettingsPage = 'identity' | 'memories' | 'secrets' | 'channels';
+export type AgentMaintenance = 'reset' | 'delete';
 
 type AgentOverlay = {
-  /** The page open in the agent's settings; closed without one. */
-  settings?: AgentSettingsPage;
-  openSettings: (page?: AgentSettingsPage) => void;
-  closeSettings: () => void;
+  editingId?: string;
+  editorSession: number;
+  openEditor: (profileId: string) => void;
+  closeEditor: () => void;
+  maintenance?: { profileId: string; kind: AgentMaintenance };
+  confirmMaintenance: (profileId: string, kind: AgentMaintenance) => void;
+  closeMaintenance: () => void;
 };
 
-/** What is open over the agent's conversation: its settings. */
+/** What is open over the agent's conversation: editor or maintenance confirmation. */
 export const useAgentOverlay = create<AgentOverlay>()((set) => ({
-  openSettings: (settings = 'identity') => set({ settings }),
-  closeSettings: () => set({ settings: undefined }),
+  editorSession: 0,
+  openEditor: (editingId) =>
+    set(({ editorSession }) => ({
+      editingId,
+      editorSession: editorSession + 1,
+      maintenance: undefined,
+    })),
+  closeEditor: () => set({ editingId: undefined }),
+  confirmMaintenance: (profileId, kind) =>
+    set({ maintenance: { profileId, kind }, editingId: undefined }),
+  closeMaintenance: () => set({ maintenance: undefined }),
 }));

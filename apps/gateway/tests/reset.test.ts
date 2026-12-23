@@ -15,10 +15,12 @@ async function setup() {
     instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
-  await services.skillLibrary.create(
-    { name: 'concise', description: 'Be short.', instructions: 'Lead with the answer.' },
-    profile.id,
-  );
+  await services
+    .skillLibrary(profile.id)
+    .create(
+      { name: 'concise', description: 'Be short.', instructions: 'Lead with the answer.' },
+      profile.id,
+    );
   const channel = await channels.connect(profile.id, {
     type: 'telegram',
     botToken: '123:synthetic-test-token',
@@ -69,7 +71,7 @@ describe('resetting a profile', () => {
     expect(await services.runs.activities(profile.id)).toEqual([]);
 
     // What the agent wrote into the shared library is not its conversations or memories.
-    expect(await services.skillLibrary.list()).toMatchObject([
+    expect(await services.skillLibrary(profile.id).list()).toMatchObject([
       { name: 'concise', authorProfileId: profile.id },
     ]);
     expect((await channels.list(profile.id)).map((item) => item.id)).toEqual([channel.id]);

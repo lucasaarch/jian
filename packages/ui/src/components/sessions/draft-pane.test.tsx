@@ -42,7 +42,6 @@ vi.mock('./protection-menu', () => ({
 const profile = {
   id: '00000000-0000-4000-8000-000000000001',
   name: 'Atlas',
-  summary: 'Helps',
   avatar: null,
 } as unknown as Profile;
 const session = { id: '00000000-0000-4000-8000-000000000002', protection: 'ask' };

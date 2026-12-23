@@ -52,14 +52,14 @@ it('starts folded, settles into the time the work took, and can be opened by han
       />,
     ),
   );
-  expect(element.querySelector('.thought-timer')?.textContent).toBe('1m 12s');
+  expect(element.querySelector('.thought-label')?.textContent).toBe('Worked for 1m 12s');
   expect(element.querySelector('[role="status"]')?.textContent).toBe(
     '2 tool calls · 1 minutes 12 seconds',
   );
   expect(line?.hasAttribute('data-open')).toBe(true);
 });
 
-it('keeps every tool call, its input, and its output folded inside the activity', () => {
+it('keeps the tool result folded inside the activity', () => {
   act(() =>
     root.render(
       <ThoughtLine
@@ -69,7 +69,6 @@ it('keeps every tool call, its input, and its output folded inside the activity'
             key: 'cmd',
             text: 'Running a command',
             status: 'done',
-            input: { text: '{"command":"pwd"}' },
             output: { text: '/workspace' },
           },
         ]}
@@ -78,23 +77,21 @@ it('keeps every tool call, its input, and its output folded inside the activity'
   );
 
   expect(element.querySelector('.thought-head')?.getAttribute('aria-expanded')).toBe('false');
-  const call = element.querySelector<HTMLDetailsElement>('.thought-tool');
+  const call = element.querySelector<HTMLDivElement>('.thought-tool');
   expect(call).toBeNull();
   act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
-  const open = element.querySelector<HTMLDetailsElement>('.thought-tool');
-  expect(open?.open).toBe(false);
+  const open = element.querySelector<HTMLDivElement>('.thought-tool');
+  expect(open?.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
   toggle(open, true);
-  expect(open?.textContent).toContain('pwd');
   expect(open?.textContent).toContain('/workspace');
 });
 
-/** A browser fires `toggle` when the summary is used; the test DOM does not. */
-function toggle(details: HTMLDetailsElement | null | undefined, open: boolean) {
-  if (!details) throw new Error('No details to toggle');
-  act(() => {
-    details.open = open;
-    details.dispatchEvent(new Event('toggle'));
-  });
+function toggle(details: HTMLDivElement | null | undefined, open: boolean) {
+  const button = details?.querySelector('button[aria-expanded]');
+  if (!button) throw new Error('No tool disclosure');
+  if (button.getAttribute('aria-expanded') !== String(open)) {
+    act(() => (button as HTMLButtonElement).click());
+  }
 }
 
 it('builds the trace only while it is open', () => {
@@ -104,9 +101,9 @@ it('builds the trace only while it is open', () => {
   act(() => head()?.click());
   const trace = element.querySelector('.thought-trace');
   expect(trace).not.toBeNull();
-  expect(head()?.getAttribute('aria-controls')).toBe(trace?.id);
+  expect(head()?.getAttribute('aria-controls')).toBe(trace?.closest('[id]')?.id);
   act(() => head()?.click());
-  expect(element.querySelector('.thought-trace')).toBeNull();
+  expect(head()?.getAttribute('aria-expanded')).toBe('false');
 });
 
 it('builds a tool’s details only while it is open', () => {
@@ -119,7 +116,6 @@ it('builds a tool’s details only while it is open', () => {
             key: 'cmd',
             text: 'Running a command',
             status: 'done',
-            input: { text: '{"command":"pwd"}' },
             output: { text: '/workspace' },
           },
         ]}
@@ -127,12 +123,12 @@ it('builds a tool’s details only while it is open', () => {
     ),
   );
   act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
-  const call = element.querySelector<HTMLDetailsElement>('.thought-tool');
-  expect(element.querySelector('.tool-details')).toBeNull();
+  const call = element.querySelector<HTMLDivElement>('.thought-tool');
+  expect(element.querySelector('.activity-result')).toBeNull();
   toggle(call, true);
-  expect(element.querySelector('.tool-details')).not.toBeNull();
+  expect(element.querySelector('.activity-result')).not.toBeNull();
   toggle(call, false);
-  expect(element.querySelector('.tool-details')).toBeNull();
+  expect(call?.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
 });
 
 it('keeps a failed step in the trace with what went wrong', () => {
@@ -171,11 +167,62 @@ it('opens full highlighted error details on click instead of exposing a hover to
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
   act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
-  toggle(element.querySelector<HTMLDetailsElement>('.thought-tool'), true);
+  toggle(element.querySelector<HTMLDivElement>('.thought-tool'), true);
   await act(async () => element.querySelector<HTMLButtonElement>('button.thought-note')?.click());
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog?.textContent).toContain(message);
   expect(dialog?.textContent).toContain('Final detail.');
   expect(dialog?.querySelector('.hljs-string')).not.toBeNull();
-  await act(async () => dialog?.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.click());
+  await act(async () =>
+    [...(dialog?.querySelectorAll('button') ?? [])]
+      .find((button) => button.textContent === 'OK')
+      ?.click(),
+  );
+});
+
+it('groups consecutive calls to the same tool and discloses them together', () => {
+  act(() =>
+    root.render(
+      <ThoughtLine
+        working={false}
+        steps={[
+          { key: 'a', name: 'web_search', text: 'Searching', status: 'done' },
+          { key: 'b', name: 'web_search', text: 'Searching', status: 'done' },
+        ]}
+      />,
+    ),
+  );
+  act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
+  const group = element.querySelector<HTMLButtonElement>('.thought-trace button');
+  expect(group?.textContent).toBe('Searched the web · 2');
+  expect(element.querySelectorAll('.thought-trace li[data-status]')).toHaveLength(0);
+  act(() => group?.click());
+  expect(element.querySelectorAll('.thought-trace li[data-status]')).toHaveLength(2);
+});
+
+it('renders search sources as links in the result instead of the raw payload', () => {
+  act(() =>
+    root.render(
+      <ThoughtLine
+        working={false}
+        steps={[
+          {
+            key: 'search',
+            name: 'web_search',
+            text: 'Searching the web',
+            status: 'done',
+            output: {
+              text: '{"results":[{"url":"https://example.test/notes","title":"Release notes"}]}',
+            },
+          },
+        ]}
+      />,
+    ),
+  );
+  act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
+  toggle(element.querySelector<HTMLDivElement>('.thought-tool'), true);
+  const link = element.querySelector('[aria-label="Sources"] a');
+  expect(link?.getAttribute('href')).toBe('https://example.test/notes');
+  expect(link?.textContent).toBe('Release notes');
+  expect(element.querySelector('.activity-result')).toBeNull();
 });

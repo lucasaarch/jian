@@ -3,20 +3,6 @@ import type { Channel, Contact, GatewayApi, Group, Mutation } from '../../lib/ap
 /** How a contact is called: the name their app gives, or the address they write from. */
 export const contactName = (contact: Contact) => contact.displayName ?? contact.actorId;
 
-// Waiting first, then approved, then revoked: what needs a decision is never below the fold.
-const order = { pending: 0, approved: 1, blocked: 2 } as const;
-
-/** Who this channel reaches, those waiting on the owner first. */
-export const channelContacts = (contacts: Contact[], channel: Channel) =>
-  contacts
-    .filter((contact) => contact.channelId === channel.id)
-    .sort((a, b) => order[a.status] - order[b.status]);
-
-/** How many on this channel wait for the owner's decision. */
-export const waitingOn = (contacts: Contact[], channel: Channel) =>
-  contacts.filter((contact) => contact.channelId === channel.id && contact.status === 'pending')
-    .length;
-
 /** Whether the agent would stay quiet there even once approved. */
 const silenced = (channel: Channel, contact: Contact) =>
   channel.enabled === false || contact.aiEnabled === false;
@@ -53,8 +39,7 @@ export const roomLine = (others: { name: string }[]) =>
 
 /**
  * The owner's answers about a contact. Revoking stops the agent answering there and keeps the
- * conversation; approving again restores it. Approving actions is trust beyond talking to the
- * agent: it runs what the agent asked to do. Each resolves false when the gateway refused.
+ * conversation; approving again restores it. Only the designated Owner decides actions in chat. Each resolves false when the gateway refused.
  */
 export function contactActions(
   { api, mutate }: { api: GatewayApi; mutate: Mutation },
@@ -84,14 +69,12 @@ export function contactActions(
           : `${name} revoked. The agent no longer answers there.`,
       );
     },
-    trust: (contact: Contact, canApprove: boolean) => {
+    setOwner: (contact: Contact, isOwner: boolean) => {
       const name = contactName(contact);
 
       return mutate(
-        () => api.updateContact(profileId, contact.id, { canApprove }),
-        canApprove
-          ? `${name} can now approve what the agent asks to do.`
-          : `${name} can no longer approve actions.`,
+        () => api.updateContact(profileId, contact.id, { isOwner }),
+        isOwner ? `${name} is now the Owner for this agent.` : `${name} is no longer the Owner.`,
       );
     },
   };

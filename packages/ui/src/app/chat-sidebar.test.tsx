@@ -130,43 +130,14 @@ it('offers the pull requests only on a server gateway with a GitHub account conn
   expect(button(view.host)?.getAttribute('aria-current')).toBe('page');
 });
 
-it('opens the agent’s Artifacts from right under Schedules, on any gateway', async () => {
+it('keeps workspace pages out of the wide chat list', async () => {
   const view = await render([], { mode: 'local', githubAccounts: 0 });
-  const top = [...(view.host.querySelector('nav > div')?.querySelectorAll('button') ?? [])];
+  const buttons = [...view.host.querySelectorAll('nav button')];
+  const labels = buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent);
 
-  expect(top.map((item) => item.textContent)).toEqual([
-    'New chat',
-    'Schedules',
-    'Artifacts',
-    'Plugins',
-    'Activity',
-  ]);
-  await act(async () => top[2]?.click());
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/artifacts`);
-  expect(top[2]?.getAttribute('aria-current')).toBe('page');
-});
-
-it('opens Plugins from right under Artifacts, on any gateway', async () => {
-  const view = await render([], { mode: 'local', githubAccounts: 0 });
-  const plugins = [...view.host.querySelectorAll<HTMLButtonElement>('nav > div button')].find(
-    (item) => item.textContent === 'Plugins',
-  );
-
-  expect(plugins?.getAttribute('aria-current')).toBeNull();
-  await act(async () => plugins?.click());
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/plugins`);
-  expect(plugins?.getAttribute('aria-current')).toBe('page');
-});
-
-it('opens the agent’s Schedules in the chat’s place, the sidebar staying beside them', async () => {
-  const view = await render([], { mode: 'local', githubAccounts: 0 });
-  const schedules = [...view.host.querySelectorAll<HTMLButtonElement>('button')].find(
-    (item) => item.textContent === 'Schedules',
-  );
-
-  await act(async () => schedules?.click());
-  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/schedules`);
-  expect(schedules?.getAttribute('aria-current')).toBe('page');
+  for (const label of ['New chat', 'Artifacts', 'Schedules', 'Plugins']) {
+    expect(labels).not.toContain(label);
+  }
 });
 
 it('shows worker activity on the principal conversation instead of its hidden task session', async () => {
@@ -182,7 +153,7 @@ it('shows worker activity on the principal conversation instead of its hidden ta
   const row = [...view.host.querySelectorAll('li')].find((item) =>
     item.textContent?.includes('Release notes'),
   );
-  expect(row?.querySelector('[aria-label="Working"]')).not.toBeNull();
+  expect(row?.querySelector('[aria-label="Running"]')).not.toBeNull();
   expect(row?.querySelector('time')).not.toBeNull();
 });
 
@@ -191,8 +162,8 @@ it('marks the conversation whose turn waits for the owner', async () => {
   const row = [...view.host.querySelectorAll('li')].find((item) =>
     item.textContent?.includes('Release notes'),
   );
-  expect(row?.querySelector('[aria-label="Waiting for you"]')).not.toBeNull();
-  expect(row?.querySelector('[aria-label="Working"]')).toBeNull();
+  expect(row?.querySelector('[aria-label="Waiting for input"]')).not.toBeNull();
+  expect(row?.querySelector('[aria-label="Running"]')).toBeNull();
 });
 
 const edge = () => document.querySelector<HTMLElement>('[aria-label="Resize sidebar"]');

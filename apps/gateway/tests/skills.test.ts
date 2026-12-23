@@ -1,4 +1,4 @@
-import { MAX_LIBRARY_SKILLS, type McpServer, mcpSchema, skillSchema } from '@jian/contracts';
+import { type McpServer, mcpSchema, skillSchema } from '@jian/contracts';
 import { describe, expect, it } from 'vitest';
 import { githubMcpServer } from '../src/agent/github-mcp.js';
 import { profileTools } from '../src/agent/tools.js';
@@ -72,9 +72,14 @@ describe('skill documents', () => {
 describe('importing a skill', () => {
   it('copies the instructions into the library and records where they came from', async () => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({
+      name: 'Atlas',
+      instructions: 'Help.',
+      model,
+    });
     const { fetcher } = repository({ 'skills/deploy/SKILL.md': document });
 
-    const [imported] = await new Skills(services.skillLibrary, fetcher).importSkill({
+    const [imported] = await new Skills(services.skillLibrary(owner.id), fetcher).importSkill({
       url: 'https://github.com/acme/tools/tree/main/skills/deploy',
     });
 
@@ -82,7 +87,9 @@ describe('importing a skill', () => {
     expect(imported?.origin?.ref).toBe('main');
     expect(imported?.origin?.url).toContain('github.com/acme/tools');
     expect(imported?.enabled).toBe(true);
-    expect((await services.skillLibrary.list()).map((skill) => skill.name)).toEqual(['deploy']);
+    expect((await services.skillLibrary(owner.id).list()).map((skill) => skill.name)).toEqual([
+      'deploy',
+    ]);
   });
 
   it('keeps what others wrote and replaces only the skill of the same name', async () => {
@@ -92,14 +99,14 @@ describe('importing a skill', () => {
       instructions: 'Help.',
       model,
     });
-    await services.skillLibrary.create(written('notes'), agent.id);
-    await services.skillLibrary.create(written('deploy', 'An older copy'), agent.id);
+    await services.skillLibrary(agent.id).create(written('notes'), agent.id);
+    await services.skillLibrary(agent.id).create(written('deploy', 'An older copy'), agent.id);
     const { fetcher } = repository({ 'skills/deploy/SKILL.md': document });
 
-    const imported = await new Skills(services.skillLibrary, fetcher).importSkill({
+    const imported = await new Skills(services.skillLibrary(agent.id), fetcher).importSkill({
       url: 'https://github.com/acme/tools/tree/main/skills/deploy',
     });
-    const library = await services.skillLibrary.list();
+    const library = await services.skillLibrary(agent.id).list();
 
     // Only what was imported is answered; the library still holds the rest.
     expect(imported.map((skill) => skill.name)).toEqual(['deploy']);
@@ -118,50 +125,70 @@ describe('importing a skill', () => {
 
   it('refuses a host it cannot resolve, without touching the library', async () => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({
+      name: 'Atlas',
+      instructions: 'Help.',
+      model,
+    });
     const { fetcher, asked } = repository({});
-    const skills = new Skills(services.skillLibrary, fetcher);
+    const skills = new Skills(services.skillLibrary(owner.id), fetcher);
 
     await expect(
       skills.importSkill({ url: 'https://gitlab.com/acme/tools' }),
     ).rejects.toMatchObject({ statusCode: 400 });
 
     expect(asked).toHaveLength(0);
-    expect(await services.skillLibrary.list()).toHaveLength(0);
+    expect(await services.skillLibrary(owner.id).list()).toHaveLength(0);
   });
 
   it('reports a rate limited host instead of leaving a half imported library', async () => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({
+      name: 'Atlas',
+      instructions: 'Help.',
+      model,
+    });
     const fetcher = (async () => new Response('', { status: 403 })) as typeof globalThis.fetch;
-    const skills = new Skills(services.skillLibrary, fetcher);
+    const skills = new Skills(services.skillLibrary(owner.id), fetcher);
 
     await expect(
       skills.importSkill({ url: 'https://github.com/acme/tools' }),
     ).rejects.toMatchObject({ statusCode: 429 });
 
-    expect(await services.skillLibrary.list()).toHaveLength(0);
+    expect(await services.skillLibrary(owner.id).list()).toHaveLength(0);
   });
 
-  it('refuses an import the library has no room for, and keeps none of it', async () => {
+  it('imports beyond the former library limit', async () => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({
+      name: 'Atlas',
+      instructions: 'Help.',
+      model,
+    });
 
-    for (let index = 0; index < MAX_LIBRARY_SKILLS; index++) {
-      await services.skillLibrary.create(written(`held-${index}`));
+    for (let index = 0; index < 60; index++) {
+      await services.skillLibrary(owner.id).create(written(`held-${index}`));
     }
 
     const { fetcher } = repository({ 'skills/deploy/SKILL.md': document });
 
     await expect(
-      new Skills(services.skillLibrary, fetcher).importSkill({
+      new Skills(services.skillLibrary(owner.id), fetcher).importSkill({
         url: 'https://github.com/acme/tools/tree/main/skills/deploy',
       }),
-    ).rejects.toMatchObject({ statusCode: 409 });
-    expect(await services.skillLibrary.list()).toHaveLength(MAX_LIBRARY_SKILLS);
+    ).resolves.toHaveLength(1);
+    expect(await services.skillLibrary(owner.id).list()).toHaveLength(61);
   });
 });
 
 describe('importing a folder of skills', () => {
   it.each(['skills', 'skills/.curated'])('imports a skill from the %s directory', async (path) => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({
+      name: 'Atlas',
+      instructions: 'Help.',
+      model,
+    });
     const { fetcher } = repository({
       [`contents/${path}?ref=main`]: JSON.stringify([
         { name: 'deploy', type: 'dir' },
@@ -169,7 +196,7 @@ describe('importing a folder of skills', () => {
       ]),
       [`${path}/deploy/SKILL.md`]: document,
     });
-    const imported = await new Skills(services.skillLibrary, fetcher).importSkill({
+    const imported = await new Skills(services.skillLibrary(owner.id), fetcher).importSkill({
       url: `https://github.com/acme/tools/tree/main/${path}`,
     });
 
@@ -179,11 +206,16 @@ describe('importing a folder of skills', () => {
 
   it('imports a folder of skills without duplicating the skills path', async () => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({
+      name: 'Atlas',
+      instructions: 'Help.',
+      model,
+    });
     const { fetcher } = repository({
       'contents/skills?ref=main': JSON.stringify([{ name: 'deploy', type: 'dir' }]),
       'skills/deploy/SKILL.md': document,
     });
-    const imported = await new Skills(services.skillLibrary, fetcher).importSkill({
+    const imported = await new Skills(services.skillLibrary(owner.id), fetcher).importSkill({
       url: 'https://github.com/acme/tools/tree/main/skills',
     });
     expect(imported.map((skill) => skill.name)).toEqual(['deploy']);
@@ -233,13 +265,18 @@ describe('the skills every agent carries', () => {
 
   it('starts an installation without the opt-in skills, and turns one on for every agent', async () => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({
+      name: 'Atlas',
+      instructions: 'Help.',
+      model,
+    });
     const offered = async () =>
-      availableSkills(await services.skillLibrary.read(), []).map((skill) => skill.name);
+      availableSkills(await services.skillLibrary(owner.id).read(), []).map((skill) => skill.name);
 
-    expect(await services.skillLibrary.list()).toEqual([]);
+    expect(await services.skillLibrary(owner.id).list()).toEqual([]);
     expect(await offered()).not.toContain('discernment-nudge');
 
-    await services.skillLibrary.setEnabled('discernment-nudge', { enabled: true });
+    await services.skillLibrary(owner.id).setEnabled('discernment-nudge', { enabled: true });
 
     expect(await offered()).toContain('discernment-nudge');
   });
@@ -300,7 +337,7 @@ describe('the skills every agent carries', () => {
       instructions: 'Help.',
       model,
     });
-    await services.skillLibrary.create({
+    await services.skillLibrary(profile.id).create({
       name: 'house-style',
       description: 'Owner rules',
       instructions: 'Lead with the answer.',
@@ -364,20 +401,27 @@ describe('the skills every agent carries', () => {
 
   it('lets the owner switch one off for every agent, and an import replace one', async () => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({
+      name: 'Atlas',
+      instructions: 'Help.',
+      model,
+    });
     const offered = async () =>
-      availableSkills(await services.skillLibrary.read(), []).map((skill) => skill.name);
+      availableSkills(await services.skillLibrary(owner.id).read(), []).map((skill) => skill.name);
 
-    await services.skillLibrary.setEnabled('channel-replies', { enabled: false });
+    await services.skillLibrary(owner.id).setEnabled('channel-replies', { enabled: false });
 
     expect(await offered()).not.toContain('channel-replies');
     // Switching one off leaves what was already off as it was.
     expect(await offered()).not.toContain('discernment-nudge');
 
-    await services.skillLibrary.addImported([
-      { name: 'memory-keeping', description: 'Mine', instructions: 'Remember nothing.' },
-    ]);
+    await services
+      .skillLibrary(owner.id)
+      .addImported([
+        { name: 'memory-keeping', description: 'Mine', instructions: 'Remember nothing.' },
+      ]);
 
-    const library = await services.skillLibrary.read();
+    const library = await services.skillLibrary(owner.id).read();
 
     expect(findSkill(library, [], 'memory-keeping')?.instructions).toBe('Remember nothing.');
     expect(availableSkills(library, []).filter((s) => s.name === 'memory-keeping')).toHaveLength(1);
@@ -385,22 +429,27 @@ describe('the skills every agent carries', () => {
 
   it('offers a library skill to every agent until the owner switches it off', async () => {
     const services = await testServices();
+    const owner = await services.profiles.createProfile({
+      name: 'Atlas',
+      instructions: 'Help.',
+      model,
+    });
     const offered = async () =>
-      availableSkills(await services.skillLibrary.read(), []).map((skill) => skill.name);
+      availableSkills(await services.skillLibrary(owner.id).read(), []).map((skill) => skill.name);
 
-    await services.skillLibrary.create(written('house-style'));
+    await services.skillLibrary(owner.id).create(written('house-style'));
     expect(await offered()).toContain('house-style');
 
-    await services.skillLibrary.setEnabled('house-style', { enabled: false });
+    await services.skillLibrary(owner.id).setEnabled('house-style', { enabled: false });
     expect(await offered()).not.toContain('house-style');
-    expect((await services.skillLibrary.list())[0]).toMatchObject({
+    expect((await services.skillLibrary(owner.id).list())[0]).toMatchObject({
       name: 'house-style',
       enabled: false,
     });
 
     // Removed and written again, it is a new skill: the old switch does not follow the name.
-    await services.skillLibrary.remove('house-style');
-    await services.skillLibrary.create(written('house-style'));
+    await services.skillLibrary(owner.id).remove('house-style');
+    await services.skillLibrary(owner.id).create(written('house-style'));
     expect(await offered()).toContain('house-style');
   });
 });

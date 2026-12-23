@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { glob, readdir, stat } from 'node:fs/promises';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import { type ToolSet, tool } from 'ai';
@@ -158,42 +158,78 @@ async function textOf(file: string) {
 }
 
 /** A search runs confined like a command, so a link inside the tree cannot lead it out. */
-async function run(command: string, args: string[]) {
+async function run(command: string, args: string[], limit: number, signal?: AbortSignal) {
   const home = await workspaceHome();
   const search = await confined(home, command, args);
-
-  return new Promise<{ code: number | string; stdout: string; stderr: string }>((done) => {
-    execFile(
-      search.file,
-      search.args,
-      { timeout: SEARCH_TIMEOUT_MS, maxBuffer: MAX_OUTPUT * 8, encoding: 'utf8' },
-      (error, stdout, stderr) => {
-        const code = (error as { code?: number | string } | null)?.code ?? 0;
-
-        done({ code, stdout, stderr });
-      },
-    );
-  });
-}
-
-/**
- * A search of a folder holding Jian's own data would walk into it, since nothing confines a search
- * on a desktop. Its lines all begin with the path they came from, because the target is absolute,
- * so what came from there leaves here, whichever of the two programs answered. Neither follows a
- * link it meets on the way, so a real path prefix is enough.
- */
-async function withoutJianData(lines: string[]): Promise<string[]> {
   const data = await jianData();
-  if (!data) return lines;
-
-  return lines.filter((line) => {
-    const path = line.startsWith('Binary file ') ? line.slice('Binary file '.length) : line;
-
-    return (
-      path.startsWith(`${data.open}${sep}`) ||
-      !data.closed.some((root) => path.startsWith(`${root}${sep}`))
-    );
+  signal?.throwIfAborted();
+  const child = spawn(search.file, search.args, {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: SEARCH_TIMEOUT_MS,
+    signal,
   });
+  const lines: string[] = [];
+  let size = 0;
+  let truncated = false;
+  let pending = '';
+  let skipping = false;
+  let stderr = '';
+
+  // Directory searches prefix each result with its absolute path. Discard private
+  // results before counting the limit, including paths split across stream chunks.
+  function accept(line: string) {
+    if (!line || truncated) return;
+    if (data) {
+      const path = line.startsWith('Binary file ') ? line.slice('Binary file '.length) : line;
+      if (
+        !path.startsWith(data.open + sep) &&
+        data.closed.some((root) => path.startsWith(root + sep))
+      )
+        return;
+    }
+    const room = MAX_OUTPUT - size;
+    if (lines.length < limit && room > 0) {
+      lines.push(line.slice(0, room));
+      size += line.length + 1;
+      if (line.length <= room) return;
+    }
+    truncated = true;
+    child.kill();
+  }
+
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    if (truncated) return;
+    const start = skipping ? chunk.indexOf('\n') + 1 : 0;
+    if (skipping && !start) return;
+    skipping = false;
+    const parts = (pending + chunk.slice(start)).split('\n');
+    pending = parts.pop() ?? '';
+    for (const line of parts) {
+      accept(line);
+      if (truncated) return;
+    }
+    // A minified file may have no newline at all. Bound even a skipped line.
+    if (pending.length > MAX_OUTPUT) {
+      accept(pending);
+      pending = '';
+      skipping = true;
+    }
+  });
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    if (stderr.length < MAX_OUTPUT) stderr += chunk.slice(0, MAX_OUTPUT - stderr.length);
+  });
+  const code = await new Promise<number | string>((resolve, reject) => {
+    child.once('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') resolve(error.code);
+      else reject(error);
+    });
+    child.once('close', (status, reason) => {
+      if (!truncated && reason) return reject(new Error(`Search interrupted (${reason})`));
+      accept(pending);
+      resolve(status ?? 0);
+    });
+  });
+  return { code, stderr, lines, truncated };
 }
 
 /** The machine the gateway runs on, through workspace.ts's checks. */
@@ -312,37 +348,51 @@ export function localBackend(): FileBackend {
       };
     },
 
-    search: async (target, { pattern, glob: only, ignoreCase, contextLines, output, limit }) => {
+    search: async (
+      target,
+      { pattern, glob: only, ignoreCase, contextLines, output, limit },
+      signal,
+    ) => {
       const mode = output === 'files' ? ['-l'] : output === 'count' ? ['-c'] : ['-n'];
 
-      let result = await run('rg', [
-        '--no-heading',
-        '--color',
-        'never',
-        ...mode,
-        ...(ignoreCase ? ['-i'] : []),
-        ...(contextLines && output === 'content' ? ['-C', String(contextLines)] : []),
-        ...(only ? ['--glob', only] : []),
-        ...SKIPPED.flatMap((name) => ['--glob', `!${name}`]),
-        '--',
-        pattern,
-        target,
-      ]);
+      let result = await run(
+        'rg',
+        [
+          '--no-heading',
+          '--color',
+          'never',
+          ...mode,
+          ...(ignoreCase ? ['-i'] : []),
+          ...(contextLines && output === 'content' ? ['-C', String(contextLines)] : []),
+          ...(only ? ['--glob', only] : []),
+          ...SKIPPED.flatMap((name) => ['--glob', `!${name}`]),
+          '--',
+          pattern,
+          target,
+        ],
+        limit,
+        signal,
+      );
 
       // Without ripgrep, grep answers the same question, minus .gitignore.
       // Confined, a missing program is the helper's exit 127 rather than ENOENT.
       if (result.code === 'ENOENT' || result.code === 127) {
-        result = await run('grep', [
-          '-rE',
-          ...mode,
-          ...(ignoreCase ? ['-i'] : []),
-          ...(contextLines && output === 'content' ? ['-C', String(contextLines)] : []),
-          ...(only ? [`--include=${only}`] : []),
-          ...SKIPPED.map((name) => `--exclude-dir=${name}`),
-          '--',
-          pattern,
-          target,
-        ]);
+        result = await run(
+          'grep',
+          [
+            '-rE',
+            ...mode,
+            ...(ignoreCase ? ['-i'] : []),
+            ...(contextLines && output === 'content' ? ['-C', String(contextLines)] : []),
+            ...(only ? [`--include=${only}`] : []),
+            ...SKIPPED.map((name) => `--exclude-dir=${name}`),
+            '--',
+            pattern,
+            target,
+          ],
+          limit,
+          signal,
+        );
       }
 
       // Both tools exit 1 when nothing matched, which is an answer, not a failure.
@@ -350,11 +400,11 @@ export function localBackend(): FileBackend {
         throw new Error(result.stderr.trim() || `Search failed (${result.code})`);
       }
 
-      const lines = await withoutJianData(result.stdout.split('\n').filter(Boolean));
-
       return {
-        matches: clip(lines.slice(0, limit).join('\n')),
-        ...(lines.length > limit ? { truncated: `${lines.length - limit} more lines` } : {}),
+        matches: result.lines.join('\n'),
+        ...(result.truncated
+          ? { truncated: 'More matches or text omitted. Narrow the search.' }
+          : {}),
       };
     },
   };

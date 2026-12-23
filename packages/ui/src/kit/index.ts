@@ -1,10 +1,11 @@
 /** The glass kit: the pieces the app is drawn with, and the web as it moves to them. */
 export { Action, type ActionTone } from './action';
+export { Breadcrumbs } from './breadcrumbs';
 export { CheckBox } from './checkbox';
 export { ColorField } from './color-field';
 export { type Command, CommandPalette, type PaletteLabels } from './command-palette';
 export { ConfirmDialog } from './confirm-dialog';
-export { DateTimeField, TimeField } from './date-time-field';
+export { DateTimeField, FilterDate, TimeField } from './date-time-field';
 export { AgentFace } from './face';
 export { Fold, FoldChevron } from './fold';
 export { iconButton } from './icon-button';
@@ -13,11 +14,12 @@ export {
   MenuChoices,
   MenuDivider,
   MenuEntry,
+  MenuGroup,
   MenuSubmenu,
   MenuSwitch,
   menuPopup,
 } from './menu';
-export { Overlay, OverlayActions } from './overlay';
+export { Overlay, OverlayActions, OverlayHeading } from './overlay';
 export { Page } from './page';
 export {
   BackLink,

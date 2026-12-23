@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { keys } from '../../lib/query/keys';
+import { enterConfirmation } from '../../test/confirmation';
 import { MobilePage } from './mobile-page';
 
 const api = vi.hoisted(() => ({
@@ -92,6 +93,7 @@ it('lists the paired phones and revokes one only after asking', async () => {
   await click('Revoke Harbor phone');
   expect(api.revokeDevice).not.toHaveBeenCalled();
 
+  await enterConfirmation();
   await click('Revoke phone');
   expect(api.revokeDevice).toHaveBeenCalledWith(phone.id);
 });

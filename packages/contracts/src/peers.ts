@@ -13,16 +13,16 @@ export const AGENT_SESSION_CHANNEL = 'agent';
 
 /**
  * Everything one agent may learn about another. Instructions, identity, memories, sessions
- * and history stay behind the profile wall; what an agent does is the owner's summary.
+ * and history stay private to each profile.
  */
 export const agentCardSchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
-  summary: z.string(),
 });
 
 export const agentCallSchema = z.strictObject({
   toProfileId: z.uuid(),
+  requestKnowledge: z.boolean().optional(),
   text: z.string().trim().min(1).max(4_000),
   requestKey: z.string().min(1).max(120),
 });
@@ -36,6 +36,7 @@ export const agentCallOriginSchema = z.strictObject({
   fromProfileId: z.uuid(),
   fromName: z.string().max(100),
   fromRunId: z.uuid(),
+  requestKnowledge: z.boolean().optional(),
   /** The conversation that asked. A late answer is carried back into it as an ordinary turn. */
   fromSessionId: z.uuid().optional(),
   depth: z.number().int().min(1).max(AGENT_CALL_DEPTH_LIMIT),

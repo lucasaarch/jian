@@ -6,6 +6,7 @@ import { RenameDialog } from '../../kit';
 import { conversationName } from '../../lib/conversation-name';
 import { useAgents, useContacts, useProjects, useSessions } from '../../lib/query/agent';
 import { useReconnect } from '../../lib/stores/reconnect';
+import { useActions } from '../../lib/workspace';
 import { useParams } from '../../platform/navigation';
 import { useChatActions } from '../chat-actions';
 import { DeleteChatDialog } from '../chat-row';
@@ -14,6 +15,7 @@ import { type AppCommand, useCommands } from './registry';
 
 /** What can be done to the chat open: the same as from its row, asking the same before deleting. */
 export function ChatCommands({ profileId }: { profileId: string }) {
+  const { api, mutate } = useActions();
   const sessions = useSessions();
   const projects = useProjects();
   const contacts = useContacts();
@@ -42,6 +44,20 @@ export function ChatCommands({ profileId }: { profileId: string }) {
               keywords: ['conversation', 'history', 'messages', 'refresh', 'stuck'],
               icon: <History size={15} />,
               run: () => useReconnect.getState().reloadChat(),
+            },
+            {
+              id: 'review-chat',
+              group: 'Chats',
+              title: 'Review chat for learning',
+              detail: name,
+              keywords: ['memories', 'skills', 'history'],
+              icon: <History size={15} />,
+              run: () => {
+                void mutate(
+                  () => api.reviewHistory(profileId, session.id),
+                  'Eligible messages queued for review.',
+                );
+              },
             },
             {
               id: 'pin-chat',

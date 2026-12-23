@@ -1,17 +1,18 @@
 'use client';
 
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { GatewayApi } from '../../lib/api';
+import { useAgent } from '../../lib/query/agent';
 import { keys } from '../../lib/query/keys';
 import type { SectionActions } from '../props';
 
-/** The skills that ship with the gateway, each with whether the installation has it on. */
+/** The skills that ship with the gateway, each with whether the agent has it on. */
 export function useBuiltinSkills(api: GatewayApi) {
+  const { id } = useAgent();
   const builtIn = useQuery({
-    queryKey: keys.builtinSkills,
-    queryFn: () => api.builtinSkills(),
-    placeholderData: keepPreviousData,
+    queryKey: keys.builtinSkills(id),
+    queryFn: () => api.builtinSkills(id),
   });
   const error = builtIn.error
     ? builtIn.error instanceof Error
@@ -26,7 +27,7 @@ const switchedMessage = (name: string, on: boolean) =>
   on ? `${name} switched on.` : `${name} switched off.`;
 
 /**
- * Which skills are on, for every agent, and the switch: the library's and the built-in ones are
+ * Which skills are on, for this agent, and the switch: the library's and the built-in ones are
  * switched the same way, by name, which the two never share. A switch moves the moment it is
  * pressed, while the gateway is told; refused, it goes back to what the gateway holds, and the
  * refusal is said.
@@ -35,6 +36,7 @@ export function useSkillSwitches(
   skills: { name: string; enabled: boolean }[],
   { api, mutate }: Pick<SectionActions, 'api' | 'mutate'>,
 ) {
+  const { id } = useAgent();
   const client = useQueryClient();
   // What was pressed and not yet answered, over what the gateway last said.
   const [pressed, setPressed] = useState<Record<string, boolean>>({});
@@ -46,11 +48,11 @@ export function useSkillSwitches(
     setPressed((current) => ({ ...current, [name]: on }));
     await mutate(
       async () => {
-        await api.setSkillEnabled(name, on);
+        await api.setSkillEnabled(id, name, on);
         // Read again before the press lets go, or the switch would show the old value a moment.
         await Promise.all([
-          client.invalidateQueries({ queryKey: keys.skills }),
-          client.invalidateQueries({ queryKey: keys.builtinSkills }),
+          client.invalidateQueries({ queryKey: keys.skills(id) }),
+          client.invalidateQueries({ queryKey: keys.builtinSkills(id) }),
         ]);
       },
       switchedMessage(name, on),

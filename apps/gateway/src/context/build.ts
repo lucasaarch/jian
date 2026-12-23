@@ -9,17 +9,19 @@ import {
 } from '@jian/contracts';
 import { onOwnerComputer } from '../agent/workspace-home.js';
 import { gatewayTimeZone } from '../core/time-zone.js';
+import { type Signal, signalWeight } from '../memories/signals.js';
 import { sanitizeObjectiveText } from '../sessions/objective.js';
 import { availableSkills, NO_LIBRARY, type SkillLibraryState } from '../skills/builtin/index.js';
 import { tokenCounter } from './budget.js';
-import { compactionPoint } from './compaction.js';
+import { compactionThreshold } from './compaction.js';
 import { defaultScale } from './scale.js';
 import { type Kept, renderKept } from './survivors.js';
 
 export interface ContextSources {
+  signals?: Map<string, Signal>;
   /** The MCP servers this run reaches: the skills it is offered follow them. */
   servers: readonly McpServer[];
-  /** The installation's skill library; left out, only the built-in skills are offered. */
+  /** This agent's skill library; left out, only the built-in skills are offered. */
   library?: SkillLibraryState;
   /** The run has the worktree tools, so the skill about them is offered. */
   worktrees?: boolean;
@@ -31,13 +33,20 @@ export interface ContextSources {
   timeZone?: string;
   /** The memories the request matched, each carrying the keys of those linked to it. */
   memories: Memory[];
-  /** The memories linked to those, recalled with them when there is room. */
-  linked?: Memory[];
+  /** Ranked, bounded paths from matching memories and pinned projects. */
+  associations?: import('../memories/graph.js').Association[];
+  onRecall?: (memory: Memory, reason: string, path: import('@jian/contracts').MemoryEdge[]) => void;
   /** Memories the owner pinned to this chat's project: recalled before the ones words matched. */
   pinned?: Memory[];
   activities: Run[];
   /** This chat and the approved channel ones: whom it talks to, and where. */
-  conversations?: Array<{ sessionId: string; channel: string; with: string; group?: boolean }>;
+  conversations?: Array<{
+    sessionId: string;
+    channel: string;
+    with: string;
+    isOwner?: boolean;
+    group?: boolean;
+  }>;
   history: Message[];
   /** What the turns before this history held, once they stopped fitting in a request. */
   summary?: string;
@@ -58,7 +67,7 @@ export interface ContextSources {
   loadedSkills?: readonly string[];
   /** Instructions from the conversation's workspaces, written by their repositories' authors. */
   project?: string[];
-  /** Skills the conversation's workspaces offer, beside the installation's. */
+  /** Skills the conversation's workspaces offer, beside this agent's. */
   projectSkills?: ReadonlyArray<Pick<Skill, 'name' | 'description'>>;
   /**
    * Provider tokens per token of the estimate (`scale.ts`): the session's last measured one, or
@@ -96,22 +105,75 @@ const objectiveHints: Partial<Record<SessionObjective['status'], string>> = {
 /** A memory judged this unlikely to help is left out, and its room goes to one that may. */
 const IRRELEVANT = 0.1;
 
-function terms(text: string): Set<string> {
-  return new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
+// Short names and acronyms matter, but short articles are too common to seed a traversal.
+const common = new Set([
+  'the',
+  'and',
+  'for',
+  'you',
+  'are',
+  'was',
+  'how',
+  'why',
+  'can',
+  'what',
+  'when',
+  'with',
+  'from',
+  'that',
+  'this',
+  'about',
+  'uma',
+  'que',
+  'como',
+  'qual',
+  'com',
+  'das',
+  'dos',
+  'para',
+  'por',
+  'sobre',
+  'de',
+  'da',
+  'do',
+  'is',
+  'it',
+  'of',
+  'as',
+  'to',
+  'in',
+  'on',
+  'an',
+  'at',
+  'em',
+  'um',
+  'os',
+]);
+export function terms(text: string): Set<string> {
+  const tokens = text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+  return new Set(tokens.filter((word) => !common.has(word)));
 }
 
 /**
  * The memories that share words with the request, most shared words first, then most recently
  * changed. This is the fast shortlist; a judgement on meaning, when there is one, reorders it.
  */
-export function rankMemories(input: string, memories: Memory[]) {
+export function rankMemories(input: string, memories: Memory[], signals?: Map<string, Signal>) {
   const query = terms(input);
 
   return memories
     .map((memory) => {
-      const words = terms(`${memory.key} ${memory.content}`);
+      const words = terms(
+        `${memory.key} ${memory.title ?? ''} ${memory.aliases?.join(' ') ?? ''} ${memory.content}`,
+      );
 
-      return { memory, score: [...query].filter((word) => words.has(word)).length };
+      return {
+        memory,
+        score:
+          [...query].filter((word) => words.has(word)).length *
+          (0.75 + (memory.importance ?? 0.5) / 2) *
+          signalWeight(signals?.get(memory.key)),
+      };
     })
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || b.memory.updatedAt.localeCompare(a.memory.updatedAt));
@@ -141,57 +203,60 @@ export function buildContext(
   const judged = (key: string) => relevance[key] ?? -1;
   // Judged memories lead, by how much they help; those the judgement did not reach follow in
   // the order the words gave them, and those it found irrelevant are left out.
-  const ranked = rankMemories(run.input, sources.memories)
+  const ranked = rankMemories(run.input, sources.memories, sources.signals)
     .filter(({ memory }) => judged(memory.key) === -1 || judged(memory.key) >= IRRELEVANT)
     .map((entry, order) => ({ ...entry, order }))
     .sort((a, b) => judged(b.memory.key) - judged(a.memory.key) || a.order - b.order);
 
-  type Recalled = Pick<Memory, 'key' | 'content' | 'version' | 'sourceSessionId' | 'expiresAt'> & {
+  type Recalled = Pick<Memory, 'key' | 'content' | 'version' | 'sourceSessionId'> & {
     /** Present on a memory that came because it is linked to this one. */
     recalledWith?: string;
+    via?: string[];
   };
   const relevant: Recalled[] = [];
   let memoryTokens = 0;
-  const take = (memory: Memory, recalledWith?: string) => {
+  const take = (
+    memory: Memory,
+    recalledWith?: string,
+    path: import('@jian/contracts').MemoryEdge[] = [],
+    reason = 'Matched words or aliases',
+  ) => {
     if (relevant.some((entry) => entry.key === memory.key)) return;
     const entry: Recalled = {
       key: memory.key,
       content: memory.content,
       version: memory.version,
       sourceSessionId: memory.sourceSessionId,
-      // A flash memory says when it ends, so the agent can tell a passing note from a lasting one.
-      ...(memory.expiresAt ? { expiresAt: memory.expiresAt } : {}),
       ...(recalledWith ? { recalledWith } : {}),
+      ...(path.length ? { via: path.map((e) => `${e.source} ${e.relation} ${e.target}`) } : {}),
     };
     // Rounded up: a budget in the provider's tokens may be met, never passed.
     const cost = Math.ceil((count(JSON.stringify(entry)) + 4) * scale);
 
     if (memoryTokens + cost <= policy.memoryTokens) {
       relevant.push(entry);
+      const signal = sources.signals?.get(memory.key);
+      const evidence = signal && signal.evidence > 1 ? ` · ${signal.evidence} conversations` : '';
+      const feedback = signal?.useful ? ` · Useful in ${signal.useful} conversations` : '';
+      const stale = signal && signal.freshness < 0.5 ? ' · May need updating' : '';
+      sources.onRecall?.(memory, reason + evidence + feedback + stale, path);
       memoryTokens += cost;
     }
   };
 
   // A project chat reads what the owner pinned to that project before anything else.
-  for (const memory of sources.pinned ?? []) take(memory);
+  for (const memory of sources.pinned ?? []) take(memory, undefined, [], 'Pinned to this project');
 
-  // What the request matched comes next; then, one step out, what is linked to it, in the
-  // order of what matched best. A link recalls its neighbours, never theirs.
-  for (const { memory } of ranked) take(memory);
-
-  const known = new Map(
-    [...(sources.linked ?? []), ...sources.memories].map((memory) => [memory.key, memory]),
-  );
-
-  for (const { memory } of ranked) {
-    if (!relevant.some((entry) => entry.key === memory.key)) continue;
-
-    for (const key of memory.links ?? []) {
-      const linked = known.get(key);
-
-      if (linked) take(linked, memory.key);
-    }
+  // A path is useful only if the seed survived relevance and token filtering.
+  for (const { memory } of ranked.slice(0, 12)) take(memory);
+  for (const { memory, path } of sources.associations ?? []) {
+    const first = path[0];
+    const root =
+      first && relevant.find((entry) => entry.key === first.source || entry.key === first.target);
+    if (root && !ranked.some((item) => item.memory.key === memory.key) && judged(memory.key) === -1)
+      take(memory, root.key, path, `Connected to ${root.key}`);
   }
+  for (const { memory } of ranked.slice(12)) take(memory);
 
   const currentIndex = sources.history.findIndex(
     (message) => message.runId === run.id && message.role === 'user',
@@ -245,7 +310,9 @@ export function buildContext(
     ...(run.call
       ? [
           `This turn comes from the agent ${JSON.stringify(run.call.fromName)}, not from your owner.`,
-          'Answer them directly: they read your reply and nothing else of yours.',
+          run.call.requestKnowledge && !run.subagent
+            ? 'They requested knowledge. Decide whether to share. Review each specific item with inspect_knowledge and use share_knowledge for an independent copy. Mark sensitive or uncertain items private for owner approval. Never include secrets or private material in your reply.'
+            : 'Answer them directly. They read your reply.',
         ]
       : []),
     // A room is public: what is written here is read by everyone in it, agents included, and
@@ -397,10 +464,8 @@ export function buildContext(
       messages.reduce((sum, message) => sum + count(message.content) + 8, 0)) *
       scale,
   );
-  // Measured against where the runtime compacts, not the window: a point the owner set for this
-  // agent can be a fraction of a 1M window, and a share of the window would read 20% at the very
-  // point the older turns were summarised.
-  const compactsAt = compactionPoint(policy).tokens;
+  // Use the same threshold as the run so the agent reads how close it is to compaction.
+  const compactsAt = compactionThreshold(policy.inputTokens - policy.outputTokens);
   const share = Math.round((used / compactsAt) * 100);
 
   const tail = [

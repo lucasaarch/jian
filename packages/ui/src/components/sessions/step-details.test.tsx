@@ -28,7 +28,6 @@ const brief: ThoughtStep = {
   text: 'Reading a file',
   status: 'done',
   brief: true,
-  input: { text: '{"path":"notes.md"}' },
   output: { text: 'The first lines of the no', truncated: true },
 };
 
@@ -50,16 +49,14 @@ const draw = (details: ReturnType<typeof readOnce> | undefined, steps = [brief])
     ),
   );
 
-const tool = () => element.querySelector<HTMLDetailsElement>('.thought-tool');
+const tool = () => element.querySelector<HTMLDivElement>('.thought-tool');
 
-/** A browser fires `toggle` when the summary is used; the test DOM does not. */
 async function toggle(open: boolean) {
-  const details = tool();
-  if (!details) throw new Error('No details to toggle');
-  await act(async () => {
-    details.open = open;
-    details.dispatchEvent(new Event('toggle'));
-  });
+  const button = tool()?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+  if (!button) throw new Error('No tool disclosure');
+  if (button.getAttribute('aria-expanded') !== String(open)) {
+    await act(async () => button.click());
+  }
 }
 
 const openTrace = () =>

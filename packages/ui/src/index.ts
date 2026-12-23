@@ -12,6 +12,11 @@ export {
 } from './app/commands/registry';
 export { CODE_RELOADED } from './app/failed';
 export type { GatewayActions, GatewayInfo } from './app/gateway-connection';
+export {
+  GatewayThreads,
+  type GatewayThreadTarget,
+  type ThreadGateway,
+} from './app/gateway-threads';
 export { ReloadCurtain, reloadApp } from './app/reload';
 export type { ThisComputer } from './app/settings/machines-page';
 export {
@@ -39,6 +44,7 @@ export { settingsOf } from './app/web-addresses';
 /** The web's panel: the app's chats behind a signed-in session, its overlays at addresses. */
 export { WebApp } from './app/web-app';
 export { type WindowActions, WindowControls } from './app/window-controls';
+export { WorkspaceRail } from './app/workspace-rail';
 export { BrowserStart, BrowserToolbar } from './components/sessions/browser-toolbar';
 export {
   browserPageOfInspector,
@@ -57,10 +63,10 @@ export { QueryProvider } from './components/shell/query';
 export { ThemeSync, useThemeChoice } from './components/shell/theme';
 export { VersionMismatch } from './components/shell/version-mismatch';
 export * from './kit';
-export { agentSettingsPath, newChatPath } from './lib/navigation';
+export { agentItemsPath, agentPath, agentSettingsPath, newChatPath } from './lib/navigation';
 export { useGatewayOnline } from './lib/query/online';
 export { forgetGatewayCache } from './lib/query/persist';
-export { useStageShowing } from './lib/stores/onboarding';
+export { startAgentCreation, useStageShowing } from './lib/stores/onboarding';
 export { reconnectGateway } from './lib/stores/reconnect';
 export { useInspectorAway } from './lib/stores/screen';
 export type { ThisMachine } from './lib/this-machine';

@@ -92,7 +92,7 @@ describe('protection on Auto', () => {
       [true, 'api'],
       [false, 'whatsapp'],
     ] as const) {
-      expect(protectionFor({ mode: 'auto', subagent, channel, contactCanApprove: false })).toEqual({
+      expect(protectionFor({ mode: 'auto', subagent, channel, contactIsOwner: false })).toEqual({
         mode: 'guard',
       });
     }

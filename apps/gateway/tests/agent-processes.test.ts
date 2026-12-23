@@ -241,7 +241,7 @@ describe('what the agent is offered', () => {
     expect(Object.keys(without)).not.toContain('stop_process');
     expect(none.description).not.toContain('background');
 
-    const offered = shellTools(undefined, undefined, {
+    const offered = shellTools(undefined, {
       processes: new Terminals(fakeShells().spawn),
       profileId: randomUUID(),
       sessionId: randomUUID(),
@@ -357,12 +357,6 @@ const alive = (pid: number) => {
 };
 
 describe.skipIf(!loads)('a real command in the background', () => {
-  const lend = (value: string) => ({
-    offered: [],
-    reveal: async () => ({ SYNTHETIC_TOKEN: { value, sensitive: true } }),
-    check: async () => {},
-  });
-
   const run = async (
     tools: ReturnType<typeof shellTools>,
     name: string,
@@ -374,11 +368,11 @@ describe.skipIf(!loads)('a real command in the background', () => {
       }
     ).execute(input, { toolCallId: 'test', messages: [], context: {} });
 
-  function agent(secrets?: ReturnType<typeof lend>) {
+  function agent() {
     const terminals = new Terminals();
     const access = { processes: terminals, profileId: randomUUID(), sessionId: randomUUID() };
 
-    return { terminals, access, tools: shellTools(undefined, secrets, access) };
+    return { terminals, access, tools: shellTools(undefined, access) };
   }
 
   it('answers at once with what it printed, and is read and stopped by id', async () => {
@@ -430,26 +424,6 @@ describe.skipIf(!loads)('a real command in the background', () => {
     expect(alive(child)).toBe(true);
     await run(tools, 'stop_process', { processId: started.processId });
     await expect.poll(() => alive(child), { timeout: 8000 }).toBe(false);
-    await terminals.closeAll();
-  }, 20_000);
-
-  it('masks a lent Secret before it is kept: the scrollback, the stream and the agent see none', async () => {
-    const { terminals, access, tools } = agent(lend(SECRET));
-    const started = await run(tools, 'run_command', {
-      command: 'printf "key=%s\\n" "$SYNTHETIC_TOKEN"; sleep 60',
-      secrets: ['SYNTHETIC_TOKEN'],
-      background: true,
-    });
-    const processId = String(started.processId);
-
-    expect(JSON.stringify(started)).not.toContain(SECRET);
-    expect(started.output).toBe('key=[REDACTED]\n');
-
-    const watching = terminals.watch(access.profileId, processId, () => {});
-    expect(watching.scrollback).toContain('[REDACTED]');
-    expect(watching.scrollback).not.toContain(SECRET);
-    watching.stop();
-    expect(JSON.stringify(await run(tools, 'process_output', { processId }))).not.toContain(SECRET);
     await terminals.closeAll();
   }, 20_000);
 

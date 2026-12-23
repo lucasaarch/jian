@@ -142,6 +142,20 @@ it('reads full pages within the token limit without skipping Unicode or JSON esc
     expect(++pages).toBeLessThan(10);
   }
   expect(JSON.parse(content)).toEqual(original);
+  // A caller can mistake the stored UTF-8 byte count for the end of the UTF-16 text.
+  expect(artifact.bytes).toBeGreaterThan(content.length);
+  for (const start of [content.length, artifact.bytes]) {
+    const end = await read(
+      { artifactId: artifact.artifactId, offset: start, limit: 4000 },
+      { messages: [], toolCallId: 'read' },
+    );
+    expect(end).toMatchObject({
+      artifactId: artifact.artifactId,
+      totalCharacters: content.length,
+      content: '',
+      nextOffset: null,
+    });
+  }
 });
 
 it('keeps full local output in an artifact and shows both ends of it', async () => {

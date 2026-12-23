@@ -1,8 +1,9 @@
 'use client';
 
 import { useQueries } from '@tanstack/react-query';
-import { FileText } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { useState } from 'react';
+import { iconButton } from '../../kit/icon-button';
 import type { GatewayApi } from '../../lib/api';
 import { keys } from '../../lib/query/keys';
 import { AudioPlayer } from '../ui';
@@ -111,12 +112,14 @@ export function MessageMedia({
   profileId,
   content,
   drawn,
+  voiceReply = false,
 }: {
   api: Pick<GatewayApi, 'media'>;
   profileId: string;
   content: string;
   /** The shape of the picture the agent drew for this message, while it loads ("16:9"). */
   drawn?: string;
+  voiceReply?: boolean;
 }) {
   const ids = [
     ...new Set(
@@ -173,7 +176,23 @@ export function MessageMedia({
           {files.map((media) => (
             <li key={media.id}>
               {media.mimeType.startsWith('audio/') ? (
-                <AudioPlayer src={media.url} label={media.name ?? 'audio'} />
+                <AudioPlayer
+                  src={media.url}
+                  label={voiceReply ? 'voice reply' : 'voice message'}
+                  actions={
+                    voiceReply ? (
+                      <a
+                        className={iconButton}
+                        href={media.url}
+                        download={nameOf(media)}
+                        aria-label="Download audio"
+                        title="Download audio"
+                      >
+                        <Download size={15} aria-hidden="true" />
+                      </a>
+                    ) : undefined
+                  }
+                />
               ) : (
                 <button
                   type="button"

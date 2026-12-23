@@ -15,6 +15,7 @@ The file tools are in the \`files\` group and commands in the \`shell\` group; l
   \`node_modules\`.
 - \`search_files\` — contents by regular expression, the way ripgrep does, respecting
   \`.gitignore\`. Ask for paths only or counts first when a search may be broad.
+  If the result is truncated, narrow the folder, glob or pattern before drawing conclusions.
 - \`list_directory\` — what is in one folder.
 - \`read_file\` — numbered lines, the first 2000 unless you give a range. Read the part you
   need, not the whole file.
@@ -51,7 +52,7 @@ it changed since you read it. That is protecting someone else's change: read it 
   connected GitHub (\`github\` skill); everything local stays with \`git\`.
 - Issues, pull requests, reviews and runs go through GitHub's MCP server: the one the GitHub
   integration attaches when the owner connected an account (\`github\` skill), or one the
-  owner configured under Plugins → Connectors. Search and load its tools first, and load
+  owner configured under Plugins. Search and load its tools first, and load
   \`github-mcp\` before create/update issue or PR calls (milestones, labels, common 422s).
   There is no \`gh\` in the image.
 

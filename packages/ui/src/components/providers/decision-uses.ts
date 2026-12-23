@@ -21,8 +21,8 @@ export const decisionUses: Array<{ use: DecisionUse; title: string; what: string
   },
   {
     use: 'learning',
-    title: 'Learning',
-    what: 'Skips the look-back when work holds nothing to keep.',
+    title: 'Learning triage',
+    what: 'Helps skip routine acknowledgements. Learning continues without Jev.',
   },
   { use: 'groups', title: 'Groups', what: 'Whether a group message is speaking to an agent.' },
   {

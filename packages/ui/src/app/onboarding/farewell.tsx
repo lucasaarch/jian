@@ -44,11 +44,7 @@ export function Farewell({ agent, done }: { agent: DepartedAgent; done: () => vo
                     },
                   })}
             >
-              <AgentHero
-                name={agent.name}
-                avatar={agent.avatar ?? null}
-                {...(agent.summary ? { summary: agent.summary } : {})}
-              />
+              <AgentHero name={agent.name} avatar={agent.avatar ?? null} />
             </motion.div>
             <p className="text-center text-sm text-muted">
               Thanks for everything. Its chats and memories went with it.

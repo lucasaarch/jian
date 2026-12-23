@@ -2,8 +2,10 @@
 
 import { Popover } from '@base-ui/react/popover';
 import { CalendarDays, Clock } from 'lucide-react';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useId, useState } from 'react';
+import { Action } from './action';
 import { Calendar, type Day } from './calendar';
+import { filterBox } from './search-field';
 import { control, Labelled } from './text-field';
 import { TimeColumns } from './time-columns';
 
@@ -136,5 +138,49 @@ export function TimeField({
         <TimeColumns value={value} onChange={onChange} />
       </div>
     </Picker>
+  );
+}
+
+export function FilterDate({
+  label,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (day: Day) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const pick = (day: Day) => {
+    setOpen(false);
+    onChange(day);
+  };
+  const date = new Date(`${value}T00:00:00Z`);
+  const selected = Number.isFinite(date.getTime());
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger className={`${filterBox} justify-between`}>
+        <span className="truncate">
+          {selected
+            ? `${label} ${date.toLocaleDateString('en', { dateStyle: 'medium', timeZone: 'UTC' })}`
+            : placeholder}
+        </span>
+        <CalendarDays className="shrink-0 text-muted" size={14} aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-[60]">
+          <Popover.Popup aria-label={label} className={`${panel} flex-col gap-2`}>
+            <Calendar today={localDay()} value={selected ? value : undefined} onChange={pick} />
+            {value && (
+              <Action tone="quiet" size="small" onClick={() => pick('')}>
+                Clear date
+              </Action>
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

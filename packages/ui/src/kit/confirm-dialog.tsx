@@ -1,6 +1,8 @@
 'use client';
 
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { Copy } from 'lucide-react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { useCopy } from '../lib/copy';
 import { Action } from './action';
 import { Overlay, OverlayActions } from './overlay';
 
@@ -13,6 +15,7 @@ import { Overlay, OverlayActions } from './overlay';
 export function ConfirmDialog({
   open,
   onOpenChange,
+  onOpenChangeComplete,
   title,
   children,
   phrase,
@@ -22,6 +25,7 @@ export function ConfirmDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenChangeComplete?: (open: boolean) => void;
   title: string;
   /** What will happen, and what will not. */
   children: ReactNode;
@@ -33,8 +37,11 @@ export function ConfirmDialog({
   busy?: boolean;
 }) {
   const [typed, setTyped] = useState('');
+  const { copied, failed, copy } = useCopy();
   const field = useId();
-  const matches = phrase === undefined || typed.trim() === phrase.trim();
+  const cancel = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const matches = phrase === undefined || (phrase.trim() !== '' && typed.trim() === phrase.trim());
 
   // Each opening starts empty.
   useEffect(() => {
@@ -42,7 +49,15 @@ export function ConfirmDialog({
   }, [open]);
 
   return (
-    <Overlay open={open} onOpenChange={onOpenChange} title={title} size="form">
+    <Overlay
+      open={open}
+      onOpenChange={onOpenChange}
+      {...(onOpenChangeComplete ? { onOpenChangeComplete } : {})}
+      title={title}
+      size="form"
+      dismissible={!busy}
+      initialFocus={phrase === undefined ? cancel : input}
+    >
       <form
         className="grid w-full gap-5 p-7"
         onSubmit={(event) => {
@@ -50,16 +65,35 @@ export function ConfirmDialog({
           if (matches && !busy) run();
         }}
       >
-        <header className="grid gap-1.5 pr-10">
-          <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-          <div className="text-sm leading-relaxed text-muted">{children}</div>
-        </header>
+        <div className="text-sm leading-relaxed text-muted">{children}</div>
         {phrase !== undefined && (
           <div className="grid gap-1.5">
-            <label htmlFor={field} className="text-[13px] text-muted">
-              Type <strong className="font-semibold text-ink">{phrase}</strong> to confirm
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor={field} className="min-w-0 break-words text-[13px] text-muted">
+                Type <strong className="font-semibold text-ink">{phrase}</strong> to confirm
+              </label>
+              <Action
+                size="small"
+                tone="outline"
+                aria-label="Copy confirmation text"
+                disabled={busy}
+                onClick={async () => {
+                  if (await copy(phrase, phrase)) input.current?.focus();
+                }}
+              >
+                <Copy size={13} aria-hidden="true" />
+                {copied === phrase ? 'Copied' : 'Copy'}
+              </Action>
+            </div>
+            <span role="status" className="sr-only">
+              {copied === phrase
+                ? 'Confirmation text copied.'
+                : failed === phrase
+                  ? 'Could not copy the confirmation text.'
+                  : ''}
+            </span>
             <input
+              ref={input}
               id={field}
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
@@ -70,7 +104,7 @@ export function ConfirmDialog({
           </div>
         )}
         <OverlayActions>
-          <Action tone="quiet" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Action ref={cancel} tone="quiet" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Action>
           <Action

@@ -40,7 +40,7 @@ export class ModelFallback {
       const models = await this.conversational(provider);
       available.push({ provider, models });
       const astra = models.find((model) =>
-        /gpt-?6[-_. ]?astra/i.test(`${model.id} ${model.displayName ?? ''}`),
+        /gpt-?6(?:[._-][0-9]+)?[-_. ]?astra/i.test(`${model.id} ${model.displayName ?? ''}`),
       );
       if (astra) return { providerId: provider.id, modelId: astra.id };
     }

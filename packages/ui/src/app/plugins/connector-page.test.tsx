@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { GatewayApi } from '../../lib/api';
 import { keys } from '../../lib/query/keys';
+import { enterConfirmation } from '../../test/confirmation';
 import { ConnectorPage } from './connector-page';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -286,12 +287,15 @@ it('connects an MCP app as an OAuth server, beside the servers already there', a
 it('offers ElevenLabs only where the gateway has an HTTPS address it can sign in from', async () => {
   read.health.mockResolvedValue({ status: 'ok', service: 'jian', mode: 'local' });
   await show('elevenlabs');
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('the desktop app’s own gateway does not have'),
+  );
   expect(button('Connect ElevenLabs', host)).toBeUndefined();
-  expect(host.textContent).toContain('the desktop app’s own gateway does not have');
 
   await act(async () => root?.unmount());
   read.health.mockResolvedValue({ status: 'ok', service: 'jian', mode: 'server' });
   await show('elevenlabs');
+  await vi.waitFor(() => expect(button('Connect ElevenLabs', host)).toBeDefined());
   expect(host.textContent).toContain('JIAN_PUBLIC_URL');
   await press('Connect ElevenLabs', host);
   expect(api.replaceMcpServers).toHaveBeenCalledWith([
@@ -354,6 +358,7 @@ it('removes an account only once the owner confirms it', async () => {
   await choose('linear_kai', 'Remove');
   expect(api.replaceMcpServers).not.toHaveBeenCalled();
 
+  await enterConfirmation();
   await press('Remove account');
   expect(api.replaceMcpServers).toHaveBeenCalledWith([account('linear_octo')]);
 });
@@ -393,53 +398,9 @@ it('renames an account to what the owner types, as a name agents can call', asyn
   expect(api.replaceMcpServers).not.toHaveBeenCalled();
 });
 
-it('connects an AWS account as its own command server, keys kept as secret values', async () => {
-  const first = {
-    name: 'aws_prod',
-    transport: 'stdio',
-    command: 'uvx',
-    args: ['mcp-proxy-for-aws-cli@latest', 'https://aws-mcp.us-east-1.api.aws/mcp'],
-    env: [],
-  };
-  read.mcpServers.mockResolvedValue([first]);
-
+it('does not open the retired AWS connector', async () => {
   await show('aws');
-  expect(button('Actions for aws_prod', host)).toBeDefined();
-  // With an account in, the form waits behind the header's button.
-  expect(host.querySelector('form')).toBeNull();
-
-  await press('Add account', host);
-  await fill('Account name', 'Staging EU');
-  await fill('Access key ID', 'AKIAEXAMPLE');
-  await fill('Secret access key', 'shh');
-  await fill('Region', 'eu-west-1');
-  await press('Connect account', host);
-
-  expect(api.replaceMcpServers).toHaveBeenCalledWith([
-    first,
-    expect.objectContaining({
-      name: 'aws_staging_eu',
-      transport: 'stdio',
-      command: 'uvx',
-      // AWS runs its MCP server in eu-west-1, so the signature is scoped there.
-      args: ['mcp-proxy-for-aws-cli@latest', 'https://aws-mcp.eu-west-1.api.aws/mcp'],
-      auth: 'none',
-      env: [
-        { name: 'AWS_ACCESS_KEY_ID', value: 'AKIAEXAMPLE' },
-        { name: 'AWS_SECRET_ACCESS_KEY', value: 'shh' },
-        { name: 'AWS_REGION', value: 'eu-west-1' },
-      ],
-    }),
-  ]);
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
-});
-
-it('asks for an AWS account’s keys in the page when none is connected', async () => {
-  await show('aws');
-
-  expect(host.querySelector('form[aria-label="New AWS account"]')).not.toBeNull();
-  expect(button('Add account', host)).toBeUndefined();
-  expect(button('Cancel', host)).toBeUndefined();
+  expect(host.textContent).toContain('No connector named aws.');
 });
 
 it('saves the X app in the page, says so, and then offers to connect an account', async () => {

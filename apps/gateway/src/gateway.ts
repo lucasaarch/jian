@@ -75,7 +75,7 @@ export type GatewayOptions = {
    * The messaging apps agents can be reached on. The desktop app's own gateway has none: it
    * lives on a computer that is not always on, so it serves the panel's chats alone.
    */
-  channels: 'all' | 'none';
+  channels: 'all' | 'messaging' | 'none';
   /** `local` for the gateway a desktop app runs on the owner's computer. */
   mode: 'server' | 'local';
   allowPrivateOrigins: string[];
@@ -182,7 +182,8 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
   services.work.useTiers(new TierModels(services.providers, providerModels, catalog));
 
   // Skill import reaches GitHub through the same guarded client, and only for the owner.
-  const skills = new Skills(services.skillLibrary, outbound.fetch);
+  const skills = (profileId: string) =>
+    new Skills(services.skillLibrary(profileId), outbound.fetch);
 
   // An MCP server that wants OAuth sends the owner's browser back here, so a gateway with no
   // public address configured cannot offer that sign-in at all.
@@ -191,20 +192,18 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
     : undefined;
 
   const coordination = new Coordination(services);
-  const whatsapp = options.channels === 'all' ? await linkedWhatsApp(store, box) : undefined;
+  const whatsapp = options.channels !== 'none' ? await linkedWhatsApp(store, box) : undefined;
   // Every type the panel offers must be here: a type left out is refused as not configured.
-  const adapters: Channel[] =
-    options.channels === 'all' && whatsapp
-      ? [
-          new ApiChannel(),
-          new TelegramChannel(),
-          new EmailChannel(),
-          await whatsAppChannel(whatsapp),
-        ]
-      : [];
+  const adapters: Channel[] = whatsapp
+    ? [
+        new TelegramChannel(),
+        await whatsAppChannel(whatsapp),
+        ...(options.channels === 'all' ? [new ApiChannel(), new EmailChannel()] : []),
+      ]
+    : [];
   const channels = new Channels(services, outbound.fetch, new ChannelRegistry(adapters));
 
-  channels.usePublicUrl(options.publicUrl);
+  channels.usePublicUrl(options.publicUrl, options.mode === 'local');
   // An API channel's caller names a model by its id, among what the providers list.
   channels.useModels(new ApiModels(services.providers, providerModels));
 
@@ -228,16 +227,20 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
   // socket a worker still holds open has to be told, not just left to find out from a missing row.
   services.profiles.useBeforeDelete((profileId, tx) => channels.revokeAll(profileId, tx));
 
-  const runtime = new AgentRuntime(services, undefined, {
-    gatewayVault,
-    github,
-    x: new XTools(x, new XClient(xTokens, outbound.fetch), services.media, store),
-    ...(mcpLogins ? { mcpOAuth: mcpLogins.provider } : {}),
-    codexLogin,
-    outbound,
-    pulls: services.pulls,
-    storeArtifact: (run, toolName, output) => coordination.storeArtifact(run, toolName, output),
-  });
+  const runtime = new AgentRuntime(
+    { ...services, mcp: { list: () => services.mcp.active() } },
+    undefined,
+    {
+      gatewayVault,
+      github,
+      x: new XTools(x, new XClient(xTokens, outbound.fetch), services.media, store),
+      ...(mcpLogins ? { mcpOAuth: mcpLogins.provider } : {}),
+      codexLogin,
+      outbound,
+      pulls: services.pulls,
+      storeArtifact: (run, toolName, output) => coordination.storeArtifact(run, toolName, output),
+    },
+  );
   services.runs.useCancellation((id) => runtime.cancel(id));
 
   const queue =
@@ -303,6 +306,11 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
         whatsapp?.start((id, input, generation) => channels.receiveLinked(id, input, generation));
         channels.start();
         loops.push(
+          everyAfter(
+            () => services.learning.tick(),
+            15000,
+            () => console.error('jian: learning queue will retry'),
+          ),
           everyAfter(
             () => services.schedules.fireDue(),
             SCHEDULE_TICK_MS,

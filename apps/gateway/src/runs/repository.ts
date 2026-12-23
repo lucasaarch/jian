@@ -1,5 +1,4 @@
 import type { ActivityDay, Checkpoint, Profile, Run, RunProgress } from '@jian/contracts';
-import { profileRecordSchema } from '@jian/contracts';
 import {
   and,
   asc,
@@ -17,6 +16,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { type Kept, keptSchema } from '../context/survivors.js';
+import { storedProfileRecordSchema } from '../profiles/repository.js';
 import type { Queryable } from '../storage/database.js';
 import { checkpoints, profileRevisions, runs } from '../storage/schema.js';
 import type { RunAction } from './action.js';
@@ -92,7 +92,7 @@ function toRun(row: RunRow, document: Profile): Run {
     requestKey: row.requestKey,
     input: row.input,
     status: row.status,
-    profile: profileRecordSchema.parse(document),
+    profile: storedProfileRecordSchema.parse(document),
     ...(row.output === null ? {} : { output: row.output }),
     ...(row.error === null ? {} : { error: row.error }),
     ...(row.usage ? { usage: row.usage } : {}),
@@ -506,7 +506,7 @@ export async function listQueuedRuns(db: Queryable, limit: number): Promise<RunA
     .select({ id: runs.id, profileId: runs.profileId })
     .from(runs)
     .where(eq(runs.status, 'queued'))
-    .orderBy(asc(runs.createdAt))
+    .orderBy(sql`${runs.requestKey} like 'learn:%'`, asc(runs.createdAt))
     .limit(limit);
 }
 

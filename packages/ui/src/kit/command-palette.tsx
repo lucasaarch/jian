@@ -1,6 +1,5 @@
 'use client';
 
-import { Dialog } from '@base-ui/react/dialog';
 import { Search } from 'lucide-react';
 import {
   Fragment,
@@ -12,6 +11,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Action } from './action';
+import { Overlay, OverlayActions } from './overlay';
 import { bareInput } from './text-field';
 
 export type Command = {
@@ -107,87 +108,85 @@ export function CommandPalette({
   }, [open, active, shown, list]);
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
-        {/* Glass as the kit's menus are, the page showing through it, blurred. */}
-        <Dialog.Popup className="glass fixed top-[14vh] left-1/2 z-50 w-[min(34rem,calc(100vw-3rem))] -translate-x-1/2 overflow-hidden rounded-2xl text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
-          <Dialog.Title className="sr-only">{labels.title}</Dialog.Title>
-          <div className="flex h-12 items-center gap-2.5 border-b border-glass-edge px-4">
-            <Search size={15} className="shrink-0 text-muted" aria-hidden="true" />
-            <input
-              role="combobox"
-              aria-expanded="true"
-              aria-controls={list}
-              aria-activedescendant={shown[active] ? `${list}-${shown[active].id}` : undefined}
-              aria-label={labels.search}
-              placeholder={labels.placeholder}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setActive(0);
-              }}
-              onKeyDown={keys}
-              className={`${bareInput} text-[14px]`}
-            />
-          </div>
-          <div
-            ref={viewport}
-            id={list}
-            role="listbox"
-            aria-label={labels.title}
-            // One column as wide as the palette: an implicit column grew to the longest title,
-            // and the list scrolled sideways instead of cutting it short.
-            className="scroll-inset grid max-h-80 grid-cols-1 gap-px overflow-x-hidden overflow-y-auto p-1.5"
-          >
-            {shown.map((command, index) => (
-              <Fragment key={command.id}>
-                {/* Found by typing, the best match matters and not where it is kept. */}
-                {!query && command.group && command.group !== shown[index - 1]?.group && (
-                  <div
-                    role="presentation"
-                    className="px-2.5 pt-2.5 pb-1 text-xs font-medium text-muted first:pt-1"
-                  >
-                    {command.group}
-                  </div>
-                )}
-                <div
-                  id={`${list}-${command.id}`}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={index === active}
-                  onMouseMove={() => setActive(index)}
-                  onClick={() => run(command)}
-                  onKeyDown={(event) => event.key === 'Enter' && run(command)}
-                  className="flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] aria-selected:bg-glass-press"
-                >
-                  <span
-                    className={`grid size-4 shrink-0 place-items-center ${command.danger ? 'text-bad' : 'text-muted'}`}
-                  >
-                    {command.icon}
-                  </span>
-                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                    <span className={`truncate ${command.danger ? 'text-bad' : ''}`}>
-                      {command.title}
-                    </span>
-                    {command.detail && (
-                      <span className="min-w-0 truncate text-xs text-muted">{command.detail}</span>
-                    )}
-                  </span>
-                  {command.shortcut && (
-                    <kbd className="shrink-0 rounded-md bg-ink/8 px-1.5 py-0.5 font-sans text-[11px] text-muted">
-                      {command.shortcut}
-                    </kbd>
-                  )}
-                </div>
-              </Fragment>
-            ))}
-            {shown.length === 0 && (
-              <p className="px-3 py-6 text-center text-[13px] text-muted">{labels.empty}</p>
+    <Overlay open={open} onOpenChange={onOpenChange} title={labels.title} size="palette">
+      <div className="flex h-12 items-center gap-2.5 border-b border-glass-edge px-4">
+        <Search size={15} className="shrink-0 text-muted" aria-hidden="true" />
+        <input
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={list}
+          aria-activedescendant={shown[active] ? `${list}-${shown[active].id}` : undefined}
+          aria-label={labels.search}
+          placeholder={labels.placeholder}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={keys}
+          className={`${bareInput} text-[14px]`}
+        />
+      </div>
+      <div
+        ref={viewport}
+        id={list}
+        role="listbox"
+        aria-label={labels.title}
+        // One column as wide as the palette: an implicit column grew to the longest title,
+        // and the list scrolled sideways instead of cutting it short.
+        className="scroll-inset grid max-h-80 grid-cols-1 gap-px overflow-x-hidden overflow-y-auto p-1.5"
+      >
+        {shown.map((command, index) => (
+          <Fragment key={command.id}>
+            {/* Found by typing, the best match matters and not where it is kept. */}
+            {!query && command.group && command.group !== shown[index - 1]?.group && (
+              <div
+                role="presentation"
+                className="px-2.5 pt-2.5 pb-1 text-xs font-medium text-muted first:pt-1"
+              >
+                {command.group}
+              </div>
             )}
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+            <div
+              id={`${list}-${command.id}`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={index === active}
+              onMouseMove={() => setActive(index)}
+              onClick={() => run(command)}
+              onKeyDown={(event) => event.key === 'Enter' && run(command)}
+              className="flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] aria-selected:bg-glass-press"
+            >
+              <span
+                className={`grid size-4 shrink-0 place-items-center ${command.danger ? 'text-bad' : 'text-muted'}`}
+              >
+                {command.icon}
+              </span>
+              <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                <span className={`truncate ${command.danger ? 'text-bad' : ''}`}>
+                  {command.title}
+                </span>
+                {command.detail && (
+                  <span className="min-w-0 truncate text-xs text-muted">{command.detail}</span>
+                )}
+              </span>
+              {command.shortcut && (
+                <kbd className="shrink-0 rounded-md bg-ink/8 px-1.5 py-0.5 font-sans text-[11px] text-muted">
+                  {command.shortcut}
+                </kbd>
+              )}
+            </div>
+          </Fragment>
+        ))}
+        {shown.length === 0 && (
+          <p className="px-3 py-6 text-center text-[13px] text-muted">{labels.empty}</p>
+        )}
+      </div>
+      <OverlayActions>
+        <Action tone="quiet" onClick={() => onOpenChange(false)}>
+          Cancel
+        </Action>
+      </OverlayActions>
+    </Overlay>
   );
 }

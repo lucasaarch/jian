@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type { Message } from '@jian/contracts';
 import { type ModelMessage, tool } from 'ai';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { fitPrompt, promptTokens, tokenCounter, truncatePrompt } from '../src/context/budget.js';
@@ -13,6 +15,7 @@ import {
 } from '../src/context/compaction.js';
 import { toolHistoryByRun } from '../src/context/tool-history.js';
 import { insertMessage } from '../src/sessions/repository.js';
+import { profileRevisions, profiles, runs } from '../src/storage/schema.js';
 import { mockModel } from './helpers/model.js';
 import { testServices } from './helpers/services.js';
 
@@ -26,11 +29,10 @@ async function fixture() {
       role: 'Researcher',
       tone: 'Concise',
       goals: ['Find deployment facts'],
-      boundaries: ['No external writes'],
     },
     model: { provider: 'openai', modelId: 'gpt-4o', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
-  await services.skillLibrary.create({
+  await services.skillLibrary(profile.id).create({
     name: 'lookup',
     description: 'Search the catalog',
     instructions: 'Private skill body',
@@ -47,6 +49,105 @@ async function fixture() {
 }
 
 describe('context', () => {
+  it('loads legacy identities without exposing retired boundaries to new or frozen runs', async () => {
+    const { services, profile, run } = await fixture();
+    const legacy = { ...profile.identity, boundaries: ['An old identity rule'] };
+
+    await services.store.db
+      .update(profiles)
+      .set({ identity: legacy })
+      .where(eq(profiles.id, profile.id));
+    await services.store.db
+      .update(profileRevisions)
+      .set({ document: { ...profile, identity: legacy } })
+      .where(eq(profileRevisions.profileId, profile.id));
+
+    expect((await services.profiles.profile(profile.id)).identity).toEqual(profile.identity);
+    expect((await services.profiles.revisions(profile.id))[0]?.profile.identity).toEqual(
+      profile.identity,
+    );
+    expect((await services.runs.run(profile.id, run.id)).profile.identity).toEqual(
+      profile.identity,
+    );
+  });
+
+  it('removes retired profile fields from storage while preserving frozen runs', async () => {
+    const { services, profile, run } = await fixture();
+    const db = services.store.db;
+    const summary = 'An old profile summary';
+    const identity = { ...profile.identity, boundaries: ['An old identity rule'] };
+    const document = { ...profile, summary, identity };
+    const migration = await readFile(
+      new URL('../migrations/0121_agent-profile-fields.sql', import.meta.url),
+      'utf8',
+    );
+
+    await services.store.transaction(profile.id, async (tx) => {
+      await tx.execute(sql`ALTER TABLE "profiles" ADD COLUMN "summary" text NOT NULL DEFAULT ''`);
+      await tx.execute(sql`UPDATE "profiles" SET "summary" = ${summary},
+        "identity" = ${JSON.stringify(identity)}::jsonb WHERE "id" = ${profile.id}`);
+      await tx
+        .update(profileRevisions)
+        .set({ document })
+        .where(eq(profileRevisions.profileId, profile.id));
+
+      for (const statement of migration.split('--> statement-breakpoint')) {
+        await tx.execute(sql.raw(statement));
+      }
+    });
+
+    const [stored] = await db.select().from(profiles).where(eq(profiles.id, profile.id));
+    expect(stored?.identity).toEqual(profile.identity);
+    const [revision] = await db
+      .select({ document: profileRevisions.document })
+      .from(profileRevisions)
+      .where(eq(profileRevisions.profileId, profile.id));
+    expect(revision?.document).toEqual(profile);
+    expect((await services.runs.run(profile.id, run.id)).profile).toEqual(profile);
+    await expect(db.execute(sql`SELECT "summary" FROM "profiles"`)).rejects.toThrow();
+  });
+
+  it('removes the legacy compaction override from profiles, revisions and runs', async () => {
+    const { services, profile, run } = await fixture();
+    const db = services.store.db;
+    const legacy = { ...profile.contextPolicy, compactAt: 400_000 };
+    const migration = await readFile(
+      new URL('../migrations/0122_model-compaction-threshold.sql', import.meta.url),
+      'utf8',
+    );
+
+    await services.store.transaction(profile.id, async (tx) => {
+      await tx.update(profiles).set({ contextPolicy: legacy }).where(eq(profiles.id, profile.id));
+      await tx
+        .update(profileRevisions)
+        .set({ document: { ...profile, contextPolicy: legacy } })
+        .where(eq(profileRevisions.profileId, profile.id));
+      await tx.update(runs).set({ contextPolicy: legacy }).where(eq(runs.id, run.id));
+      for (const statement of migration.split('--> statement-breakpoint')) {
+        await tx.execute(sql.raw(statement));
+      }
+    });
+
+    const [stored] = await db
+      .select({ policy: profiles.contextPolicy })
+      .from(profiles)
+      .where(eq(profiles.id, profile.id));
+    const [revision] = await db
+      .select({ document: profileRevisions.document })
+      .from(profileRevisions)
+      .where(eq(profileRevisions.profileId, profile.id));
+    const [storedRun] = await db
+      .select({ policy: runs.contextPolicy })
+      .from(runs)
+      .where(eq(runs.id, run.id));
+    expect(stored?.policy).toEqual(profile.contextPolicy);
+    expect(revision?.document).toEqual(profile);
+    expect(storedRun?.policy).toEqual(profile.contextPolicy);
+    expect((await services.runs.run(profile.id, run.id)).contextPolicy).toEqual(
+      profile.contextPolicy,
+    );
+  });
+
   it('replays tool inputs and results from the previous run without executing them', async () => {
     const { services, profile, session, run: first } = await fixture();
     const owner = randomUUID();
@@ -239,7 +340,7 @@ describe('context', () => {
 
     const context = buildContext(run, {
       servers: [],
-      library: await services.skillLibrary.read(),
+      library: await services.skillLibrary(profile.id).read(),
       memories: await services.memories.memories(profile.id),
       activities: [],
       history: await services.sessions.messages(profile.id, run.sessionId),
@@ -248,7 +349,7 @@ describe('context', () => {
     const turn = context.messages.at(-2)?.content;
 
     expect(context.system).toContain('Researcher');
-    expect(context.system).toContain('No external writes');
+    expect(context.system).toContain('Find deployment facts');
     expect(context.system).toContain('Search the catalog');
     expect(context.system).not.toContain('Private skill body');
     // What the turn recalls changes from turn to turn: it is said with the turn, not the
@@ -746,10 +847,6 @@ describe('compaction', () => {
   it('compacts only once the prompt is nearly full', () => {
     expect(needsCompaction(8300, 10000)).toBe(true);
     expect(needsCompaction(8200, 10000)).toBe(false);
-    // A point the owner set comes first, and never after the default.
-    expect(needsCompaction(59_999, 100000, 60_000)).toBe(false);
-    expect(needsCompaction(60_001, 100000, 60_000)).toBe(true);
-    expect(needsCompaction(82_610, 100000, 500_000)).toBe(true);
   });
 });
 

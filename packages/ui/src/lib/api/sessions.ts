@@ -43,6 +43,52 @@ export const sessionCalls = (client: Client, origin = '') => ({
         params: { path: { profileId, mediaId } },
       }),
     ),
+  learningSettings: (profileId: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/learning/settings', { params: profile(profileId) }),
+    ),
+  setLearningSettings: (profileId: string, body: RequestBody<'setLearningSettings'>) =>
+    result(
+      client.PUT('/v1/profiles/{profileId}/learning/settings', {
+        params: profile(profileId),
+        body,
+      }),
+    ),
+  learningReviews: (profileId: string, before?: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/learning/reviews', {
+        params: { path: { profileId }, query: { before } },
+      }),
+    ),
+  reviewHistory: (profileId: string, sessionId: string) =>
+    result(
+      client.POST('/v1/profiles/{profileId}/learning/history', {
+        params: profile(profileId),
+        body: { sessionId },
+      }),
+    ),
+  archiveSkill: (profileId: string, name: string, body: RequestBody<'archiveSkill'>) =>
+    result(
+      client.PUT('/v1/profiles/{profileId}/skills/{name}/archive', {
+        params: { path: { profileId, name } },
+        body,
+      }),
+    ),
+  skillVersions: (profileId: string, name: string) =>
+    result(
+      client.GET('/v1/profiles/{profileId}/skills/{name}/versions', {
+        params: { path: { profileId, name } },
+      }),
+    ),
+  restoreSkill: (profileId: string, name: string, version: number, expectedVersion: number) =>
+    result(
+      client.POST('/v1/profiles/{profileId}/skills/{name}/restore', {
+        params: { path: { profileId, name } },
+        body: { version, expectedVersion },
+      }),
+    ),
+  learningThread: (profileId: string) =>
+    result(client.GET('/v1/profiles/{profileId}/learning-session', { params: profile(profileId) })),
   sessions: (profileId: string) =>
     result(client.GET('/v1/profiles/{profileId}/sessions', { params: profile(profileId) })),
   projects: (profileId: string) =>
@@ -591,12 +637,6 @@ export const sessionCalls = (client: Client, origin = '') => ({
       client.POST('/v1/profiles/{profileId}/runs/{runId}/answer', {
         params: { path: { profileId, runId } },
         body: { text, requestKey: crypto.randomUUID() },
-      }),
-    ),
-  activityCalendar: (profileId: string, zone: string) =>
-    result(
-      client.GET('/v1/profiles/{profileId}/activity', {
-        params: { ...profile(profileId), query: { zone } },
       }),
     ),
   activities: (profileId: string) =>

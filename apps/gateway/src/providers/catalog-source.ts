@@ -194,12 +194,11 @@ function toEntry(model: z.infer<typeof entry>): CatalogEntry {
   };
 }
 
-type Loaded = {
-  byProvider: Map<string, Map<string, CatalogEntry>>;
-  /** OpenRouter's listing by full id, which speaks for its models before the catalog does. */
-  routed: Map<string, CatalogEntry>;
-  fetchedAt: number;
-};
+type Listing = Map<string, CatalogEntry>;
+type Source<T> = { value?: T; nextAttempt: number; retryMs: number };
+
+const FIRST_RETRY_MS = 60_000;
+const MAX_RETRY_MS = 15 * 60_000;
 
 /**
  * Reads the catalog once every few hours and keeps the last good copy forever. A catalog that
@@ -207,40 +206,56 @@ type Loaded = {
  * to whatever the provider itself reported.
  */
 export class ModelCatalog {
-  private loaded: Loaded | undefined;
-  private inflight: Promise<Loaded | undefined> | undefined;
+  private readonly providers: Source<Map<string, Listing>> = {
+    nextAttempt: 0,
+    retryMs: FIRST_RETRY_MS,
+  };
+  private readonly router: Source<Listing> = { nextAttempt: 0, retryMs: FIRST_RETRY_MS };
+  private inflight: Promise<void> | undefined;
 
   constructor(
     private readonly fetcher: typeof globalThis.fetch = fetch,
     private readonly clock: Clock = Date.now,
     private readonly url = CATALOG_URL,
     private readonly report: (reason: string) => void = (reason) =>
-      console.error(`jian: could not read the model catalog (${reason})`),
-    /** Undefined skips OpenRouter's listing. */
+      console.warn(`jian: could not refresh ${reason}`),
+    /** An empty URL skips OpenRouter's listing. */
     private readonly routerUrl: string | undefined = OPENROUTER_MODELS_URL,
   ) {}
 
   /** Never throws: a missing catalog is a gap to fall through, not a failure to report. */
   async prime(): Promise<void> {
-    if (this.loaded && this.loaded.fetchedAt + TTL_MS > this.clock()) {
-      return;
-    }
+    this.inflight ??= Promise.all([
+      this.refresh(this.providers, 'model catalog', () => this.load()),
+      this.refresh(this.router, 'OpenRouter listing', () => this.loadRouted()),
+    ])
+      .then(() => undefined)
+      .finally(() => {
+        this.inflight = undefined;
+      });
+    await this.inflight;
+  }
 
-    this.inflight ??= this.load().finally(() => {
-      this.inflight = undefined;
-    });
-
-    const loaded = await this.inflight;
-
-    if (loaded) {
-      this.loaded = loaded;
+  // A failed source keeps its last good copy and backs off independently.
+  // A healthy listing should neither be discarded nor fetched again on every turn.
+  private async refresh<T>(source: Source<T>, name: string, load: () => Promise<T>) {
+    if (this.clock() < source.nextAttempt) return;
+    try {
+      source.value = await load();
+      source.nextAttempt = this.clock() + TTL_MS;
+      source.retryMs = FIRST_RETRY_MS;
+    } catch (error) {
+      source.nextAttempt = this.clock() + source.retryMs;
+      const reason = error instanceof Error ? error.message : 'unknown error';
+      this.report(`${name}: ${reason}. Retrying on demand in ${source.retryMs / 1000}s`);
+      source.retryMs = Math.min(MAX_RETRY_MS, source.retryMs * 2);
     }
   }
 
   lookup(kind: ProviderKind, modelId: string): CatalogEntry | undefined {
     const catalogued = this.catalogued(kind, modelId);
     const routed =
-      kind === 'openrouter' ? this.loaded?.routed.get(modelId.toLowerCase()) : undefined;
+      kind === 'openrouter' ? this.router.value?.get(modelId.toLowerCase()) : undefined;
 
     if (!routed) return catalogued;
 
@@ -255,7 +270,7 @@ export class ModelCatalog {
   }
 
   private catalogued(kind: ProviderKind, modelId: string): CatalogEntry | undefined {
-    const models = this.loaded?.byProvider.get(kind);
+    const models = this.providers.value?.get(kind);
 
     if (!models) {
       return undefined;
@@ -275,71 +290,51 @@ export class ModelCatalog {
     );
   }
 
-  /** Never throws: without it OpenRouter's models fall back to the catalog. */
-  private async loadRouted(): Promise<Map<string, CatalogEntry>> {
-    const routed = new Map<string, CatalogEntry>();
+  private async read(url: string) {
+    const response = await this.fetcher(url, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return readCappedJson(response, MAX_CATALOG_BYTES);
+  }
+
+  private async loadRouted(): Promise<Listing> {
+    const routed: Listing = new Map();
     if (!this.routerUrl) return routed;
-    try {
-      const response = await this.fetcher(this.routerUrl, {
-        headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!response.ok) {
-        this.report(`the OpenRouter listing answered ${response.status}`);
-        return routed;
-      }
-      const body = z
-        .looseObject({ data: z.array(z.unknown()) })
-        .safeParse(await readCappedJson(response, MAX_CATALOG_BYTES));
-      for (const item of body.success ? body.data.data : []) {
-        const model = routedModel.safeParse(item);
-        const described = model.success ? routedEntry(model.data) : undefined;
-        if (model.success && described) routed.set(model.data.id.toLowerCase(), described);
-      }
-    } catch (error) {
-      this.report(error instanceof Error ? error.message : 'unknown error');
+    const body = z
+      .looseObject({ data: z.array(z.unknown()) })
+      .safeParse(await this.read(this.routerUrl));
+    if (!body.success) throw new Error('Invalid model listing');
+    for (const item of body.data.data) {
+      const model = routedModel.safeParse(item);
+      const described = model.success ? routedEntry(model.data) : undefined;
+      if (model.success && described) routed.set(model.data.id.toLowerCase(), described);
     }
     return routed;
   }
 
-  private async load(): Promise<Loaded | undefined> {
-    const routing = this.loadRouted();
-    try {
-      const response = await this.fetcher(this.url, {
-        headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(15_000),
-      });
+  private async load(): Promise<Map<string, Listing>> {
+    const parsed = catalog.parse(await this.read(this.url));
+    const byProvider = new Map<string, Listing>();
 
-      if (!response.ok) {
-        this.report(`the model catalog answered ${response.status}`);
-        await routing;
+    for (const [provider, body] of Object.entries(parsed)) {
+      const models = new Map<string, CatalogEntry>();
 
-        return undefined;
-      }
+      for (const [id, model] of Object.entries(body.models ?? {})) {
+        const parsedModel = entry.safeParse(model);
 
-      const parsed = catalog.parse(await readCappedJson(response, MAX_CATALOG_BYTES));
-      const byProvider = new Map<string, Map<string, CatalogEntry>>();
-
-      for (const [provider, body] of Object.entries(parsed)) {
-        const models = new Map<string, CatalogEntry>();
-
-        for (const [id, model] of Object.entries(body.models ?? {})) {
-          const parsedModel = entry.safeParse(model);
-
-          if (parsedModel.success) {
-            models.set(id.toLowerCase(), toEntry(parsedModel.data));
-          }
+        if (parsedModel.success) {
+          models.set(id.toLowerCase(), toEntry(parsedModel.data));
         }
-
-        byProvider.set(provider, models);
       }
 
-      return { byProvider, routed: await routing, fetchedAt: this.clock() };
-    } catch (error) {
-      this.report(error instanceof Error ? error.message : 'unknown error');
-      await routing;
-
-      return undefined;
+      byProvider.set(provider, models);
     }
+
+    return byProvider;
   }
 }

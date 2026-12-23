@@ -29,7 +29,6 @@ import { Remote } from './remote/service.js';
 import { RunLifecycle } from './runs/lifecycle.js';
 import { Runs } from './runs/service.js';
 import { Schedules } from './schedules/service.js';
-import { Secrets } from './secrets/service.js';
 import type { GatewayVault } from './security/gateway-vault.js';
 import { createSafeFetch } from './security/outbound.js';
 import type { Vault } from './security/vault.js';
@@ -80,9 +79,8 @@ export type Services = {
   vault: Vault;
   gatewayVault: GatewayVault;
   sshKeys: SshKeys;
-  secrets: Secrets;
   mcp: McpServers;
-  skillLibrary: SkillLibrary;
+  skillLibrary: (profileId: string) => SkillLibrary;
   remote: Remote;
   push: PushNotifications;
   mobilePush: MobilePush;
@@ -197,8 +195,6 @@ export function buildServices({
     decisions.judge,
   );
   const sshKeys = new SshKeys(store, gatewayVault);
-  const secrets = new Secrets(store, gatewayVault, clock);
-  profiles.useBeforeDelete((profileId, tx) => secrets.forgetAgent(profileId, tx));
   const worktrees = new Worktrees(
     store,
     clock,
@@ -278,9 +274,8 @@ export function buildServices({
     vault,
     gatewayVault,
     sshKeys,
-    secrets,
     mcp: new McpServers(store, gatewayVault, clock),
-    skillLibrary: new SkillLibrary(store, clock),
+    skillLibrary: (profileId: string) => new SkillLibrary(store, profileId, clock),
     remote,
     push,
     // A link is only worth making where its reader can reach it: a server, over https. The

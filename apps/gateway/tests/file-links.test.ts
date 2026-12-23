@@ -328,7 +328,7 @@ describe('where links are offered', () => {
 
   it('gives the tools and the skill only to a run whose files are on such a gateway', async () => {
     const profile: Profile = {
-      ...profileSchema.parse({ name: 'Studio', instructions: 'Help.', summary: 'Ads' }),
+      ...profileSchema.parse({ name: 'Studio', instructions: 'Help.' }),
       id: '11111111-1111-4111-8111-111111111111',
       version: 1,
       createdAt: new Date().toISOString(),
@@ -346,7 +346,13 @@ describe('where links are offered', () => {
       updatedAt: new Date().toISOString(),
     };
     // Only which tools are offered is under test: nothing here is called.
-    const stub = new Proxy({}, { get: () => new Proxy({}, { get: () => async () => [] }) });
+    const stub = new Proxy(
+      {},
+      {
+        get: (_, key) =>
+          key === 'skillLibrary' ? () => ({}) : new Proxy({}, { get: () => async () => [] }),
+      },
+    );
     const withLinks = stub as never;
     const without = new Proxy(stub, {
       get: (target, name) =>

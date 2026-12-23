@@ -496,3 +496,104 @@ describe('keeping Artifacts on the page', () => {
     );
   });
 });
+
+it('keeps the gateway library after deleting its author and scopes collaborative edits to the attached chat', async () => {
+  const { services, app, owner, other, plans, theirs } = await setup();
+  const item = await services.artifacts.create(owner.id, plans.id, {
+    title: 'Guide',
+    type: 'markdown',
+    content: '# One',
+  });
+  const url = '/v1/session-artifacts';
+  expect((await app.inject({ url })).statusCode).toBe(401);
+  const folder = (
+    await app.inject({
+      url: '/v1/artifact-folders',
+      headers,
+      method: 'POST',
+      payload: { name: 'Shared' },
+    })
+  ).json();
+  expect(
+    (
+      await app.inject({
+        url: `${url}/${item.id}`,
+        headers,
+        method: 'PATCH',
+        payload: { folderId: folder.id, pinned: true },
+      })
+    ).statusCode,
+  ).toBe(200);
+  const session = await services.sessions.createGatewaySession(other.id, { artifactId: item.id });
+  expect(await services.artifacts.list(other.id, session.id)).toMatchObject([
+    { id: item.id, sessionId: session.id, attached: true, visibility: 'private', publicPath: null },
+  ]);
+  await expect(
+    services.artifacts.revise(owner.id, plans.id, { artifactId: item.id, content: '# Stale' }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  const input = { artifactId: item.id, content: '# Two', baseVersion: 1 };
+  await expect(services.artifacts.revise(other.id, theirs.id, input)).rejects.toMatchObject({
+    statusCode: 404,
+  });
+  await expect(
+    services.artifacts.share(other.id, session.id, { artifactId: item.id, visibility: 'public' }),
+  ).rejects.toMatchObject({ statusCode: 404 });
+  await services.artifacts.revise(other.id, session.id, input);
+  await expect(services.artifacts.revise(other.id, session.id, input)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  await services.profiles.deleteProfile(owner.id);
+  expect((await app.inject({ url, headers })).json().items).toMatchObject([
+    {
+      id: item.id,
+      authorName: 'Owner',
+      authorId: null,
+      folderId: folder.id,
+      pinned: true,
+      sessionDeleted: true,
+    },
+  ]);
+  const detail = `${url}/${item.id}`;
+  expect((await app.inject({ url: `${detail}/versions/2`, headers })).json()).toMatchObject({
+    agentId: other.id,
+    content: '# Two',
+  });
+  expect((await app.inject({ url: detail, headers })).json()).toMatchObject({ id: item.id });
+  expect(
+    (await app.inject({ url: `${detail}/duplicate`, method: 'POST', headers })).statusCode,
+  ).toBe(201);
+});
+
+it('exposes only connector names in the index and keeps inactive servers dormant', async () => {
+  const { app, services, phone } = await setup();
+  const url = '/v1/custom-connectors';
+  await services.mcp.replace({ servers: [{ name: 'old', url: 'https://old.example.test' }] });
+  expect((await app.inject({ url })).statusCode).toBe(401);
+  expect((await app.inject({ url, headers: await phone() })).statusCode).toBe(403);
+  const payload = {
+    name: 'docs',
+    url: 'https://docs.example.test',
+    auth: 'headers',
+    headers: [{ name: 'Authorization', value: 'synthetic-key' }],
+  };
+  const added = await app.inject({ url, headers, method: 'POST', payload });
+  expect(added.statusCode).toBe(201);
+  expect(added.body).not.toContain('synthetic-key');
+  expect((await app.inject({ url, headers })).json()).toEqual([
+    { name: 'old', enabled: false },
+    { name: 'docs', enabled: true },
+  ]);
+  expect((await services.mcp.active()).map((s) => s.name)).toEqual(['docs']);
+  await services.mcp.replace(
+    { servers: [{ name: 'linear', url: 'https://mcp.linear.app/mcp' }] },
+    true,
+  );
+  expect(
+    (await app.inject({ url: `${url}/old`, headers, method: 'PATCH', payload: { enabled: true } }))
+      .statusCode,
+  ).toBe(200);
+  expect((await app.inject({ url: `${url}/docs`, headers, method: 'DELETE' })).statusCode).toBe(
+    204,
+  );
+  expect((await services.mcp.active()).map((s) => s.name)).toEqual(['linear', 'old']);
+});

@@ -61,8 +61,8 @@ const defaultTiming: PeerTiming = { answerWithin: 45_000, pollEvery: 250 };
 
 /**
  * Conversation between the profiles of one installation. The wall between them is made of
- * data, not of distance: the caller sends text and receives text, and every other record —
- * memories, credentials, sessions, history — stays on the side that owns it. The call becomes
+ * data. A caller may request knowledge, but only the responding agent can select a copy.
+ * Credentials, source conversations and related records remain private. The call becomes
  * an ordinary run on the called profile, with its own key, its own context and its own lease.
  */
 export class Peers implements PeerAgents {
@@ -83,13 +83,11 @@ export class Peers implements PeerAgents {
   ) {}
 
   /**
-   * Name and summary: what an agent does, never how it was told to do it. The select list is
-   * the wall itself — instructions, identity, skills, memories and history are not read here,
-   * so nothing to hide ever reaches this side.
+   * The select list keeps private profile data out of agent discovery.
    */
   async agents(profileId: string): Promise<AgentCard[]> {
     return this.services.store.db
-      .select({ id: profiles.id, name: profiles.name, summary: profiles.summary })
+      .select({ id: profiles.id, name: profiles.name })
       .from(profiles)
       .where(ne(profiles.id, profileId))
       .orderBy(profiles.createdAt)
@@ -99,6 +97,7 @@ export class Peers implements PeerAgents {
   async ask(run: Run, input: unknown, signal?: AbortSignal): Promise<AgentAnswer> {
     const data = agentCallSchema.parse(input);
     const origin = this.address(run, data.toProfileId);
+    if (data.requestKnowledge) origin.requestKnowledge = true;
     const callee = await this.services.profiles.profile(data.toProfileId);
 
     const session = await this.services.sessions.peerSession(
@@ -226,6 +225,14 @@ export class Peers implements PeerAgents {
         return { status: 'answered', text: spoken(current) };
       }
 
+      if (current.status === 'waiting' && current.call?.requestKnowledge) {
+        await this.services.runs.relayTo(profileId, runId, fromSessionId);
+        return {
+          status: 'waiting',
+          text: `${name} is waiting for the owner’s decision. No further request is needed.`,
+        };
+      }
+
       if (current.status !== 'queued' && current.status !== 'running') {
         throw new GatewayError(502, `${name} could not answer: ${unfinished(current)}`);
       }
@@ -254,7 +261,7 @@ export class Peers implements PeerAgents {
   async deliverLate(profileId: string, runId: string): Promise<void> {
     const run = await this.services.runs.run(profileId, runId);
 
-    if (!run.relayTo || !run.call) {
+    if (!run.relayTo || !run.call || run.status === 'waiting') {
       return;
     }
 

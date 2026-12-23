@@ -30,6 +30,7 @@ type SessionRouteServices = {
       | 'setGatewayTarget'
       | 'setObjective'
       | 'overview'
+      | 'learningThread'
       | 'react'
       | 'timeline'
       | 'toolStep'
@@ -49,6 +50,10 @@ type SessionRouteServices = {
 };
 
 export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteServices): void {
+  app.get<{ Params: ProfileParams }>('/v1/profiles/:profileId/learning-session', async (request) =>
+    deps.sessions.learningThread(request.params.profileId),
+  );
+
   app.get<{ Params: ProfileParams }>('/v1/profiles/:profileId/sessions', async (request) =>
     deps.sessions.overview(request.params.profileId),
   );
@@ -59,6 +64,12 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteSe
 
   app.post<{ Params: ProfileParams }>(
     '/v1/profiles/:profileId/gateway-sessions',
+    {
+      preHandler: async (request) => {
+        if (request.device && (request.body as { artifactId?: string } | null)?.artifactId)
+          throw new GatewayError(403, 'Only the owner can attach an Artifact.');
+      },
+    },
     async (request, reply) =>
       reply
         .code(201)

@@ -189,6 +189,7 @@ function AccountRow({
         open={asking}
         onOpenChange={setAsking}
         title={`Remove ${server.name}?`}
+        phrase={server.name}
         action="Remove account"
         busy={busy}
         run={() => void remove().then((ok) => ok && setAsking(false))}
@@ -202,7 +203,7 @@ function AccountRow({
 
 /**
  * What a connector gives the agents, a card of its tools as the server names and describes
- * them. With `onToggle`, each has the switch that offers it to every agent or to none; `off`
+ * them. With `onToggle`, each has the switch that controls access for this agent; `off`
  * are the ones switched off.
  */
 export function ToolList({

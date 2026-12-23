@@ -51,7 +51,7 @@ export function RenameDialog({
 
 function RenameForm({
   name,
-  renaming: { what, heading = `Rename ${what}`, maxLength, hint, rename },
+  renaming: { maxLength, hint, rename },
   close,
 }: {
   name: string;
@@ -78,7 +78,6 @@ function RenameForm({
         if (saved) close();
       }}
     >
-      <h2 className="pr-10 text-lg font-semibold tracking-tight">{heading}</h2>
       <TextField
         label="Name"
         value={title}

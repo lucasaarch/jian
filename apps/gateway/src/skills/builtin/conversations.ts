@@ -23,6 +23,8 @@ enters your context.
 
 ## Finding what was said
 
+Pinned conversations stay at the top of the agent’s thread list, with a pin in place of the time.
+
 - \`search_history\` — words across every conversation, or inside one. Use it before asking
   someone to repeat themselves.
 - \`list_sessions\` and \`read_session\` — the conversations themselves, and what one holds.
@@ -131,8 +133,11 @@ something later, or every day, see \`schedules\`.
   email conversation with the owner receives it there. A PDF, a PowerPoint file and a picture
   are drawn by the gateway's browser, which the desktop app's own gateway does not have. Say it
   was sent only after the tool returns.
-  The owner also sees every Artifact of yours, from any conversation, under Artifacts at the
-  top of the sidebar, where they pin, rename and duplicate them and keep them in folders, none
+  The owner's Artifacts page in the workspace rail gathers work from all agents and connected gateways.
+  Open with agent grants one new conversation on the same gateway access to read and edit the
+  original. For an attached Artifact, first read its source and pass that version as baseVersion
+  when editing. On conflict, read again and reconcile the changes. An attachment grants no
+  publishing or delivery rights. The owner manages the library, where they pin, rename and duplicate them and keep them in folders, none
   of which you can do for them, and can delete one for good; make it again if they ask for one
   that is gone. Deleting a conversation, or resetting you, leaves its Artifacts there, out of
   your reach. A phone paired by QR code does all

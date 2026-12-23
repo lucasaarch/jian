@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SessionWorktree } from '../../lib/api';
 import { GatewayAnswer } from '../../lib/api/result';
 import { useCrew } from '../../lib/stores/crew';
+import { enterConfirmation } from '../../test/confirmation';
 import { SessionWorktrees, useChangesFlag } from './session-worktrees';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -177,6 +178,7 @@ it('asks before discarding, then discards', async () => {
   expect(document.body.textContent).toContain('Discard brave-otter?');
   expect(document.body.textContent).toContain('Its 3 uncommitted files are lost');
 
+  await enterConfirmation();
   await act(async () => button('Discard worktree')?.click());
   await tick();
 

@@ -13,12 +13,9 @@ import type { ContactRecord } from '../channels/contacts.js';
 import { CHANNEL_NAMES } from '../channels/contacts.js';
 import { listConversations, listLiveChannelsOfType } from '../channels/repository.js';
 import type { Judge } from '../decisions/service.js';
-import {
-  findMemories,
-  memoriesOfProject,
-  searchMemories,
-  withLinks,
-} from '../memories/repository.js';
+import { expand, recordRecalls, type Trace } from '../memories/graph.js';
+import { memoriesOfProject, searchMemories } from '../memories/repository.js';
+import { memorySignals } from '../memories/signals.js';
 import { lastPromptScale } from '../runs/context-usage.js';
 import type { RunReader } from '../runs/port.js';
 import { checkpointSizes, keptBeside, listContextToolCheckpoints } from '../runs/repository.js';
@@ -30,7 +27,7 @@ import { readSkillLibrary } from '../skills/repository.js';
 import type { Store } from '../storage/database.js';
 import { projects } from '../storage/schema.js';
 import type { FolderSignal, Worktrees } from '../worktrees/service.js';
-import { buildContext, rankMemories, withTurnNote } from './build.js';
+import { buildContext, rankMemories, terms, withTurnNote } from './build.js';
 import { judgeTurn } from './judgments.js';
 import type { ContextSource } from './port.js';
 import { defaultScale } from './scale.js';
@@ -294,10 +291,7 @@ export class Contexts {
     workspaces?: Parameters<ContextSource['context']>[2],
   ): ReturnType<ContextSource['context']> {
     const worker = run.subagent;
-    const words = [...new Set(run.input.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])].slice(
-      0,
-      12,
-    );
+    const words = [...terms(run.input)].slice(0, 12);
 
     const session = await this.sessions.session(run.profileId, run.sessionId);
 
@@ -305,8 +299,12 @@ export class Contexts {
     // talks to on its channels, and the turns since the record of what was compacted away.
     // `buildContext` is what decides how much of each survives.
     const [matched, activities, conversations, transcript, project] = await Promise.all([
-      worker ? [] : searchMemories(this.store.db, run.profileId, words, 100),
-      worker ? [] : this.runs.activities(run.profileId),
+      worker || session.channel === LEARNING_SESSION_CHANNEL
+        ? []
+        : searchMemories(this.store.db, run.profileId, words, 100),
+      worker || session.channel === LEARNING_SESSION_CHANNEL
+        ? []
+        : this.runs.activities(run.profileId),
       worker ? [] : listConversations(this.store.db, run.profileId),
       this.sessions.uncompactedMessages(
         run.profileId,
@@ -335,29 +333,35 @@ export class Contexts {
         ? transcript.filter((message) => message.runId === run.id)
         : transcript;
 
-    // One step out from what matched: the memories linked to it, which the request may not
-    // mention at all.
-    const memories = worker ? [] : await withLinks(this.store.db, run.profileId, matched);
-    // Outside a project nothing is pinned, and recall is exactly what the words matched.
-    const pinned =
-      !worker && session.projectId
-        ? await withLinks(
-            this.store.db,
-            run.profileId,
-            await memoriesOfProject(this.store.db, run.profileId, session.projectId),
-          )
-        : [];
-    const matchedKeys = new Set(memories.map((memory) => memory.key));
-    const linked = await findMemories(
+    const memories = matched;
+    const quality = await memorySignals(
       this.store.db,
       run.profileId,
-      [...new Set(memories.flatMap((memory) => memory.links ?? []))].filter(
-        (key) => !matchedKeys.has(key),
-      ),
+      matched,
+      Date.parse(run.createdAt),
     );
+    const pinned =
+      !worker && session.projectId
+        ? await memoriesOfProject(this.store.db, run.profileId, session.projectId)
+        : [];
+    const seeds = [
+      ...new Map(
+        [...pinned, ...rankMemories(run.input, memories, quality).map((item) => item.memory)].map(
+          (item) => [item.key, item],
+        ),
+      ).values(),
+    ].slice(0, 12);
+    const associations = (await expand(this.store.db, run.profileId, seeds)).slice(
+      0,
+      150 - memories.length,
+    );
+    const traces: Trace[] = [];
 
     // Read each turn: what the owner or an agent adds to the library is offered from the next.
-    const library = await readSkillLibrary(this.store.db);
+    const library = await readSkillLibrary(this.store.db, run.profileId, {
+      query: run.input.slice(0, 1000),
+      session: run.sessionId,
+    });
     const before = history.findLast(
       (message) => message.role === 'assistant' && message.runId !== run.id,
     )?.content;
@@ -367,7 +371,7 @@ export class Contexts {
         ? await judgeTurn(this.judge, {
             request: run.input,
             ...(before ? { before } : {}),
-            memories: rankMemories(run.input, memories).map(({ memory }) => memory),
+            memories: rankMemories(run.input, memories, quality).map(({ memory }) => memory),
             skills: availableSkills(library, servers, {
               worktrees: Boolean(workspaces?.worktrees),
             }).map(({ name, description }) => ({
@@ -451,7 +455,10 @@ export class Contexts {
       ...(judged.skill ? { suggestedSkill: judged.skill } : {}),
       ...(this.settings ? { timeZone: await this.settings.timeZone() } : {}),
       memories,
-      linked,
+      signals: quality,
+      associations,
+      onRecall: (memory, reason, path) =>
+        traces.push({ key: memory.key, version: memory.version, reason, path }),
       pinned,
       activities,
       // Name this conversation directly; there is no longer a profile-wide default chat.
@@ -463,6 +470,7 @@ export class Contexts {
           sessionId: contact.sessionId as string,
           channel: contact.type,
           with: contact.displayName ?? contact.actorId,
+          ...(contact.isOwner ? { isOwner: true } : {}),
           ...(contact.scope === 'group' ? { group: true } : {}),
         })),
       ],
@@ -478,6 +486,7 @@ export class Contexts {
         .map((load) => load.name),
     });
 
+    if (traces.length) await recordRecalls(this.store, run, traces);
     // The count and who else is there change under the agent: said in the turn, so the cached
     // prefix stays as it was.
     if (signals.turn.length) {

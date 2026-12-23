@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { openToRead, writeInWorkspace } from '../agent/workspace.js';
 import { findContactBySession, insertDelivery } from '../channels/repository.js';
 import { findConnection } from '../channels/whatsapp/repository.js';
+import { CHECKPOINT, TURN_CONTEXT } from '../context/markers.js';
 import { GatewayError } from '../core/errors.js';
 import { stableUuid } from '../core/ids.js';
 import { type Providers, providerSecret } from '../providers/service.js';
@@ -378,28 +379,26 @@ export class Media {
     signal: AbortSignal,
     account?: MediaMeter,
   ): Promise<void> {
-    if (
-      !messages.some(
-        (message) =>
-          message.role === 'user' &&
-          typeof message.content === 'string' &&
-          mediaIdsIn(message.content).length,
-      )
-    )
-      return;
+    // Activity snippets and summaries can quote attachment markers from other
+    // conversations. Only expand attachments in actual messages.
+    const attachments = messages.flatMap((message) => {
+      if (message.role !== 'user' || typeof message.content !== 'string') return [];
+      const text = message.content;
+      if (text.startsWith(TURN_CONTEXT) || text.startsWith(CHECKPOINT)) return [];
+      const ids = [...new Set(mediaIdsIn(text))];
+      return ids.length ? [{ message, text, ids }] : [];
+    });
+    if (!attachments.length) return;
     const config = run.model ?? run.profile.model;
     const reads = (await this.providers.loadCapabilities(config)).inputModalities;
     const nativeVision = reads.includes('image');
     const nativePdf = reads.includes('pdf');
-    for (const message of messages) {
-      if (message.role !== 'user' || typeof message.content !== 'string') continue;
-      const ids = mediaIdsIn(message.content);
-      if (!ids.length) continue;
+    for (const { message, text, ids } of attachments) {
       const content:
         | Exclude<typeof message.content, string>
         | Array<
             { type: 'text'; text: string } | { type: 'file'; data: string; mediaType: string }
-          > = [{ type: 'text', text: message.content }];
+          > = [{ type: 'text', text }];
       for (const id of ids.slice(0, MAX_MESSAGE_MEDIA)) {
         try {
           const asset = await findMedia(this.store.db, run.profileId, id);

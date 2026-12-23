@@ -74,6 +74,12 @@ export const sessionArtifactCreateSchema = z.strictObject({
 /** A new version of one: the whole content again, never a patch. */
 export const sessionArtifactRevisionSchema = z.strictObject({
   artifactId: artifactIdSchema,
+  baseVersion: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('For a shared Artifact, pass the version you read before editing.'),
   content: z
     .string()
     .min(1)
@@ -96,6 +102,12 @@ export const ARTIFACT_EDITS_MAX = 50;
  */
 export const artifactSourceEditSchema = z.strictObject({
   artifactId: artifactIdSchema,
+  baseVersion: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('For a shared Artifact, pass the version you read before editing.'),
   edits: z
     .array(
       z.strictObject({
@@ -197,6 +209,12 @@ export const sessionArtifactReadSchema = z.strictObject({
 /** One slide more in a deck. */
 export const deckSlideAddSchema = z.strictObject({
   artifactId: artifactIdSchema,
+  baseVersion: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('For a shared Artifact, pass the version you read before editing.'),
   html: slideHtmlSchema,
   position: slideNumberSchema
     .optional()
@@ -208,17 +226,35 @@ export const deckSlideAddSchema = z.strictObject({
 /** One slide of a deck, written again. */
 export const deckSlideUpdateSchema = z.strictObject({
   artifactId: artifactIdSchema,
+  baseVersion: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('For a shared Artifact, pass the version you read before editing.'),
   slide: slideNumberSchema.describe('Which slide, counting from 1.'),
   html: slideHtmlSchema,
 });
 
 export const deckSlideDeleteSchema = z.strictObject({
   artifactId: artifactIdSchema,
+  baseVersion: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('For a shared Artifact, pass the version you read before editing.'),
   slide: slideNumberSchema.describe('Which slide, counting from 1.'),
 });
 
 export const deckSlideMoveSchema = z.strictObject({
   artifactId: artifactIdSchema,
+  baseVersion: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('For a shared Artifact, pass the version you read before editing.'),
   slide: slideNumberSchema.describe('Which slide, counting from 1.'),
   to: slideNumberSchema.describe('The number it has afterwards.'),
 });
@@ -281,6 +317,7 @@ export const deckSlidesEditSchema = z.discriminatedUnion('op', [
 ]);
 
 export const sessionArtifactSchema = z.strictObject({
+  attached: z.boolean().optional(),
   id: z.uuid(),
   sessionId: z.uuid(),
   title: z.string(),
@@ -330,6 +367,8 @@ export const profileArtifactsQuerySchema = z.strictObject({
  */
 export const profileArtifactSchema = sessionArtifactSchema.extend({
   /** Null for a conversation with no title yet, and once it is deleted. */
+  authorId: z.uuid().nullable().optional(),
+  authorName: z.string().nullable().optional(),
   sessionTitle: z.string().nullable(),
   /**
    * Its conversation was deleted: the Artifact stays, read and changed by its own routes, with no
@@ -361,6 +400,7 @@ export const sessionArtifactVersionParamsSchema = z.strictObject({
 export const sessionArtifactVersionSchema = z.strictObject({
   artifactId: z.uuid(),
   version: z.number().int().min(1),
+  agentId: z.uuid().nullable().optional(),
   author: sessionArtifactAuthorSchema,
   /** The source as it was written. A deck's is its slides as they are kept, in JSON. */
   content: z.string(),

@@ -12,7 +12,7 @@ export const providerCatalog = {
   },
   google: {
     name: 'Gemini',
-    env: ['GEMINI_API_TOKEN'],
+    env: ['GEMINI_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_API_TOKEN'],
   },
   openai: {
     name: 'OpenAI',
@@ -27,7 +27,7 @@ export const providerCatalog = {
   },
   // Fast Whisper transcription with a free tier, behind the OpenAI API at Groq's address.
   groq: {
-    name: 'Groq',
+    name: 'GroqCloud',
     env: ['GROQ_API_KEY'],
   },
   // Grok models behind the OpenAI API at xAI's address.
@@ -53,6 +53,15 @@ export const XAI_BASE_URL = 'https://api.x.ai/v1';
 
 export type ProviderKind = keyof typeof providerCatalog;
 
+const offeredProviderKinds: ReadonlySet<ProviderKind> = new Set([
+  'anthropic',
+  'openai',
+  'google',
+  'xai',
+  'groq',
+]);
+
+export const isOfferedProvider = (kind: ProviderKind) => offeredProviderKinds.has(kind);
 export const providerKinds = Object.keys(providerCatalog) as ProviderKind[];
 
 export function providerEnvironment(kind: ProviderKind, env: NodeJS.ProcessEnv = process.env) {

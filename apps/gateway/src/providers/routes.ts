@@ -1,5 +1,7 @@
+import { providerInputSchema } from '@jian/contracts';
 import type { FastifyInstance } from 'fastify';
 import { GatewayError } from '../core/errors.js';
+import { isOfferedProvider } from './catalog.js';
 import type { CodexLogin } from './codex/login.js';
 import type { ProviderModels } from './discovery.js';
 import type { ProviderAdmin } from './port.js';
@@ -43,14 +45,22 @@ export function registerProviderRoutes(app: FastifyInstance, deps: ProviderRoute
 
   app.get('/v1/providers/openai/oauth', async () => codexLogin().status());
 
-  app.get('/v1/providers', async () => deps.providers.providers());
-
-  app.post('/v1/providers', async (request, reply) =>
-    reply.code(201).send(await deps.providers.createProvider(request.body)),
+  app.get('/v1/providers', async () =>
+    (await deps.providers.providers()).filter(({ kind }) => isOfferedProvider(kind)),
   );
 
+  app.post('/v1/providers', async (request, reply) => {
+    const input = providerInputSchema.parse(request.body);
+    if (!isOfferedProvider(input.kind)) {
+      throw new GatewayError(400, 'This provider is no longer available for new connections');
+    }
+    return reply.code(201).send(await deps.providers.createProvider(input));
+  });
+
   // Every account, the ones runs do not use included, for the panel's list of them.
-  app.get('/v1/provider-accounts', async () => deps.providers.accounts());
+  app.get('/v1/provider-accounts', async () =>
+    (await deps.providers.accounts()).filter(({ kind }) => isOfferedProvider(kind)),
+  );
 
   app.patch<{ Params: { providerId: string } }>('/v1/providers/:providerId', async (request) =>
     deps.providers.renameAccount(request.params.providerId, request.body),

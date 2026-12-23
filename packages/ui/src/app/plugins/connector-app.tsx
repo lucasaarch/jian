@@ -18,8 +18,7 @@ import type { Connector } from './connectors';
 /**
  * One app of the catalog, on its page: the service's own MCP server, signed in with OAuth.
  * Connect saves it and opens its sign-in; each account after that is another server at the same
- * address, listed here with how it stands, and the page is all there is of them: Plugins never
- * lists them as custom connectors.
+ * address, listed here with how it stands.
  */
 export function AppConnector({
   connector,
@@ -39,7 +38,7 @@ export function AppConnector({
   // Until the gateway says what it is, an app only a server can sign in to offers nothing: a
   // Connect that appeared and went would be one the owner could press on the wrong gateway.
   const offered = !app.needsHttps || mode === 'server';
-  const connect = () =>
+  const connect = (url: string) =>
     save(
       {
         name: freeName(
@@ -47,7 +46,7 @@ export function AppConnector({
           servers.map((item) => item.name),
         ),
         transport: 'http',
-        url: app.url,
+        url,
         auth: 'oauth',
         headers: [],
         args: [],
@@ -64,15 +63,29 @@ export function AppConnector({
       lead={`${app.description} Every agent reaches each account you connect, by its name.`}
       actions={
         offered && (
-          <Action
-            tone={accounts.length > 0 ? 'outline' : 'primary'}
-            size="field"
-            busy={busy}
-            {...(accounts.length > 0 ? {} : { 'aria-label': `Connect ${app.name}` })}
-            onClick={() => void connect()}
-          >
-            {accounts.length > 0 ? 'Add account' : 'Connect'}
-          </Action>
+          <>
+            <Action
+              tone={accounts.length > 0 ? 'outline' : 'primary'}
+              size="field"
+              busy={busy}
+              {...(accounts.length > 0 ? {} : { 'aria-label': `Connect ${app.name}` })}
+              onClick={() => void connect(app.url)}
+            >
+              {accounts.length > 0 ? 'Add account' : 'Connect'}
+            </Action>
+            {app.id === 'elevenlabs' &&
+              app.formerUrls?.map((url) => (
+                <Action
+                  key={url}
+                  tone="outline"
+                  size="field"
+                  busy={busy}
+                  onClick={() => void connect(url)}
+                >
+                  Connect EU account
+                </Action>
+              ))}
+          </>
         )
       }
       details={[

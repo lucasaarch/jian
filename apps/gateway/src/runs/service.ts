@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
   activityQuerySchema,
-  type ContextPolicy,
   continuationSchema,
   GATEWAY_SESSION_CHANNEL,
   type Message,
   type ModelSelection,
-  type Profile,
   type Run,
   type RunApproval,
   runAnswerSchema,
@@ -86,19 +84,6 @@ const purposeOf = (options: SubmitOptions, text: string): Pick<Message, 'purpose
     : options.ownerMessage && isCompactCommand(text)
       ? { purpose: 'compact' }
       : {};
-
-/**
- * The policy a run freezes: the window and budgets its model gives, with what the owner chose for
- * the agent kept over them. The model's policy replaces the whole of the agent's, which would
- * otherwise take the owner's compaction point with it.
- */
-const withAgentChoices = (
-  chosen: { policy: ContextPolicy },
-  profile: Pick<Profile, 'contextPolicy'>,
-) => ({
-  ...chosen.policy,
-  compactAt: profile.contextPolicy.compactAt ?? 'auto',
-});
 
 export class Runs {
   private deliveries?: RunDeliveries;
@@ -274,12 +259,16 @@ export class Runs {
         );
       }
 
-      // `ask_user` asks the owner, so only the owner, or a chat the owner let decide for them,
+      // `ask_user` asks the owner, so only the panel or the designated owner chat
       // answers it. Anything else (a contact without that right, a subagent's report, an
       // objective's nudge, a schedule, a relayed reply, another agent's call) joins the waiting
       // turn as data, read when it resumes, and the question stays the owner's. Joining, not
       // waiting: the message is kept, and a flow that delivers the run it was given still has one.
-      if (waiting?.question && !options.ownerMessage && !options.mayAnswer) {
+      if (
+        waiting?.question &&
+        !options.ownerMessage &&
+        options.ownerQuestionId !== waiting.question.id
+      ) {
         const stored = await insertKeyedMessage(
           tx,
           {
@@ -459,9 +448,7 @@ export class Runs {
         requestKey: data.requestKey,
         input: data.text,
         profile,
-        ...(chosen
-          ? { model: chosen.config, contextPolicy: withAgentChoices(chosen, profile) }
-          : {}),
+        ...(chosen ? { model: chosen.config, contextPolicy: chosen.policy } : {}),
         ...(selection ? { modelSelection: selection } : {}),
         ...(call ? { call } : {}),
         ...(group ? { group } : {}),
@@ -477,6 +464,7 @@ export class Runs {
         return this.sameRequest(collided, data.text, data.model);
       }
 
+      await options.onInserted?.(tx, run);
       await bindMedia(tx, profileId, sessionId, data.mediaIds ?? [], run.id);
 
       // The message references the run, so it can only be written once the run exists.
@@ -614,7 +602,7 @@ export class Runs {
 
   /**
    * The panel's decision on a waiting action. A chat channel's conversation is decided in its
-   * chat, by a contact the owner allowed to approve, so this route refuses it: an owner who
+   * chat, by the direct contact marked Owner, so this route refuses it: an owner who
    * wants to approve from here gives the conversation full access instead.
    */
   async decideApproval(profileId: string, runId: string, input: unknown) {
@@ -927,11 +915,10 @@ export class Runs {
       requestKey,
       input: text,
       profile: waiting.profile,
-      ...(chosen
-        ? { model: chosen.config, contextPolicy: withAgentChoices(chosen, waiting.profile) }
-        : {}),
+      ...(chosen ? { model: chosen.config, contextPolicy: chosen.policy } : {}),
       ...(selection ? { modelSelection: selection } : {}),
       ...(waiting.call ? { call: waiting.call } : {}),
+      ...(waiting.relayTo ? { relayTo: waiting.relayTo } : {}),
       ...(waiting.group ? { group: waiting.group } : {}),
       status: 'queued',
       continuationOf: waiting.id,

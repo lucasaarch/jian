@@ -71,8 +71,7 @@ async function holdings(db: Queryable) {
         (select count(*) from artifact_folders) as artifact_folders,
         (select count(*) from projects) as projects,
         (select count(*) from session_worktrees where removed_at is null) as worktrees_active,
-        (select count(*) from memories
-          where expires_at is null or expires_at > now()) as memories,
+        (select count(*) from memories) as memories,
         (select count(*) from skills
           where written_by is null and origin is null) as skills_owner,
         (select count(*) from skills where written_by = 'agent') as skills_agent,

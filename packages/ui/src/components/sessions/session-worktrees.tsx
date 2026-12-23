@@ -262,6 +262,7 @@ export function SessionWorktrees({
             if (!next) setDiscarding(undefined);
           }}
           title={`Discard ${doomed.name}?`}
+          phrase={doomed.name}
           action="Discard worktree"
           busy={removing}
           run={async () => {

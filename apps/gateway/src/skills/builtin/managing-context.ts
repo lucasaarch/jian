@@ -18,12 +18,9 @@ Every size here is in the model's own tokens.
 
 - Past the point where Jian compacts, and at the start of a turn already past it, older turns
   are summarised by this conversation's own model, and the summary stays in the conversation.
-  By default that point is near the limit: about 83% of what the model can take in after the
+  That point is near the limit: about 83% of what the model can take in after the
   room kept for its answer, under the margin Jian keeps over its own count of a request, about
-  773,000 tokens on a model with a window of a million. The owner
-  can set an earlier point for this agent, in its settings under Compact conversations; a point
-  past the default of the model in use is held to that default. The Context line always names
-  the point in use, so measure against it, not the window. Recent work and
+  773,000 tokens on a model with a window of a million. The Context line shows the point in use. Recent work and
   the latest request are kept whole; when they are most of the request, no summary is
   attempted, since it could not shrink it. A summary that fails or is skipped is reported
   with its cause, such as the provider refusing it, and is not retried on every step: the oldest
@@ -62,9 +59,10 @@ Every size here is in the model's own tokens.
   marker saying how much of the middle was left out; anything else keeps the start of its JSON.
   One step's results together get three times that room (pages of \`read_artifact\` and images
   aside): past it, the largest are cut first.
-  \`read_artifact\` with the artifact id returns the whole, a page at a time. Every result rides
-  in each later step of the turn, so ask for the part you need: a line range, a search, a
-  filtered command.
+  \`read_artifact\` with the artifact id returns the whole, a page at a time. Start at zero,
+  follow each returned \`nextOffset\` and stop at null. Never advance by the requested limit or byte
+  count. If you skipped ahead to an empty page, resume from the last cursor you received.
+  Each result travels with every later step, so request only the relevant lines or matches.
 - Work whose output you need only the outcome of (a wide search, long logs, a test run) can go
   to a subagent with \`spawn_subagent\`: only its report comes back here.
 - A skill you load is dropped, least recently used first, once loaded skills pass a tenth of

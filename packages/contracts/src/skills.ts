@@ -28,9 +28,6 @@ export const skillNameSchema = z.string().regex(/^[a-z0-9_-]{1,64}$/);
  */
 export const OPT_IN_SKILLS = ['discernment-nudge'] as const;
 
-/** How many skills the library holds, the built-in ones aside. */
-export const MAX_LIBRARY_SKILLS = 60;
-
 export const skillSchema = z.strictObject({
   name: skillNameSchema,
   description: z.string().min(1).max(300),
@@ -43,7 +40,7 @@ export const skillSchema = z.strictObject({
 
 /**
  * A skill shipped with the gateway. The owner cannot edit or remove one — only switch it off
- * for the installation — so the instructions travel with it: what an agent is told has to be
+ * for this agent — so the instructions travel with it: what an agent is told has to be
  * readable.
  */
 export const builtinSkillSchema = skillSchema.extend({
@@ -51,12 +48,19 @@ export const builtinSkillSchema = skillSchema.extend({
 });
 
 /**
- * A skill of the installation's library, offered to every agent while `enabled`. Who wrote it
+ * A skill of one agent's library, offered to it while `enabled`. Who wrote it
  * stays answerable: `authorProfileId` is the agent that did, the only one whose tools may change
  * or remove it. It is absent once that agent is deleted. `version` starts at 1 and counts every
  * change to what the skill says: an edit, an import over it, an update from its source.
  */
+export const sharedFromSchema = z.strictObject({
+  profileId: z.uuid(),
+  name: z.string(),
+  version: z.number().int().positive(),
+});
 export const librarySkillSchema = skillSchema.extend({
+  archived: z.boolean().optional(),
+  sharedFrom: sharedFromSchema.optional(),
   authorProfileId: z.uuid().optional(),
   enabled: z.boolean(),
   version: z.number().int().min(1),
@@ -70,7 +74,10 @@ export const skillCreateSchema = skillSchema.pick({
   instructions: true,
 });
 
-export const skillPatchSchema = skillCreateSchema.omit({ name: true }).partial();
+export const skillPatchSchema = skillCreateSchema
+  .omit({ name: true })
+  .partial()
+  .extend({ expectedVersion: z.number().int().positive().optional() });
 
 /** One switch for both kinds: a built-in skill and a library one are turned off the same way. */
 export const skillEnabledSchema = z.strictObject({ enabled: z.boolean() });

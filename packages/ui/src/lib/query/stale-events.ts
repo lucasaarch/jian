@@ -41,6 +41,7 @@ export function affected(event: GatewayEvent, profileId: string): Stale[] {
     return soon(
       keys.activities(profileId),
       keys.sessions(profileId),
+      keys.learningThread(profileId),
       keys.contexts(profileId),
       keys.sessionPulls(profileId),
       keys.sessionProcesses(profileId),
@@ -61,6 +62,9 @@ export function affected(event: GatewayEvent, profileId: string): Stale[] {
     const costly = [keys.contexts(profileId), keys.sessionPulls(profileId)];
     return [
       ...soon(keys.activities(profileId), keys.sessions(profileId)),
+      ...(type === 'session.created' || type === 'session.deleted'
+        ? soon(keys.learningThread(profileId))
+        : []),
       ...(during ? paced(...costly) : soon(...costly)),
       // A worktree is made, merged or discarded by a turn, and its counts move as the turn
       // commits. Read again when the turn starts or ends, or one changes: not on each step or
@@ -72,7 +76,9 @@ export function affected(event: GatewayEvent, profileId: string): Stale[] {
   if (type.startsWith('process.')) return soon(keys.sessionProcesses(profileId));
   // A port opened, moved or stopped, by the agent, the computer or another window.
   if (type.startsWith('forward.')) return soon(keys.sessionForwards(profileId));
+  if (type === 'profile.reset') return soon(keys.profiles, keys.profile(profileId));
   if (type.startsWith('profile.')) return soon(keys.profiles);
+  if (type.startsWith('skill.')) return soon(keys.skills(profileId), keys.builtinSkills(profileId));
   if (type.startsWith('memory.')) return soon(keys.memories(profileId));
   // The agent writes schedules too, and every run changes when one ran last.
   if (type.startsWith('schedule.')) return soon(keys.schedules(profileId));

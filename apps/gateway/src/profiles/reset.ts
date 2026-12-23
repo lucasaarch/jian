@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { keepArtifactsOf } from '../artifacts/folders.js';
 import type { Queryable } from '../storage/database.js';
 import { events, memories, runs, sessions } from '../storage/schema.js';
@@ -22,6 +22,7 @@ export async function hasActiveRun(db: Queryable, profileId: string): Promise<bo
  * page, as they do when one conversation is deleted.
  */
 export async function forget(db: Queryable, profileId: string) {
+  await db.execute(sql`delete from memory_suppressions where profile_id=${profileId}`);
   const memoriesGone = await db
     .delete(memories)
     .where(eq(memories.profileId, profileId))

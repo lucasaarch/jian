@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RenameDialog, type Renaming } from '../kit';
+import { enterConfirmation } from '../test/confirmation';
 import { ChatRow } from './chat-row';
 
 const chat = (rename: Renaming['rename']): Renaming => ({ what: 'chat', maxLength: 160, rename });
@@ -125,17 +126,19 @@ it('asks before deleting, and offers no rename where the name is not the chat’
   expect(items.map((item) => item.textContent)).toEqual(['Delete']);
   await act(async () => items[0]?.click());
 
-  // Asked, and nothing is deleted until the answer is yes.
+  // The chat name must be entered before deletion.
   expect(view.remove).not.toHaveBeenCalled();
   const button = (name: string) =>
     [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
       (item) => item.textContent === name,
     );
-  expect(document.querySelector('[role="dialog"] input')).toBeNull();
+  expect(document.querySelector('[role="dialog"] input')).not.toBeNull();
+  expect(button('Delete chat')?.disabled).toBe(true);
   await act(async () => button('Cancel')?.click());
   expect(view.remove).not.toHaveBeenCalled();
 
   await act(async () => (await view.menu())[0]?.click());
+  await enterConfirmation();
   await act(async () => button('Delete chat')?.click());
   expect(view.remove).toHaveBeenCalledOnce();
 });
@@ -160,27 +163,27 @@ it('tells how it stands before its name, the time staying at the end', () => {
   );
   try {
     act(() => root.render(row(true, false)));
-    expect(host.querySelector('[role="status"][aria-label="Working"] svg')).not.toBeNull();
+    expect(host.querySelector('[role="img"][aria-label="Running"]')).not.toBeNull();
     // It takes the place of the row's own mark, and never the time's.
     expect(host.querySelector('[data-icon]')).toBeNull();
     expect(host.querySelector('time')).not.toBeNull();
     act(() => root.render(row(true, true)));
-    expect(host.querySelector('[aria-label="Working"]')).not.toBeNull();
-    expect(host.querySelector('[aria-label="Unread"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Running"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Done"]')).not.toBeNull();
     act(() => root.render(row(false, true)));
-    expect(host.querySelector('[aria-label="Working"]')).toBeNull();
-    expect(host.querySelector('[aria-label="Unread"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Running"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Done"]')).not.toBeNull();
     expect(host.querySelector('time')).not.toBeNull();
     // Seen: nothing is left to tell, and the row's own mark is back.
     act(() => root.render(row(false, true, true)));
-    expect(host.querySelector('[aria-label="Unread"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Done"]')).toBeNull();
     expect(host.querySelector('[data-icon]')).not.toBeNull();
     // Waiting on the owner outlasts being seen, and comes before work going on beside it.
     act(() => root.render(row(true, false, true, true)));
-    expect(host.querySelector('[aria-label="Waiting for you"]')?.className).toContain('bg-warn');
-    expect(host.querySelector('[aria-label="Working"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Waiting for input"]')?.className).toContain('bg-warn');
+    expect(host.querySelector('[aria-label="Running"]')).toBeNull();
     act(() => root.render(row(false, false, true)));
-    expect(host.querySelector('[aria-label="Waiting for you"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Waiting for input"]')).toBeNull();
   } finally {
     act(() => root.unmount());
     host.remove();
@@ -190,6 +193,8 @@ it('tells how it stands before its name, the time staying at the end', () => {
 it.each([false, true])('offers the pin action for pinned=%s', async (pinned) => {
   const pin = vi.fn();
   const view = await render(undefined, pinned, pin);
+  expect(Boolean(view.host.querySelector('time'))).toBe(!pinned);
+  expect(Boolean(view.host.querySelector('[aria-label="Pinned"]'))).toBe(pinned);
   const items = await view.menu();
   const item = items.find((entry) => entry.textContent === (pinned ? 'Unpin' : 'Pin'));
   expect(item).toBeDefined();

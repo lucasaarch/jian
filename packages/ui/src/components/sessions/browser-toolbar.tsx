@@ -23,11 +23,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Action,
+  ConfirmDialog,
   MenuDivider,
   MenuEntry,
   menuPopup,
   Overlay,
   OverlayActions,
+  OverlayHeading,
   RowInput,
 } from '../../kit';
 
@@ -64,16 +66,18 @@ function ImportCookies({
       size="form"
     >
       <div className="grid gap-5 p-7">
-        <header className="grid gap-1.5 pr-10">
-          <h2 className="text-lg font-semibold tracking-tight">
-            Import cookies from {source?.name}
-          </h2>
-          <p className="text-sm leading-relaxed text-muted">
-            This copies your logins into this agent's browser. It stays signed in as you, and an
-            agent using this browser can act on those sites in your name. macOS may ask you to allow
-            access first.
-          </p>
-        </header>
+        <OverlayHeading>
+          <div className="grid gap-1.5">
+            <h2 className="text-lg font-semibold tracking-tight">
+              Import cookies from {source?.name}
+            </h2>
+          </div>
+        </OverlayHeading>
+        <p className="text-sm leading-relaxed text-muted">
+          This copies your logins into this agent's browser. It stays signed in as you, and an agent
+          using this browser can act on those sites in your name. macOS may ask you to allow access
+          first.
+        </p>
         <OverlayActions>
           <Action tone="quiet" onClick={close} disabled={busy}>
             Cancel
@@ -301,33 +305,19 @@ export function BrowserToolbar({
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
-      <Overlay
+      <ConfirmDialog
         open={clearing !== undefined}
         onOpenChange={(open) => !open && setClearing(undefined)}
         title={shownClearing.title}
-        size="form"
+        phrase={clearing ?? ''}
+        action={shownClearing.title}
+        run={() => {
+          if (clearing) void clear(clearing, CLEARING[clearing].done);
+          setClearing(undefined);
+        }}
       >
-        <div className="grid gap-5 p-7">
-          <header className="grid gap-1.5 pr-10">
-            <h2 className="text-lg font-semibold tracking-tight">{shownClearing.title}</h2>
-            <p className="text-sm leading-relaxed text-muted">{shownClearing.detail}</p>
-          </header>
-          <OverlayActions>
-            <Action tone="quiet" onClick={() => setClearing(undefined)}>
-              Cancel
-            </Action>
-            <Action
-              tone="danger"
-              onClick={() => {
-                if (clearing) void clear(clearing, CLEARING[clearing].done);
-                setClearing(undefined);
-              }}
-            >
-              {shownClearing.title}
-            </Action>
-          </OverlayActions>
-        </div>
-      </Overlay>
+        {shownClearing.detail}
+      </ConfirmDialog>
       <ImportCookies
         source={importing}
         host={host}

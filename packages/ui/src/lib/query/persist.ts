@@ -62,5 +62,8 @@ export function gatewayPersister(key: string): Persister {
 
 /** Drops what was kept for a gateway, as when it is removed from the app. */
 export async function forgetGatewayCache(key: string): Promise<void> {
+  try {
+    localStorage.removeItem(`jian.library.metadata.${key}`);
+  } catch {}
   await act('readwrite', (store) => store.delete(key)).catch(() => {});
 }

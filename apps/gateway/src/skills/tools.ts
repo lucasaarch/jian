@@ -1,4 +1,4 @@
-import { MAX_LIBRARY_SKILLS, type Run, skillNameSchema } from '@jian/contracts';
+import { type Run, skillNameSchema } from '@jian/contracts';
 import { type ToolSet, tool } from 'ai';
 import { z } from 'zod';
 import type { SkillLibrary } from './library.js';
@@ -17,26 +17,59 @@ const fields = {
 };
 
 /**
- * The skills an agent writes: added to the library every agent is offered, then rewritten and
+ * The skills an agent writes: added to this agent’s library, then rewritten and
  * removed one at a time, and only by the agent that wrote them. One the owner wrote or
  * imported, or another agent wrote, is read like any other and never changed from here; the
  * library refuses it and says whose it is. The built-in names belong to the gateway.
  */
-export function skillTools(library: SkillLibrary, run: Run): ToolSet {
+export function skillTools(library: SkillLibrary, run: Run, review = false): ToolSet {
+  const evidence = z.object({
+    sourceRunId: z.uuid(),
+    topic: z.string().trim().min(1).max(100),
+    reason: z.string().trim().min(1).max(300),
+  });
+  const proof = (value: z.infer<typeof evidence> | undefined) =>
+    review
+      ? {
+          review: run.id,
+          source: evidence.parse(value).sourceRunId,
+          topic: evidence.parse(value).topic,
+          reason: evidence.parse(value).reason,
+        }
+      : undefined;
+
   const yours = async () =>
-    (await library.list())
+    (await library.read(undefined, {})).skills
       .filter((skill) => skill.authorProfileId === run.profileId)
       .map(({ name, description }) => ({ name, description }));
 
   return {
-    create_skill: tool({
-      description: `Write a skill: how to handle one kind of situation, the same way every time. It joins the library shared with every agent of this installation, which holds ${MAX_LIBRARY_SKILLS}, and is offered from the next turn on.`,
+    search_skills: tool({
+      description:
+        'Search private skills by name or description. Use the last name as after to continue. Load matching entries before editing.',
       inputSchema: z.object({
+        query: z.string().max(300).optional(),
+        after: skillNameSchema.optional(),
+      }),
+      execute: async (filter) =>
+        (await library.read(undefined, { ...filter, enabledOnly: true })).skills
+          .filter((s) => s.enabled)
+          .map(({ name, description, version, sharedFrom }) => ({
+            name,
+            description,
+            version,
+            sharedFrom,
+          })),
+    }),
+    create_skill: tool({
+      description: `Write a skill: how to handle one kind of situation, the same way every time. It joins the private library of this agent, and is offered from the next turn on.`,
+      inputSchema: z.object({
+        evidence: review ? evidence : evidence.optional(),
         name: skillNameSchema.describe('Lowercase, digits, - and _: the job, like weekly-report.'),
         ...fields,
       }),
-      execute: async (input) => {
-        await library.create(input, run.profileId);
+      execute: async ({ evidence, ...input }) => {
+        await library.create(input, run.profileId, undefined, proof(evidence));
 
         return { created: input.name, yours: await yours() };
       },
@@ -44,14 +77,16 @@ export function skillTools(library: SkillLibrary, run: Run): ToolSet {
 
     update_skill: tool({
       description:
-        'Rewrite one of the skills you wrote: its description, its instructions, or both. Every agent follows the new text. Skills the owner wrote or imported, or another agent wrote, cannot be changed.',
+        'Rewrite one of the skills you wrote: its description, its instructions, or both. You follow the new text. Skills the owner wrote or imported, or another agent wrote, cannot be changed.',
       inputSchema: z.object({
         name: skillNameSchema,
+        evidence: review ? evidence : evidence.optional(),
+        expectedVersion: z.number().int().positive(),
         description: fields.description.optional(),
         instructions: fields.instructions.optional(),
       }),
-      execute: async ({ name, ...patch }) => {
-        await library.update(name, patch, run.profileId);
+      execute: async ({ name, evidence, ...patch }) => {
+        await library.update(name, patch, run.profileId, proof(evidence));
 
         return { updated: name, yours: await yours() };
       },
@@ -59,7 +94,7 @@ export function skillTools(library: SkillLibrary, run: Run): ToolSet {
 
     delete_skill: tool({
       description:
-        'Remove one of the skills you wrote from the shared library, when it is wrong, unused or merged into another. No agent is offered it afterwards.',
+        'Remove one of the skills you wrote from your library, when it is wrong, unused or merged into another. You will no longer be offered it.',
       inputSchema: z.object({ name: skillNameSchema }),
       execute: async ({ name }) => {
         await library.remove(name, run.profileId);

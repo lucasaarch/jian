@@ -9,6 +9,7 @@ import {
   MultiSelectField,
   Overlay,
   OverlayActions,
+  OverlayHeading,
   SelectField,
   StatusPill,
   TextArea,
@@ -64,12 +65,14 @@ function SettingsForm({ status, close }: { status: GitHubReviewsStatus; close: (
 
   return (
     <form onSubmit={submit} className="grid gap-5 p-7">
-      <header className="grid gap-1 pr-10">
-        <h2 className="text-lg font-semibold tracking-tight text-ink">Review settings</h2>
-        <p className="text-sm leading-relaxed text-muted">
-          A review is a new chat of the reviewing agent, on Auto, that posts its review on GitHub.
-        </p>
-      </header>
+      <OverlayHeading>
+        <div className="grid gap-1">
+          <h2 className="text-lg font-semibold tracking-tight text-ink">Review settings</h2>
+        </div>
+      </OverlayHeading>
+      <p className="text-sm leading-relaxed text-muted">
+        A review is a new chat of the reviewing agent, on Auto, that posts its review on GitHub.
+      </p>
 
       <SelectField
         label="Reviewing agent"

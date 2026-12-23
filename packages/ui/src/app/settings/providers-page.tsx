@@ -167,7 +167,7 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
   return (
     <>
       {tiles ? (
-        <div className="grid gap-2 sm:grid-cols-2 sm:*:last:odd:col-span-2 *:rounded-xl *:border *:border-glass-edge *:bg-glass-hover">
+        <div className="grid gap-2 sm:grid-cols-2 *:rounded-xl *:border *:border-glass-edge *:bg-glass-hover">
           {rows}
         </div>
       ) : (

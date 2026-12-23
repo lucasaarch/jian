@@ -1,13 +1,19 @@
 import {
   AppSettings,
   AppUpdates,
+  agentItemsPath,
+  agentPath,
+  agentSettingsPath,
   CommandsProvider,
   ComputerInUse,
+  type GatewayThreadTarget,
   Notifications,
+  newChatPath,
   openUpdates,
   ReloadCurtain,
   searchChats,
   settingsOf,
+  startAgentCreation,
   ThemeSync,
   useStageShowing,
 } from '@jian/ui';
@@ -22,7 +28,6 @@ import { AddGateway } from './gateways/add-gateway';
 import { GatewayPanel } from './gateways/gateway-panel';
 import { GatewayPicker } from './gateways/gateway-picker';
 import { openIn, openNewChat } from './gateways/navigation';
-import { Incompatible } from './gateways/states';
 import { useGateways, useSelectedGateway } from './gateways/use-gateways';
 import { appHost, updatesHost } from './settings/hosts';
 
@@ -74,6 +79,43 @@ function Window() {
         select(target.gatewayId);
       }),
     [select, openSettings],
+  );
+
+  const openThread = useCallback(
+    (target: GatewayThreadTarget) => {
+      if (target.page === 'global') {
+        openIn(target.gatewayId, target.path);
+        select(target.gatewayId);
+        return;
+      }
+      if (target.page === 'create') {
+        select(target.gatewayId);
+        startAgentCreation();
+        return;
+      }
+
+      const { gatewayId, profileId, sessionId, page } = target;
+      const path =
+        page === 'reset' || page === 'delete'
+          ? `${agentSettingsPath(profileId)}?agentAction=${page}`
+          : page === 'memories' ||
+              page === 'skills' ||
+              page === 'learning' ||
+              page === 'schedules' ||
+              page === 'channels' ||
+              page === 'contacts'
+            ? agentItemsPath(profileId, page)
+            : page === 'settings'
+              ? agentSettingsPath(profileId)
+              : page === 'agent'
+                ? agentPath(profileId, 'sessions')
+                : sessionId
+                  ? agentPath(profileId, `sessions/${encodeURIComponent(sessionId)}`)
+                  : newChatPath(profileId);
+      openIn(gatewayId, path);
+      select(gatewayId);
+    },
+    [select],
   );
 
   // The notification of a ready release leads to the update sheet.
@@ -132,10 +174,15 @@ function Window() {
         <div
           className={`flex min-h-0 min-w-0 flex-1 flex-col [contain:layout] ${staged ? 'z-10' : ''}`}
         >
-          {current?.status === 'incompatible' ? (
-            <Incompatible gateway={current} />
-          ) : current ? (
-            <GatewayPanel key={current.id} gateway={current} settings={settings} slots={slots} />
+          {current ? (
+            <GatewayPanel
+              key={current.id}
+              gateway={current}
+              gateways={gateways}
+              openThread={openThread}
+              settings={settings}
+              slots={slots}
+            />
           ) : null}
         </div>
       </BrowserInspector>
@@ -157,9 +204,7 @@ function Window() {
         />
       </div>
       {/* With a gateway in use, its panel draws the settings, where that gateway can be read. */}
-      {!(current && current.status !== 'incompatible') && (
-        <AppSettings {...settings} host={appHost} />
-      )}
+      {!current && <AppSettings {...settings} host={appHost} />}
       <AddGateway
         open={connecting}
         onOpenChange={setConnecting}

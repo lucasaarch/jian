@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { SectionActions } from '../../components/props';
 import type { Credential } from '../../components/providers/accounts';
 import type { ProviderEntry } from '../../components/providers/connection';
-import { Action, Overlay, OverlayActions, StatusPill } from '../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading, StatusPill } from '../../kit';
 import type { Provider } from '../../lib/api';
 import { AccountList } from './provider-accounts';
 import { ConnectForm } from './provider-form';
@@ -96,22 +96,24 @@ function ProviderAccounts({
   const name = as?.name ?? entry.name;
   const inUse = accounts.some((account) => account.active) || Boolean(environment);
   const header = (
-    <header className="grid gap-1.5 pr-10">
-      <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-        <ProviderTitle kind={entry.kind}>{name}</ProviderTitle>
-        {inUse && (
-          <StatusPill tone={stale ? 'bad' : 'good'}>
-            {stale ? 'Unreachable' : 'Connected'}
-          </StatusPill>
-        )}
-      </h2>
+    <>
+      <OverlayHeading>
+        <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+          <ProviderTitle kind={entry.kind}>{name}</ProviderTitle>
+          {inUse && (
+            <StatusPill tone={stale ? 'bad' : 'good'}>
+              {stale ? 'Unreachable' : 'Connected'}
+            </StatusPill>
+          )}
+        </h2>
+      </OverlayHeading>
       <p className="text-sm leading-relaxed text-muted">
         {as?.description ?? entry.description}
         {!inUse && !as && entry.variables
           ? ` Or set ${entry.variables} where the gateway runs.`
           : ''}
       </p>
-    </header>
+    </>
   );
 
   if (adding || (accounts.length === 0 && !environment)) {
@@ -151,7 +153,7 @@ function ProviderAccounts({
         </Action>
         <span className="flex-1" />
         <Action tone="quiet" onClick={close}>
-          Close
+          OK
         </Action>
       </OverlayActions>
     </div>

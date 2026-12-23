@@ -37,6 +37,7 @@ const ACTION_KINDS: Partial<Record<string, ActionKind>> = {
   message_contact: 'message',
   send_email: 'message',
   ask_agent: 'message',
+  share_knowledge: 'message',
   ...X_ACTION_KINDS,
 };
 
@@ -62,11 +63,11 @@ export type Protection =
   { mode: 'run' } | { mode: 'pause' } | { mode: 'guard' } | { mode: 'decline'; reason: string };
 
 export const NO_APPROVER =
-  'Not run: this conversation asks before acting, and nobody in it may approve. This is a protection setting, not a missing key or permission: say what you would do, and that the owner can let it act by setting this conversation to Auto, or by allowing this contact to approve in Jian.';
+  'Not run: this conversation asks before acting, and nobody in it may approve. This is a protection setting, not a missing key or permission: say what you would do, and stop. Only the direct contact marked Owner in Contacts may decide here.';
 
 /**
  * Scoped subagents always use Auto. Principal runs keep their conversation protection; chat
- * approvals still require a contact the owner allowed to approve.
+ * approvals still require the designated Owner.
  */
 export function protectionFor(input: {
   /** The conversation protection, used only by principal runs. */
@@ -74,13 +75,13 @@ export function protectionFor(input: {
   subagent: boolean;
   channel: string;
   /** Whether the contact of a chat channel conversation may approve; ignored elsewhere. */
-  contactCanApprove: boolean;
+  contactIsOwner: boolean;
 }): Protection {
   if (input.subagent) return { mode: 'guard' };
   if (input.mode === 'full') return { mode: 'run' };
   // Auto waits for nobody, so a subagent and a channel's contact act under it as the chat does.
   if (input.mode === 'auto') return { mode: 'guard' };
-  if (isChatChannel(input.channel) && !input.contactCanApprove) {
+  if (isChatChannel(input.channel) && !input.contactIsOwner) {
     return { mode: 'decline', reason: NO_APPROVER };
   }
 
@@ -97,10 +98,10 @@ export const OWNER_DECIDES =
  */
 export function ownerProtection(
   protection: Protection,
-  input: { subagent: boolean; channel: string; contactCanApprove: boolean },
+  input: { subagent: boolean; channel: string; contactIsOwner: boolean },
 ): Protection {
   if (protection.mode === 'run') return protection;
-  if (input.subagent || (isChatChannel(input.channel) && !input.contactCanApprove)) {
+  if (input.subagent || (isChatChannel(input.channel) && !input.contactIsOwner)) {
     return { mode: 'decline', reason: OWNER_DECIDES };
   }
   return { mode: 'pause' };
@@ -124,15 +125,6 @@ export function requestText(input: unknown): string {
   const text = JSON.stringify(input ?? null, null, 2) ?? 'null';
 
   return text.length > REQUEST_CHARS ? `${text.slice(0, REQUEST_CHARS - 1)}…` : text;
-}
-
-/** The variables of the Secrets a call to `run_command` asks to be handed, by name. */
-export function secretNames(input: unknown): string[] {
-  const value =
-    input && typeof input === 'object' ? (input as { secrets?: unknown }).secrets : undefined;
-  return Array.isArray(value)
-    ? value.filter((name): name is string => typeof name === 'string')
-    : [];
 }
 
 /** One argument of a call, as text, when it is there and is text. */
@@ -192,16 +184,11 @@ const PLAIN: Record<
       .join(' · '),
     confirm: 'Allow',
   }),
-  run_command: (input) => {
-    const lent = secretNames(input);
-    return {
-      title: lent.length
-        ? `Run a command with the ${lent.length === 1 ? 'Secret' : 'Secrets'} ${lent.join(', ')}`
-        : 'Run a command',
-      detail: field(input, 'command'),
-      confirm: 'Run',
-    };
-  },
+  run_command: (input) => ({
+    title: 'Run a command',
+    detail: field(input, 'command'),
+    confirm: 'Run',
+  }),
   run_remote_command: (input) => ({
     title: 'Run a command on a connected machine',
     detail: field(input, 'command'),
@@ -314,8 +301,15 @@ const PLAIN: Record<
       .join('\n\n'),
     confirm: 'Send',
   }),
+  share_knowledge: (input) => ({
+    title: 'Share knowledge with the requesting agent',
+    detail: `${field(input, 'kind')} · ${field(input, 'key')}`,
+    confirm: 'Share',
+  }),
   ask_agent: (input) => ({
-    title: 'Ask another agent',
+    title: (input as { requestKnowledge?: boolean })?.requestKnowledge
+      ? 'Request knowledge from another agent'
+      : 'Ask another agent',
     detail: field(input, 'text'),
     confirm: 'Ask',
   }),
@@ -361,13 +355,11 @@ const PLAIN: Record<
 
 /**
  * Cards no model writes: the owner approves exactly what leaves, so they read it from the call
- * itself, never from a summary the agent being approved wrote about it. A command handed the
- * owner's secrets is one: the card names each variable it gets and shows the command that gets it.
+ * itself, never from a summary the agent being approved wrote about it.
  */
 const PLAIN_ONLY = new Set(['send_email']);
 
-export const plainOnly = (toolName: string, input?: unknown) =>
-  PLAIN_ONLY.has(toolName) || (toolName === 'run_command' && secretNames(input).length > 0);
+export const plainOnly = (toolName: string) => PLAIN_ONLY.has(toolName);
 
 /** A tool of X's, of which there are too many to word by hand: its own summary, and its words. */
 function xPlain(toolName: string, input: unknown) {

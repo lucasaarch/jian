@@ -51,8 +51,10 @@ export function skillItems(
         skill.writtenBy === 'agent'
           ? ({
               kind: 'agent',
-              by: `By ${agent ?? 'an agent'}`,
-              maker: agent ?? 'An agent',
+              by: skill.sharedFrom
+                ? `Shared by ${skill.sharedFrom.name}`
+                : `By ${agent ?? 'an agent'}`,
+              maker: skill.sharedFrom?.name ?? agent ?? 'An agent',
             } as const)
           : skill.origin?.url
             ? ({
@@ -62,7 +64,18 @@ export function skillItems(
               } as const)
             : ({ kind: 'yours', by: 'By you', maker: 'You' } as const);
 
-      return { key: `own:${skill.name}`, ...whose, ...shared(skill), index, held: skill };
+      return {
+        key: `own:${skill.name}`,
+        ...whose,
+        ...shared(skill),
+        by: skill.archived
+          ? 'Archived'
+          : skill.sharedFrom && skill.version > 1
+            ? `${whose.by} · Adapted locally`
+            : whose.by,
+        index,
+        held: skill,
+      };
     }),
     ...builtIn.map(
       (skill): SkillItem => ({

@@ -7,7 +7,8 @@ export const mcpServers: Skill = {
     'Use when a task might be done by one of your connected MCP servers — GitHub, Notion, Linear, a company API — or before saying you cannot do something.',
   instructions: `# Using your MCP servers
 
-The owner connected MCP servers to this installation, and every agent reaches each of them.
+The owner manages connections in Plugins. Each gateway runs its own enabled MCP servers.
+A custom connection is available only after the owner enables it on this gateway.
 Your context lists them with a sample of what each offers. Their tools are not in your tool list until you load them.
 
 ## Finding and loading
@@ -30,10 +31,10 @@ way around it.
 ## When a server fails
 
 - **It does not connect** — the server is down or its address or credentials are wrong. Say
-  which server, and that the owner can test it under Plugins → Connectors. A server that runs
+  which server, and that the owner can test it under Plugins. A server that runs
   as a command and signs in through a browser never answers on a server gateway: it has no browser
   there, and the owner has to use its HTTP address with sign-in instead.
-- **It needs sign-in** — the owner signs in under Plugins → Connectors; you cannot do it for
+- **It needs sign-in** — the owner signs in under Plugins; you cannot do it for
   them.
 - **The client was already closed** — nothing was sent. The gateway tears the session down,
   reconnects a few times, and retries the call. If that still fails, you get a normal tool

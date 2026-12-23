@@ -15,7 +15,7 @@ async function conversation(provider = 'anthropic') {
     instructions: 'Help the owner.',
     model: { provider, modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
-  await services.skillLibrary.create({
+  await services.skillLibrary(profile.id).create({
     name: 'lookup',
     description: 'Search the catalog',
     instructions: 'Body',
@@ -129,16 +129,23 @@ it('reads a cut result back whole, only from its own conversation', async () => 
   }
   expect(JSON.parse(content)).toEqual({ content: `${'y'.repeat(3_000)}end` });
 
+  const beyond = { toolCallId: `call-${first.id}`, offset: content.length + 1, limit: 16_000 };
+  await expect(read(beyond, { messages: [], toolCallId: 'read' })).resolves.toMatchObject({
+    toolCallId: beyond.toolCallId,
+    totalCharacters: content.length,
+    content: '',
+    nextOffset: null,
+  });
+
   const elsewhere = await services.sessions.createSession(profile.id, { title: 'Other' });
   const stranger = await services.runs.submit(profile.id, elsewhere.id, {
     text: 'Read it',
     requestKey: 'other',
   });
   const readElsewhere = profileTools(services, stranger).read_artifact?.execute as typeof read;
-  await expect(
-    readElsewhere(
-      { toolCallId: `call-${first.id}`, offset: 0, limit: 16_000 },
-      { messages: [], toolCallId: 'read' },
-    ),
-  ).rejects.toThrow('Tool call not found');
+  for (const start of [0, beyond.offset]) {
+    await expect(
+      readElsewhere({ ...beyond, offset: start }, { messages: [], toolCallId: 'read' }),
+    ).rejects.toThrow('Tool call not found');
+  }
 });

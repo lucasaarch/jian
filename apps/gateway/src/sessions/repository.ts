@@ -519,7 +519,24 @@ export async function listSessionMessages(
     .orderBy(desc(messages.createdAt), desc(messages.seq))
     .limit(limit);
 
-  return rows.map(toMessage).reverse();
+  const runIds = rows.flatMap((row) => (row.role === 'assistant' && row.runId ? [row.runId] : []));
+  if (!runIds.length) return rows.map(toMessage).reverse();
+  const result = await db.execute(sql`select distinct c.run_id from memory_recalls c
+   where c.profile_id=${rows[0]?.profileId} and c.run_id in (${sql.join(
+     runIds.map((id) => sql`${id}`),
+     sql`,`,
+   )})`);
+  const recalled = new Set(
+    (result as unknown as { rows: { run_id: string }[] }).rows.map((item) => item.run_id),
+  );
+  return rows
+    .map((row) => ({
+      ...toMessage(row),
+      ...(row.role === 'assistant' && row.runId && recalled.has(row.runId)
+        ? { hasMemories: true }
+        : {}),
+    }))
+    .reverse();
 }
 
 /**

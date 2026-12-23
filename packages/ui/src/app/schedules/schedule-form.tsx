@@ -1,7 +1,7 @@
 'use client';
 
 import { MessageSquarePlus } from 'lucide-react';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { marks, NEW_CHAT } from '../../components/schedules/conversation-marks';
 import type { Choice } from '../../components/schedules/conversations';
 import { useScheduleDraft } from '../../components/schedules/draft';
@@ -24,7 +24,7 @@ function factsOf(item: Schedule, zone: string) {
       ? `Ran ${inZone(item.lastRunAt ?? '', item.timeZone)}`
       : item.enabled && item.nextRunAt
         ? `Next ${inZone(item.nextRunAt, item.timeZone)}`
-        : 'Paused',
+        : '',
     item.cron && item.lastRunAt ? `Last ${inZone(item.lastRunAt, item.timeZone)}` : '',
     item.createdBy === 'agent' ? 'Created by the agent' : '',
     item.timeZone !== zone ? item.timeZone.replaceAll('_', ' ') : '',
@@ -89,6 +89,18 @@ export function ScheduleForm({
       : []),
   ];
 
+  // The switch, status and next run must agree while the gateway confirms a change.
+  const [pressed, setPressed] = useState<boolean>();
+  const standing = schedule && pressed !== undefined ? { ...schedule, enabled: pressed } : schedule;
+  const facts = standing && factsOf(standing, zone);
+  const flip = async (enabled: boolean) => {
+    setPressed(enabled);
+    try {
+      await onSwitch(enabled);
+    } finally {
+      setPressed(undefined);
+    }
+  };
   return (
     <form
       className="grid w-full gap-5"
@@ -97,17 +109,16 @@ export function ScheduleForm({
         if (draft.ready) onSave(draft.input());
       }}
     >
-      {schedule ? (
+      {standing ? (
         <div className="grid gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <SchedulePills item={schedule} />
+            <SchedulePills item={standing} />
           </div>
-          <p className="text-sm text-muted">{factsOf(schedule, zone)}</p>
+          {facts && <p className="text-sm text-muted">{facts}</p>}
         </div>
       ) : (
         <p className="text-sm text-muted">
-          At the time, the agent receives the instruction in the conversation you choose, and
-          answers there.
+          Choose what the agent should do, when it should run and where it should reply.
         </p>
       )}
       {schedule?.lastError && (
@@ -115,9 +126,9 @@ export function ScheduleForm({
           {schedule.lastError}
         </p>
       )}
-      {schedule && !ranOnce(schedule) && (
+      {schedule && standing && !ranOnce(schedule) && (
         <SettingsGroup>
-          <ScheduleSwitch item={schedule} onSwitch={onSwitch} />
+          <ScheduleSwitch item={standing} onSwitch={(enabled) => void flip(enabled)} />
         </SettingsGroup>
       )}
       <TextField

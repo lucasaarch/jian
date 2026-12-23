@@ -3,7 +3,7 @@
 import type { UpdateStatus } from '@jian/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Action, CheckBox, Overlay, OverlayActions, Progress } from '../../kit';
+import { Action, CheckBox, Overlay, OverlayActions, OverlayHeading, Progress } from '../../kit';
 import { reloadApp } from '../reload';
 import { ReleaseDetails } from '../updates/release-details';
 import { releaseUrl, updateStatus } from './query';
@@ -63,13 +63,15 @@ function Ask({
         void runUpdate(client, latest.version, backedUp);
       }}
     >
-      <header className="grid gap-1.5 pr-10">
-        <h2 className="text-lg font-semibold tracking-tight">Update to Jian {latest.version}</h2>
-        <p className="text-sm leading-relaxed text-muted">
-          {status.current ? `This gateway runs ${status.current}. ` : ''}
-          {parts} The panel reconnects once it is back.
-        </p>
-      </header>
+      <OverlayHeading>
+        <div className="grid gap-1.5">
+          <h2 className="text-lg font-semibold tracking-tight">Update to Jian {latest.version}</h2>
+        </div>
+      </OverlayHeading>
+      <p className="text-sm leading-relaxed text-muted">
+        {status.current ? `This gateway runs ${status.current}. ` : ''}
+        {parts} The panel reconnects once it is back.
+      </p>
       <ReleaseDetails
         release={{
           version: latest.version,
@@ -168,7 +170,7 @@ function Said({
   title,
   children,
   close,
-  closeLabel = 'Close',
+  closeLabel = 'OK',
   action,
 }: {
   title: string;
@@ -179,10 +181,12 @@ function Said({
 }) {
   return (
     <div className="grid w-full gap-5 p-7">
-      <header className="grid gap-1.5 pr-10">
-        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-        <div className="text-sm leading-relaxed text-muted">{children}</div>
-      </header>
+      <OverlayHeading>
+        <div className="grid gap-1.5">
+          <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        </div>
+      </OverlayHeading>
+      <div className="text-sm leading-relaxed text-muted">{children}</div>
       <OverlayActions>
         <Action tone={action ? 'quiet' : 'primary'} onClick={close}>
           {closeLabel}

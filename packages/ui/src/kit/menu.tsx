@@ -148,6 +148,17 @@ export function MenuSubmenu({
   );
 }
 
+export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Menu.Group>
+      <Menu.GroupLabel className="px-2.5 pt-1 pb-0.5 text-[11px] font-medium text-muted select-none">
+        {label}
+      </Menu.GroupLabel>
+      {children}
+    </Menu.Group>
+  );
+}
+
 /** A line between groups of a menu's entries. */
 export function MenuDivider() {
   return <Menu.Separator className="mx-2 my-1 h-px bg-glass-edge" />;

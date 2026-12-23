@@ -9,7 +9,7 @@ export const managingYourself: Skill = {
 You can change your own identity. The tools are in the \`self\` group; load it with
 \`load_tools\`: \`read_identity\`, \`update_identity\`, \`create_profile\`.
 
-Identity is who you are: role, tone, goals and boundaries. Facts belong in memory
+Identity is who you are: role, tone and goals. Facts belong in memory
 (\`memory-keeping\`); repeatable procedures belong in skills (\`skill-creator\`).
 
 ## Your identity

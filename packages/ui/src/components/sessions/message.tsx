@@ -5,8 +5,9 @@ import type { ReactNode } from 'react';
 import type { Message, Person, Profile } from '../../lib/api';
 import type { Outgoing } from '../../lib/stores/outbox';
 import { Face } from '../ui';
-import { Markdown, MarkdownLink } from '../ui/markdown';
+import { MarkdownLink } from '../ui/markdown';
 import { AgentLine, ChatSpeaker } from './conversation/agent-line';
+import { AnswerMarkdown } from './conversation/answer-markdown';
 import { MessageActions, MessageReactions } from './message-actions';
 import { MessageReceipt, type Receipt } from './outgoing';
 
@@ -216,7 +217,12 @@ export function PersonLine({
   if (!group) {
     const text = cleanText(message.content);
     return (
-      <article className="chat-line mine" data-message-id={message.id} data-outgoing={outgoing}>
+      <article
+        className="chat-line mine"
+        data-message-id={message.id}
+        data-sent-message={(message.role === 'user' && !message.call) || undefined}
+        data-outgoing={outgoing}
+      >
         {message.call && (
           <div className="chat-author-row">
             <ChatSpeaker agent={agent} />
@@ -225,10 +231,8 @@ export function PersonLine({
         {before}
         {text && <PersonText text={text} />}
         {children}
-        <div className="message-foot">
-          <MessageReactions message={message} agentName={agent?.name} />
-          {receipt && <MessageReceipt receipt={receipt} />}
-        </div>
+        <MessageReactions message={message} agentName={agent?.name} />
+        <div className="message-foot">{receipt && <MessageReceipt receipt={receipt} />}</div>
       </article>
     );
   }
@@ -313,8 +317,8 @@ export function ChatMessage({
       // The agent writes Markdown; what people send is shown as they typed it.
       text={
         text ? (
-          <div className="chat-text markdown">
-            <Markdown text={text} breaks />
+          <div className="chat-text answer-text">
+            <AnswerMarkdown text={text} />
           </div>
         ) : null
       }

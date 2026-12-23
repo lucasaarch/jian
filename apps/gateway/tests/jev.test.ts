@@ -5,6 +5,7 @@ import { profileTools } from '../src/agent/tools.js';
 import { markSteering } from '../src/agent/untrusted.js';
 import { Contexts } from '../src/context/service.js';
 import { type Answer, Decisions, type Judge, type Question } from '../src/decisions/service.js';
+import { recordExperience } from '../src/learning/queue.js';
 import { Learning } from '../src/learning/service.js';
 import { lightEffort } from '../src/providers/effort.js';
 import { testServices } from './helpers/services.js';
@@ -283,7 +284,7 @@ describe('the ask_jev tool', () => {
 });
 
 describe('a memory on a subject already kept', () => {
-  it('is held once with the existing key, then saved when the agent insists', async () => {
+  it('requires explicit disambiguation before creating a similar memory', async () => {
     const f = await fixture();
 
     await f.services.memories.remember(f.profile.id, {
@@ -311,7 +312,8 @@ describe('a memory on a subject already kept', () => {
       'dentist-appointment',
     ]);
 
-    await call(tools.remember, input);
+    expect(await call(tools.remember, input)).toHaveProperty('held');
+    await call(tools.remember, { ...input, distinctFrom: 'dentist-appointment' });
 
     expect(
       (await f.services.memories.memories(f.profile.id)).map((memory) => memory.key).sort(),
@@ -325,15 +327,11 @@ describe('looking back on work', () => {
       [0.02, false],
       [0.8, true],
     ] as const) {
-      const f = await fixture('Prepare the weekly report');
+      const f = await fixture('Thanks');
       const { judge } = fakeJudge(() => yes(teaches));
       const learning = new Learning({ ...f.services, judge });
-      const work = {
-        tools: Array.from({ length: 12 }, () => ({ name: 'read_memories' })),
-        answer: 'Report ready.',
-      };
-
-      expect(Boolean(await learning.consider(f.run, work))).toBe(expected);
+      await recordExperience(f.services.store.db, f.run, [], Date.now());
+      expect(Boolean(await learning.schedule(f.profile.id, f.run.id))).toBe(expected);
     }
   });
 });

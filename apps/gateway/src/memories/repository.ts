@@ -1,7 +1,7 @@
 import type { Memory } from '@jian/contracts';
-import { and, desc, eq, gt, inArray, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import type { Queryable } from '../storage/database.js';
-import { memories, memoryLinks, memoryProjects, projects } from '../storage/schema.js';
+import { memories, memoryEdges, memoryProjects, projects } from '../storage/schema.js';
 
 type Row = typeof memories.$inferSelect;
 
@@ -14,32 +14,26 @@ function toMemory(row: Row): Memory {
     profileId: row.profileId,
     key: row.key,
     content: row.content,
+    ...(row.sharedFrom ? { sharedFrom: row.sharedFrom } : {}),
+    title: row.title || row.key,
+    kind: row.kind,
+    aliases: row.aliases,
+    importance: row.importance,
+    ...(row.createdAt ? { createdAt: row.createdAt.toISOString() } : {}),
+    ...(row.validFrom ? { validFrom: row.validFrom.toISOString() } : {}),
+    ...(row.validUntil ? { validUntil: row.validUntil.toISOString() } : {}),
+    ...(row.disputed ? { disputed: true } : {}),
     version: row.version,
     ...(row.sourceSessionId ? { sourceSessionId: row.sourceSessionId } : {}),
-    ...(row.expiresAt ? { expiresAt: row.expiresAt.toISOString() } : {}),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-/**
- * A memory that can still be read: permanent, or flash and not yet past its end. The database's
- * clock decides, the one that counted the end, so every reader agrees on when one is gone.
- */
-const live = or(isNull(memories.expiresAt), gt(memories.expiresAt, sql`now()`));
-
-/** A flash memory's end, counted by the database from now. */
-export const expiresIn = (hours: number): SQL => sql`now() + make_interval(hours => ${hours})`;
-
-/**
- * Deletes the profile's flash memories past their end, with their links and pins. Reads never
- * see them anyway; this frees their keys and keeps the table to what can still be read.
- */
-export async function purgeExpired(db: Queryable, profileId: string): Promise<void> {
-  await db
-    .delete(memories)
-    .where(and(eq(memories.profileId, profileId), lte(memories.expiresAt, sql`now()`)));
-}
-
+export const available = and(
+  eq(memories.disputed, false),
+  isNull(memories.validUntil),
+  sql`(${memories.validFrom} is null or ${memories.validFrom} <= now())`,
+);
 export async function listMemories(
   db: Queryable,
   profileId: string,
@@ -48,7 +42,7 @@ export async function listMemories(
   const rows = await db
     .select()
     .from(memories)
-    .where(and(eq(memories.profileId, profileId), live))
+    .where(eq(memories.profileId, profileId))
     .orderBy(desc(memories.updatedAt))
     .limit(limit);
 
@@ -63,7 +57,7 @@ export async function findMemory(
   const [row] = await db
     .select()
     .from(memories)
-    .where(and(eq(memories.profileId, profileId), eq(memories.key, key), live))
+    .where(and(eq(memories.profileId, profileId), eq(memories.key, key)))
     .limit(1);
 
   return row ? toMemory(row) : null;
@@ -75,6 +69,10 @@ export async function findMemory(
  * Each word becomes its own `plainto_tsquery`, OR-ed into one query, so a word carrying
  * tsquery punctuation is text to match rather than syntax to parse.
  */
+export function matches(profileId: string, query: SQL) {
+  return sql`select key from memories where profile_id=${profileId} and (to_tsvector('simple',key||' '||content) @@ (${query}) or to_tsvector('simple',title) @@ (${query}))
+ union select key from memory_aliases where profile_id=${profileId} and to_tsvector('simple',alias) @@ (${query})`;
+}
 export async function searchMemories(
   db: Queryable,
   profileId: string,
@@ -96,8 +94,8 @@ export async function searchMemories(
     .where(
       and(
         eq(memories.profileId, profileId),
-        live,
-        sql`to_tsvector('simple', ${memories.key} || ' ' || ${memories.content}) @@ (${query})`,
+        available,
+        sql`${memories.key} in (${matches(profileId, query)})`,
       ),
     )
     .orderBy(desc(memories.updatedAt))
@@ -109,24 +107,28 @@ export async function searchMemories(
 /**
  * The write behind the version check. An absent key is an insert, which the primary key lets
  * happen once; a present one is updated only while it still carries the version that was read.
- * A race lost between the read and the write touches nothing and returns undefined, so the
- * caller reports the same conflict it would have reported from the read. `expiresAt` is null
- * for a permanent memory; the end written comes back, since the database may have counted it.
+ * A race lost between the read and the write touches nothing and returns false, so the
+ * caller reports the same conflict it would have reported from the read.
  */
 export async function writeMemory(
   db: Queryable,
   memory: Memory,
   expectedVersion: number,
-  expiresAt: Date | SQL | null,
-): Promise<{ expiresAt: Date | null } | undefined> {
+): Promise<boolean> {
   const values = {
     profileId: memory.profileId,
     key: memory.key,
     content: memory.content,
+    sharedFrom: memory.sharedFrom ?? null,
+    title: memory.title ?? memory.key,
+    kind: memory.kind ?? ('fact' as const),
+    aliases: memory.aliases ?? [],
+    importance: memory.importance ?? 0.5,
+    createdAt: new Date(memory.createdAt ?? memory.updatedAt),
+    validFrom: new Date(memory.validFrom ?? memory.updatedAt),
     version: memory.version,
     sourceSessionId: memory.sourceSessionId ?? null,
     updatedAt: new Date(memory.updatedAt),
-    expiresAt,
   };
 
   const written = await db
@@ -136,16 +138,20 @@ export async function writeMemory(
       target: [memories.profileId, memories.key],
       set: {
         content: values.content,
+        title: values.title,
+        kind: values.kind,
+        aliases: values.aliases,
+        importance: values.importance,
+        validFrom: values.validFrom,
         version: values.version,
         sourceSessionId: values.sourceSessionId,
         updatedAt: values.updatedAt,
-        expiresAt: values.expiresAt,
       },
       setWhere: eq(memories.version, expectedVersion),
     })
-    .returning({ expiresAt: memories.expiresAt });
+    .returning({ key: memories.key });
 
-  return written[0];
+  return written.length > 0;
 }
 
 export async function deleteMemory(db: Queryable, profileId: string, key: string): Promise<void> {
@@ -155,31 +161,34 @@ export async function deleteMemory(db: Queryable, profileId: string, key: string
 /** A link is stored once, the smaller key first: a to b and b to a are the same row. */
 const pair = (a: string, b: string) => (a < b ? { aKey: a, bKey: b } : { aKey: b, bKey: a });
 
-/** Each memory's linked keys, for the given keys, or for every memory of the profile. */
+/** Each memory's linked keys, for the given keys. */
 export async function linksOf(
   db: Queryable,
   profileId: string,
-  keys?: string[],
+  keys: string[],
 ): Promise<Map<string, string[]>> {
   const links = new Map<string, string[]>();
 
-  if (keys && keys.length === 0) return links;
+  if (keys.length === 0) return links;
 
-  const rows = await db
-    .select({ aKey: memoryLinks.aKey, bKey: memoryLinks.bKey })
-    .from(memoryLinks)
-    .where(
-      and(
-        eq(memoryLinks.profileId, profileId),
-        keys ? or(inArray(memoryLinks.aKey, keys), inArray(memoryLinks.bKey, keys)) : undefined,
-      ),
-    );
-
-  for (const { aKey, bKey } of rows) {
-    links.set(aKey, [...(links.get(aKey) ?? []), bKey]);
-    links.set(bKey, [...(links.get(bKey) ?? []), aKey]);
+  // Bound both directions separately so a popular entity cannot flood a page or a prompt.
+  const origins = sql`array[${sql.join(
+    keys.map((key) => sql`${key}`),
+    sql`,`,
+  )}]::text[]`;
+  const result =
+    await db.execute(sql`select seed.key,neighbor.target from unnest(${origins}) seed(key)
+  cross join lateral (
+    (select b_key as target from memory_edges where profile_id=${profileId} and a_key=seed.key and valid_until is null order by strength desc,id limit 40)
+    union all
+    (select a_key as target from memory_edges where profile_id=${profileId} and b_key=seed.key and valid_until is null order by strength desc,id limit 40)
+  ) neighbor`);
+  for (const { key, target } of (result as unknown as { rows: { key: string; target: string }[] })
+    .rows) {
+    const linked = links.get(key) ?? [];
+    if (!linked.includes(target)) linked.push(target);
+    links.set(key, linked);
   }
-
   return links;
 }
 
@@ -274,7 +283,11 @@ export async function memoriesOfProject(
       ),
     )
     .where(
-      and(eq(memoryProjects.profileId, profileId), eq(memoryProjects.projectId, projectId), live),
+      and(
+        eq(memoryProjects.profileId, profileId),
+        eq(memoryProjects.projectId, projectId),
+        available,
+      ),
     )
     .orderBy(desc(memories.updatedAt))
     .limit(limit);
@@ -292,14 +305,14 @@ export async function findMemories(
   const rows = await db
     .select()
     .from(memories)
-    .where(and(eq(memories.profileId, profileId), inArray(memories.key, keys), live));
+    .where(and(eq(memories.profileId, profileId), inArray(memories.key, keys)));
 
   return rows.map(toMemory);
 }
 
 export async function addLink(db: Queryable, profileId: string, a: string, b: string) {
   await db
-    .insert(memoryLinks)
+    .insert(memoryEdges)
     .values({ profileId, ...pair(a, b) })
     .onConflictDoNothing();
 }
@@ -308,12 +321,15 @@ export async function removeLink(db: Queryable, profileId: string, a: string, b:
   const { aKey, bKey } = pair(a, b);
 
   await db
-    .delete(memoryLinks)
+    .update(memoryEdges)
+    .set({ validUntil: sql`now()` })
     .where(
       and(
-        eq(memoryLinks.profileId, profileId),
-        eq(memoryLinks.aKey, aKey),
-        eq(memoryLinks.bKey, bKey),
+        eq(memoryEdges.profileId, profileId),
+        isNull(memoryEdges.validUntil),
+        eq(memoryEdges.relation, 'related_to'),
+        eq(memoryEdges.aKey, aKey),
+        eq(memoryEdges.bKey, bKey),
       ),
     );
 }

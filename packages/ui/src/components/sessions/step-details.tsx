@@ -58,7 +58,7 @@ function over(line: ThoughtStep, whole: ToolStep): ThoughtStep {
   return {
     ...line,
     brief: undefined,
-    ...(read.input ? { input: read.input } : {}),
+    ...(read.imagePrompt ? { imagePrompt: read.imagePrompt } : {}),
     ...(read.output ? { output: read.output } : {}),
     ...(read.diff ? { diff: read.diff } : {}),
     ...(read.detail ? { detail: read.detail } : {}),

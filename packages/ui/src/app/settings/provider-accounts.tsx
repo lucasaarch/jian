@@ -47,7 +47,9 @@ export function AccountList({
 }) {
   const { api, mutate, busy } = actions;
   const lists = useQueries({
-    queries: accounts.map((account) => queries.providerModels(account.id)),
+    queries: accounts.map((account) =>
+      queries.providerModels(account.id, account.authMode === 'codex'),
+    ),
   });
   // Only a subscription has windows to show; nothing else asks for them.
   const subscribed = accounts.some(
@@ -108,7 +110,7 @@ export function AccountList({
         open={asking}
         onOpenChange={setAsking}
         title={`Remove ${removing ? accountName(removing) : ''}?`}
-        {...(last && removing ? { phrase: accountName(removing) } : {})}
+        phrase={removing ? accountName(removing) : ''}
         action="Remove account"
         busy={busy}
         run={async () => {

@@ -45,7 +45,7 @@ async function conversation(
     model: { ...model, apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     ...(contextPolicy ? { contextPolicy } : {}),
   });
-  for (const skill of skills) await services.skillLibrary.create(skill);
+  for (const skill of skills) await services.skillLibrary(profile.id).create(skill);
   const session = await services.sessions.createSession(profile.id, { title: 'Loads' });
 
   /** One turn whose model answers each step with `steps[i]`, recording what it was sent. */

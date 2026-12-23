@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { scheduleActions } from '../../components/schedules/list';
 import type { GatewayApi, Schedule } from '../../lib/api';
-import { schedulesPath } from '../../lib/navigation';
+import { agentItemsPath } from '../../lib/navigation';
 import { keys } from '../../lib/query/keys';
 import { memoryNavigation } from '../../platform/navigation';
 import { AgentCache, agentClient } from '../../test/agent';
 import { profile } from '../../test/fixtures';
+import { AgentBreadcrumbs } from '../agent-breadcrumbs';
 import { SchedulesScreen } from './schedules-screen';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -50,7 +51,7 @@ const dentist = {
   at: '2026-11-03T14:00:00Z',
 } as Schedule;
 
-const page = schedulesPath(profile.id);
+const page = agentItemsPath(profile.id, 'schedules');
 const opened = (id: string) => `${page}?schedule=${id}`;
 
 const roots: (() => void)[] = [];
@@ -84,6 +85,7 @@ async function render(api: Record<string, unknown>, address = page) {
   await act(async () =>
     root.render(
       <AgentCache profile={profile} client={client}>
+        <AgentBreadcrumbs page="schedules" />
         <SchedulesScreen profileId={profile.id} />
       </AgentCache>,
     ),
@@ -124,8 +126,14 @@ it('lists the schedules on a page in the chat’s place, and opens one in full o
   expect(heading()).toBe('Morning summary');
   expect(document.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe(summary.instruction);
 
-  // Its heading's way back is the browser's, one step back to the list.
-  await act(async () => view.button('Schedules')?.click());
+  expect(
+    document.querySelector('nav[aria-label="Breadcrumb"] [aria-current="page"]')?.textContent,
+  ).toBe('Morning summary');
+  await act(async () =>
+    document
+      .querySelector<HTMLAnchorElement>(`nav[aria-label="Breadcrumb"] a[href="${page}"]`)
+      ?.click(),
+  );
   expect(memoryNavigation.current()).toBe(page);
   expect(heading()).toBe('Schedules');
 });
@@ -135,7 +143,11 @@ it('keeps the one open in the address, so the browser’s back and a link both w
   expect(heading()).toBe('Dentist');
 
   // Opened by the address, nothing of the page is behind it: back is to the list in its place.
-  await act(async () => view.button('Schedules')?.click());
+  await act(async () =>
+    document
+      .querySelector<HTMLAnchorElement>(`nav[aria-label="Breadcrumb"] a[href="${page}"]`)
+      ?.click(),
+  );
   expect(memoryNavigation.current()).toBe(page);
 
   await act(async () => view.row('Dentist')?.click());
@@ -184,10 +196,12 @@ it('pauses at once, and switches back on when the gateway refuses', async () => 
   // Pressed, not yet answered: it already shows what was asked.
   expect(toggle()?.getAttribute('aria-checked')).toBe('false');
   expect(document.body.textContent).toContain('Paused');
+  expect(document.body.textContent).not.toContain('Next ');
   expect(updateSchedule).toHaveBeenCalledWith(profile.id, summary.id, { enabled: false });
 
   await act(async () => refuse(new Error('The gateway is unreachable.')));
   expect(toggle()?.getAttribute('aria-checked')).toBe('true');
+  expect(document.body.textContent).not.toContain('Paused');
 });
 
 it('creates a repeating schedule from the toolbar, with the time written as its recurrence', async () => {

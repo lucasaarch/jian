@@ -12,6 +12,7 @@ import { approvalText } from '../agent/guard.js';
 import { type Clock, nowIso } from '../core/clock.js';
 import { GatewayError } from '../core/errors.js';
 import { recordEvent } from '../core/events.js';
+import { recordExperience } from '../learning/queue.js';
 import { insertMessage, markMessagesRead } from '../sessions/repository.js';
 import type { Store } from '../storage/database.js';
 import type { RunAction } from './action.js';
@@ -342,6 +343,8 @@ export class RunLifecycle {
     owner: string,
     status: 'completed' | 'failed' | 'interrupted',
     content: string,
+    steps?: import('../learning/queue.js').Step[],
+    sanitized?: string,
   ) {
     const settled = await this.store.transaction(profileId, async (tx) => {
       const run = await this.runs.run(profileId, runId, tx);
@@ -361,6 +364,7 @@ export class RunLifecycle {
       };
 
       await updateRun(tx, final);
+      await recordExperience(tx, final, steps ?? [], this.clock(), sanitized);
 
       if (status === 'completed') {
         // Commentary already wrote this paragraph into history when a trailing blank line

@@ -1,11 +1,14 @@
 'use client';
 
 import type { RunProgress } from '@jian/contracts';
+import { motion, useReducedMotion } from 'motion/react';
 import { useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { ShinyText } from '../../../kit/shiny-text';
 import type { Run, ToolStep } from '../../../lib/api';
-import { Markdown } from '../../ui/markdown';
+
 import { LiveThought } from '../progress';
+import { AnswerMarkdown } from './answer-markdown';
 import { progressOf, type Side, writtenOf } from './live-text';
 import { useConversation } from './store';
 import { useSmoothText } from './use-smooth-text';
@@ -29,6 +32,11 @@ export function LiveAnswer({
   side?: Side;
 }) {
   const live = useConversation((state) => writtenOf(state, runId, side));
+  const writing = useConversation((state) => {
+    const progress = progressOf(state, runId, side);
+    return progress?.phase === 'writing' && !progress.reconnecting;
+  });
+  const still = useReducedMotion();
   const text = live && said ? `${said}\n\n${live}` : live || said;
   // Whether this element has shown text as it was written, since it was drawn.
   const lived = useRef(Boolean(live));
@@ -46,9 +54,26 @@ export function LiveAnswer({
   if (!shown) return null;
 
   return (
-    <div className={`chat-text markdown${streaming ? ' streaming' : ''}`}>
-      <Markdown text={shown} breaks streaming={streaming} />
-    </div>
+    <>
+      <div className={`chat-text answer-text${streaming ? ' streaming' : ''}`}>
+        <AnswerMarkdown
+          text={shown}
+          streaming={streaming}
+          writing={streaming && Boolean(revealed)}
+        />
+      </div>
+      {live && writing && (
+        <motion.div
+          role="status"
+          className="mt-2 text-[13px] text-muted"
+          initial={still ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: still ? 0 : 0.14 }}
+        >
+          <ShinyText>Writing a reply</ShinyText>
+        </motion.div>
+      )}
+    </>
   );
 }
 

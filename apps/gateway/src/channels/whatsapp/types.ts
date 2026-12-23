@@ -56,6 +56,7 @@ export interface DeviceCallbacks {
 }
 
 export interface LinkedDevice {
+  names?: { get(id: string): string | undefined; changed: Map<string, string> };
   react?(
     chatId: string,
     reaction: NonNullable<OutgoingMessage['reaction']>,

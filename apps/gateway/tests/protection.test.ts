@@ -6,6 +6,7 @@ import { NO_APPROVER, protectionFor } from '../src/agent/guard.js';
 import { AgentRuntime } from '../src/agent/runtime.js';
 import { createApp } from '../src/app.js';
 import { readRunAction } from '../src/runs/repository.js';
+import { call, stop, writer } from './helpers/approval-model.js';
 import { mockModel } from './helpers/model.js';
 import { testServices } from './helpers/services.js';
 
@@ -19,54 +20,6 @@ afterAll(() => {
 });
 
 const token = 'synthetic-protection-admin-token-32-chars';
-const usage = {
-  inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 1, text: 1, reasoning: 0 },
-};
-const stop = (text: string) => ({
-  content: [{ type: 'text' as const, text }],
-  finishReason: { unified: 'stop' as const, raw: 'stop' },
-  usage,
-  warnings: [],
-});
-const call = (toolCallId: string, toolName: string, input: unknown) => ({
-  content: [{ type: 'tool-call' as const, toolCallId, toolName, input: JSON.stringify(input) }],
-  finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' },
-  usage,
-  warnings: [],
-});
-
-/**
- * An agent that writes one file. It loads the file tools, writes, and once a later turn tells
- * it what happened, says so. The approval card is asked of the same model, as JSON.
- */
-function writer(file: string, seen: string[]) {
-  return mockModel({
-    doGenerate: async (options) => {
-      const prompt = JSON.stringify(options.prompt);
-
-      if (options.responseFormat?.type === 'json') {
-        return stop(
-          JSON.stringify({
-            title: 'Write notes.txt',
-            detail: 'Creates the file with one line.',
-            confirmLabel: 'Write the file',
-          }),
-        );
-      }
-      if (prompt.includes('approved the action') || prompt.includes('rejected the action')) {
-        seen.push(prompt);
-        return stop('Done.');
-      }
-      if (prompt.includes('"write-1"')) return stop('Done.');
-      if (prompt.includes('You are the guardrail')) return stop('ALLOW');
-      if (!prompt.includes('"load_tools"'))
-        return call('load', 'load_tools', { groups: ['files'] });
-      return call('write-1', 'write_file', { path: file, content: 'hello' });
-    },
-  });
-}
-
 async function setup(channel = 'api') {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
@@ -294,17 +247,17 @@ describe('who decides an action', () => {
     mode: 'ask' as const,
     subagent: false,
     channel: 'gateway',
-    contactCanApprove: false,
+    contactIsOwner: false,
   };
 
-  it('asks the owner in the panel, and a chat only through a contact allowed to approve', () => {
+  it('asks the owner in the panel, and a chat only through its designated Owner', () => {
     expect(protectionFor(base)).toEqual({ mode: 'pause' });
     expect(protectionFor({ ...base, channel: 'api' })).toEqual({ mode: 'pause' });
     expect(protectionFor({ ...base, channel: 'telegram' })).toEqual({
       mode: 'decline',
       reason: NO_APPROVER,
     });
-    expect(protectionFor({ ...base, channel: 'whatsapp', contactCanApprove: true })).toEqual({
+    expect(protectionFor({ ...base, channel: 'whatsapp', contactIsOwner: true })).toEqual({
       mode: 'pause',
     });
   });

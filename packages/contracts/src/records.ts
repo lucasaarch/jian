@@ -4,6 +4,7 @@ import { channelMessageSchema, messageReactionSchema } from './message-actions.j
 import { agentCallOriginSchema } from './peers.js';
 import {
   contextPolicySchema,
+  memoryFields,
   modelSchema,
   profileSchema,
   protectionModeSchema,
@@ -13,6 +14,7 @@ import {
 import { projectSchema } from './projects.js';
 import { modelSelectionSchema } from './providers.js';
 import { mcpToolRefSchema, runProgressSchema } from './run-progress.js';
+import { sharedFromSchema } from './skills.js';
 import { subagentSchema } from './work.js';
 import { worktreeNameSchema } from './worktrees.js';
 
@@ -87,6 +89,7 @@ export const sessionSummarySchema = sessionRecordSchema.extend({
 export const messagePurposeSchema = z.enum(['answer', 'resume', 'compact']);
 
 export const messageRecordSchema = z.strictObject({
+  hasMemories: z.boolean().optional(),
   reactions: z.array(messageReactionSchema).max(2).optional(),
   channelMessage: channelMessageSchema.optional(),
   id: uuid,
@@ -123,6 +126,11 @@ export const personSchema = z.strictObject({
 });
 
 export const memoryRecordSchema = z.strictObject({
+  ...memoryFields,
+  sharedFrom: sharedFromSchema.optional(),
+  createdAt: timestamp.optional(),
+  validUntil: timestamp.optional(),
+  disputed: z.boolean().optional(),
   id: z.string(),
   profileId: uuid,
   key: z.string(),
@@ -133,8 +141,6 @@ export const memoryRecordSchema = z.strictObject({
   links: z.array(z.string()).optional(),
   // The projects the owner pinned this memory to; conversations in them recall it first.
   projectIds: z.array(z.uuid()).optional(),
-  // Only on a flash memory: when it stops being recalled and is deleted.
-  expiresAt: timestamp.optional(),
   updatedAt: timestamp,
 });
 
@@ -193,7 +199,7 @@ export const runApprovalSchema = z.strictObject({
   askedAt: timestamp,
   decision: z.enum(['approved', 'rejected']).optional(),
   decidedAt: timestamp.optional(),
-  /** The owner from the panel, or a contact allowed to approve, from their chat. */
+  /** The owner in the panel or the designated Owner in a direct channel chat. */
   decidedBy: z.enum(['owner', 'contact']).optional(),
   /** What the person said when their reply was neither a yes nor a no. */
   note: z.string().max(500).optional(),

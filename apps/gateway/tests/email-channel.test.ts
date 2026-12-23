@@ -307,7 +307,7 @@ describe('the email channel', () => {
       if (!pending) throw new Error('Contact request missing');
       expect(pending).toMatchObject({ chatId: 'ada@mail.test', displayName: 'Ada Lovelace' });
       await expect(
-        f.channels.updateContact(f.profile.id, pending.id, { canApprove: true }),
+        f.channels.updateContact(f.profile.id, pending.id, { isOwner: true }),
       ).rejects.toMatchObject({ statusCode: 400 });
       await f.channels.approveContact(f.profile.id, pending.id);
       const [run] = await f.services.runs.activities(f.profile.id);

@@ -7,7 +7,10 @@
 :root {
   /* The strip the window is held by, drawn over the top of the chats rather than above them,
      and the status bar under them; the chats fill the rest. */
-  --title-bar: 2.5rem;
+  --title-bar: 2.75rem;
+  --rail-width: 3.25rem;
+  --rail-top: var(--title-bar);
+  --rail-inset: 0px;
   --status-bar: 2.25rem;
   --app-height: calc(100dvh - var(--status-bar));
   /* What the panel keeps clear at the top of the sidebar for the strip's buttons. */

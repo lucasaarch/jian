@@ -16,8 +16,6 @@ const INSTALLATION = new Set([
   'groups',
   'remote-machines',
   'mcp-servers',
-  'skills',
-  'built-in-skills',
   'releases',
   'repository',
   'updates',
@@ -31,8 +29,9 @@ const PROFILE_LISTS = new Map<string, number[]>([
   ['projects', [3]],
   ['channels', [3]],
   ['contacts', [3]],
+  ['skills', [3]],
+  ['built-in-skills', [3]],
   ['memories', [3]],
-  ['secrets', [3]],
   ['activities', [3]],
   ['schedules', [3]],
   ['artifact-folders', [3]],
@@ -43,8 +42,6 @@ const PROFILE_LISTS = new Map<string, number[]>([
   ['context', [4]],
   ['pulls', [4]],
   ['worktrees', [4]],
-  ['stats', [4]],
-  ['activity-calendar', [4]],
 ]);
 
 function githubList(key: QueryKey) {

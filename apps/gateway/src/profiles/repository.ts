@@ -1,14 +1,20 @@
 import type { Profile } from '@jian/contracts';
-import { profileRecordSchema } from '@jian/contracts';
+import { identitySchema, profileRecordSchema } from '@jian/contracts';
 import { desc, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import type { Queryable } from '../storage/database.js';
 import { profileRevisions, profiles } from '../storage/schema.js';
+
+/** Old stored profiles and frozen revisions may still carry retired identity keys. */
+export const storedProfileRecordSchema = profileRecordSchema.extend({
+  identity: z.object(identitySchema.shape),
+});
 
 type Row = typeof profiles.$inferSelect;
 
 /** Columns come back as dates and the contract speaks ISO strings; the parse is the boundary. */
 function toProfile(row: Row): Profile {
-  return profileRecordSchema.parse({
+  return storedProfileRecordSchema.parse({
     ...row,
     avatar: row.avatar ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -70,7 +76,7 @@ export async function listRevisions(db: Queryable, profileId: string) {
   return rows.map((row) => ({
     id: `${row.profileId}:${row.version}`,
     profileId: row.profileId,
-    profile: profileRecordSchema.parse(row.document),
+    profile: storedProfileRecordSchema.parse(row.document),
     createdAt: row.createdAt.toISOString(),
   }));
 }

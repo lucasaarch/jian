@@ -1,5 +1,5 @@
 import { NO_PROJECT } from '@jian/contracts';
-import type { ArtifactFolder, ArtifactFolders, ProfileArtifact, Project } from '../../lib/api';
+import type { ArtifactFolder, ArtifactFolders } from '../../lib/api';
 
 /*
  * Where the page's Artifacts are kept. Each starts under the project of the conversation it was
@@ -57,9 +57,3 @@ export function placeQuery(place: Place): { folder?: string; project?: string } 
 /** The project a conversation started from a place goes in, where the place is a project's. */
 export const placeProject = (place: Place) =>
   place.project && place.project !== NO_PROJECT ? place.project : undefined;
-
-/** The name of where an Artifact started, which moving it out of every folder puts it back in. */
-export function homeName(artifact: ProfileArtifact, projects: Project[]) {
-  if (!artifact.projectId) return NO_PROJECT_NAME;
-  return projects.find((project) => project.id === artifact.projectId)?.name ?? 'Its project';
-}

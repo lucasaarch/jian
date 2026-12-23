@@ -10,9 +10,9 @@ import { nativeBrowser } from './web/native.js';
 
 /**
  * The gateway a desktop app runs for its owner, on their own computer: its database is a
- * directory, its runs execute in this process, it listens on loopback only, and it has no
- * channels, since the computer is not always on to receive them. The app starts it with this
- * configuration and reads one line on stdout, `{"listening":"http://127.0.0.1:<port>"}`.
+ * directory, its runs execute in this process, and it listens on loopback. WhatsApp connects
+ * out from here and Telegram receives through the owner's public webhook address. The app
+ * reads one line on stdout, `{"listening":"http://127.0.0.1:<port>"}`.
  */
 /** The channel to the Electron app that started this process; absent anywhere else. */
 type ParentPort = {
@@ -70,7 +70,7 @@ const gateway = await createGateway({
   token: config.data.JIAN_API_TOKEN,
   role: 'all',
   executor: new LocalExecutor(config.data.JIAN_RUN_CONCURRENCY),
-  channels: 'none',
+  channels: 'messaging',
   mode: 'local',
   // The owner's own model servers and MCP servers on this computer, over plain HTTP too.
   allowLoopback: true,

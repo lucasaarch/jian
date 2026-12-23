@@ -4,12 +4,16 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BuiltinSkill, GatewayApi } from '../../lib/api';
 import { librarySkills, profile } from '../../test/fixtures';
-import { PluginsScreen } from './plugins-screen';
+import { AgentSkillsScreen } from '../agent-items-screens';
 
+vi.mock('../../lib/query/agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/query/agent')>()),
+  useAgent: () => ({ id: 'a1' }),
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const address = vi.hoisted(() => ({ query: '', replace: vi.fn(), push: vi.fn() }));
 vi.mock('../../platform/navigation', () => ({
-  usePathname: () => '/agents/a1/plugins',
+  usePathname: () => '/agents/a1/skills',
   useRouter: () => ({ replace: address.replace, push: address.push }),
   useSearchParams: () => new URLSearchParams(address.query),
 }));
@@ -71,7 +75,7 @@ async function show(api: Record<string, unknown> = {}) {
     root?.render(
       <QueryClientProvider client={client}>
         <Suspense fallback={<p role="status">Loading</p>}>
-          <PluginsScreen />
+          <AgentSkillsScreen />
         </Suspense>
       </QueryClientProvider>,
     ),
@@ -110,7 +114,7 @@ const type = (input: HTMLInputElement | null | undefined, value: string) =>
     input?.dispatchEvent(new Event('input', { bubbles: true }));
   });
 const search = (text: string) =>
-  type(host.querySelector<HTMLInputElement>('input[aria-label="Search plugins"]'), text);
+  type(host.querySelector<HTMLInputElement>('input[aria-label="Search skills"]'), text);
 
 it('says who made each skill, the library first and then what Jian ships', async () => {
   await show();
@@ -131,52 +135,28 @@ it('says who made each skill, the library first and then what Jian ships', async
   expect(row('concise')?.textContent).not.toContain('Off');
 });
 
-it('opens the Skills tab an address names, and stops naming it once another is chosen', async () => {
-  await show();
-  expect(names('Library')).toHaveLength(librarySkills.length);
-  // The search and the tabs narrow the list: the Skills tab has no filter of its own.
-  expect(button('Filter skills', host)).toBeUndefined();
-
-  await press('All', host);
-  expect(address.replace).toHaveBeenCalledWith('/agents/a1/plugins');
-});
-
-it('shows the first skills on All, the library before the built-in, and the rest behind Show all', async () => {
-  address.query = '';
+it('shows the complete library and all built-ins on the agent page', async () => {
   await show({
     builtinSkills: async () =>
-      Array.from({ length: 6 }, (_, index) => skill(`built-${index}`, 'Shipped with Jian.')),
+      Array.from({ length: 6 }, (_, i) => skill(`built-${i}`, 'Shipped with Jian.')),
   });
-
-  expect(names('Skills')).toEqual([
-    ...librarySkills.map((item) => item.name),
-    'built-0',
-    'built-1',
-    'built-2',
-    'built-3',
-  ]);
-
-  const section = host.querySelector('section[aria-label="Skills"]');
-  if (!section) throw new Error('no Skills section');
-  await press('Show all', section);
-
+  expect(button('Connectors', host)).toBeUndefined();
   expect(names('Built-in')).toHaveLength(6);
   expect(names('Library')).toHaveLength(librarySkills.length);
 });
 
-it('opens a skill on its own page from its row, on the Skills tab and on All', async () => {
+it('opens a skill on its own page from its row, on the agent page', async () => {
   await show();
 
   await open('trip-planning');
-  expect(address.push).toHaveBeenLastCalledWith('/agents/a1/plugins/skills/trip-planning');
+  expect(address.push).toHaveBeenLastCalledWith('/agents/a1/skills/trip-planning');
   await open('web-research');
-  expect(address.push).toHaveBeenLastCalledWith('/agents/a1/plugins/skills/web-research');
+  expect(address.push).toHaveBeenLastCalledWith('/agents/a1/skills/web-research');
   // A page, not something over this one.
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 
-  await press('All', host);
   await open('concise');
-  expect(address.push).toHaveBeenLastCalledWith('/agents/a1/plugins/skills/concise');
+  expect(address.push).toHaveBeenLastCalledWith('/agents/a1/skills/concise');
 });
 
 /** The form that opened, once it is there. */
@@ -233,8 +213,11 @@ const importing = async (imported: unknown[]) => {
 it('imports a skill from Add, by its address, and opens its page', async () => {
   const importSkill = await importing([librarySkills[0]]);
 
-  expect(importSkill).toHaveBeenCalledWith('https://github.com/example/skills/tree/main/tidy');
-  expect(address.push).toHaveBeenCalledWith('/agents/a1/plugins/skills/concise');
+  expect(importSkill).toHaveBeenCalledWith(
+    'a1',
+    'https://github.com/example/skills/tree/main/tidy',
+  );
+  expect(address.push).toHaveBeenCalledWith('/agents/a1/skills/concise');
 });
 
 it('stays on the list after importing a folder of skills', async () => {
@@ -262,18 +245,18 @@ const writing = async (name: string) => {
   await submit(form);
 };
 
-it('writes a new skill from Add, into the library every agent shares, and opens its page', async () => {
+it('writes a new skill from Add, into this agent’s library, and opens its page', async () => {
   const createSkill = vi.fn(async () => null);
   await show({ createSkill });
 
   await writing('tidy-inbox');
 
-  expect(createSkill).toHaveBeenCalledWith({
+  expect(createSkill).toHaveBeenCalledWith('a1', {
     name: 'tidy-inbox',
     description: 'Sort the mail.',
     instructions: 'Oldest first.',
   });
-  expect(address.push).toHaveBeenCalledWith('/agents/a1/plugins/skills/tidy-inbox');
+  expect(address.push).toHaveBeenCalledWith('/agents/a1/skills/tidy-inbox');
 });
 
 it('stays on the form when the gateway refuses the new skill', async () => {

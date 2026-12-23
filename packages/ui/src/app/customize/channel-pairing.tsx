@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { states } from '../../components/channels/kinds';
 import { usePairing } from '../../components/channels/use-pairing';
-import { Action, Overlay, OverlayActions, StatusPill } from '../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading, StatusPill } from '../../kit';
 import type { Channel, GatewayApi } from '../../lib/api';
 
 /**
@@ -69,15 +69,17 @@ function PairingStage({
 
   return (
     <div className="grid w-full gap-5 p-7">
-      <header className="grid gap-1.5 pr-10">
-        <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-          Connect WhatsApp
-          {linked && <StatusPill tone="good">Connected</StatusPill>}
-        </h2>
-        <p className="text-sm leading-relaxed text-muted">
-          On your phone, open WhatsApp → Linked devices → Link a device.
-        </p>
-      </header>
+      <OverlayHeading>
+        <div className="grid gap-1.5">
+          <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+            Connect WhatsApp
+            {linked && <StatusPill tone="good">Connected</StatusPill>}
+          </h2>
+        </div>
+      </OverlayHeading>
+      <p className="text-sm leading-relaxed text-muted">
+        On your phone, open WhatsApp → Linked devices → Link a device.
+      </p>
       <div className="grid min-h-64 place-items-center gap-3 rounded-xl border border-glass-edge bg-glass-hover p-5 text-center">
         {linked ? (
           <div className="grid gap-1">
@@ -126,7 +128,7 @@ function PairingStage({
       <OverlayActions>
         <span className="flex-1" />
         <Action tone="quiet" onClick={close}>
-          Close
+          Cancel
         </Action>
         {!linked && (
           <Action tone="primary" busy={starting} onClick={() => void restart()}>

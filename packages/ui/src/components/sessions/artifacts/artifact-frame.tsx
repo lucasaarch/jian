@@ -9,13 +9,22 @@ import {
   artifactFrameErrorSchema,
   type SessionArtifactType,
 } from '@jian/contracts';
-import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  createContext,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useAppearance } from '../../../lib/appearance';
 import { gatewayConnection } from '../../../platform/gateway';
 import { useThemeChoice } from '../../shell/theme';
 
 /** Milliseconds after its source was handed over when a frame is shown, painted or not. */
 const REVEAL_LATEST = 1000;
+export const ArtifactFrameOrigin = createContext<string | undefined>(undefined);
 
 /**
  * One Artifact, drawn. What an agent wrote runs here, so the frame is sealed three ways:
@@ -100,6 +109,7 @@ export function ArtifactFrame({
   /** Told what went wrong as the Artifact ran, as its frame says it: the first time only. */
   onFailure?: ((error: ArtifactFrameError) => void) | undefined;
 }) {
+  const frameOrigin = useContext(ArtifactFrameOrigin);
   const own = useRef<HTMLIFrameElement>(null);
   const element = frame ?? own;
   const handed = useRef(false);
@@ -150,7 +160,7 @@ export function ArtifactFrame({
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"
       {...(lazy ? { loading: 'lazy' as const } : {})}
-      src={`${gatewayConnection().origin}/v1/artifact-frames/${type}?${query}`}
+      src={`${frameOrigin ?? gatewayConnection().origin}/v1/artifact-frames/${type}?${query}`}
       className={className}
       style={{
         colorScheme: theme,

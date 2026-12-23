@@ -14,7 +14,7 @@ import { artifactFolders, projects, sessionArtifacts, sessions } from '../storag
 /*
  * The folders of the owner's page of Artifacts. Every Artifact starts under the project of the
  * conversation it was made in, which is no row anywhere; a folder here is one the owner made to
- * move some into. Each is one profile's, and every read and write names that profile.
+ * move some into. A null scope is reserved for the gateway library.
  */
 
 /**
@@ -53,11 +53,16 @@ const folderOf = (row: typeof artifactFolders.$inferSelect, artifacts: number): 
 });
 
 /** The folder, if it is this profile's: what an Artifact is moved to must be. */
-export async function ownFolder(reader: Queryable, profileId: string, folderId: string) {
+export async function ownFolder(reader: Queryable, profileId: string | null, folderId: string) {
   const [row] = await reader
     .select()
     .from(artifactFolders)
-    .where(and(eq(artifactFolders.id, folderId), eq(artifactFolders.profileId, profileId)))
+    .where(
+      and(
+        eq(artifactFolders.id, folderId),
+        profileId ? eq(artifactFolders.profileId, profileId) : undefined,
+      ),
+    )
     .limit(1);
 
   return assertFound(row, 'Folder');
@@ -67,8 +72,11 @@ export async function ownFolder(reader: Queryable, profileId: string, folderId: 
  * The owner's folders by name, each with how many it holds, and the projects that still hold an
  * Artifact nobody moved, the conversations in no project last.
  */
-export async function listFolders(db: Queryable, profileId: string): Promise<ArtifactFolders> {
-  assertFound(await findProfile(db, profileId), 'Profile');
+export async function listFolders(
+  db: Queryable,
+  profileId: string | null,
+): Promise<ArtifactFolders> {
+  if (profileId) assertFound(await findProfile(db, profileId), 'Profile');
   const made = await db
     .select({
       folder: artifactFolders,
@@ -76,7 +84,7 @@ export async function listFolders(db: Queryable, profileId: string): Promise<Art
     })
     .from(artifactFolders)
     .leftJoin(sessionArtifacts, eq(sessionArtifacts.folderId, artifactFolders.id))
-    .where(eq(artifactFolders.profileId, profileId))
+    .where(profileId ? eq(artifactFolders.profileId, profileId) : undefined)
     .groupBy(artifactFolders.id)
     .orderBy(asc(sql`lower(${artifactFolders.name})`), asc(artifactFolders.createdAt));
   const started = await db
@@ -88,7 +96,12 @@ export async function listFolders(db: Queryable, profileId: string): Promise<Art
     .from(sessionArtifacts)
     .leftJoin(sessions, eq(sessions.id, sessionArtifacts.sessionId))
     .leftJoin(projects, eq(projects.id, artifactProject))
-    .where(and(eq(sessionArtifacts.profileId, profileId), isNull(sessionArtifacts.folderId)))
+    .where(
+      and(
+        profileId ? eq(sessionArtifacts.profileId, profileId) : undefined,
+        isNull(sessionArtifacts.folderId),
+      ),
+    )
     .groupBy(artifactProject, projects.name)
     // A null sorts last, which is where the conversations in no project belong.
     .orderBy(asc(sql`lower(${projects.name})`));
@@ -99,13 +112,13 @@ export async function listFolders(db: Queryable, profileId: string): Promise<Art
 export async function createFolder(
   store: Store,
   clock: Clock,
-  profileId: string,
+  profileId: string | null,
   input: unknown,
 ): Promise<ArtifactFolder> {
   const { name } = artifactFolderInputSchema.parse(input);
-  assertFound(await findProfile(store.db, profileId), 'Profile');
+  if (profileId) assertFound(await findProfile(store.db, profileId), 'Profile');
 
-  return store.transaction(profileId, async (tx) => {
+  return store.transaction(profileId ?? 'library-folders', async (tx) => {
     const [row] = await tx
       .insert(artifactFolders)
       .values({ id: randomUUID(), profileId, name, createdAt: new Date(clock()) })
@@ -117,13 +130,13 @@ export async function createFolder(
 
 export async function renameFolder(
   store: Store,
-  profileId: string,
+  profileId: string | null,
   folderId: string,
   input: unknown,
 ): Promise<ArtifactFolder> {
   const { name } = artifactFolderInputSchema.parse(input);
 
-  return store.transaction(profileId, async (tx) => {
+  return store.transaction(profileId ?? 'library-folders', async (tx) => {
     const current = await ownFolder(tx, profileId, folderId);
     const [row] = await tx
       .update(artifactFolders)
@@ -143,8 +156,8 @@ export async function renameFolder(
  * Only the folder goes. What it held is left in no folder by the database itself, which is back
  * under the project of its conversation: no Artifact is ever deleted with a folder.
  */
-export async function deleteFolder(store: Store, profileId: string, folderId: string) {
-  await store.transaction(profileId, async (tx) => {
+export async function deleteFolder(store: Store, profileId: string | null, folderId: string) {
+  await store.transaction(profileId ?? 'library-folders', async (tx) => {
     const current = await ownFolder(tx, profileId, folderId);
     await tx.delete(artifactFolders).where(eq(artifactFolders.id, current.id));
   });

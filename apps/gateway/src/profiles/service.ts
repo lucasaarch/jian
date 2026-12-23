@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type Profile, profilePatchSchema, profileSchema } from '@jian/contracts';
+import { keepArtifactsOf } from '../artifacts/folders.js';
 import { type Clock, nowIso } from '../core/clock.js';
 import { assertFound, GatewayError } from '../core/errors.js';
 import { recordEvent } from '../core/events.js';
@@ -140,6 +141,7 @@ export class Profiles {
 
     await this.store.transaction(id, async (tx) => {
       for (const hook of this.beforeDelete) await hook(id, tx);
+      await keepArtifactsOf(tx, id);
       await deleteProfileRow(tx, id);
     });
 

@@ -6,9 +6,8 @@ export const jianConfiguration: Skill = {
     'Use when asked where to find or change something in Jian: a setting, model, provider, channel, connector, MCP server, machine, schedule, memory or skill, or how to update a server gateway.',
   instructions: `# Where things are in Jian
 
-The owner configures everything in the panel, the same in the desktop app and on the web. Name the
-shortest path, and do not imply you can change an owner-only setting yourself. The command palette
-(Cmd+Shift+P, Ctrl+Shift+P outside macOS) reaches most of what follows by name.
+Give the shortest panel path. Only the owner changes settings.
+The palette (Cmd+Shift+P, Ctrl+Shift+P outside macOS) finds most pages.
 
 ## Settings
 
@@ -20,7 +19,8 @@ Shared by the whole installation.
   message, name, address, file or credential. The owner turns it off there; a host with
   \`DO_NOT_TRACK=1\` or \`JIAN_TELEMETRY=off\` has it off for good.
 - **Providers**: model providers, the Tavily web-search key and Decisions (Jev). A provider
-  can hold several accounts, listed in Configure; runs use the Active one.
+  can hold several accounts, listed in Configure; runs use the Active one. The ChatGPT model picker lists
+  the models that account makes available through Codex.
 - **Capabilities**: the models for channels, incoming audio, image generation and speech. A
   conversation is compacted by its own model. Automatic selects from connected providers;
   Disabled turns that activity off where offered.
@@ -36,41 +36,45 @@ Shared by the whole installation.
 
 ## Plugins
 
-In the main sidebar, in place of the chat: what every agent is given, in tabs, with a search.
+Open Plugins from the workspace rail on wide layouts or from the chat list on a phone. The catalog groups accounts by gateway. Choose the gateway to configure a connection. Credentials and tool execution stay on that gateway. Custom MCP servers have separate entries per gateway.
 
 - **Connectors**: the apps and MCP servers every agent reaches, each on its own page, where it
   is connected and changed. Jian's catalog ones are marked verified. GitHub and X are Jian's
   own, with accounts to connect; one this gateway cannot offer, as one with no
-  \`JIAN_PUBLIC_URL\`, is not listed. The others, such as Linear, Notion, Stripe and Supabase,
-  are each service's own MCP server: Connect saves it and opens its sign-in. Its page lists its
+  \`JIAN_PUBLIC_URL\`, is not listed. Linear, ClickUp, Notion, ElevenLabs, HeyGen and Higgsfield
+  each use the service's own MCP server: Connect saves it and opens its sign-in. Its page lists its
   accounts, each an MCP server named after the account that signed in ("linear_octo"), or
   numbered ("linear_2") when the service cannot say who, with Sign in, Rename, Remove and Add
-  account; its tools cannot be switched off. A custom one is an MCP server the owner adds, with
-  Edit, a connection test, sign-in and tool switches.
-- **Skills**: one library shared by every agent. The built-in ones are Jian's, marked verified;
-  the others, up to 60, were written by the owner or an agent, or imported from GitHub, as each
-  row says. Add creates or imports one. A skill opens on its own page: instructions, source,
-  version, a switch for every agent at once and, unless built-in, Edit and Delete. An imported
-  one updates from GitHub there.
+  account.
+## Skills
+
+Open Skills from the agent menu. Built-ins are verified. Add creates or imports a skill.
+  Open one for instructions, source, version and its switch. Custom skills (up to 60)
+  also offer Edit and Delete. Imported skills can update from GitHub there.
 
 ## Agent settings
 
-One agent's own, from the agent chooser at the foot of the sidebar. Like Settings, it takes the
-whole window, its pages listed where the sidebar was.
+Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or the agent’s chats.
 
-- **Identity**: name, picture, instructions, summary for the team and boundaries, and Compact
-  conversations: whether its conversations are summarised near the model's limit, the default,
-  or at a size the owner sets. See \`managing-context\`.
-- **Memories**: this agent's, as a list with a search and tabs for Permanent and Flash (temporary
-  ones). A row opens its page: Edit, links, projects, and Forget under More.
-- **Secrets**: keys and logins its commands may use (\`machine-tools\`).
-- **Channels**: on a server gateway, WhatsApp, Telegram, Email and API Server, with contact
-  approvals and groups. Email goes through Resend or Cloudflare, chosen when it is connected,
-  with JIAN_PUBLIC_URL set so the provider can reach the gateway. Resend takes an API key with
-  full access and an address on a domain verified there with receiving on and its MX record;
-  Jian registers the webhook. Cloudflare takes an API token, the account ID and an address of
-  a zone in that account, with Email Routing enabled and the domain onboarded in Email Sending
-  in the dashboard; Jian uploads a Worker that forwards the address's mail and adds its routing
+- **Edit agent** changes name and instructions. Use Customize beside the avatar, then Save.
+- **Reset** clears chats, memories and activity. **Delete** removes the agent.
+  Both require its name. Copy puts it on the clipboard.
+- **Memories**: drag to orbit the selection or cluster, middle-drag to pan. Scroll to zoom at the
+  pointer or pinch. Double-click to center and zoom in. Filters toggle types.
+  Pause to light links. Preview at 1.5s. Click a point for sources, history and pins. Pencil edits,
+  + by Connections links, More merges or forgets. Search by project, source or date. + adds a memory.
+  Memories on a reply explains recall.
+- **Skills** opens this agent’s library.
+- **Learning** shows automatic reviews and what the agent kept.
+
+- **Contacts**: approve or block, toggle AI replies. Crown one approved direct chat as Owner.
+- **Channels**: Configure changes access. WhatsApp Disconnect keeps contacts, Owner and chats.
+  Use Connect to pair again. Local Telegram needs a public HTTPS URL forwarding to Jian.
+  Servers also offer API Server and Email. Set JIAN_PUBLIC_URL for email.
+  Resend needs a full-access API key and an address on a verified domain with receiving enabled
+  and its MX record. Jian registers the webhook. Cloudflare needs an API token, account ID and
+  an address in that account with Email Routing enabled and the domain onboarded in Email Sending.
+  Jian deploys a Worker to forward mail and adds its routing
   rule. The token needs Account › Email Sending: Edit, Account › Workers Scripts: Edit, Zone ›
   Email Routing Rules: Edit, Zone › Zone Settings: Read and Zone › Zone: Read. Disconnecting
   removes the webhook, or the rule and the Worker. Its senders, actions and questions are
@@ -78,23 +82,20 @@ whole window, its pages listed where the sidebar was.
 
 ## In the conversation
 
-- **Schedules**, at the top of the sidebar, in place of the chat: the repeating ones and the
-  single times, searched by name or instruction. New schedule writes one; a line opens it in
-  full, to change, pause, run now or remove.
-- **Artifacts**, below Schedules, in place of the chat: every Artifact you made, whatever the
-  conversation, as cards, pinned ones first, searched by title or narrowed to a type; one opens
+- Open **Automation** → **Schedules** from the agent menu to search recurring and one-time
+  tasks by name or instruction. Choose **New schedule** to create one. Open a task to edit it,
+  pause it, run it now or remove it.
+- **Artifacts**, in the workspace rail, in place of the chat: the owner’s library across connected gateways, as cards, pinned ones first, searched by title or narrowed to a type; one opens
   as the Inspector's Artifacts tab shows it. Each is kept under its conversation's project, or
   No project, until moved to a folder the owner made (New folder). A card's pin and menu pin,
   rename, duplicate or move it, copy its public link, go to its conversation, or delete it for
-  good with every version. Create something new starts a chat with the request begun, unsent.
+  good with every version. New artifact starts a chat with the selected agent. Open with agent attaches the original to a new chat on the same gateway. Deleting its author leaves the Artifact and its versions in the library.
   A phone paired by QR code pins, renames, duplicates, moves and deletes them and keeps the
   folders too, but cannot edit one by hand or make one public.
 - **Pull requests**, below Artifacts on a server gateway with GitHub connected, list the open
   pull requests of every connected account in place of the chat. Review there hands one to an
   agent; Review settings choose the reviewing agent, its instructions, and whether new pull
   requests are reviewed on their own through the GitHub App's webhook.
-- **Activity**, last at the top of the sidebar, in place of the chat: tokens, runs and
-  estimated cost. For your own full figures, see \`activity\`.
 - **Renaming**: right-click a conversation in the sidebar, or use the palette, to rename a chat
   or a person on WhatsApp or Telegram. A chat is named by you from its first message until the
   owner renames it; a group keeps the name its members gave it.
@@ -102,6 +103,10 @@ whole window, its pages listed where the sidebar was.
   repositories, and where it runs.
 - **Model, effort and protection** are chosen in the composer, for that chat. New chats start with
   the last one picked.
+- **Agent activity** shows what the agent is doing and the target when the gateway knows it.
+  The owner can expand it to see completed tool results and sources.
+- **Message actions**: the owner can react, reply, or copy below an agent response. The read
+  receipt appears below the owner's message.
 - **Stopping you**: while you work, the send button becomes Stop when the box is empty; what the
   owner writes meanwhile still reaches you this turn.
 - **Back to the latest message**: scrolled up, a down-arrow button returns to the end; a
@@ -160,7 +165,7 @@ whole window, its pages listed where the sidebar was.
   connected GitHub App reaches. It shows your own worktrees, not your subagents'. Without a
   worktree the badge is not there.
 
-The installation time zone is set with \`JIAN_TIME_ZONE\` in the gateway environment and takes effect
-after a restart; there is no setting for it. For an actual failure, also read \`handling-errors\`;
+Set the time zone with \`JIAN_TIME_ZONE\` in the gateway environment. Restart to apply.
+There is no UI setting. For an actual failure, also read \`handling-errors\`;
 for how to use a capability, its own skill.`,
 };

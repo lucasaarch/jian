@@ -31,17 +31,15 @@ const memory = (key: string, content: string, more: Partial<Memory> = {}) =>
   }) as unknown as Memory;
 
 const harbor = { id: '7b1b0f0e-0000-4000-8000-000000000001', name: 'example/harbor' } as Project;
-const soon = () => new Date(Date.now() + 5 * 3_600_000 + 60_000).toISOString();
-
 const memories = () => [
   memory('harbor-trip', 'The owner sails from Port Alder every second Saturday.', {
     links: ['tea'],
   }),
   memory('tea', 'Prefers green tea, no sugar.', {
+    kind: 'preference',
     links: ['harbor-trip'],
     projectIds: [harbor.id],
   }),
-  memory('pr-review', 'Pull request 42 waits on review.', { expiresAt: soon() }),
 ];
 
 const roots: (() => void)[] = [];
@@ -75,86 +73,71 @@ const press = async (name: string) => {
   if (!found) throw new Error(`no ${name}`);
   await act(async () => found.click());
 };
-/** The row that opens a memory, by its key. */
-const row = (key: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('ul button')].find((item) =>
-    item.textContent?.startsWith(key),
-  );
-const rows = (list: string) =>
-  [...document.querySelectorAll(`ul[aria-label="${list}"] > li`)].map(
-    (item) => item.textContent ?? '',
-  );
+const node = (key: string) =>
+  document.querySelector<HTMLButtonElement>(`button[aria-label="Open ${key}"]`);
 const type = async (field: HTMLInputElement | null | undefined, value: string) =>
   act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value);
     field?.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-it('lists permanent and flash memories apart, and the tabs show one kind', async () => {
+it('offers search and creation on the graph, with no review button or lifetime selector', async () => {
   await show();
-
-  expect(rows('Permanent')).toHaveLength(2);
-  expect(rows('Flash')).toEqual([expect.stringContaining('Expires in 5h')]);
-  // Without a map: nothing drawn, no view to switch.
-  expect(document.querySelector('svg[aria-label="Memory map"]')).toBeNull();
-
-  await press('Flash');
-  expect(rows('Permanent')).toEqual([]);
-  expect(rows('Flash')).toHaveLength(1);
-
-  await press('Permanent');
-  expect(rows('Flash')).toEqual([]);
-  expect(rows('Permanent')).toHaveLength(2);
+  expect(document.querySelector('canvas[aria-label="3D memory map"]')).toBeTruthy();
+  expect(button('Search memories')).toBeDefined();
+  expect(button('Add memory')).toBeDefined();
+  expect(button('Review')).toBeUndefined();
+  for (const name of ['List', 'Timeline', 'Permanent', 'Flash'])
+    expect(button(name)).toBeUndefined();
 });
-
 it('searches text and pinned projects, and Enter opens the first match', async () => {
   await show();
+  await press('Search memories');
   const field = document.querySelector<HTMLInputElement>('input[type="search"]');
 
   await type(field, 'harbor');
   // The key of one, and the project the other is pinned to.
-  expect(rows('Permanent')).toHaveLength(2);
-  expect(rows('Flash')).toEqual([]);
-
+  expect(node('harbor-trip')).toBeTruthy();
+  expect(node('tea')).toBeTruthy();
   await type(field, 'green tea');
-  expect(rows('Permanent')).toEqual([expect.stringContaining('tea')]);
+  expect(button('fact')).toBeUndefined();
+  expect(button('preference')).toBeDefined();
+  expect(node('harbor-trip')).toBeNull();
+  expect(node('tea')).toBeTruthy();
 
   await act(async () =>
     field?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
   );
-  expect(document.querySelector('h1')?.textContent).toBe('tea');
+  expect(document.querySelector('aside h2')?.textContent).toBe('tea');
 });
 
-it('opens a memory on its own page, and goes back to the list', async () => {
+it('opens a memory in the detail panel and follows its connections', async () => {
   await show();
-  await act(async () => row('harbor-trip')?.click());
+  await act(async () => node('harbor-trip')?.click());
 
-  expect(document.querySelector('h1')?.textContent).toBe('harbor-trip');
-  expect(document.body.textContent).toContain('Permanent memory');
+  expect(document.querySelector('aside h2')?.textContent).toBe('harbor-trip');
+
   expect(document.body.textContent).toContain('Port Alder');
+  expect(button('Details')?.getAttribute('aria-expanded')).toBe('false');
+  await press('Details');
+  expect(button('Details')?.getAttribute('aria-expanded')).toBe('true');
   expect(document.querySelector('dl[aria-label="Details"]')?.textContent).toContain('v2');
   expect(button('Unlink tea')).toBeDefined();
 
   // A linked memory opens in its place.
-  await press('Open tea');
-  expect(document.querySelector('h1')?.textContent).toBe('tea');
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('aside [aria-label="Open tea"]')?.click(),
+  );
+  expect(document.querySelector('aside h2')?.textContent).toBe('tea');
 
-  await press('Memories');
-  expect(rows('Permanent')).toHaveLength(2);
-});
-
-it('says when a flash memory ends', async () => {
-  await show();
-  await act(async () => row('pr-review')?.click());
-
-  expect(document.body.textContent).toContain('Flash memory');
-  expect(document.querySelector('dl[aria-label="Details"]')?.textContent).toContain('in 5h');
+  await press('Overview');
+  await vi.waitFor(() => expect(document.querySelector('aside')).toBeNull());
 });
 
 it('rewrites the text against the version on screen', async () => {
   const edit = vi.fn(async () => ({}));
   await show({ editMemory: edit } as unknown as Partial<GatewayApi>);
-  await act(async () => row('tea')?.click());
+  await act(async () => node('tea')?.click());
   await press('Edit');
 
   const area = document.querySelector('textarea');
@@ -179,7 +162,7 @@ it('links, unlinks and unpins from the open memory', async () => {
     unlinkMemories: unlink,
     setMemoryProjects: pin,
   } as unknown as Partial<GatewayApi>);
-  await act(async () => row('tea')?.click());
+  await act(async () => node('tea')?.click());
 
   await press('Unlink harbor-trip');
   expect(unlink).toHaveBeenCalledWith(profile.id, 'tea', 'harbor-trip');
@@ -191,7 +174,7 @@ it('links, unlinks and unpins from the open memory', async () => {
 it('forgets a memory only once the owner confirms it', async () => {
   const forget = vi.fn(async () => ({}));
   await show({ forget } as unknown as Partial<GatewayApi>);
-  await act(async () => row('harbor-trip')?.click());
+  await act(async () => node('harbor-trip')?.click());
 
   await press('More');
   await press('Forget');
@@ -203,4 +186,81 @@ it('forgets a memory only once the owner confirms it', async () => {
   await act(async () => confirm?.click());
 
   expect(forget).toHaveBeenCalledWith(profile.id, 'harbor-trip');
+});
+
+it('keeps the historical date visible in the filter count until cleared', async () => {
+  await show();
+  await press('Search memories');
+  await press('Filters');
+  expect(document.body.textContent).not.toContain('All types');
+  await press('As of date');
+  const day = document.querySelector<HTMLButtonElement>('button[aria-label^="Monday,"]');
+  expect(day).toBeTruthy();
+  await act(async () => day?.click());
+  await press('Filters (1)');
+  expect(button('Filters (1)')?.getAttribute('aria-expanded')).toBe('false');
+  await press('Filters (1)');
+  const date = [...document.querySelectorAll('button')].find((item) =>
+    item.textContent?.startsWith('As of '),
+  );
+  await act(async () => date?.click());
+  await press('Clear date');
+  expect(button('As of date')).toBeDefined();
+  expect(button('Filters')?.getAttribute('aria-expanded')).toBe('true');
+});
+
+it('shows only available memory types as color filters in the legend', async () => {
+  await show();
+  const types = [...document.querySelectorAll<HTMLElement>('ul[aria-label="Memory types"] li')];
+  expect(document.querySelector('h2')?.textContent).toBe('Filters');
+  expect(types.map((item) => item.textContent)).toEqual(['fact', 'preference']);
+  const colors = types.map((item) => item.querySelector('span')?.style.backgroundColor);
+  expect(colors.every(Boolean)).toBe(true);
+  expect(new Set(colors).size).toBe(types.length);
+  expect(document.body.textContent).not.toContain('2 memories');
+});
+
+it('filters by legend type, switches directly between available types and clears on a second click', async () => {
+  await show();
+  await press('fact');
+  expect(node('tea')).toBeNull();
+  expect(node('harbor-trip')).toBeTruthy();
+  await press('preference');
+  expect(button('preference')?.getAttribute('aria-pressed')).toBe('true');
+  expect(node('tea')).toBeTruthy();
+  expect(node('harbor-trip')).toBeNull();
+  await press('preference');
+  expect(node('harbor-trip')).toBeTruthy();
+  expect(node('tea')).toBeTruthy();
+});
+
+it('opens pending conflicts from the map controls even when no node is visible', async () => {
+  await show({
+    memoryMap: async () => ({ nodes: [], edges: [], pending: 1 }),
+    memoryConflicts: async () => [
+      {
+        id: 'pending',
+        key: 'tea',
+        current: 'Green tea',
+        proposal: 'Mint tea',
+        version: 2,
+        reason: 'Contradiction',
+        sources: [],
+        createdAt: '2026-09-20T10:00:00Z',
+      },
+    ],
+  });
+  const label = 'Review pending memories (1)';
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  await press(label);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  expect(document.body.textContent).toContain('Mint tea');
+  expect(button('Keep current')).toBeDefined();
+  expect(button(label)).toBeUndefined();
+  await press('Graph');
+  expect(button(label)).toBeDefined();
 });

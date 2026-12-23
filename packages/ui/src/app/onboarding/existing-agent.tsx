@@ -20,7 +20,7 @@ export function ExistingAgent({
   if (!agent) return null;
   return (
     <div className="mx-auto grid w-full max-w-md gap-7">
-      <AgentHero name={agent.name} avatar={agent.avatar} summary={agent.summary} />
+      <AgentHero name={agent.name} avatar={agent.avatar} />
       {agents.length > 1 && (
         <SelectField
           label="Agent"

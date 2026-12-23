@@ -21,7 +21,8 @@ Environment:
   CUBESHIP_API_KEY   An API key that may manage projects, apps, domains and databases.  Required.
   CUBESHIP_PROJECT   The project the preview is an environment of.  Default: jian.
   PREVIEW_API_TOKEN  The host token of a new preview, 32 characters or more.  Default: generated.
-  OPENAI_API_KEY, ANTHROPIC_API_KEY, ANTHROPIC_API_TOKEN, GEMINI_API_TOKEN
+  OPENAI_API_KEY, ANTHROPIC_API_KEY, ANTHROPIC_API_TOKEN, GEMINI_API_KEY, GEMINI_API_TOKEN
+  GOOGLE_GENERATIVE_AI_API_KEY, XAI_API_KEY, GROQ_API_KEY
                      Passed on to the preview's gateway when set; otherwise add a provider in
                      its panel.
 
@@ -66,7 +67,11 @@ const PROVIDER_KEYS = [
   'OPENAI_API_KEY',
   'ANTHROPIC_API_KEY',
   'ANTHROPIC_API_TOKEN',
+  'GEMINI_API_KEY',
   'GEMINI_API_TOKEN',
+  'GOOGLE_GENERATIVE_AI_API_KEY',
+  'XAI_API_KEY',
+  'GROQ_API_KEY',
 ];
 
 const appPath = (name) => `/apps/${project}/${environment}/${name}`;

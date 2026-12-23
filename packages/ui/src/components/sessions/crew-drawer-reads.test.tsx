@@ -224,11 +224,9 @@ it('opens a cut tool whole from the agent’s own session', async () => {
   useCrew.setState({ sessionId: 'parent', agents: [alpha], following: alpha.runId });
   await draw(api);
   act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
-  const details = element.querySelector<HTMLDetailsElement>('.thought-tool');
+  const details = element.querySelector('.thought-tool');
   await act(async () => {
-    if (!details) return;
-    details.open = true;
-    details.dispatchEvent(new Event('toggle'));
+    details?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click();
   });
 
   expect(toolStep).toHaveBeenCalledWith('profile', alpha.sessionId, alpha.runId, 'read');

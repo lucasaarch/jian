@@ -2,16 +2,18 @@
 
 import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import type { Machine, Reveal } from '../../components/remote/machines';
-import { Action, Overlay, OverlayActions, TextField } from '../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading, TextField } from '../../kit';
 import { CopyCommand } from './copy-command';
 
 /** The top of a dialog of these pages: what it is, and what it does. */
 function DialogHeader({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <header className="grid gap-1 pr-10">
-      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+    <>
+      <OverlayHeading>
+        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+      </OverlayHeading>
       <p className="text-sm text-muted">{children}</p>
-    </header>
+    </>
   );
 }
 
@@ -128,7 +130,7 @@ export function RevealCommand({
         </p>
         <OverlayActions>
           <Action tone="primary" onClick={onClose}>
-            Done
+            OK
           </Action>
         </OverlayActions>
       </div>

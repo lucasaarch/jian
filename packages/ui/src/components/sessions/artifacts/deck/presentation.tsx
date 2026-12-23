@@ -2,7 +2,8 @@
 
 import { ARTIFACT_PRESENT_MESSAGE } from '@jian/contracts';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Action } from '../../../../kit/action';
+import { Overlay, OverlayActions } from '../../../../kit/overlay';
 import { ArtifactFrame } from '../artifact-frame';
 
 /**
@@ -32,18 +33,16 @@ export function Presentation({
   start: number;
   onClose: () => void;
 }) {
-  const layer = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(true);
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [handed] = useState(() => JSON.stringify({ ...JSON.parse(source), start }));
-  // Read when the end comes, so a parent drawn again does not end it twice.
-  const close = useRef(onClose);
-  close.current = onClose;
 
   useEffect(() => {
-    const element = layer.current;
+    if (!layer) return;
     let entered = false;
     const left = () => {
-      if (entered && !document.fullscreenElement) close.current();
+      if (entered && !document.fullscreenElement) setOpen(false);
     };
     const said = (event: MessageEvent) => {
       const data = event.data as Record<string, unknown> | null;
@@ -51,7 +50,7 @@ export function Presentation({
         event.source === frame.current?.contentWindow &&
         data?.[ARTIFACT_PRESENT_MESSAGE] === 'end'
       ) {
-        close.current();
+        setOpen(false);
       }
     };
     // An Escape that reaches the document closes the Inspector (useDrawerFocus). Here it ends the
@@ -59,17 +58,16 @@ export function Presentation({
     const escaped = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
-      close.current();
+      setOpen(false);
     };
 
-    element?.requestFullscreen?.().then(
+    layer.requestFullscreen?.().then(
       () => {
         entered = true;
       },
       // Refused, as where the page may not take the screen: it covers the window all the same.
       () => undefined,
     );
-    frame.current?.focus();
     document.addEventListener('fullscreenchange', left);
     addEventListener('message', said);
     addEventListener('keydown', escaped, true);
@@ -78,16 +76,19 @@ export function Presentation({
       document.removeEventListener('fullscreenchange', left);
       removeEventListener('message', said);
       removeEventListener('keydown', escaped, true);
-      if (document.fullscreenElement === element) void document.exitFullscreen().catch(() => {});
+      if (document.fullscreenElement === layer) void document.exitFullscreen().catch(() => {});
     };
-  }, []);
+  }, [layer]);
 
-  return createPortal(
-    <div
-      ref={layer}
-      role="dialog"
-      aria-label={`${title}, presented`}
-      className="fixed inset-0 z-50 bg-black"
+  return (
+    <Overlay
+      open={open}
+      onOpenChange={setOpen}
+      onOpenChangeComplete={(shown) => !shown && onClose()}
+      title={`${title}, presented`}
+      size="presentation"
+      popupRef={setLayer}
+      initialFocus={frame}
     >
       <ArtifactFrame
         type="deck"
@@ -97,7 +98,11 @@ export function Presentation({
         frame={frame}
         className="size-full border-0"
       />
-    </div>,
-    document.body,
+      <OverlayActions>
+        <Action tone="quiet" onClick={() => setOpen(false)}>
+          OK
+        </Action>
+      </OverlayActions>
+    </Overlay>
   );
 }

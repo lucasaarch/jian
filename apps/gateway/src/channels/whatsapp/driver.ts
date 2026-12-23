@@ -4,6 +4,7 @@ import {
   type AuthenticationCreds,
   type AuthenticationState,
   BufferJSON,
+  type Contact,
   DisconnectReason,
   initAuthCreds,
   jidDecode,
@@ -79,6 +80,39 @@ const toContactJid = (jid: string | null | undefined) => {
 
   return CONTACT_JID.test(contact) ? contact : undefined;
 };
+
+// Keep the address book private to this socket. Only names matching an actual
+// direct conversation leave it. A profile notification must not displace a saved name.
+function contactNames() {
+  const entries = new Map<string, { name: string; saved: boolean }>();
+  const changed = new Map<string, string>();
+  const update = (contacts: Partial<Contact>[]) => {
+    for (const contact of contacts) {
+      const saved = cleanName(contact.name);
+      const name = saved ?? cleanName(contact.notify) ?? cleanName(contact.verifiedName);
+      if (!name) continue;
+      for (const jid of [contact.id, contact.lid, contact.phoneNumber]) {
+        const id = toContactJid(jid);
+        if (!id) continue;
+        const previous = entries.get(id);
+        if (previous?.saved && !saved) continue;
+        entries.set(id, { name, saved: !!saved });
+        if (previous?.name !== name) changed.set(id, name);
+      }
+    }
+  };
+  return { update, changed, get: (id: string) => entries.get(id)?.name };
+}
+
+function cleanName(value?: string | null) {
+  return (
+    value
+      ?.replaceAll('\0', '')
+      .trim()
+      .slice(0, 100)
+      .replace(/\p{Surrogate}/gu, '') || undefined
+  );
+}
 
 const toDeviceJid = (chatId: string) => {
   if (GROUP_JID.test(chatId)) {
@@ -217,6 +251,7 @@ export function createWhatsAppDeviceFactory(): DeviceFactory {
     }
 
     let socket: WASocket | undefined;
+    const names = contactNames();
     const rooms = new Map<string, { subject?: string; byLid: boolean } | undefined>();
     let closed = false;
     let dirty = false;
@@ -269,6 +304,8 @@ export function createWhatsAppDeviceFactory(): DeviceFactory {
         current?.ev.removeAllListeners('connection.update');
         current?.ev.removeAllListeners('creds.update');
         current?.ev.removeAllListeners('messages.upsert');
+        current?.ev.removeAllListeners('contacts.upsert');
+        current?.ev.removeAllListeners('contacts.update');
 
         if (logout) {
           clearTimeout(timer);
@@ -538,6 +575,7 @@ export function createWhatsAppDeviceFactory(): DeviceFactory {
           }
         : {};
 
+      const profileName = cleanName(message.pushName);
       if (who.scope === 'group') {
         const { actorId: from, chatId: remote } = who;
         const subject = await subjectOf(remote);
@@ -562,7 +600,7 @@ export function createWhatsAppDeviceFactory(): DeviceFactory {
           requestKey,
           scope: 'group',
           ...(subject ? { groupName: subject } : {}),
-          ...(message.pushName ? { displayName: message.pushName.slice(0, 100) } : {}),
+          ...(profileName ? { displayName: profileName } : {}),
           mentions,
           channelMessage: {
             id: requestKey,
@@ -576,12 +614,19 @@ export function createWhatsAppDeviceFactory(): DeviceFactory {
       }
 
       const sender = who.actorId;
+      const alternate = toContactJid(message.key.remoteJidAlt);
+      const displayName =
+        names.get(sender) ??
+        names.get(toContactJid(address) ?? '') ??
+        (alternate && names.get(alternate)) ??
+        profileName;
 
       // Use the authenticated message's sender, never an actor ID supplied inside its text.
       await callbacks.message({
         channelMessage: { id: requestKey },
         actorId: sender,
         chatId: sender,
+        ...(displayName ? { displayName } : {}),
         text,
         ...(media ? { media } : {}),
         requestKey,
@@ -593,6 +638,7 @@ export function createWhatsAppDeviceFactory(): DeviceFactory {
     };
 
     return {
+      names,
       start: async () => {
         if (socket || closed) return;
 
@@ -625,6 +671,8 @@ export function createWhatsAppDeviceFactory(): DeviceFactory {
             handle(() => dropped(reason === DisconnectReason.loggedOut));
           }
         });
+        socket.ev.on('contacts.upsert', names.update);
+        socket.ev.on('contacts.update', names.update);
         socket.ev.on('messages.upsert', ({ messages }) => {
           // Messages queued while the worker was down arrive as 'append'; the inbox dedupes them.
           for (const message of messages) {

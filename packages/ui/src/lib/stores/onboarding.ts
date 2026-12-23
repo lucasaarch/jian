@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 /** What is left to show of an agent just deleted. */
-export type DepartedAgent = { name: string; avatar?: string | null; summary?: string };
+export type DepartedAgent = { name: string; avatar?: string | null };
 
 type Onboarding = {
   completed: boolean;
@@ -48,3 +48,6 @@ export const useOnboarding = create<Onboarding>()(
 
 /** Whether the onboarding is on screen, for a host's own chrome to step aside. */
 export const useStageShowing = () => useOnboarding((state) => state.showing);
+
+/** Opens agent creation for the gateway the host has just selected. */
+export const startAgentCreation = () => useOnboarding.getState().create();

@@ -17,6 +17,7 @@ import {
   memorySchema,
   messageReactionInputSchema,
   type Run,
+  relationSchema,
   type SessionArtifact,
   type Skill,
   sessionArtifactCreateSchema,
@@ -46,6 +47,7 @@ import { X_TOOL_GROUPS } from '../integrations/x/catalog/index.js';
 import type { Media } from '../media/service.js';
 import { sameSubject } from '../memories/duplicates.js';
 import type { MemoryWriter } from '../memories/port.js';
+import { knowledgeTools } from '../peers/knowledge.js';
 import type { PeerAgents } from '../peers/port.js';
 import type { ProfileAdmin } from '../profiles/port.js';
 import type { Remote } from '../remote/service.js';
@@ -57,17 +59,17 @@ import type { SessionNamer, SessionReader, SessionSummarizer } from '../sessions
 import type { Sessions } from '../sessions/service.js';
 import { findSkill, NO_LIBRARY, type SkillLibraryState } from '../skills/builtin/index.js';
 import { longRunningWork, longRunningWorkFor } from '../skills/builtin/long-running-work.js';
-import {
-  isMachineTools,
-  machineToolsFor,
-  type SecretsRun,
-} from '../skills/builtin/machine-tools.js';
+import { isMachineTools, machineToolsFor } from '../skills/builtin/machine-tools.js';
 import { managingContext, managingContextFor } from '../skills/builtin/managing-context.js';
 import { media, mediaFor } from '../skills/builtin/media.js';
 import { ownerAndContacts, ownerAndContactsFor } from '../skills/builtin/owner-and-contacts.js';
 import { remoteControl, remoteControlFor } from '../skills/builtin/remote-control.js';
 import { videoProduction, videoProductionFor } from '../skills/builtin/video-production.js';
 import { type WebAccess, webResearch, webResearchFor } from '../skills/builtin/web-research.js';
+import {
+  respondingToKnowledgeRequest,
+  workingWithAgents,
+} from '../skills/builtin/working-with-agents.js';
 import { worktreesFor, worktrees as worktreesSkill } from '../skills/builtin/worktrees.js';
 import { x, xFor } from '../skills/builtin/x.js';
 import type { SkillLibrary } from '../skills/library.js';
@@ -85,7 +87,7 @@ import { forwardTools } from './forward-tools.js';
 import type { ProcessAccess } from './process-tools.js';
 import { remoteTools } from './remote-tools.js';
 import { artifactPage } from './results.js';
-import { type SecretAccess, shellTools } from './shell.js';
+import { shellTools } from './shell.js';
 import { onOwnerComputer } from './workspace-home.js';
 
 /** What the tool set reaches for on the profile's behalf during a run. */
@@ -142,7 +144,7 @@ export type ToolServices = {
   lifecycle: RunExecution;
   errands: Outreach;
   store: Store;
-  skillLibrary: SkillLibrary;
+  skillLibrary: (profileId: string) => SkillLibrary;
   decisions?: Pick<Decisions, 'ask' | 'judge'>;
   schedules?: Pick<Schedules, 'list' | 'create' | 'update' | 'remove'>;
   settings?: { timeZone(): Promise<string> };
@@ -221,19 +223,19 @@ export function skillFor(
     forwards?: boolean;
     /** The run has `share_file_link`. */
     links?: boolean;
-    /** What the run has of Secrets: a `run_command` that lends them, and tools to keep them. */
-    secrets?: SecretsRun;
     /** The run can start commands in the background and read and stop them. */
     processes?: boolean;
   },
   /** The skills of the conversation's workspaces, named apart from the library's already. */
   projectSkills: readonly Skill[] = [],
-  /** The installation's library; left out, only the built-in skills are found. */
+  /** This agent's library; left out, only the built-in skills are found. */
   library: SkillLibraryState = NO_LIBRARY,
 ): Skill | undefined {
   const skill =
     findSkill(library, servers, name, { worktrees: Boolean(can.worktrees) }) ??
     projectSkills.find((item) => item.name === name);
+  if (skill === workingWithAgents && run.call?.requestKnowledge && !run.subagent)
+    return respondingToKnowledgeRequest();
   if (skill === webResearch) return webResearchFor(can.web);
   if (skill === x) return xFor({ connected: can.xConnected, subagent: Boolean(run.subagent) });
   if (skill === worktreesSkill && can.worktrees) {
@@ -252,7 +254,7 @@ export function skillFor(
   if (skill === ownerAndContacts) return ownerAndContactsFor(Boolean(can.email));
   if (skill === media) return mediaFor(Boolean(can.links));
   if (skill && isMachineTools(skill))
-    return machineToolsFor(onOwnerComputer(), can.secrets ?? 'none', Boolean(can.processes));
+    return machineToolsFor(onOwnerComputer(), Boolean(can.processes));
   return skill;
 }
 
@@ -296,13 +298,9 @@ export function profileTools(
   email = false,
   /** In an email conversation, the correspondent `reply_email` answers. */
   replyTo?: string,
-  /** The owner's Secrets this run's `run_command` may hand a command. */
-  secrets?: SecretAccess,
-  /** Whether this run also has the tools to keep Secrets, which the skill about commands goes by. */
-  keepsSecrets = false,
 ): ToolSet {
   const coordination = new Coordination(services);
-  const rechecked = new Set<string>();
+
   // On WhatsApp, Telegram or email nobody sees the Inspector: what was made reaches the person
   // only when it is sent. Told with the result, as only then is the conversation's channel read.
   const shown = async (artifact: Parameters<typeof madeArtifact>[0]) => {
@@ -481,7 +479,7 @@ export function profileTools(
       ? {
           ask_user: tool({
             description:
-              'Ask the owner a required question and pause this run until they answer. Prefer this over finishing the turn or block_session_objective when you need a concrete choice or fact to continue. Optional choices become a list in the panel and a reply keyboard on Telegram. In a WhatsApp or Telegram conversation it still asks the owner, in the panel, not the person you are talking with (unless the owner allowed that chat to approve), and needs choices; to ask that person something, write it in your reply instead. When you have a view on which choice is best, set recommended to that choice, copied exactly; leave it out when you have none.',
+              'Ask the owner a required question and pause this run until they answer. Prefer this over finishing the turn or block_session_objective when you need a concrete choice or fact to continue. Optional choices become a list in the panel and a reply keyboard on Telegram. In a WhatsApp or Telegram conversation it still asks the owner, in the panel, not the person you are talking with (unless this direct chat is marked Owner in Contacts), and needs choices; to ask that person something, write it in your reply instead. When you have a view on which choice is best, set recommended to that choice, copied exactly; leave it out when you have none.',
             inputSchema: z.object({
               prompt: z.string().trim().min(1).max(2000),
               choices: z.array(z.string().trim().min(1).max(100)).min(2).max(12).optional(),
@@ -724,38 +722,60 @@ export function profileTools(
       : {}),
 
     read_memories: tool({
-      description:
-        'Find shared memories, with their versions and what each is linked to. Give a few words of the subject to search; with none, the most recent. Search before remember, and update the memory you find instead of writing a near-duplicate.',
-      inputSchema: z.object({ query: z.string().max(200).optional() }),
-      execute: async ({ query }) => services.memories.search(run.profileId, query ?? ''),
+      description: 'Find memories by words or aliases. Search before remember. Use at for history.',
+      inputSchema: z.object({
+        query: z.string().max(200).optional(),
+        at: z.string().optional(),
+      }),
+      execute: async ({ query, at }) => services.memories.readForRun(run, query ?? '', at),
     }),
-
+    explore_memory: tool({
+      description:
+        'Explore typed connections around one memory. Check validity and disputed status before relying on a node.',
+      inputSchema: z.object({
+        key: memoryKeySchema,
+        depth: z.enum(['1', '2', '3', '4']).optional(),
+      }),
+      execute: async ({ key, depth }) =>
+        services.memories.browse(run.profileId, { focus: key, depth }),
+    }),
+    memory_history: tool({
+      description: 'Read the revisions of one memory, newest first, for questions about changes.',
+      inputSchema: z.object({ key: memoryKeySchema }),
+      execute: async ({ key }) => services.memories.history(run.profileId, key),
+    }),
     remember: tool({
       description:
-        'Save a fact or decision shared by all sessions of this profile. Use expectedVersion=0 for a new key, or the current version for an update. flash: true keeps it only expiresInHours (1-24, default 24): for work in flight, never for what lasts.',
+        'Save a single fact with kind, title, aliases and typed connections to existing keys. Use change=confirm for repeated evidence, correction for explicit changes, uncertain for ambiguous contradictions, supplement for added detail. Use expectedVersion=0 for a new key, or the current version for an update. Only save lasting knowledge.',
       inputSchema: memorySchema,
       execute: async (input) => {
-        // Checked once per key and turn: an agent told of a near-duplicate that saves again
-        // under the same key has read the other memory and decided they differ.
-        if (input.expectedVersion === 0 && services.decisions && !rechecked.has(input.key)) {
-          rechecked.add(input.key);
-
+        input = memorySchema.parse(input);
+        if (input.expectedVersion === 0 && services.decisions) {
           const existing = await sameSubject(
             services.decisions.judge,
             services.memories,
             run.profileId,
-            { ...input, flash: input.flash === true || input.expiresInHours !== undefined },
+            input,
           );
 
-          if (existing) {
+          if (
+            existing &&
+            input.distinctFrom !== existing.key &&
+            existing.content.trim().toLowerCase() !== input.content.trim().toLowerCase()
+          ) {
+            if (
+              (await services.sessions.session(run.profileId, run.sessionId)).channel !== 'learning'
+            )
+              await services.memories.suggest(existing.key, run.profileId, input.content, run.id);
             return {
-              held: `Not saved: the memory ${JSON.stringify(existing.key)} (version ${existing.version}) looks like the same subject. Update it with that key and version instead. If the two are truly different, call remember again with the same key to save this one.`,
+              held: `Not saved: the memory ${JSON.stringify(existing.key)} (version ${existing.version}) looks like the same subject. Update it with that key and version instead. If they are different facts, set distinctFrom to the existing key. For a possible conflict update that key with change=uncertain.`,
               existing: { key: existing.key, version: existing.version, content: existing.content },
             };
           }
         }
 
-        return services.memories.remember(run.profileId, input, run.sessionId);
+        const saved = await services.memories.remember(run.profileId, input, run.sessionId, run.id);
+        return saved.disputed ? { held: 'Pending owner review', key: saved.key } : saved;
       },
     }),
 
@@ -767,16 +787,26 @@ export function profileTools(
 
     forget_memory: tool({
       description:
-        'Delete one of your memories, and its links, when it is wrong, superseded, or merged into another. It cannot be undone.',
+        'Delete one of your memories, and its links, only on an explicit request to forget. Correct outdated facts with remember. It cannot be undone.',
       inputSchema: z.object({ key: memoryKeySchema }),
       execute: async ({ key }) => services.memories.forget(run.profileId, key),
     }),
 
     link_memories: tool({
       description:
-        'Link two memories about the same subject, or worth recalling together: whenever one is relevant to a request, the other is recalled with it. Links go both ways.',
-      inputSchema: z.object({ key: memoryKeySchema, with: memoryKeySchema }),
-      execute: async (input) => services.memories.link(run.profileId, input.key, input.with),
+        'Connect a source key to an existing target with a typed relationship. Use contradicts for unresolved conflicts.',
+      inputSchema: z.object({
+        key: memoryKeySchema,
+        with: memoryKeySchema,
+        relation: relationSchema.optional(),
+      }),
+      execute: async (input) =>
+        services.memories.edge(
+          run.profileId,
+          { source: input.key, target: input.with, relation: input.relation ?? 'related_to' },
+          run.sessionId,
+          run.id,
+        ),
     }),
 
     unlink_memories: tool({
@@ -820,13 +850,12 @@ export function profileTools(
             email,
             forwards: Boolean(services.forwards),
             links: !remoteTarget && Boolean(services.fileLinks),
-            secrets: !secrets ? 'none' : keepsSecrets ? 'manage' : 'lend',
             processes: !remoteTarget && Boolean(services.processes),
             ...(remoteTarget ? { machine: { files: Boolean(machineFiles) } } : {}),
           },
           projectSkills,
           // Read now, not when the turn began: a skill written this turn can be loaded in it.
-          await services.skillLibrary.read(),
+          await services.skillLibrary(run.profileId).read(undefined, { name }),
         );
 
         if (!skill) {
@@ -895,7 +924,7 @@ export function profileTools(
 
     read_artifact: tool({
       description:
-        'Read a full tool result one page at a time: a stored one by its artifactId, or one of an earlier turn of this conversation by its toolCallId, when the history shows it cut. Follow nextOffset until null; do not review a diff or claim complete coverage from a preview alone. Offsets count UTF-16 code units.',
+        'Read a stored result by artifactId or a cut result from this conversation by toolCallId. Start at 0 and follow nextOffset until null. Offsets count UTF-16 units. Never advance by bytes or limit. At or past the end the page is empty. Read every page before reviewing a diff or claiming full coverage.',
       inputSchema: z.object({
         artifactId: z.string().uuid().optional(),
         toolCallId: z.string().min(1).max(200).optional(),
@@ -1237,14 +1266,14 @@ export function profileTools(
   Object.assign(tools, {
     list_agents: tool({
       description:
-        'List the other agents of this installation: their id, name and what each one does. Their instructions, memories and conversations are not readable — here or anywhere else.',
+        'List the other agents of this installation: their IDs and names. Their instructions, memories and conversations are not readable — here or anywhere else.',
       inputSchema: z.object({}),
       execute: async () => services.peers.agents(run.profileId),
     }),
 
     ask_agent: tool({
       description:
-        'Ask another agent of this installation and wait for its written answer. Only text crosses: they never read your memories, sessions or history, and you never read theirs. The two of you keep one shared thread. A chain of calls is bounded — you cannot ask yourself, nor an agent that already spoke in this conversation, and the depth budget is shared by everyone in the chain.',
+        'Ask another agent of this installation and wait for its written answer. Set requestKnowledge to true to request a copy of a specific skill or memory. They decide whether to send it. Neither agent can browse the other’s data. The two of you keep one shared thread. A chain of calls is bounded — you cannot ask yourself, nor an agent that already spoke in this conversation, and the depth budget is shared by everyone in the chain.',
       inputSchema: agentCallSchema,
       execute: async (input, { abortSignal }) => services.peers.ask(run, input, abortSignal),
     }),
@@ -1258,7 +1287,6 @@ export function profileTools(
       tools,
       shellTools(
         gitAccess,
-        secrets,
         services.processes
           ? { processes: services.processes, profileId: run.profileId, sessionId: run.sessionId }
           : undefined,
@@ -1277,8 +1305,9 @@ export function profileTools(
   }
 
   // Writing skills is part of every agent's work, not of managing itself: what it writes joins
-  // the library every agent is offered, marked as its own, and only it and the owner change it.
-  Object.assign(tools, skillTools(services.skillLibrary, run));
+  // its own library, marked as its own, and only it and the owner change it.
+  Object.assign(tools, knowledgeTools(services, run));
+  Object.assign(tools, skillTools(services.skillLibrary(run.profileId), run));
 
   tools.update_identity = tool({
     description:
@@ -1292,7 +1321,6 @@ export function profileTools(
           role: z.string().max(1000),
           tone: z.string().max(1000),
           goals: z.array(z.string().max(500)).max(10),
-          boundaries: z.array(z.string().max(500)).max(10),
         })
         .optional(),
     }),
@@ -1359,11 +1387,17 @@ export const TOOL_GROUPS = {
   skills: {
     summary:
       'write, rewrite and remove your own skills: routines you follow the same way each time',
-    tools: ['create_skill', 'update_skill', 'delete_skill'],
+    tools: ['search_skills', 'create_skill', 'update_skill', 'delete_skill'],
   },
   memory: {
-    summary: 'tidy your memories: delete one, and link or unlink those recalled together',
-    tools: ['forget_memory', 'link_memories', 'unlink_memories'],
+    summary: 'explore, connect, trace or forget memories',
+    tools: [
+      'forget_memory',
+      'link_memories',
+      'unlink_memories',
+      'explore_memory',
+      'memory_history',
+    ],
   },
   media: {
     summary:
@@ -1394,10 +1428,6 @@ export const TOOL_GROUPS = {
   shell: {
     summary: 'run commands on the machine this gateway runs on',
     tools: ['run_command', 'process_output', 'stop_process'],
-  },
-  secrets: {
-    summary: 'list, save, delete and share the Secrets your commands use',
-    tools: ['list_secrets', 'save_secret', 'delete_secret', 'share_secret'],
   },
   remote: {
     summary:

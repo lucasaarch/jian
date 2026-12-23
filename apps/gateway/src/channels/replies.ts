@@ -1,4 +1,4 @@
-import type { ChannelMessages, RunApproval, RunQuestion } from '@jian/contracts';
+import type { RunApproval, RunQuestion } from '@jian/contracts';
 import { numberedChoices } from '../agent/ask-user.js';
 import type { Judge } from '../decisions/service.js';
 
@@ -18,71 +18,42 @@ function fold(text: string): string {
     .trim();
 }
 
-/** Puts the values in a channel's wording, and drops the gaps a value left empty. */
-function fill(template: string, values: Record<string, string>): string {
-  return template
-    .replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole)
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
-
-/** What an approval says in a chat, and the two replies a keyboard offers for it. */
-export function approvalMessage(wording: ChannelMessages, approval: RunApproval) {
-  const yes = wording.approveWords[0] ?? 'yes';
-  const no = wording.rejectWords[0] ?? 'no';
-
+export function approvalMessage(approval: RunApproval) {
+  const { title, detail, confirmLabel } = approval;
   return {
-    text: fill(wording.approval, {
-      title: approval.title,
-      detail: approval.detail,
-      confirm: approval.confirmLabel,
-      yes,
-      no,
-    }),
-    // A button says what it does; its text is what comes back, and is read as a yes.
-    options: [approval.confirmLabel, no],
+    text: [
+      'I need your approval to continue.',
+      [title, detail].filter(Boolean).join('\n'),
+      `Reply yes to ${confirmLabel}, or no to stop.`,
+    ].join('\n\n'),
+    options: [confirmLabel, 'no'],
   };
 }
 
-export function questionMessage(wording: ChannelMessages, question: RunQuestion): string {
-  return fill(wording.question, {
-    prompt: question.prompt,
-    options: numberedChoices(question).join('\n'),
-  });
+export function questionMessage(question: RunQuestion): string {
+  return [question.prompt, numberedChoices(question).join('\n')].filter(Boolean).join('\n\n');
 }
 
-/**
- * The decision a reply states in so many words: one of the channel's yes or no words, or the
- * approve button's own label. Anything longer is not read here.
- */
 function statedDecision(
-  wording: ChannelMessages,
   approval: Pick<RunApproval, 'confirmLabel'>,
   reply: string,
 ): 'approve' | 'reject' | undefined {
   const said = fold(reply);
-
-  if ([...wording.approveWords, approval.confirmLabel].some((word) => fold(word) === said)) {
+  // A button label must never turn an explicit refusal into approval.
+  if (['no', 'n', 'reject', 'nao'].includes(said)) return 'reject';
+  if (['yes', 'y', 'approve', 'ok', 'sim', 's', fold(approval.confirmLabel)].includes(said)) {
     return 'approve';
   }
-  if (wording.rejectWords.some((word) => fold(word) === said)) return 'reject';
-
   return undefined;
 }
 
-/**
- * What a reply to a pending approval decides. The words the owner configured first; then Jev,
- * which reads a "go ahead, send it" as the yes it is; and without a confident reading, a no
- * that keeps what was said. An unclear reply never approves: the cost of asking again is a
- * message, the cost of a wrong yes is the action itself.
- */
+/** Only a clear approval can authorize the action. Preserve ambiguous replies as notes. */
 export async function readApprovalReply(
   judge: Judge | undefined,
-  wording: ChannelMessages,
   approval: RunApproval,
   reply: string,
 ): Promise<{ decision: 'approve' | 'reject'; note?: string }> {
-  const stated = statedDecision(wording, approval, reply);
+  const stated = statedDecision(approval, reply);
   if (stated) return { decision: stated };
 
   const answers = await judge?.(

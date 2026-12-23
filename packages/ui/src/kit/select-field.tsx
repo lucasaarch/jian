@@ -5,7 +5,7 @@ import { Select } from '@base-ui/react/select';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { type ReactNode, useId, useRef } from 'react';
 import { matchesQuery } from '../lib/search';
-import { searchBox } from './search-field';
+import { filterBox } from './search-field';
 import { bareInput, control, Labelled } from './text-field';
 
 export type FieldOption = {
@@ -412,11 +412,12 @@ export function FilterSelect({
       onValueChange={onValueChange}
       disabled={disabled}
       searchable={options.length >= SEARCH_FROM}
-      triggerClass={`${searchBox} shrink-0 text-[13px] text-ink transition-colors hover:bg-glass-press data-popup-open:border-ink/20 data-popup-open:bg-glass-press disabled:opacity-45 ${className}`}
+      triggerClass={`${filterBox} ${className}`}
       width="min-w-(--anchor-width) w-max max-w-[min(20rem,calc(100vw-2rem))]"
       shown={
         <>
-          <span className="truncate">{chosen?.label ?? label}</span>
+          {chosen?.icon}
+          <span className="min-w-0 flex-1 truncate text-left">{chosen?.label ?? label}</span>
           <ChevronDown size={14} aria-hidden="true" className="shrink-0 text-muted" />
         </>
       }

@@ -14,7 +14,6 @@ export type RequestBody<K extends keyof operations> = operations[K] extends {
 
 export type Profile = JsonResponse<'getProfile', 200>;
 export type McpServer = JsonResponse<'listMcpServers', 200>[number];
-export type McpValue = McpServer['headers'][number];
 export type Session = JsonResponse<'listSessions', 200>[number];
 export type AgentProcess = JsonResponse<'listSessionProcesses', 200>[number];
 export type Project = JsonResponse<'listProjects', 200>[number];
@@ -24,7 +23,6 @@ export type ChannelType = Channel['type'];
 export type Contact = JsonResponse<'listContacts', 200>[number];
 export type Group = JsonResponse<'listGroups', 200>[number];
 export type Memory = JsonResponse<'listMemories', 200>[number];
-export type ProfileStats = JsonResponse<'getProfileStats', 200>;
 export type SessionContext = JsonResponse<'getSessionContext', 200>;
 export type SessionChanges = JsonResponse<'listSessionChanges', 200>;
 export type SessionChange = SessionChanges['files'][number];
@@ -67,7 +65,6 @@ export type GitHubPullRow = JsonResponse<'listGithubPulls', 200>['pulls'][number
 export type GitHubPullFilter = 'open' | 'mine' | 'review';
 export type GitHubReviewsStatus = JsonResponse<'githubReviews', 200>;
 export type GitHubReviewSettings = GitHubReviewsStatus['settings'];
-export type ActivityDay = JsonResponse<'getActivityCalendar', 200>[number];
 
 export type Provider = JsonResponse<'listProviders', 200>[number];
 export type ModelDefaults = JsonResponse<'getModelDefaults', 200>;
@@ -92,9 +89,6 @@ export type ModelDefaultsInput = RequestBody<'setModelDefaults'>;
 export type DecisionsStatus = JsonResponse<'getDecisions', 200>;
 export type DecisionsSettingsPatch = RequestBody<'updateDecisionsSettings'>;
 export type SshKey = JsonResponse<'listSshKeys', 200>[number];
-export type Secret = JsonResponse<'listSecrets', 200>[number];
-export type NewSecret = RequestBody<'createSecret'>;
-export type SecretPatch = RequestBody<'updateSecret'>;
 
 /** What a model is chosen from: the providers, the models each offers, the installation's defaults. */
 export type ModelCatalog = {

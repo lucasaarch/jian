@@ -84,13 +84,13 @@ Use the kit's own phone width with the `phone:` variant, or `usePhone` in code.
 - **A screen with no conversation has no Inspector.** A `Page` hides it by itself; a screen in the
   conversation's place calls `useNoInspector()`. Neither closes it: it comes
   back as it was with the conversation.
-- **Overlay sizes.** `settings` for a room of pages, `form` for one form, `page` for a page to read.
-- **An overlay's actions float.** Put a form's or page's buttons in `OverlayActions`, never in a row
-  at the end of the content: they stay at the pane's bottom corners however it scrolls, a submit button
-  still submits its form, and the close button floats the same way. A `flex-1` span separates left
-  from right.
-- **Everything in a form or page lines up.** Pad its content with `p-7`, which is where the floating
-  actions and the close button stand, and give its header `pr-10` to clear the close button.
+- **Overlay sizes.** `settings` for a room of pages, `form` for one form, `page` for a page to read,
+  `palette` for command and chat search, `media` for the attachment viewer, and `presentation` for slides.
+- **A dialog has a header, content and footer.** `Overlay` owns the visible title in the header.
+  Use `OverlayHeading` for a title with an icon. Descriptions belong in the content. The content
+  scrolls between the header and footer. Put actions in `OverlayActions` so the footer stays
+  visible and submit buttons remain associated with their form. Put Cancel or OK in the footer.
+- **Everything in a form or page lines up.** Use `p-7` on the content, matching the header and footer.
 - **A bar's icon buttons are all one button.** The sidebar's, the title bar's, the Inspector's and
   a screen's header use `iconButton` from the kit, never a square, outlined or filled one of their
   own. An open and a close button for the same thing sit in the same place, in the same size. A
@@ -100,8 +100,7 @@ Use the kit's own phone width with the `phone:` variant, or `usePhone` in code.
   holds a bare input (`bareInput` from `text-field.tsx`), not a `SearchField`, which would be a
   frame inside a frame.
 - **Destructive actions are red and ask first.** `danger` on the `MenuEntry`, `danger` on the
-  command, and `ConfirmDialog` before it happens. Pass `phrase` when what is lost matters most,
-  which makes the owner type a name.
+  command, and `ConfirmDialog` before it happens. Pass `phrase` for deletions so the owner can copy the requested name or text and enter it to confirm.
 - **Whole-window scenes** (onboarding, welcome, creating an agent, farewell) use `Stage` from
   `app/onboarding/stage.tsx`. They cover the status bar instead of removing it, so nothing moves.
 - **Motion** respects `useAppearance().still`, and anything that waits on an animation also has a

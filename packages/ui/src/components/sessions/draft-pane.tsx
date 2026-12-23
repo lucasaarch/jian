@@ -265,9 +265,9 @@ export function DraftPane({
       ) : (
         <div className="draft-empty">
           <AgentHero
+            variant="chat"
             name={profile.name}
             avatar={profile.avatar}
-            summary={profile.summary}
             {...(arriving ? { handoffId: profile.id } : {})}
           />
         </div>

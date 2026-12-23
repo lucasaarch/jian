@@ -3,10 +3,11 @@ import { mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RemoteTask } from '@jian/contracts';
-import type { Tool, ToolSet } from 'ai';
+import { asSchema, type Tool, type ToolSet } from 'ai';
 import { like } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { githubGitTools } from '../src/agent/github-git.js';
+import { branchName, tagName } from '../src/agent/github-git-command.js';
 import { localPlace, remotePlace } from '../src/agent/github-git-place.js';
 import { plainDescription } from '../src/agent/guard.js';
 import { ruleVerdict } from '../src/agent/guardrail.js';
@@ -327,6 +328,18 @@ describe('github_git in the gateway workspace', () => {
     expect(minted.at(-1)?.repositoryIds).toEqual([7]);
     expect(server.headers.slice(sent)).toEqual([]);
   });
+});
+
+it('offers portable ref patterns while enforcing git restrictions locally', async () => {
+  for (const ref of [branchName, tagName]) {
+    const { pattern } = await asSchema(ref).jsonSchema;
+    expect(pattern).toBeDefined();
+    expect(pattern).not.toMatch(/\(\?<?[!=]/);
+    expect(ref.parse('release/v1.2-rc')).toBe('release/v1.2-rc');
+    for (const name of ['-x', 'a..b', 'a//b', 'a@{b', 'a.lock', 'a/', 'a.', 'a b']) {
+      expect(ref.safeParse(name).success).toBe(false);
+    }
+  }
 });
 
 describe('what github_git reaches', () => {

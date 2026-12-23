@@ -1,15 +1,11 @@
 import { execFile } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { secretEnvNameSchema } from '@jian/contracts';
 import { type ToolSet, tool } from 'ai';
 import { z } from 'zod';
-import { secretForms } from '../secrets/forms.js';
-import type { LentValue, OfferedSecret } from '../secrets/service.js';
 import { clip, MAX_OUTPUT } from './clip.js';
 import { fileTools } from './files.js';
 import { type ProcessAccess, processTools, startBackground } from './process-tools.js';
-import { redactText } from './results.js';
 import { confine, confined, reachableFolders } from './workspace.js';
 import { onOwnerComputer, workspaceHome, workspaceTemp } from './workspace-home.js';
 
@@ -150,45 +146,6 @@ const RUN_COMMAND = {
 const BACKGROUND =
   ' `background: true` starts it in the background instead and answers at once with its processId and what it printed in its first seconds: for a server, a watcher or a job that outlives this call, with no time limit. Read it with process_output, end it with stop_process. It ends when the gateway restarts.';
 
-/**
- * The owner's Secrets this run may hand a command: what the agent is told of them, and how their
- * values are read for one command. `reveal` takes variable names, and each one lends the whole
- * Secret it belongs to; it refuses any this agent may not use. `offered` may be empty when the
- * agent can save a Secret during the run.
- */
-export type SecretAccess = {
-  offered: readonly OfferedSecret[];
-  reveal: (envNames: readonly string[]) => Promise<Record<string, LentValue>>;
-  /** Refuses as `reveal` does, reading no value. */
-  check: (envNames: readonly string[]) => Promise<void>;
-};
-
-/** What the agent reads of the Secrets it may use: names and what each is for, never a value. */
-function secretsDescription(offered: readonly OfferedSecret[]): string {
-  const listed = offered
-    .map(({ title, description, fields }) => {
-      const names = fields.map(({ envName }) => envName).join(', ');
-      return `${title}${description ? ` (${description})` : ''}: ${names}`;
-    })
-    .join('; ');
-
-  return ` The owner keeps Secrets for your commands. Name a variable of the one a command needs in \`secrets\`, and it gets every variable of that Secret, for that command alone: write "$NAME" in the command, never a value. You never see a sensitive value: wherever one would be printed it comes back as [REDACTED]. Send a Secret only to the service it is for, and never write it to a file. Where this conversation asks before acting, the owner approves each such command, seeing which variables it gets. Yours: ${listed || 'none yet'}.`;
-}
-
-/**
- * Every variable a call would hand a command: naming one lends its whole Secret, so the card
- * the owner approves, and what Auto's guardrail is told, list them all, not only the ones the
- * agent wrote. Read from what the run was offered: a Secret saved since shows as the names given.
- */
-export function lentNames(offered: readonly OfferedSecret[], asked: readonly string[]): string[] {
-  const lent = new Set<string>();
-  for (const name of asked) {
-    const whole = offered.find(({ fields }) => fields.some(({ envName }) => envName === name));
-    for (const { envName } of whole?.fields ?? [{ envName: name }]) lent.add(envName);
-  }
-  return [...lent];
-}
-
 const refused = (stderr: string) => ({ exitCode: 126, stdout: '', stderr });
 
 const refusal = (error: unknown) => refused(error instanceof Error ? error.message : 'Not run.');
@@ -198,7 +155,6 @@ export function shellTools(
     readOnly: [],
     writable: [],
   },
-  secrets?: SecretAccess,
   /** Where the run may start commands in the background: only where this gateway can keep them. */
   processes?: ProcessAccess,
 ): ToolSet {
@@ -207,131 +163,78 @@ export function shellTools(
     cwd: absolute.optional(),
     timeoutMs: z.number().int().min(1000).max(TIMEOUT_MS).default(30_000),
   });
-  const base = processes ? plain.extend({ background: z.boolean().optional() }) : plain;
-  // Offered only to a run with Secrets to use. Any well-formed name passes: a Secret saved after
-  // the run began is lendable at once, and `reveal` refuses what this agent may not use.
-  const inputSchema = secrets
-    ? base.extend({ secrets: z.array(secretEnvNameSchema).max(40).optional() })
-    : base;
-
+  const inputSchema = (
+    processes ? plain.extend({ background: z.boolean().optional() }) : plain
+  ).strict();
   return {
-    run_command: Object.assign(
-      tool({
-        description:
-          (onOwnerComputer() ? RUN_COMMAND.owner : RUN_COMMAND.server) +
-          (processes ? BACKGROUND : '') +
-          (secrets ? secretsDescription(secrets.offered) : ''),
-        inputSchema,
-        execute: async (
-          input: z.infer<typeof base> & { secrets?: string[]; background?: boolean },
-        ) => {
-          const { command, cwd, timeoutMs } = input;
-          if (/(?:^|[;&|\s])ssh-keygen(?:\s|$)/.test(command)) {
-            return refused('SSH keys must be managed with the SSH key tools, not ssh-keygen.');
-          }
-          // Checked again here, at the moment it runs: an approved call is run from what was
-          // stored, not through the schema, and a Secret may have been taken away since.
-          let lent: Record<string, LentValue> = {};
-          if (input.secrets?.length) {
-            if (!secrets) return refused('Not run: this run has no Secrets to use.');
-            try {
-              lent = await secrets.reveal(input.secrets);
-            } catch (error) {
-              return refusal(error);
-            }
-          }
-          // Masked here, before the result leaves the tool, in every form a command could print a
-          // value in; the run masks every sensitive value of the installation again in what it
-          // records. Only sensitive fields, as they are now: a username lent with them prints as
-          // it is, and a field the owner made sensitive since the run began is masked.
-          const masks = new Set(
-            Object.values(lent)
-              .filter((field) => field.sensitive)
-              .flatMap((field) => secretForms(field.value)),
-          );
-          const mask = (text: string) => (masks.size ? redactText(text, masks) : text);
-          const home = await workspaceHome();
-          const temp = await workspaceTemp();
-          const directory = cwd ? await confine(cwd, 'read') : (reachableFolders()[0] ?? home);
-          const shell = await confined(home, '/bin/sh', ['-c', command], gitAccess);
-          // The secrets reach the command as its environment alone: never its text, which
-          // the owner's timeline and the approval card show.
-          const env = {
-            ...commandEnvironment({ home, temp }, process.env, gitAccess.sshCommand),
-            ...Object.fromEntries(Object.entries(lent).map(([name, field]) => [name, field.value])),
-          };
+    run_command: tool({
+      description:
+        (onOwnerComputer() ? RUN_COMMAND.owner : RUN_COMMAND.server) +
+        (processes ? BACKGROUND : ''),
+      inputSchema,
+      execute: async (
+        input: z.infer<typeof plain> & { secrets?: unknown; background?: boolean },
+      ) => {
+        const { command, cwd, timeoutMs } = input;
+        if (/(?:^|[;&|\s])ssh-keygen(?:\s|$)/.test(command)) {
+          return refused('SSH keys must be managed with the SSH key tools, not ssh-keygen.');
+        }
+        // Previously approved calls replay stored arguments without revalidating the schema.
+        if (input.secrets !== undefined)
+          return refused('Not run: this command requested an unsupported credential.');
+        const home = await workspaceHome();
+        const temp = await workspaceTemp();
+        const directory = cwd ? await confine(cwd, 'read') : (reachableFolders()[0] ?? home);
+        const shell = await confined(home, '/bin/sh', ['-c', command], gitAccess);
+        const env = commandEnvironment({ home, temp }, process.env, gitAccess.sshCommand);
 
-          if (input.background) {
-            // Checked here too: an approved call is run from what was stored, not the schema.
-            if (!processes) return refused('Not run: this run cannot start background commands.');
+        if (input.background) {
+          // Checked here too: an approved call is run from what was stored, not the schema.
+          if (!processes) return refused('Not run: this run cannot start background commands.');
 
-            try {
-              // The same line as a command that waits, then kept: its output is masked as it
-              // arrives, before anything of it is stored or shown.
-              return await startBackground(processes, {
-                command,
-                cwd: directory,
-                file: shell.file,
-                args: shell.args,
-                env,
-                secrets: masks,
-                spawned: surrenderFirst,
+          try {
+            return await startBackground(processes, {
+              command,
+              cwd: directory,
+              file: shell.file,
+              args: shell.args,
+              env,
+              secrets: new Set(),
+              spawned: surrenderFirst,
+            });
+          } catch (error) {
+            return refusal(error);
+          }
+        }
+
+        return new Promise((resolvePromise) => {
+          const child = execFile(
+            shell.file,
+            shell.args,
+            {
+              cwd: directory,
+              env,
+              timeout: timeoutMs,
+              // Read past what is kept, so the end that is kept is the command's real end: a
+              // command stopped at this size ends with whatever it printed by then.
+              maxBuffer: READ_OUTPUT,
+              encoding: 'utf8',
+            },
+            (error, stdout, stderr) => {
+              const status = (error as { code?: unknown } | null)?.code;
+
+              resolvePromise({
+                // Zero is success; a string here is a signal, such as a command that timed out.
+                exitCode: typeof status === 'number' ? status : status ? String(status) : 0,
+                stdout: clip(stdout, MAX_OUTPUT),
+                stderr: clip(stderr, MAX_OUTPUT),
               });
-            } catch (error) {
-              return refusal(error);
-            }
-          }
-
-          return new Promise((resolvePromise) => {
-            const child = execFile(
-              shell.file,
-              shell.args,
-              {
-                cwd: directory,
-                env,
-                timeout: timeoutMs,
-                // Read past what is kept, so the end that is kept is the command's real end: a
-                // command stopped at this size ends with whatever it printed by then.
-                maxBuffer: READ_OUTPUT,
-                encoding: 'utf8',
-              },
-              (error, stdout, stderr) => {
-                const status = (error as { code?: unknown } | null)?.code;
-
-                resolvePromise({
-                  // Zero is success; a string here is a signal, such as a command that timed out.
-                  exitCode: typeof status === 'number' ? status : status ? String(status) : 0,
-                  // Masked whole, then cut: a cut through a value would leave part of it.
-                  stdout: clip(mask(stdout), MAX_OUTPUT),
-                  stderr: clip(mask(stderr), MAX_OUTPUT),
-                });
-              },
-            );
-            surrenderFirst(child.pid);
-          });
-        },
-      }),
-      {
-        // A Secret this agent may not use would be refused only once the owner approved the
-        // command: it is answered as it would be then, before anyone is asked.
-        refusedBeforeAsking: async (input: unknown) => {
-          const asked = (input as { secrets?: unknown } | null)?.secrets;
-          if (!Array.isArray(asked) || !asked.length) return undefined;
-          if (!secrets) return refused('Not run: this run has no Secrets to use.');
-          return secrets.check(asked.map(String)).then(() => undefined, refusal);
-        },
-        // The card names every variable the command gets, which the call does not: naming one
-        // lends its whole Secret.
-        cardInput: async (input: unknown) => {
-          const asked = (input as { secrets?: unknown } | null)?.secrets;
-          if (!secrets || !Array.isArray(asked) || !asked.length) return input;
-          return {
-            ...(input as object),
-            secrets: lentNames(secrets.offered, asked.map(String)),
-          };
-        },
+            },
+          );
+          surrenderFirst(child.pid);
+        });
       },
-    ),
+    }),
 
     ...fileTools(),
     ...(processes ? processTools(processes) : {}),

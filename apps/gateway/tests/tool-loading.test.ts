@@ -5,7 +5,6 @@ import { deferTools, profileTools, TOOL_GROUPS } from '../src/agent/tools.js';
 const base = profileSchema.parse({
   name: 'Miku',
   instructions: 'Answer briefly.',
-  summary: 'Assistant',
   allowShell: true,
 });
 
@@ -32,7 +31,10 @@ const run: Run = {
 /** Nothing here reaches a service: only which tools are offered is under test. */
 const services = new Proxy(
   {},
-  { get: () => new Proxy({}, { get: () => async () => [] }) },
+  {
+    get: (_, key) =>
+      key === 'skillLibrary' ? () => ({}) : new Proxy({}, { get: () => async () => [] }),
+  },
 ) as never;
 
 describe('tool loading', () => {

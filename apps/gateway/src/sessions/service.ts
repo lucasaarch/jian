@@ -35,7 +35,14 @@ import { watchersOfSession } from '../pulls/repository.js';
 import { sessionContext } from '../runs/context-usage.js';
 import { sessionTimeline, sessionToolStep } from '../runs/timeline.js';
 import type { Queryable, Store } from '../storage/database.js';
-import { messages, projects, remoteMachines, runs } from '../storage/schema.js';
+import {
+  artifactAccess,
+  messages,
+  projects,
+  remoteMachines,
+  runs,
+  sessionArtifacts,
+} from '../storage/schema.js';
 import { settledRuns } from '../worktrees/repository.js';
 import { checkoutChanges, readChanges, worktreeMergeBase } from './changes.js';
 import { listCreatedPullAnswers } from './created-pulls.js';
@@ -183,6 +190,16 @@ export class Sessions {
         createdAt: nowIso(this.clock),
       };
       await insertSession(tx, session);
+      if (data.artifactId) {
+        const [item] = await tx
+          .select({ id: sessionArtifacts.id })
+          .from(sessionArtifacts)
+          .where(eq(sessionArtifacts.id, data.artifactId))
+          .for('key share');
+        await tx
+          .insert(artifactAccess)
+          .values({ sessionId: session.id, artifactId: assertFound(item, 'Artifact').id });
+      }
       await recordEvent(tx, this.clock, profileId, 'session.created', session);
       return session;
     });
@@ -625,6 +642,12 @@ export class Sessions {
    */
   async learningSession(profileId: string) {
     return this.ownSession(profileId, LEARNING_SESSION_CHANNEL, 'Learning');
+  }
+
+  async learningThread(profileId: string) {
+    await this.profiles.profile(profileId);
+    const session = await findOwnSession(this.store.db, profileId, LEARNING_SESSION_CHANNEL);
+    return { sessionId: session?.id ?? null };
   }
 
   private async ownSession(profileId: string, channel: string, title: string) {

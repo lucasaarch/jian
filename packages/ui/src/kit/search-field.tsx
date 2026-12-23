@@ -11,6 +11,8 @@ import { bareInput } from './text-field';
 export const searchBox =
   'flex h-8 min-w-0 items-center gap-2 rounded-lg border border-glass-edge bg-glass-hover px-2.5 focus-within:border-ink/20';
 
+export const filterBox = `${searchBox} shrink-0 text-[13px] text-ink transition-colors hover:bg-glass-press data-popup-open:border-ink/20 data-popup-open:bg-glass-press disabled:opacity-45`;
+
 /**
  * A search over a list on the same surface: a sidebar's pages, a page's cards. It filters as it
  * is typed into; Enter can open the first thing found.

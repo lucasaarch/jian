@@ -203,6 +203,7 @@ function drawMessage(
       profileId={env.profileId}
       content={message.content}
       drawn={row.drawn}
+      voiceReply={!mine(message)}
     />
   ) : null;
   const agent =

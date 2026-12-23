@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import type { CompactAt } from '@jian/contracts';
 import { tool } from 'ai';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -27,87 +26,42 @@ afterEach(async () => {
 });
 
 describe('where a conversation is compacted', () => {
-  it('is near the end of the window by default, and a set point never passes that', () => {
+  it('follows the size of the model’s window', () => {
     // A 1M window with a 64k reserve, and a 128k one with 32k.
     expect(compactionThreshold(936_000)).toBe(773_217);
     expect(compactionThreshold(96_000)).toBe(79_304);
-    expect(compactionThreshold(936_000, 'auto')).toBe(773_217);
-    expect(compactionThreshold(936_000, 400_000)).toBe(400_000);
-    // Past what the model can take, the next answer would not fit.
-    expect(compactionThreshold(96_000, 500_000)).toBe(79_304);
   });
 });
 
-describe('the Compact at setting', () => {
-  async function setup() {
-    const services = await testServices();
-    const app = createApp({ ...services, token, logger: false });
-    apps.push(app);
-    return { app, services };
-  }
-
-  it('starts at auto, is saved by the owner, and is refused to anyone without a token', async () => {
-    const { app, services } = await setup();
-    const profile = await services.profiles.createProfile(input);
-    const url = `/v1/profiles/${profile.id}`;
-
-    expect(profile.contextPolicy.compactAt).toBe('auto');
-
-    const contextPolicy = { ...profile.contextPolicy, compactAt: 400_000 };
-    const anonymous = await app.inject({
-      method: 'PATCH',
-      url,
-      payload: { expectedVersion: 1, contextPolicy },
-    });
-    expect(anonymous.statusCode).toBe(401);
-
-    const saved = await app.inject({
-      method: 'PATCH',
-      url,
-      headers,
-      payload: { expectedVersion: 1, contextPolicy },
-    });
-    expect(saved.statusCode).toBe(200);
-
-    const read = (await app.inject({ url, headers })).json();
-    expect(read.contextPolicy.compactAt).toBe(400_000);
-    // Read back from the database, not from what the patch returned.
-    expect((await services.profiles.profile(profile.id)).contextPolicy.compactAt).toBe(400_000);
-  });
-
-  it('refuses a point too early to be worth a summary', async () => {
-    const { app, services } = await setup();
-    const profile = await services.profiles.createProfile(input);
-
-    for (const compactAt of [10_000, 'soon', 75_000.5]) {
-      const refused = await app.inject({
-        method: 'PATCH',
-        url: `/v1/profiles/${profile.id}`,
-        headers,
-        payload: { expectedVersion: 1, contextPolicy: { ...profile.contextPolicy, compactAt } },
-      });
-      expect(refused.statusCode).toBe(400);
-    }
-    expect((await services.profiles.profile(profile.id)).contextPolicy.compactAt).toBe('auto');
-  });
+it('refuses the retired per-agent compaction setting', async () => {
+  const services = await testServices();
+  const app = createApp({ ...services, token, logger: false });
+  apps.push(app);
+  const profile = await services.profiles.createProfile(input);
+  const url = `/v1/profiles/${profile.id}`;
+  const payload = {
+    expectedVersion: profile.version,
+    contextPolicy: { ...profile.contextPolicy, compactAt: 400_000 },
+  };
+  expect((await app.inject({ method: 'PATCH', url, payload })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'PATCH', url, headers, payload })).statusCode).toBe(400);
+  expect((await app.inject({ url, headers })).json().contextPolicy).toEqual(profile.contextPolicy);
 });
 
 /**
- * A long conversation on a 1M-token model. Counted a byte a token (Gemini has no tokenizer here),
- * and the provider reports 0.6 of the bytes sent: some 400,000 tokens, past where Jian used to
- * compact on any window and far from the end of this one.
+ * The same long conversation across model windows. The provider reports 0.6 tokens per byte,
+ * while the initial estimate for this model is one token per byte.
  */
-async function longConversation(compactAt: CompactAt) {
+async function longConversation(inputTokens: number) {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     ...input,
     model: { provider: 'google', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     contextPolicy: {
-      inputTokens: 1_000_000,
+      inputTokens,
       outputTokens: 64_000,
       historyTokens: 1_000_000,
       maxSteps: 6,
-      compactAt,
     },
   });
   const session = await services.sessions.createSession(profile.id, { title: 'Long' });
@@ -178,25 +132,17 @@ async function longConversation(compactAt: CompactAt) {
 }
 
 describe('a run', () => {
-  it('does not compact a 1M-token conversation at a few hundred thousand tokens on auto', async () => {
-    const { summaries, sizes } = await longConversation('auto');
+  it('does not compact a 1M-token conversation at a few hundred thousand tokens', async () => {
+    const { summaries, sizes } = await longConversation(1_000_000);
     expect(Math.min(...sizes)).toBeGreaterThan(300_000);
     expect(summaries).toBe(0);
-  });
-
-  it('compacts at the point the owner set', async () => {
-    const { summaries, sizes, compactions } = await longConversation(250_000);
-    expect(summaries).toBeGreaterThan(0);
-    expect(compactions).toBe(1);
-    // The step after the summary sent the shorter request.
-    expect(sizes.at(-1)).toBeLessThan(250_000);
   });
 
   it('says the point in use on the Context line and in the context ring', async () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       ...input,
-      contextPolicy: { inputTokens: 1_000_000, outputTokens: 64_000, compactAt: 400_000 },
+      contextPolicy: { inputTokens: 1_000_000, outputTokens: 64_000 },
     });
     const session = await services.sessions.createSession(profile.id, { title: 'Line' });
     const run = await services.runs.submit(profile.id, session.id, {
@@ -210,22 +156,16 @@ describe('a run', () => {
       activities: [],
       history: [],
     }).messages.at(-2)?.content;
-    expect(turn).toMatch(/% of the way to 400,000, where Jian summarises the older turns\./);
+    expect(turn).toMatch(/% of the way to 773,217, where Jian summarises the older turns\./);
 
-    expect((await services.sessions.context(profile.id, session.id)).compactAt).toBe(400_000);
-    // The owner moves it: the ring follows before the next turn has run.
-    await services.profiles.updateProfile(profile.id, {
-      expectedVersion: profile.version,
-      contextPolicy: { ...profile.contextPolicy, compactAt: 'auto' },
-    });
     expect((await services.sessions.context(profile.id, session.id)).compactAt).toBe(773_217);
   });
 });
 
 describe('a cold conversation', () => {
   it('past two segments is summarised in place, in one call', async () => {
-    // Its first step, with nothing cached: some 560,000 tokens counted a byte each.
-    const { summaries, compactions, via } = await longConversation(250_000);
+    // The 512k history alone must cross the cold threshold, independent of tool descriptions.
+    const { summaries, compactions, via } = await longConversation(675_000);
     expect(compactions).toBe(1);
     expect(via).toBe('request');
     expect(summaries).toBe(1);

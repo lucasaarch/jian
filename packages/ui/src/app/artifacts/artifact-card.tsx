@@ -27,26 +27,10 @@ import {
   StatusPill,
   surfaceCard,
 } from '../../kit';
-import type { ArtifactFolder, ProfileArtifact, SessionArtifact } from '../../lib/api';
+import type { ArtifactFolder, SessionArtifact } from '../../lib/api';
 import { ago } from '../../lib/format';
 import { gatewayOrigin } from '../../platform/gateway';
 import { ArtifactThumbnail } from './artifact-thumbnail';
-
-/** What the Artifacts page asks to be done with one of its cards' Artifact. */
-export type CardActions = {
-  open: (artifact: ProfileArtifact) => void;
-  /** Pins one that is not, and the other way round. */
-  pin: (artifact: ProfileArtifact) => void;
-  rename: (artifact: ProfileArtifact) => void;
-  duplicate: (artifact: ProfileArtifact) => void;
-  /** To the conversation it was made in. */
-  go: (artifact: ProfileArtifact) => void;
-  /** To a folder of the owner's, or with `null` back where it started. */
-  move: (artifact: ProfileArtifact, folderId: string | null) => void;
-  /** To a folder made for it now. */
-  moveToNew: (artifact: ProfileArtifact) => void;
-  delete: (artifact: ProfileArtifact) => void;
-};
 
 /** What a card's corner does to its Artifact, each already bound to it. */
 export type CardTools = {
@@ -58,6 +42,7 @@ export type CardTools = {
    * Inspector's cards have none: they are in that conversation already, and the page keeps them.
    */
   keeping?: {
+    collaborate?: () => void;
     pinned: boolean;
     pin: () => void;
     /** Absent once its conversation is deleted, which leaves the Artifact here. */
@@ -82,6 +67,8 @@ export function ArtifactCard({
   api,
   profileId,
   artifact,
+  byline,
+  origin,
   writing = false,
   onOpen,
   tools,
@@ -90,13 +77,15 @@ export function ArtifactCard({
   profileId: string;
   artifact: SessionArtifact;
   /** The agent is revising it now. */
+  byline?: string;
+  origin?: string;
   writing?: boolean;
   onOpen: () => void;
   tools: CardTools;
 }) {
   const link =
     artifact.visibility === 'public' && artifact.publicPath
-      ? `${gatewayOrigin()}${artifact.publicPath}`
+      ? `${origin ?? gatewayOrigin()}${artifact.publicPath}`
       : undefined;
   const { keeping } = tools;
 
@@ -111,7 +100,7 @@ export function ArtifactCard({
         <span className="truncate text-[13px] font-medium text-ink">{artifact.title}</span>
         <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
           <span className="min-w-0 flex-1 truncate">
-            {kindName(artifact)} ·{' '}
+            {byline ?? kindName(artifact)} ·{' '}
             <time dateTime={artifact.updatedAt}>{ago(artifact.updatedAt)}</time>
           </span>
           {writing && <StatusPill>Writing…</StatusPill>}
@@ -140,79 +129,86 @@ export function ArtifactCard({
             )}
           </button>
         )}
-        <Menu.Root>
-          <Menu.Trigger aria-label={`Actions for ${artifact.title}`} className={iconButton}>
-            <Ellipsis size={15} aria-hidden="true" />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-              <Menu.Popup className={menuPopup}>
-                {keeping && (
-                  <MenuEntry
-                    icon={keeping.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-                    onClick={keeping.pin}
-                  >
-                    {keeping.pinned ? 'Unpin' : 'Pin'}
+        {!artifact.attached && (
+          <Menu.Root>
+            <Menu.Trigger aria-label={`Actions for ${artifact.title}`} className={iconButton}>
+              <Ellipsis size={15} aria-hidden="true" />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
+                <Menu.Popup className={menuPopup}>
+                  {keeping && (
+                    <MenuEntry
+                      icon={keeping.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                      onClick={keeping.pin}
+                    >
+                      {keeping.pinned ? 'Unpin' : 'Pin'}
+                    </MenuEntry>
+                  )}
+                  <MenuEntry icon={<Pencil size={14} />} onClick={tools.rename}>
+                    Rename
                   </MenuEntry>
-                )}
-                <MenuEntry icon={<Pencil size={14} />} onClick={tools.rename}>
-                  Rename
-                </MenuEntry>
-                <MenuEntry icon={<Copy size={14} />} onClick={tools.duplicate}>
-                  Duplicate
-                </MenuEntry>
-                {link && (
-                  <MenuEntry icon={<Link size={14} />} onClick={() => void copy(link, 'Link')}>
-                    Copy link
+                  <MenuEntry icon={<Copy size={14} />} onClick={tools.duplicate}>
+                    Duplicate
                   </MenuEntry>
-                )}
-                {keeping && (
-                  <>
-                    {keeping.go && (
-                      <MenuEntry icon={<MessageSquare size={14} />} onClick={keeping.go}>
-                        Open conversation
-                      </MenuEntry>
-                    )}
-                    <MenuSubmenu icon={<FolderInput size={14} />} label="Move to folder">
-                      {/* Where it is now is ticked, and is no move to make. */}
-                      <MenuEntry
-                        icon={keeping.folderId ? <Folder size={14} /> : <Check size={14} />}
-                        disabled={!keeping.folderId}
-                        onClick={() => keeping.move(null)}
-                      >
-                        {keeping.home}
-                      </MenuEntry>
-                      {keeping.folders.map((folder) => (
-                        <MenuEntry
-                          key={folder.id}
-                          icon={
-                            keeping.folderId === folder.id ? (
-                              <Check size={14} />
-                            ) : (
-                              <Folder size={14} />
-                            )
-                          }
-                          disabled={keeping.folderId === folder.id}
-                          onClick={() => keeping.move(folder.id)}
-                        >
-                          <span className="min-w-0 truncate">{folder.name}</span>
+                  {link && (
+                    <MenuEntry icon={<Link size={14} />} onClick={() => void copy(link, 'Link')}>
+                      Copy link
+                    </MenuEntry>
+                  )}
+                  {keeping && (
+                    <>
+                      {keeping.collaborate && (
+                        <MenuEntry icon={<MessageSquare size={14} />} onClick={keeping.collaborate}>
+                          Open with agent
                         </MenuEntry>
-                      ))}
-                      <MenuDivider />
-                      <MenuEntry icon={<FolderPlus size={14} />} onClick={keeping.moveToNew}>
-                        New folder…
-                      </MenuEntry>
-                    </MenuSubmenu>
-                  </>
-                )}
-                <MenuDivider />
-                <MenuEntry icon={<Trash2 size={14} />} danger onClick={tools.delete}>
-                  Delete
-                </MenuEntry>
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+                      )}
+                      {keeping.go && (
+                        <MenuEntry icon={<MessageSquare size={14} />} onClick={keeping.go}>
+                          Open conversation
+                        </MenuEntry>
+                      )}
+                      <MenuSubmenu icon={<FolderInput size={14} />} label="Move to folder">
+                        {/* Where it is now is ticked, and is no move to make. */}
+                        <MenuEntry
+                          icon={keeping.folderId ? <Folder size={14} /> : <Check size={14} />}
+                          disabled={!keeping.folderId}
+                          onClick={() => keeping.move(null)}
+                        >
+                          {keeping.home}
+                        </MenuEntry>
+                        {keeping.folders.map((folder) => (
+                          <MenuEntry
+                            key={folder.id}
+                            icon={
+                              keeping.folderId === folder.id ? (
+                                <Check size={14} />
+                              ) : (
+                                <Folder size={14} />
+                              )
+                            }
+                            disabled={keeping.folderId === folder.id}
+                            onClick={() => keeping.move(folder.id)}
+                          >
+                            <span className="min-w-0 truncate">{folder.name}</span>
+                          </MenuEntry>
+                        ))}
+                        <MenuDivider />
+                        <MenuEntry icon={<FolderPlus size={14} />} onClick={keeping.moveToNew}>
+                          New folder…
+                        </MenuEntry>
+                      </MenuSubmenu>
+                    </>
+                  )}
+                  <MenuDivider />
+                  <MenuEntry icon={<Trash2 size={14} />} danger onClick={tools.delete}>
+                    Delete
+                  </MenuEntry>
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        )}
       </div>
     </li>
   );

@@ -209,26 +209,7 @@
   }
   /* The viewer takes the whole screen so photos have a quiet backdrop. */
   .viewer {
-    @apply m-0 h-(--app-height) max-h-none w-screen max-w-none bg-transparent p-0 text-white;
-    /* A host whose title bar lies over the window (desktop: the traffic lights, or the window
-       buttons) sets --title-bar; the viewer starts under it so its name and buttons stay clear. */
-    padding-top: var(--title-bar, 0px);
-  }
-  .viewer[open] {
-    @apply flex flex-col;
-  }
-  .viewer::backdrop {
-    background: rgb(0 0 0 / 0.88);
-    backdrop-filter: blur(6px);
-  }
-  .viewer > header {
-    @apply flex items-center gap-3 px-5 py-3 text-sm;
-  }
-  .viewer > header strong {
-    @apply min-w-0 flex-1 truncate font-medium;
-  }
-  .viewer > header span {
-    @apply font-mono text-xs text-white/70;
+    @apply relative flex size-full flex-col select-none;
   }
   .viewer-button {
     @apply grid h-10 w-10 place-items-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white;
@@ -242,22 +223,6 @@
   }
   .viewer-stage {
     @apply grid min-h-0 flex-1 place-items-center px-16 pb-8;
-  }
-  .viewer[open] > * {
-    animation: viewer-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  .viewer[open]::backdrop {
-    animation: viewer-fade 200ms ease-out;
-  }
-  .viewer[data-closing="true"] > * {
-    animation: viewer-out 160ms ease-in forwards;
-  }
-  .viewer[data-closing="true"]::backdrop {
-    animation: viewer-fade 160ms ease-in reverse forwards;
-  }
-  /* The picture is looked at, never selected or dragged out as a file. */
-  .viewer {
-    user-select: none;
   }
   .viewer-code,
   .viewer-document {

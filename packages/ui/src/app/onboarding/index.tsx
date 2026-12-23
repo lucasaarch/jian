@@ -1,15 +1,16 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { Suspense, useEffect, useState } from 'react';
 import { Action } from '../../kit';
 import { AgentHero } from '../../kit/agent-hero';
+import { capitalizeAgentName } from '../../lib/agents/name';
 import type { Profile } from '../../lib/api';
 import { useAppearance } from '../../lib/appearance';
+import { defaultBot, encodeBot } from '../../lib/bot/descriptor';
 import { useCreateProfile } from '../../lib/create-profile';
-import { usePhone } from '../../lib/phone';
 import { queries } from '../../lib/query/profile';
 import { ProviderConnections } from '../settings/providers-page';
 import { OnboardingChannels } from './channels';
@@ -22,7 +23,7 @@ type Step = 'intro' | 'models' | 'identity' | 'channels' | 'arrival';
 const titles: Record<Step, string> = {
   intro: 'A little intelligence. A world of possibility.',
   models: 'Give it a mind.',
-  identity: 'Make it yours.',
+  identity: 'Your agent',
   channels: 'Take the conversation with you.',
   arrival: 'This is the beginning.',
 };
@@ -52,23 +53,19 @@ export function Onboarding({
   const connected = providers.data?.some((provider) => !provider.revokedAt) ?? false;
   const server = gateway.data?.mode !== 'local';
   const [newAgent, setNewAgent] = useState(creating);
-  const [modelsVisited, setModelsVisited] = useState(false);
   const [step, setStep] = useState<Step>(creating ? 'identity' : 'intro');
-  const [draft, setDraft] = useState<IdentityDraft>({
+  const [draft, setDraft] = useState<IdentityDraft>(() => ({
     name: '',
-    summary: '',
-    instructions: '',
-    avatar: null,
-  });
+    avatar: encodeBot(defaultBot),
+  }));
   const { still } = useAppearance();
-  const phone = usePhone();
   const { create, busy, error } = useCreateProfile((profile) => {
     onCreated(profile);
     setStep(server && !creating ? 'channels' : 'arrival');
   });
   const steps: Step[] = [
     'intro',
-    ...(connected && !modelsVisited ? [] : ['models' as const]),
+    'models',
     'identity',
     ...(server && !creating ? ['channels' as const] : []),
     'arrival',
@@ -83,7 +80,13 @@ export function Onboarding({
   useEffect(() => {
     if (!creating || !cancel) return;
     const leave = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !busy && step === 'identity')
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !busy &&
+        step === 'identity' &&
+        !document.querySelector('[role=dialog]')
+      )
         cancel();
     };
     window.addEventListener('keydown', leave);
@@ -120,34 +123,10 @@ export function Onboarding({
             Step {current + 1} of {steps.length}. {titles[step]}
           </div>
           <SceneColumn>
-            {/* The way back from a step, at its corner: the steps themselves carry no footer. */}
-            {/* Making another agent is left with Escape, which a phone does not have. */}
-            {(step === 'models' || step === 'identity') && (!creating || phone) && (
-              <div className="absolute top-2 left-4 md:left-10">
-                <Action
-                  tone="quiet"
-                  disabled={busy}
-                  onClick={() => {
-                    if (creating) cancel?.();
-                    else if (step === 'identity' && newAgent && profiles.data?.length)
-                      setNewAgent(false);
-                    else setStep(step === 'identity' && !connected ? 'models' : 'intro');
-                  }}
-                >
-                  <ArrowLeft size={14} aria-hidden="true" /> Back
-                </Action>
-              </div>
-            )}
             <AnimatePresence mode="wait" initial={false}>
               <Scene key={step} title={titles[step]} hiddenTitle={step === 'intro'} still={still}>
                 {step === 'intro' && (
-                  <OnboardingIntro
-                    still={still}
-                    begin={() => {
-                      if (!connected) setModelsVisited(true);
-                      setStep(connected ? 'identity' : 'models');
-                    }}
-                  />
+                  <OnboardingIntro still={still} begin={() => setStep('models')} />
                 )}
                 {step === 'models' && (
                   <div className="mx-auto grid w-full max-w-2xl gap-[clamp(1rem,3dvh,1.5rem)]">
@@ -186,7 +165,14 @@ export function Onboarding({
                       change={setDraft}
                       busy={busy}
                       error={error}
-                      create={() => void create(draft)}
+                      cancel={creating ? cancel : undefined}
+                      create={() =>
+                        void create({
+                          ...draft,
+                          name: capitalizeAgentName(draft.name.trim()),
+                          instructions: 'Help the user with their requests.',
+                        })
+                      }
                     />
                   ))}
                 {step === 'channels' && saved && server && (
@@ -244,12 +230,7 @@ function Arrival({
 
   return (
     <div className="mx-auto grid w-full max-w-md justify-items-center gap-8 py-6">
-      <AgentHero
-        name={profile.name}
-        avatar={profile.avatar}
-        summary={profile.summary}
-        handoffId={profile.id}
-      />
+      <AgentHero name={profile.name} avatar={profile.avatar} handoffId={profile.id} />
       <p className="text-center text-sm text-muted">
         Your agent is ready. Say hello, or give it something to do.
       </p>

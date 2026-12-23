@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { RunApproval } from '@jian/contracts';
-import { DEFAULT_CHANNEL_MESSAGES } from '@jian/contracts';
 import { describe, expect, it } from 'vitest';
 import { buildRunQuestion } from '../src/agent/ask-user.js';
 import { ApiChannel } from '../src/channels/api.js';
@@ -42,13 +41,17 @@ async function chat(judge?: Judge) {
     botToken: '123:synthetic-test-token',
   });
   let update = 100;
-  const say = (text: string) =>
+  const say = (text: string, actor = 42, room = false) =>
     channels.receive(channel.id, {
       type: 'telegram',
       headers: { 'x-telegram-bot-api-secret-token': channel.webhookToken },
       payload: {
         update_id: update++,
-        message: { from: { id: 42, first_name: 'Ada' }, chat: { id: 99 }, text },
+        message: {
+          from: { id: actor, first_name: 'Ada' },
+          chat: { id: room ? -22 : actor, type: room ? 'group' : 'private' },
+          text,
+        },
       },
     });
 
@@ -63,10 +66,11 @@ async function chat(judge?: Judge) {
 }
 
 /** The chat of {@link chat}, its run parked on an approval for what the contact asked. */
-async function parked(judge?: Judge) {
+async function parked(judge?: Judge, owner = true) {
   const f = await chat(judge);
   const { services, channels, profile, run } = f;
 
+  if (owner) await channels.updateContact(profile.id, f.contact.id, { isOwner: true });
   const approval: RunApproval = {
     id: randomUUID(),
     toolCallId: 'send-1',
@@ -94,10 +98,10 @@ async function parked(judge?: Judge) {
 }
 
 /** The chat of {@link chat}, its run parked on a question the agent asked with `ask_user`. */
-async function asking(canApprove: boolean) {
+async function asking(isOwner: boolean) {
   const f = await chat();
   const { services, channels, profile, contact, run } = f;
-  if (canApprove) await channels.updateContact(profile.id, contact.id, { canApprove: true });
+  if (isOwner) await channels.updateContact(profile.id, contact.id, { isOwner: true });
 
   await services.lifecycle.claim(run.id, profile.id, 'worker');
   await services.lifecycle.wait(
@@ -122,8 +126,57 @@ async function asking(canApprove: boolean) {
   return { ...f, said, resumed };
 }
 
+describe('Owner identity', () => {
+  it('excludes rooms and transfers ownership without restoring it after a block or disconnect', async () => {
+    const { profile, channels, contact, say } = await chat();
+    const id = profile.id;
+    const own = (key: string) => channels.updateContact(id, key, { isOwner: true });
+    await own(contact.id);
+    await say('Hello', 43, true);
+    await say('Hello', 44);
+    const people = await channels.contacts(id);
+    const room = people.find((c) => c.scope === 'group');
+    const other = people.find((c) => c.actorId === '44');
+    if (!room || !other) throw new Error('Missing contacts');
+    await channels.approveContact(id, room.id);
+    await expect(own(room.id)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(own(other.id)).rejects.toMatchObject({ statusCode: 400 });
+    const owners = async () =>
+      (await channels.contacts(id)).filter((c) => c.isOwner).map((c) => c.id);
+    expect(await owners()).toEqual([contact.id]);
+    await channels.approveContact(id, other.id);
+    await own(other.id);
+    expect(await owners()).toEqual([other.id]);
+    await channels.blockContact(id, other.id);
+    await expect(own(other.id)).rejects.toMatchObject({ statusCode: 400 });
+    await channels.approveContact(id, other.id);
+    expect(await owners()).toEqual([]);
+    await own(contact.id);
+    await channels.revoke(id, contact.channelId);
+    expect(await owners()).toEqual([]);
+  });
+  it('rechecks ownership after interpreting a reply outside the transaction', async () => {
+    let revoke: () => Promise<unknown>;
+    const f = await parked(async () => {
+      await revoke();
+      return {
+        decision: {
+          type: 'choice',
+          choice: 'approve',
+          probabilities: { approve: 1 },
+          confidence: 1,
+        },
+      };
+    });
+    revoke = () => f.channels.updateContact(f.profile.id, f.contact.id, { isOwner: false });
+    await f.say('Please send it now');
+    expect((await f.approvalOf())?.decision).toBeUndefined();
+    expect((await readRunAction(f.services.store.db, f.run.id))?.state).toBe('pending');
+  });
+});
+
 describe('an approval asked in a Telegram chat', () => {
-  it('asks in the channel wording, with a button that says what it does', async () => {
+  it('asks for approval, with a button that says what it does', async () => {
     const f = await parked();
 
     // A chat gets each paragraph as its own bubble; the keyboard rides on the last one.
@@ -139,14 +192,15 @@ describe('an approval asked in a Telegram chat', () => {
     });
   });
 
-  it('takes no decision from a contact the owner did not allow, and one from a contact they did', async () => {
-    const f = await parked();
+  it('withholds the request and ignores replies until the direct contact is Owner', async () => {
+    const f = await parked(undefined, false);
+    expect(JSON.stringify(f.sent)).not.toContain('Send the report to the team');
 
     await f.say('yes');
     expect((await f.approvalOf())?.decision).toBeUndefined();
     expect((await readRunAction(f.services.store.db, f.run.id))?.state).toBe('pending');
 
-    await f.channels.updateContact(f.profile.id, f.contact.id, { canApprove: true });
+    await f.channels.updateContact(f.profile.id, f.contact.id, { isOwner: true });
     // The button's own label is a yes as well.
     await f.say('Send it');
 
@@ -159,6 +213,12 @@ describe('an approval asked in a Telegram chat', () => {
       toolName: 'message_contact',
       state: 'approved',
     });
+  });
+
+  it('rejects an explicit no', async () => {
+    const f = await parked();
+    await f.say('No!');
+    expect(await f.approvalOf()).toMatchObject({ decision: 'rejected' });
   });
 
   it('reads a yes in other words through Jev', async () => {
@@ -174,7 +234,6 @@ describe('an approval asked in a Telegram chat', () => {
         },
       };
     });
-    await f.channels.updateContact(f.profile.id, f.contact.id, { canApprove: true });
 
     await f.say('go ahead, they are waiting for it');
 
@@ -196,7 +255,6 @@ describe('an approval asked in a Telegram chat', () => {
         confidence: 0.8,
       },
     }));
-    await f.channels.updateContact(f.profile.id, f.contact.id, { canApprove: true });
 
     await f.say('Use the March numbers instead');
 
@@ -235,7 +293,7 @@ describe('a question the agent asks in a Telegram chat', () => {
     expect((await f.resumed())?.input).toContain('The owner answered');
   });
 
-  it('is asked of a chat the owner allowed to approve, which answers it', async () => {
+  it('is answered in the designated Owner chat', async () => {
     const f = await asking(true);
 
     expect(f.said()).toContain('Export the customer list');
@@ -277,10 +335,5 @@ describe('a question answered in a chat', () => {
     });
 
     expect(await readQuestionReply(judge, question, 'the later one')).toBe('April');
-  });
-
-  it('keeps the default wording for every option the owner did not change', () => {
-    expect(DEFAULT_CHANNEL_MESSAGES.approveWords).toContain('yes');
-    expect(DEFAULT_CHANNEL_MESSAGES.rejectWords).toContain('no');
   });
 });

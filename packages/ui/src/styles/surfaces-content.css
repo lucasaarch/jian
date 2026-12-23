@@ -13,15 +13,15 @@
     background: #0d1117;
     color: #e6edf3;
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines)
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
     :is(.hljs-keyword, .hljs-doctag, .hljs-template-tag) {
     color: #ff7b72;
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines)
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
     :is(.hljs-title, .hljs-title.class_, .hljs-title.function_) {
     color: #d2a8ff;
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines)
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
     :is(
       .hljs-attr,
       .hljs-attribute,
@@ -36,29 +36,31 @@
     ) {
     color: #79c0ff;
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines)
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
     :is(.hljs-regexp, .hljs-string) {
     color: #a5d6ff;
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines)
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
     :is(.hljs-built_in, .hljs-symbol, .hljs-type) {
     color: #ffa657;
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines)
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
     :is(.hljs-comment, .hljs-code, .hljs-formula) {
     color: #8b949e;
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines)
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
     :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
     color: #7ee787;
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines) .hljs-section {
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
+    .hljs-section {
     @apply font-bold;
     color: #79c0ff;
   }
   /* The same code on a light ground: the light theme's diffs, requests and code blocks. The
      file viewer stays dark in both themes. */
-  :root[data-theme="light"] :is(.code-diff-lines, .decision-request pre, .code-block-lines) {
+  :root[data-theme="light"]
+    :is(.code-diff-lines, .decision-request pre, .code-block-lines, .activity-result) {
     & :is(.hljs-keyword, .hljs-doctag, .hljs-template-tag) {
       color: #cf222e;
     }
@@ -90,10 +92,12 @@
       color: #116329;
     }
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines) .hljs-bullet {
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
+    .hljs-bullet {
     color: #f2cc60;
   }
-  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines) .hljs-emphasis {
+  :is(.viewer-code, .code-diff-lines, .decision-request pre, .code-block-lines, .activity-result)
+    .hljs-emphasis {
     @apply italic;
   }
   .viewer-code .hljs-strong {
@@ -107,58 +111,150 @@
     color: #ffdcd7;
     background: #67060c;
   }
-  .viewer-previous,
-  .viewer-next {
-    @apply absolute top-1/2 -translate-y-1/2 bg-white/10;
-  }
-  .viewer-previous {
-    @apply left-4;
-  }
-  .viewer-next {
-    @apply right-4;
-  }
-  /* A voice note: the round button, the waveform that fills in as it plays, time and speed. */
   .audio-player {
-    @apply glass flex w-80 max-w-full items-center gap-3 rounded-full px-3 py-2;
-  }
-  .audio-toggle {
-    @apply grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-on-accent;
-  }
-  .audio-track {
-    --audio-progress: 0;
-    @apply relative h-8 min-w-0 flex-1;
-  }
-  .audio-bars {
-    @apply flex h-full items-center gap-[2px];
-  }
-  .audio-bars span {
-    @apply min-h-[3px] flex-1 rounded-full bg-muted/35;
-  }
-  /* Uncovered to the playhead each frame, so the fill sweeps through a bar instead of
-     flipping whole bars four times a second. */
-  .audio-bars.played {
-    @apply pointer-events-none absolute inset-0;
-    clip-path: inset(0 calc((1 - var(--audio-progress)) * 100%) 0 0);
-  }
-  .audio-bars.played span {
-    @apply bg-accent;
-  }
-  /* The range drives seeking and the keyboard; the bars under it are what shows. */
-  .audio-track input[type="range"] {
-    @apply absolute inset-0 h-full w-full cursor-pointer opacity-0;
-  }
-  .audio-time {
-    @apply w-9 shrink-0 text-right font-mono text-[11px] tabular-nums text-muted;
-  }
-  .audio-speed {
-    @apply h-6 shrink-0 rounded-full bg-glass-press px-2 text-[11px] font-semibold text-muted hover:text-ink;
+    display: flex;
+    max-width: 100%;
+    min-width: 0;
+    align-items: center;
+    gap: 0.75rem;
   }
 
-  /* A chat as AI chats lay it out: what the reader asked in a card across the column, the
-     answer as plain text under it. The column keeps lines short enough to read. In a group,
-     where several people write, the reader's side stays on the right. */
+  .audio-player:not([data-actions]) {
+    gap: min(0.75rem, 3%);
+  }
+
+  .audio-player[data-actions] {
+    width: min(100%, 24rem);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    column-gap: 0.625rem;
+    row-gap: 0.125rem;
+  }
+
+  .audio-toggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    border-radius: 9999px;
+  }
+
+  .audio-toggle {
+    width: 2.25rem;
+    height: 2.25rem;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .audio-player[data-actions] .audio-toggle {
+    grid-row: span 2;
+    border-radius: 0.625rem;
+  }
+
+  .audio-track {
+    --audio-progress: 0;
+    position: relative;
+    height: 2rem;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .audio-bars {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    /* Leave space for all 48 peaks even in a narrow message bubble. */
+    gap: min(2px, 0.85%);
+  }
+
+  .audio-bars span {
+    min-height: 3px;
+    min-width: 0;
+    flex: 1;
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--muted) 40%, transparent);
+  }
+
+  .audio-bars.played {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    clip-path: inset(0 calc((1 - var(--audio-progress)) * 100%) 0 0);
+  }
+
+  .audio-bars.played span {
+    background: var(--accent);
+  }
+
+  .audio-track input[type="range"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  .audio-track:has(input:focus-visible),
+  :is(.audio-toggle, .audio-speed):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .audio-time {
+    width: 2.25rem;
+    flex: none;
+    color: var(--muted);
+    font:
+      11px ui-monospace,
+      monospace;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .audio-player[data-actions] .audio-time {
+    grid-row: 2;
+    grid-column: 2;
+    width: auto;
+    text-align: left;
+  }
+
+  .audio-speed {
+    height: 1.5rem;
+    flex: none;
+    border-radius: 9999px;
+    background: var(--glass-press);
+    padding-inline: 0.5rem;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .audio-speed:hover {
+    background: var(--glass-hover);
+    color: var(--ink);
+  }
+
+  .audio-error {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+
+  /* The conversation uses the full reading column for answers and right-aligns the user bubbles. */
   .chat-line {
-    @apply mb-6 flex w-full flex-col;
+    @apply mb-5 flex w-full flex-col;
+  }
+  .learning-turn {
+    @apply pb-4;
+  }
+  /* The answer actions already reserve a line before the next review. */
+  .history-row:has(+ .learning-turn) > .chat-line.theirs:last-child:has(.message-tools) {
+    @apply mb-1;
+  }
+  /* Only the last bubble in a run needs room for its receipt. */
+  .history-row:has(+ .history-row > [data-sent-message]:first-child)
+    > [data-sent-message]:last-child {
+    @apply mb-1.5;
   }
   /* Work alone on its line belongs to the turn around it: close to what the agent said before
      it, and as close to what it says next as the first stretch sits inside its message. Before
@@ -208,6 +304,9 @@
     @apply ml-1 italic;
   }
   /* The agent's answer, as Markdown: blocks spaced like paragraphs of a chat, not a page. */
+  .chat-text.answer-text {
+    @apply whitespace-normal leading-relaxed;
+  }
   .chat-text.markdown {
     @apply whitespace-normal;
   }
@@ -280,13 +379,7 @@
     @apply text-left;
   }
   .chat-line.mine:not(.member) {
-    @apply relative isolate py-3;
-  }
-  /* The surface extends into the gutter; text and attachments keep the answer's exact origin. */
-  .chat-line.mine:not(.member)::before {
-    @apply glass pointer-events-none absolute inset-y-0 -z-10 rounded-2xl;
-    inset-inline: calc(-1 * var(--chat-gutter));
-    content: "";
+    @apply relative isolate mb-6 ml-auto w-fit max-w-[85%] self-end rounded-3xl bg-glass-press px-4 py-2;
   }
   .chat-speaker + .message-media {
     @apply mt-0;
@@ -300,7 +393,7 @@
   .chat-line.mine[data-outgoing="sending"] {
     @apply opacity-80;
   }
-  .chat-line.mine[data-outgoing="failed"]:not(.member)::before,
+  .chat-line.mine[data-outgoing="failed"]:not(.member),
   .chat-line.mine.member[data-outgoing="failed"] .chat-text {
     background: color-mix(in srgb, var(--bad) 14%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent);
@@ -309,26 +402,38 @@
     @apply mt-1.5 flex max-w-full items-center justify-end gap-2 self-end text-xs;
     color: var(--muted);
   }
-  /* Under the bubble, on its right edge: the agent's reactions, then the receipt. Out of the
-     bubble, so its words keep the whole width. The strip is exactly the 24px margin every line
-     already has, so the space between messages stays as it was and a receipt or a reaction that
-     appears later moves nothing; a badge in it is 20px, clear of the bubble and of the next line. */
-  .message-foot {
-    @apply absolute top-full flex h-6 items-center gap-2;
-    right: calc(0.25rem - var(--chat-gutter));
+  .chat-line.mine:not(.member) > .message-reactions {
+    @apply absolute -right-1 -bottom-0.5 m-0;
   }
-  .message-foot .reaction-badge {
-    @apply min-h-5;
+  .chat-line.mine:not(.member) > .message-reactions .reaction-badge {
+    @apply size-6 min-w-6 p-0;
+    background: var(--surface);
+  }
+  .message-foot {
+    @apply absolute top-full right-1 flex h-6 items-center;
   }
   .message-foot:empty {
     @apply hidden;
   }
-  .message-foot > .message-reactions {
-    @apply m-0;
-  }
   .message-receipt {
     @apply inline-flex cursor-default items-center gap-1 text-xs;
     color: var(--muted);
+  }
+  .history-row:has(~ .history-row > [data-sent-message]) > [data-sent-message] .message-receipt {
+    opacity: 0;
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .message-receipt {
+      transition:
+        opacity 160ms ease-out,
+        visibility 160ms;
+    }
+    @starting-style {
+      .message-receipt {
+        opacity: 0;
+      }
+    }
   }
   .chat-line[data-outgoing="failed"] .outgoing-state {
     color: var(--bad);

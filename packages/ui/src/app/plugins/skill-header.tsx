@@ -8,7 +8,7 @@ import { MoreMenu } from './plugin-page';
 
 /**
  * What a skill's page does with it, each in the toolbar's one box, 2rem tall: the switch that
- * offers it to every agent or to none, Edit for one of the library's, and the rest behind one
+ * controls access for this agent, Edit for one of the library's, and the rest behind one
  * button. A built-in skill is only switched and copied: it is Jian's to write.
  */
 export function SkillActions({
@@ -31,7 +31,8 @@ export function SkillActions({
       <div className="flex h-8 items-center gap-2 rounded-lg border border-glass-edge bg-glass-hover px-2.5 text-[13px] text-ink">
         <span aria-hidden="true">{item.enabled ? 'On' : 'Off'}</span>
         <SwitchControl
-          label="On for every agent"
+          label="On for this agent"
+          disabled={item.held?.archived}
           checked={item.enabled}
           onCheckedChange={onSwitch}
         />

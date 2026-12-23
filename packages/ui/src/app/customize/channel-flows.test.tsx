@@ -3,15 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Channel, Contact, GatewayApi, NewChannel } from '../../lib/api';
 import { keys } from '../../lib/query/keys';
+import { memoryNavigation } from '../../platform/navigation';
 import { AgentCache, agentClient } from '../../test/agent';
 import { profile } from '../../test/fixtures';
 import { ChannelsPage } from './channels-page';
+import { ContactsPage } from './contacts-page';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
-vi.mock('./channel-pairing', () => ({
-  ChannelPairing: ({ open }: { open: boolean }) => (open ? <p>QR pairing opened</p> : null),
-}));
-
 const actions = vi.hoisted(() => ({ api: {} as GatewayApi }));
 vi.mock('../../lib/workspace', () => ({
   useActions: () => ({
@@ -45,7 +43,7 @@ const guest: Contact = {
   displayName: 'Mira Holt',
   status: 'approved',
   aiEnabled: true,
-  canApprove: false,
+  isOwner: false,
   createdAt: '2026-10-02T00:00:00Z',
   updatedAt: '2026-10-02T00:00:00Z',
 };
@@ -56,7 +54,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function render(channels: Channel[] = [], contacts: Contact[] = [], fail = false) {
+async function render(
+  channels: Channel[] = [],
+  contacts: Contact[] = [],
+  fail = false,
+  mode: 'server' | 'local' = 'server',
+) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const refuse = async () => {
     if (fail) throw new Error('Synthetic save failure');
@@ -69,10 +72,12 @@ async function render(channels: Channel[] = [], contacts: Contact[] = [], fail =
     updateChannel: vi.fn(refuse),
     updateContact: vi.fn(refuse),
     connect: vi.fn(async () => {}),
-    connection: vi.fn(async () => ({ status: 'pairing' })),
+    connection: vi.fn(async () => ({ status: channels.length ? 'connected' : 'connecting' })),
+    disconnect: vi.fn(async () => ({ status: 'disconnected' })),
   };
   actions.api = api as unknown as GatewayApi;
   const client = agentClient({ profile, slices: { channels, contacts, groups: [] } });
+  client.setQueryData(keys.gateway, { status: 'ok', mode });
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -80,16 +85,11 @@ async function render(channels: Channel[] = [], contacts: Contact[] = [], fail =
   await act(async () =>
     root.render(
       <AgentCache client={client} profile={profile}>
-        <ChannelsPage />
+        {contacts.length ? <ContactsPage /> : <ChannelsPage />}
       </AgentCache>,
     ),
   );
-  const refresh = (next: Channel[]) =>
-    act(async () => {
-      client.setQueryData(keys.channels(profile.id), next);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  return { api, refresh };
+  return { api };
 }
 
 const dialog = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1);
@@ -118,8 +118,7 @@ const type = (input: HTMLInputElement | HTMLTextAreaElement | null, value: strin
   });
 
 async function add(kind: string) {
-  await press('Add');
-  await press(kind, dialog());
+  await press(`Connect ${kind}`);
 }
 
 it('connects Telegram with its bot token alone, and pairs nothing', async () => {
@@ -136,23 +135,37 @@ it('connects Telegram with its bot token alone, and pairs nothing', async () => 
   expect(api.connect).not.toHaveBeenCalled();
 });
 
+it('asks for the public webhook URL when connecting Telegram on a local gateway', async () => {
+  const { api } = await render([], [], false, 'local');
+  await add('Telegram');
+
+  expect(dialog()?.textContent).not.toContain('API Server');
+  await type(field('Bot token'), 'synthetic-bot-token');
+  await type(field('Public webhook URL'), 'https://desktop.example.test');
+  await press('Connect', dialog());
+
+  expect(api.createChannel).toHaveBeenCalledWith(profile.id, {
+    type: 'telegram',
+    botToken: 'synthetic-bot-token',
+    webhookBaseUrl: 'https://desktop.example.test',
+  });
+});
+
 it('starts pairing a WhatsApp device as soon as its channel exists', async () => {
   const { api } = await render();
   await add('WhatsApp');
 
-  await press('Connect', dialog());
-
   expect(api.createChannel).toHaveBeenCalledWith(profile.id, { type: 'whatsapp' });
   expect(api.connect).toHaveBeenCalledWith(profile.id, 'created-channel');
-  expect(document.body.textContent).toContain('QR pairing opened');
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Link a device'));
 });
 
 it('patches only what each of a channel’s switches changes', async () => {
   const { api } = await render([telegram]);
   await press('Configure Telegram');
 
-  await press('Allow all contacts', dialog());
-  await press('Channel enabled', dialog());
+  await press('Allow all contacts');
+  await press('Channel enabled');
 
   expect(api.updateChannel).toHaveBeenNthCalledWith(1, profile.id, telegram.id, {
     allowAllContacts: true,
@@ -162,31 +175,54 @@ it('patches only what each of a channel’s switches changes', async () => {
   });
 });
 
-it('lets the owner mark who may approve actions, patching only that contact', async () => {
+it('marks the selected direct contact as Owner', async () => {
   const { api } = await render([telegram], [guest]);
-  await press('Configure Telegram');
-
-  await press('Mira Holt can approve actions', dialog());
+  await press('Owner · Mira Holt');
 
   expect(api.updateContact).toHaveBeenCalledExactlyOnceWith(profile.id, guest.id, {
-    canApprove: true,
+    isOwner: true,
   });
   expect(api.updateChannel).not.toHaveBeenCalled();
 });
 
-it('saves a channel’s own approval wording and the replies it takes', async () => {
-  const { api } = await render([telegram]);
-  await press('Configure Telegram');
-  await press('Edit messages', dialog());
+it('requires confirmation before unlinking WhatsApp and pairs the same channel again', async () => {
+  const { api } = await render([{ ...telegram, type: 'whatsapp' }]);
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Connected'));
+  await press('Configure WhatsApp');
+  await press('Disconnect');
+  expect(api.disconnect).not.toHaveBeenCalled();
+  await type(dialog()?.querySelector<HTMLInputElement>('form input') ?? null, 'WhatsApp');
+  await press('Disconnect', dialog());
+  expect(api.disconnect).toHaveBeenCalledWith(profile.id, telegram.id);
+  await press('Connect WhatsApp');
+  expect(api.connect).toHaveBeenCalledWith(profile.id, telegram.id);
+  expect(api.createChannel).not.toHaveBeenCalled();
+});
 
-  await type(field('Replies that approve'), 'go, do it');
-  await press('Save', dialog());
+it('finds a contact, changes replies and opens their conversation', async () => {
+  const { api } = await render([telegram], [{ ...guest, sessionId: 'front-desk' }]);
+  const search = document.querySelector<HTMLInputElement>('input[type="search"]');
+  await type(search, 'River');
+  expect(document.body.textContent).toContain('No matching contacts');
+  await type(search, 'hOlT');
+  await press('AI replies for Mira Holt');
+  expect(api.updateContact).toHaveBeenCalledWith(profile.id, guest.id, { aiEnabled: false });
+  await press('View conversation');
+  expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions/front-desk`);
+});
 
-  expect(api.updateChannel).toHaveBeenCalledExactlyOnceWith(
-    profile.id,
-    telegram.id,
-    expect.objectContaining({
-      messages: expect.objectContaining({ approveWords: ['go', 'do it'] }),
-    }),
+it('shows one active crown and lets the owner remove it without exposing the action on rooms', async () => {
+  const { api } = await render(
+    [telegram],
+    [
+      { ...guest, isOwner: true },
+      { ...guest, id: 'room', scope: 'group', displayName: 'Office' },
+      { ...guest, id: 'pending', status: 'pending', displayName: 'Riley' },
+    ],
   );
+  const crowns = document.querySelectorAll('button[aria-label^="Owner ·"]');
+  expect(crowns).toHaveLength(1);
+  expect(crowns[0]?.getAttribute('aria-pressed')).toBe('true');
+  await press('Owner · Mira Holt');
+  expect(api.updateContact).toHaveBeenCalledWith(profile.id, guest.id, { isOwner: false });
 });
