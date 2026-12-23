@@ -35,9 +35,15 @@
   @apply glass rounded-lg;
 }
 
+/* Floating memory-map controls use the same opaque ground as the workspace sidebar. */
+@utility glass-sidebar {
+  @apply glass rounded-lg;
+  background: var(--sidebar);
+}
+
 /* Dialogs use the stronger tint for legibility but share the same edge and radius. */
 @utility glass-dialog {
-  @apply glass-strong rounded-xl;
+  @apply glass-strong rounded-lg;
 }
 
 /* Use the same edge for the dialog header, body and actions. */

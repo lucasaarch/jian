@@ -96,7 +96,7 @@ export function MediaReader({
       </span>
       <p>No preview for this format.</p>
       <a
-        className="inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-on-accent shadow-sm transition-colors hover:bg-accent-hover"
+        className="inline-flex h-8 items-center gap-2 rounded-md bg-accent px-3.5 text-sm font-medium text-on-accent shadow-sm transition-colors hover:bg-accent-hover"
         href={media.url}
         download={nameOf(media)}
       >

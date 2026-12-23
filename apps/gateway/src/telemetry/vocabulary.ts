@@ -25,7 +25,6 @@ export const PUBLIC_MODELS = new Set([
   'openai',
   'anthropic',
   'google',
-  'openrouter',
   'openai-codex',
   'xai',
   'groq',

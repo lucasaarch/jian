@@ -58,7 +58,6 @@ export function AgentToolbar({
           api={api}
           profileId={profileId}
           session={session}
-          channel={messaging}
           className="composer-model-control"
           menuAlign="start"
           saved={saved}

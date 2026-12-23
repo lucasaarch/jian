@@ -8,6 +8,7 @@ import {
 import { desc, eq, gte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Clock } from '../core/clock.js';
+import { ServiceAccounts } from '../providers/service-accounts.js';
 import type { GatewayVault } from '../security/gateway-vault.js';
 import type { Store } from '../storage/database.js';
 import { decisionUsage, gatewaySecrets, gatewaySettings } from '../storage/schema.js';
@@ -124,6 +125,7 @@ export function noul(answer: Answer | undefined): number | undefined {
  * keeps no conversation.
  */
 export class Decisions {
+  private readonly accounts: ServiceAccounts;
   private settingsRead?: { at: number; value: StoredSettings };
   private readonly cache = new Map<
     string,
@@ -136,9 +138,14 @@ export class Decisions {
     private readonly fetcher: typeof fetch,
     private readonly report: (line: string) => void = (line) => console.warn(line),
     private readonly clock: Clock = Date.now,
-  ) {}
+    accounts?: ServiceAccounts,
+  ) {
+    this.accounts = accounts ?? new ServiceAccounts(store, vault);
+  }
 
   async status(): Promise<DecisionsStatus> {
+    await this.accounts.migrateLegacy('typesafe', SECRET, 'TypeSafe AI');
+    const accounts = await this.accounts.list('typesafe');
     const [row] = await this.store.db
       .select({ updatedAt: gatewaySecrets.updatedAt })
       .from(gatewaySecrets)
@@ -154,26 +161,33 @@ export class Decisions {
 
     return {
       provider: 'jev',
-      configured: row !== undefined,
-      ...(row ? { updatedAt: row.updatedAt.toISOString() } : {}),
+      configured: accounts.length > 0 || row !== undefined,
+      ...(accounts[0] || row
+        ? {
+            updatedAt:
+              accounts.find((account) => account.active)?.updatedAt ?? row?.updatedAt.toISOString(),
+          }
+        : {}),
       uses: settings.uses,
       usage: usage.flatMap((item): DecisionUsage[] => {
         const use = decisionUseSchema.safeParse(item.use);
 
         return use.success ? [{ ...item, use: use.data }] : [];
       }),
+      accounts,
     };
   }
 
   async configure(input: unknown): Promise<DecisionsStatus> {
     const { apiKey } = decisionsInputSchema.parse(input);
-
-    await this.vault.put(SECRET, apiKey.trim());
+    await this.accounts.add('typesafe', 'TypeSafe AI', apiKey);
 
     return this.status();
   }
 
   async remove(): Promise<DecisionsStatus> {
+    for (const account of await this.accounts.list('typesafe'))
+      await this.accounts.remove(account.id);
     await this.vault.discard(SECRET);
 
     return this.status();
@@ -207,7 +221,7 @@ export class Decisions {
       }
 
       // A removed key stops every answer, the remembered ones too.
-      const key = await this.vault.read(SECRET);
+      const key = (await this.accounts.activeKey('typesafe')) ?? (await this.vault.read(SECRET));
 
       if (!key) {
         return undefined;

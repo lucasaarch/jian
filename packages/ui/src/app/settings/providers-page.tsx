@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import {
   type AccountsOf,
   accountsOf,
@@ -11,18 +11,16 @@ import {
 import { providers } from '../../components/providers/catalog';
 import { connectionOf, type ProviderEntry, staleLine } from '../../components/providers/connection';
 import {
-  Action,
+  SectionHeading,
   SettingsGroup,
   SettingsPageSkeleton,
-  SettingsRow,
   SettingsRowsSkeleton,
-  StatusPill,
 } from '../../kit';
 import { useProviderAccounts, useProviderModels, useProviders } from '../../lib/query/agent';
 import { useActions } from '../../lib/workspace';
 import { CodexDialog } from './codex-dialog';
+import { ProviderCard } from './provider-card';
 import { type AnthropicAs, ProviderDialog } from './provider-dialog';
-import { ProviderTitle } from './provider-title';
 import { ServicesCards } from './service-cards';
 
 /** Which vendor's accounts are open: one of the catalog, one of Anthropic's two, or Codex. */
@@ -118,8 +116,6 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
     setOpen('entry' in next ? 'provider' : 'codex');
   };
 
-  const isServer = (item: ProviderEntry) =>
-    item.kind === 'ollama' || item.kind === 'openai-compatible';
   const row = (item: ProviderEntry) => {
     const { configured } = connectionOf(connected, item.kind);
     const stale = configured ? Boolean(staleLine(lists[configured.id])) : false;
@@ -131,7 +127,7 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
           {(['key', 'subscription'] as const).map((credential) => {
             const shown = anthropicAs(credential, Boolean(held && held !== credential));
             return (
-              <ProviderRow
+              <ProviderCard
                 key={credential}
                 kind="anthropic"
                 name={shown.name}
@@ -146,7 +142,7 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
     }
     return (
       <Fragment key={item.kind}>
-        <ProviderRow
+        <ProviderCard
           kind={item.kind}
           name={item.name}
           state={state}
@@ -154,7 +150,7 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
           onConfigure={() => configure({ entry: item })}
         />
         {item.kind === 'openai' && (
-          <ProviderRow
+          <ProviderCard
             kind="openai"
             name="Codex"
             state={openai.codex ? 'connected' : undefined}
@@ -165,27 +161,24 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
       </Fragment>
     );
   };
-  const rows = providers.filter((item) => !isServer(item) && item.kind !== 'replicate').map(row);
+  const modelRows = providers.map(row);
+  const cards = (children: ReactNode) => (
+    <div
+      className={`grid min-w-0 grid-cols-1 gap-2 ${tiles ? 'sm:grid-cols-2' : 'sm:grid-cols-2'}`}
+    >
+      {children}
+    </div>
+  );
+  const section = (title: string, children: ReactNode) => (
+    <section className="grid min-w-0 grid-cols-1 gap-2" aria-label={title}>
+      <SectionHeading title={title} />
+      {cards(children)}
+    </section>
+  );
 
   return (
     <>
-      {tiles ? (
-        <div className="grid gap-2 sm:grid-cols-2 *:rounded-xl *:border *:border-glass-edge *:bg-glass-hover">
-          {rows}
-        </div>
-      ) : (
-        <SettingsGroup title="AI Providers">{rows}</SettingsGroup>
-      )}
-      {!tiles && (
-        <SettingsGroup title="Custom Providers">
-          {providers.filter(isServer).map(row)}
-        </SettingsGroup>
-      )}
-      {!tiles && (
-        <SettingsGroup title="Image Generation">
-          {providers.filter((item) => item.kind === 'replicate').map(row)}
-        </SettingsGroup>
-      )}
+      {section('AI Providers', modelRows)}
       <ProviderDialog
         entry={entry}
         {...(as ? { as } : {})}
@@ -206,38 +199,5 @@ export function ProviderConnections({ tiles = false }: { tiles?: boolean }) {
         actions={actions}
       />
     </>
-  );
-}
-
-/** One vendor: its name, whether it is connected, its accounts, and the way into them. */
-function ProviderRow({
-  kind,
-  name,
-  state,
-  summary,
-  onConfigure,
-}: {
-  kind: string;
-  name: string;
-  state: 'connected' | 'unreachable' | undefined;
-  /** The account in use and how many there are, once there is one. */
-  summary: string | undefined;
-  onConfigure: () => void;
-}) {
-  return (
-    <SettingsRow
-      description={summary}
-      title={
-        <span className="flex items-center gap-2">
-          <ProviderTitle kind={kind}>{name}</ProviderTitle>
-          {state === 'connected' && <StatusPill tone="good">Connected</StatusPill>}
-          {state === 'unreachable' && <StatusPill tone="bad">Unreachable</StatusPill>}
-        </span>
-      }
-    >
-      <Action tone="outline" size="small" aria-label={`Configure ${name}`} onClick={onConfigure}>
-        Configure
-      </Action>
-    </SettingsRow>
   );
 }

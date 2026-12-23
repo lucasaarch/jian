@@ -305,7 +305,7 @@ it('turns a failed attachment download into an actionable message', async () => 
 });
 
 async function mediaFixture(catalog?: ModelCatalog) {
-  const services = await testServices(undefined, catalog);
+  const services = await testServices(undefined, catalog ?? new ModelCatalog());
   const profile = await services.profiles.createProfile({
     name: 'Media',
     instructions: 'Help.',
@@ -337,17 +337,20 @@ it('holds an incoming image until approval and keeps it isolated to its profile'
 });
 
 it('delivers image pixels to the conversation model after a cold catalog start', async () => {
-  const catalog = new ModelCatalog(async () =>
-    Response.json({
-      openai: {
-        models: {
-          'test-vision': {
-            limit: { context: 128000, output: 8192 },
-            modalities: { input: ['text', 'image'], output: ['text'] },
+  const catalog = new ModelCatalog(
+    async () =>
+      Response.json({
+        openai: {
+          models: {
+            'test-vision': {
+              limit: { context: 128000, output: 8192 },
+              modalities: { input: ['text', 'image'], output: ['text'] },
+            },
           },
         },
-      },
-    }),
+      }),
+    Date.now,
+    'https://models.test/api.json',
   );
   const f = await mediaFixture(catalog);
   await f.services.providers.setModelDefaults({ vision: null });
@@ -518,9 +521,9 @@ it('uses the incoming audio model for both voice notes and attached audio files'
     secret: 'synthetic-google-key-1234567890',
   });
   await f.services.providers.setModelDefaults({
-    conversation: { providerId: provider.id, modelId: 'gemini-flash-latest' },
-    audio: { providerId: provider.id, modelId: 'gemini-incoming-test' },
-    transcription: { providerId: provider.id, modelId: 'gemini-legacy-test' },
+    conversation: { providerId: provider.id, modelId: 'gemini-helium' },
+    audio: { providerId: provider.id, modelId: 'gemini-transcribe-1' },
+    transcription: { providerId: provider.id, modelId: 'gemini-transcribe-1' },
   });
   await f.incoming(
     'Listen to both',
@@ -541,7 +544,7 @@ it('uses the incoming audio model for both voice notes and attached audio files'
     f.services.providers,
     f.services.gatewayVault,
     async (url, options) => {
-      expect(String(url)).toContain('/gemini-incoming-test:generateContent');
+      expect(String(url)).toContain('/gemini-transcribe-1:generateContent');
       const prompt = JSON.parse(String(options?.body)).contents[0].parts[0].text;
       expect(prompt).toContain('verbatim');
       expect(prompt).toContain('Do not summarize');
@@ -561,11 +564,11 @@ it('uses the incoming audio model for both voice notes and attached audio files'
 it('preserves a legacy transcription selection as the incoming audio default', async () => {
   const f = await mediaFixture();
   const provider = await f.services.providers.createProvider({
-    name: 'OpenAI',
-    kind: 'openai',
-    secret: 'synthetic-openai-key-1234567890',
+    name: 'Gemini',
+    kind: 'google',
+    secret: 'synthetic-google-key-1234567890',
   });
-  const selection = { providerId: provider.id, modelId: 'gpt-4o-mini-transcribe' };
+  const selection = { providerId: provider.id, modelId: 'gemini-transcribe-1' };
   await f.services.providers.setModelDefaults({ transcription: selection });
   const defaults = await f.services.providers.modelDefaults();
   expect(defaults.audio).toEqual(selection);
@@ -586,7 +589,7 @@ it('discovers voices for the profile speech provider instead of its conversation
     secret: 'synthetic-google-key-1234567890',
   });
   await f.services.providers.setModelDefaults({
-    speech: { providerId: provider.id, modelId: 'gemini-2.5-flash-preview-tts' },
+    speech: { providerId: provider.id, modelId: 'gemini-3.8-flash-tts' },
   });
   await f.incoming('Choose a voice', 'voices');
   const [contact] = await f.channels.contacts(f.profile.id);
@@ -612,17 +615,20 @@ const answered = async (tool: unknown, input: unknown) =>
   ).execute(input, { toolCallId: 'look', messages: [] });
 
 const readsImages = (reads: string[]) =>
-  new ModelCatalog(async () =>
-    Response.json({
-      openai: {
-        models: {
-          'test-vision': {
-            limit: { context: 128000, output: 8192 },
-            modalities: { input: reads, output: ['text'] },
+  new ModelCatalog(
+    async () =>
+      Response.json({
+        openai: {
+          models: {
+            'test-vision': {
+              limit: { context: 128000, output: 8192 },
+              modalities: { input: reads, output: ['text'] },
+            },
           },
         },
-      },
-    }),
+      }),
+    Date.now,
+    'https://models.test/api.json',
   );
 
 const imageRun = async (f: Awaited<ReturnType<typeof mediaFixture>>) => {
@@ -644,7 +650,7 @@ it('calls no other model for an image the conversation model cannot read, and sa
   });
   // Saved before this went away: it is not used, or paid for, any more.
   await f.services.providers.setModelDefaults({
-    vision: { providerId: provider.id, modelId: 'gemini-flash-latest' },
+    vision: { providerId: provider.id, modelId: 'gemini-helium' },
   });
   const run = await imageRun(f);
   const called = vi.fn(async () => Response.json({}));
@@ -674,7 +680,7 @@ it('shows an image to the conversation model itself, whatever was once saved for
     secret: 'synthetic-google-key-1234567890',
   });
   await f.services.providers.setModelDefaults({
-    vision: { providerId: provider.id, modelId: 'gemini-flash-latest' },
+    vision: { providerId: provider.id, modelId: 'gemini-helium' },
   });
   const run = await imageRun(f);
   const called = vi.fn(async () => Response.json({}));

@@ -50,8 +50,8 @@ export function ChatRow(props: ChatRowProps) {
   const appearance = !props.compact
     ? 'h-8 hover:bg-glass-hover aria-[current=page]:bg-glass-press'
     : props.selected
-      ? 'h-7 bg-glass-press inset-ring inset-ring-glass-edge'
-      : 'h-7 bg-glass-hover/25 hover:bg-glass-hover/75';
+      ? 'h-7 border border-glass-edge bg-glass-press'
+      : 'h-7 border border-transparent bg-glass-hover/25 hover:bg-glass-hover/75';
 
   const actions = (
     <>
@@ -85,14 +85,10 @@ export function ChatRow(props: ChatRowProps) {
             type="button"
             onClick={props.open}
             aria-current={props.selected ? 'page' : undefined}
-            className={`flex w-full min-w-0 items-center gap-2 rounded-[inherit] ${props.pinned ? (props.remote ? 'pr-13' : 'pr-8') : props.remote ? 'pr-17' : 'pr-12'} ${props.nested ? 'pl-8.5' : 'pl-2.5'} text-left text-[13px] text-ink transition-colors phone:h-10 phone:text-sm ${appearance}`}
+            className={`${props.compact ? `flex h-7 w-full min-w-0 items-center gap-2 rounded-[inherit] border px-2 text-left text-[13px] text-ink transition-colors phone:text-sm ${props.selected ? 'border-glass-edge bg-glass-press' : 'border-transparent bg-glass-hover/25 hover:bg-glass-hover/75'}` : `flex w-full min-w-0 items-center gap-2 rounded-[inherit] ${props.pinned ? (props.remote ? 'pr-13' : 'pr-8') : props.remote ? 'pr-17' : 'pr-12'} ${props.nested ? 'pl-8.5' : 'pl-2.5'} text-left text-[13px] text-ink transition-colors phone:text-sm ${appearance}`}`}
           >
             {props.compact && (
-              <ThreadStatus
-                waiting={props.waiting}
-                working={props.working}
-                unread={props.unread && !props.selected}
-              />
+              <ThreadStatus waiting={props.waiting} working={props.working} unread={props.unread} />
             )}
             {props.icon && (
               <span
@@ -105,6 +101,11 @@ export function ChatRow(props: ChatRowProps) {
             <span className="min-w-0 flex-1 truncate" title={props.name}>
               {props.name}
             </span>
+            {props.compact && (
+              <span className="ml-auto flex shrink-0 items-center text-[11px] text-muted tabular-nums">
+                {props.pinned ? <ThreadPin /> : <time dateTime={props.at}>{ago(props.at)}</time>}
+              </span>
+            )}
           </button>
           {/* Where the row's icon is, or a folder's mark above a nested row: the same box. */}
           {standing && !props.compact && (
@@ -116,12 +117,14 @@ export function ChatRow(props: ChatRowProps) {
               />
             </span>
           )}
-          <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[11px] text-muted tabular-nums">
-            {props.remote && (
-              <Cloud size={13} className="mr-1.5 text-muted" role="img" aria-label="Remote" />
-            )}
-            {props.pinned ? <ThreadPin /> : <time dateTime={props.at}>{ago(props.at)}</time>}
-          </span>
+          {!props.compact && (
+            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[11px] text-muted tabular-nums">
+              {props.remote && (
+                <Cloud size={13} className="mr-1.5 text-muted" role="img" aria-label="Remote" />
+              )}
+              {props.pinned ? <ThreadPin /> : <time dateTime={props.at}>{ago(props.at)}</time>}
+            </span>
+          )}
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
           <ContextMenu.Positioner className="z-50">

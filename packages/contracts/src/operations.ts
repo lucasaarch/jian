@@ -238,7 +238,15 @@ import {
   updateStatusSchema,
   updateWebhookInputSchema,
 } from './updates.js';
-import { webSearchInputSchema, webSearchProviderSchema, webSearchStatusSchema } from './web.js';
+import {
+  serviceAccountInputSchema,
+  serviceAccountRenameSchema,
+  serviceAccountSchema,
+  webSearchEnabledSchema,
+  webSearchInputSchema,
+  webSearchProviderSchema,
+  webSearchStatusSchema,
+} from './web.js';
 import { conversationSubagentSchema } from './work.js';
 import {
   sessionWorktreeSchema,
@@ -952,8 +960,52 @@ export const operations: Operation[] = [
     path: '/v1/web-search',
     operationId: 'chooseWebSearch',
     access: 'admin',
-    body: z.strictObject({ provider: webSearchProviderSchema.or(z.literal('auto')) }),
+    body: z.union([
+      z.strictObject({ provider: webSearchProviderSchema.or(z.literal('auto')) }),
+      webSearchEnabledSchema,
+    ]),
     response: webSearchStatusSchema,
+  },
+  {
+    method: 'GET',
+    path: '/v1/service-provider-accounts',
+    operationId: 'listServiceProviderAccounts',
+    access: 'admin',
+    response: z.array(serviceAccountSchema),
+  },
+  {
+    method: 'POST',
+    path: '/v1/service-provider-accounts',
+    operationId: 'addServiceProviderAccount',
+    access: 'admin',
+    body: serviceAccountInputSchema,
+    response: serviceAccountSchema,
+  },
+  {
+    method: 'PATCH',
+    path: '/v1/service-provider-accounts/:id',
+    operationId: 'renameServiceProviderAccount',
+    access: 'admin',
+    params: z.strictObject({ id: z.uuid() }),
+    body: serviceAccountRenameSchema,
+    response: z.strictObject({}),
+  },
+  {
+    method: 'PUT',
+    path: '/v1/service-provider-accounts/:id/active',
+    operationId: 'activateServiceProviderAccount',
+    access: 'admin',
+    params: z.strictObject({ id: z.uuid() }),
+    body: z.strictObject({}),
+    response: z.strictObject({}),
+  },
+  {
+    method: 'DELETE',
+    path: '/v1/service-provider-accounts/:id',
+    operationId: 'removeServiceProviderAccount',
+    access: 'admin',
+    params: z.strictObject({ id: z.uuid() }),
+    response: z.strictObject({}),
   },
   {
     method: 'GET',

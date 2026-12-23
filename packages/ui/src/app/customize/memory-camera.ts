@@ -2,6 +2,7 @@ import type { MemoryMap } from '@jian/contracts';
 import { Box3, MOUSE, PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { cloudRenderer } from './memory-cloud';
+import type { MemoryTheme } from './memory-colors';
 import { memoryHover } from './memory-hover';
 import { lighting } from './memory-light';
 import { pickStrand, strands } from './memory-strands';
@@ -17,6 +18,7 @@ export function explore(
   cloud: Cloud,
   map: MemoryMap,
   select: (key: string) => void,
+  theme: MemoryTheme = 'dark',
 ) {
   const paths = strands(cloud);
   // Reduce screen coverage smoothly as the map fills up, then recover detail on zoom.
@@ -30,8 +32,8 @@ export function explore(
         n.importance * 4 +
         Math.min(7, Math.sqrt(cloud.degree[i]) * 1.4)),
   );
-  const renderer = cloudRenderer(canvas, cloud, map, paths, sizes, density);
-  const lights = lighting(canvas, overlay, map, cloud.links, paths, sizes);
+  const renderer = cloudRenderer(canvas, cloud, map, paths, sizes, density, theme);
+  const lights = lighting(canvas, overlay, map, cloud.links, paths, sizes, theme);
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const camera = new PerspectiveCamera(46, 1, 0.002, 10000);
   const orbit = new OrbitControls(camera, canvas);

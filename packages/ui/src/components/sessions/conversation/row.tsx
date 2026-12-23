@@ -26,7 +26,6 @@ export type RowEnv = {
   group: boolean;
   chat?: string;
   onReply?: (message: Message) => void;
-  react?: (message: Message, emoji: string | null) => Promise<void>;
   decide: (runId: string, decision: 'approve' | 'reject') => void;
   answer: (runId: string, choice: string) => void;
 };
@@ -228,7 +227,7 @@ function drawMessage(
       </PersonLine>,
     ];
   }
-  const { onReply, react } = env;
+  const { onReply } = env;
 
   return [
     above,
@@ -237,11 +236,15 @@ function drawMessage(
       agent={agent}
       messageId={message.id}
       actions={
-        message.role === 'assistant' && !message.call ? (
+        row.actions && message.role === 'assistant' && !message.call ? (
           <MessageActions
             message={message}
-            onReply={onReply ? () => onReply(message) : undefined}
-            onReact={react ? (emoji) => react(message, emoji) : undefined}
+            copyText={row.actionContent}
+            onReply={
+              onReply
+                ? () => onReply({ ...message, content: row.actionContent ?? message.content })
+                : undefined
+            }
           />
         ) : null
       }

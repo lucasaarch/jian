@@ -40,6 +40,9 @@ export type Row =
       fresh: boolean;
       /** The aspect ratio of an image the turn drew, so its frame holds before it loads. */
       drawn?: string;
+      /** Only the final visible answer in a run owns its shared action bar. */
+      actions?: boolean;
+      actionContent?: string;
     }
   | {
       kind: 'approval';
@@ -445,5 +448,27 @@ export function buildRows(input: RowsInput): Row[] {
     }
   }
 
-  return [...rows, ...liveRows(input, { placed, crew, call, hosted: Boolean(host) })];
+  const complete = [...rows, ...liveRows(input, { placed, crew, call, hosted: Boolean(host) })];
+  const finalAnswer = new Map<string, number>();
+  complete.forEach((row, index) => {
+    if (
+      row.kind === 'message' &&
+      answers(row.message) &&
+      row.message.role === 'assistant' &&
+      row.message.runId
+    ) {
+      finalAnswer.set(row.message.runId, index);
+    }
+  });
+  return complete.map((row, index) => {
+    if (row.kind !== 'message' || !row.message.runId) return row;
+    const actions =
+      row.message.role === 'assistant' && finalAnswer.get(row.message.runId) === index;
+    if (!actions) return row;
+    const actionContent = messages
+      .filter((message) => message.runId === row.message.runId && message.role === 'assistant')
+      .map((message) => message.content)
+      .join('\n\n');
+    return { ...row, actions: true, actionContent };
+  });
 }

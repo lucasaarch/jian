@@ -946,6 +946,20 @@
       "when": 1797100006000,
       "tag": "0134_agent_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1798060000000,
+      "tag": "0135_remove_local_providers",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798061000000,
+      "tag": "0136_remove_openrouter_replicate",
+      "breakpoints": true
     }
   ]
 }

@@ -120,7 +120,7 @@ export function AgentEditMenu({ trigger, ...actions }: AgentActions & { trigger:
     <ContextMenu.Root>
       <ContextMenu.Trigger render={trigger} />
       <ContextMenu.Portal>
-        <ContextMenu.Positioner sideOffset={4} className="z-50">
+        <ContextMenu.Positioner side="right" align="start" sideOffset={4} className="z-50">
           <ContextMenu.Popup className={menuPopup}>
             <AgentActionEntries {...actions} />
           </ContextMenu.Popup>

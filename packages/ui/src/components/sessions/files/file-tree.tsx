@@ -19,7 +19,7 @@ const markTone: Record<ChangeMark['tone'], string> = {
 };
 
 const row =
-  'flex h-7 w-full min-w-0 items-center gap-1.5 rounded-lg pr-2 text-left text-[13px] transition-colors hover:bg-glass-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-ink/30 aria-[current=true]:bg-glass-press disabled:pointer-events-none disabled:opacity-60';
+  'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-lg pr-2 text-left text-[13px] transition-colors hover:bg-glass-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-ink/30 aria-[current=true]:bg-glass-press disabled:pointer-events-none disabled:opacity-60';
 /** Each level steps in by this much, in px, from the row's own inset. */
 const indent = (depth: number) => ({ paddingLeft: 6 + depth * 14 });
 

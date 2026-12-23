@@ -276,7 +276,6 @@ export function ChatMessage({
   children,
   agent,
   onReply,
-  onReact,
 }: {
   message: Message;
   group: boolean;
@@ -287,7 +286,6 @@ export function ChatMessage({
   children?: ReactNode;
   agent?: Pick<Profile, 'name' | 'avatar'>;
   onReply?: () => void;
-  onReact?: (emoji: string | null) => Promise<unknown>;
 }) {
   if (mine(message)) {
     return (
@@ -311,7 +309,7 @@ export function ChatMessage({
       messageId={message.id}
       actions={
         message.role === 'assistant' &&
-        !message.call && <MessageActions message={message} onReply={onReply} onReact={onReact} />
+        !message.call && <MessageActions message={message} onReply={onReply} />
       }
       before={before}
       // The agent writes Markdown; what people send is shown as they typed it.

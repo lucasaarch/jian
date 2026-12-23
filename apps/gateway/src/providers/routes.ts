@@ -24,7 +24,7 @@ type ProviderRouteServices = {
       | 'setModelDefaults'
     >;
   codexLogin?: CodexLogin;
-  providerModels?: Pick<ProviderModels, 'list'>;
+  providerModels?: Pick<ProviderModels, 'available'>;
 };
 
 export function registerProviderRoutes(app: FastifyInstance, deps: ProviderRouteServices): void {
@@ -77,7 +77,7 @@ export function registerProviderRoutes(app: FastifyInstance, deps: ProviderRoute
   );
 
   app.get<{ Params: { providerId: string } }>('/v1/providers/:providerId/models', async (request) =>
-    providerModels().list(request.params.providerId),
+    providerModels().available(request.params.providerId),
   );
 
   app.delete<{ Params: { providerId: string } }>('/v1/providers/:providerId', async (request) =>

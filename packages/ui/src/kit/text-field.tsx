@@ -4,7 +4,7 @@ import { type InputHTMLAttributes, type TextareaHTMLAttributes, useId } from 're
 
 /** The kit's field: what text fields, selects and pickers are drawn as, alike in a form. */
 export const control =
-  'w-full rounded-lg border border-glass-edge bg-glass-hover px-3.5 text-sm text-ink outline-none transition-[border-color,background-color,box-shadow] placeholder:text-muted/70 hover:bg-glass-press focus:border-ink/25 focus:bg-glass-press focus:shadow-[0_0_0_3px] focus:shadow-ink/8';
+  'w-full rounded-md border border-glass-edge bg-glass-hover px-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted/70 hover:bg-glass-press focus:border-ink/25 focus:bg-glass-press';
 
 /**
  * A field with no ground of its own, for a search at the top of a glass surface: the panel's
@@ -83,7 +83,7 @@ export function TextField({
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
         {...props}
-        className={`${control} h-10`}
+        className={`${control} h-8`}
       />
     </Labelled>
   );
@@ -101,7 +101,7 @@ export function TextArea({
         id={id}
         aria-describedby={hint ? `${id}-hint` : undefined}
         {...props}
-        className={`${control} min-h-28 resize-y py-2.5 leading-relaxed`}
+        className={`${control} min-h-28 resize-y px-2.5 py-2 leading-relaxed`}
       />
     </Labelled>
   );

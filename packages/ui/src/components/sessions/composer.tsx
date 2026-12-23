@@ -40,6 +40,7 @@ export function Composer({
   replyTo,
   onCancelReply,
   stop,
+  focusOnMount = false,
 }: {
   name: string;
   upload: (file: MediaUpload) => Promise<{ id: string }>;
@@ -63,6 +64,8 @@ export function Composer({
    * would, so the button stops only when there is nothing to send.
    */
   stop?: () => Promise<unknown>;
+  /** Focus when entering a new chat or thread, without repeating on ordinary renders. */
+  focusOnMount?: boolean;
 }) {
   const [text, setText] = useState(() =>
     draftKey ? (useDrafts.getState().texts[draftKey] ?? '') : '',
@@ -107,6 +110,15 @@ export function Composer({
     });
   }, [begun]);
   const recorder = useRecorder();
+  const focusedOnEntry = useRef(false);
+  useEffect(() => {
+    if (!focusOnMount || recorder.recording || focusedOnEntry.current) return;
+    const frame = requestAnimationFrame(() => {
+      focusedOnEntry.current = true;
+      editor.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusOnMount, recorder.recording]);
   const pastes = useRef(0);
   // Local previews hold memory until released. Without a draft the last ones go with the
   // composer; a draft's stay with its files, which the draft releases.
@@ -211,7 +223,7 @@ export function Composer({
 
   return (
     <form
-      className="relative grid pb-5 pt-2"
+      className="composer relative grid px-[var(--composer-inset,0.75rem)] pb-5 pt-2"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();

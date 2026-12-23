@@ -97,6 +97,16 @@ it('keeps gateway identity on threads with the same agent and thread IDs', async
       'button[title="Remote agent · Office"]',
     );
     expect(remoteAgent).not.toBeNull();
+    await press('Actions for Remote agent');
+    const action = await vi.waitFor(() => {
+      const item = document.querySelector<HTMLElement>('[role="menuitem"]');
+      if (!item) throw new Error('Agent actions menu did not open');
+      return item;
+    });
+    expect(action.closest('[data-align]')?.getAttribute('data-align')).toBe('start');
+    await act(async () =>
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    );
     for (const [label, page] of [
       ['Edit', 'settings'],
       ['Skills', 'skills'],
@@ -116,6 +126,7 @@ it('keeps gateway identity on threads with the same agent and thread IDs', async
         if (!item) throw new Error(`${label} is missing from the agent context menu`);
         return item;
       });
+      expect(entry.closest('[data-side]')?.getAttribute('data-side')).toBe('right');
       await act(async () => entry.click());
       expect(open).toHaveBeenLastCalledWith({
         gatewayId: 'remote-index',

@@ -72,6 +72,8 @@ const bridge: DesktopBridge = {
     toggleMaximize: () => ipcRenderer.send('window:toggleMaximize'),
     close: () => ipcRenderer.send('window:close'),
     onMaximized: (listener) => listen<boolean>('window:maximized', listener),
+    isFullScreen: () => invoke('window:isFullScreen'),
+    onFullScreen: (listener) => listen<boolean>('window:fullScreen', listener),
   },
   pickFolder: () => invoke('dialog:pickFolder'),
   machines: {

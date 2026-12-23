@@ -33,7 +33,7 @@ export function ColorField({
   return (
     <Labelled label={label} id={id}>
       <div
-        className={`${control} flex h-10 items-center gap-2.5 pl-2 focus-within:border-ink/25 focus-within:bg-glass-press`}
+        className={`${control} flex h-8 items-center gap-2.5 pl-2 focus-within:border-ink/25 focus-within:bg-glass-press`}
       >
         <span
           className="relative size-6 shrink-0 overflow-hidden rounded-md border border-glass-edge"

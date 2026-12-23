@@ -2,15 +2,15 @@ import { expect, it } from 'vitest';
 import type { ModelCatalog, Provider } from '../../lib/api';
 import { modelChoices, preferredModelSelection } from './role-choices';
 
-it('offers new ChatGPT models in account order without a second allowlist', () => {
+it('offers the curated model IDs returned by the gateway in account order', () => {
   const provider = { kind: 'openai', authMode: 'codex', name: 'OpenAI', id: 'chat' } as Provider;
-  const ids = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'future-chat'];
+  const ids = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'];
   const catalog = {
     providers: [provider],
     providerModels: {
       chat: {
         providerId: 'chat',
-        models: [...ids, 'whisper-1'].map((id) => ({
+        models: ids.map((id) => ({
           id,
           inputModalities: ['text'],
           known: false,

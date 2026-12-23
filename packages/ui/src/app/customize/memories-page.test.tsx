@@ -121,7 +121,7 @@ it('opens a memory in the detail panel and follows its connections', async () =>
   expect(button('Details')?.getAttribute('aria-expanded')).toBe('false');
   await press('Details');
   expect(button('Details')?.getAttribute('aria-expanded')).toBe('true');
-  expect(document.querySelector('dl[aria-label="Details"]')?.textContent).toContain('v2');
+  expect(document.querySelector('dl[aria-label="Details"]')?.textContent).not.toContain('v2');
   expect(button('Unlink tea')).toBeDefined();
 
   // A linked memory opens in its place.

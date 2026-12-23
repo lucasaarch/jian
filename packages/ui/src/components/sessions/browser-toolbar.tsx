@@ -440,7 +440,7 @@ export function BrowserStart({
             onChange={(event) => setTyped(event.target.value)}
             autoComplete="off"
             spellCheck={false}
-            className="h-10 w-full rounded-full border border-glass-edge bg-glass-hover pr-4 pl-9 text-[13px] text-ink outline-none transition-colors placeholder:text-muted focus:border-ink/25"
+            className="h-8 w-full rounded-md border border-glass-edge bg-glass-hover pr-4 pl-9 text-[13px] text-ink outline-none transition-colors placeholder:text-muted focus:border-ink/25"
           />
         </form>
         {places.favorites.length > 0 && (

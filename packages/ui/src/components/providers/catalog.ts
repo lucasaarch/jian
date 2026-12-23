@@ -25,13 +25,6 @@ export const providers = [
     variables: 'OPENAI_API_KEY',
   },
   {
-    kind: 'openrouter',
-    name: 'OpenRouter',
-    description: 'Models from multiple providers through OpenRouter.',
-    symbol: 'R',
-    variables: 'OPENROUTER_API_KEY',
-  },
-  {
     kind: 'groq',
     name: 'GroqCloud',
     description: 'Fast Whisper transcription for incoming audio, with a free tier.',
@@ -44,27 +37,6 @@ export const providers = [
     description: 'Grok models from xAI.',
     symbol: 'X',
     variables: 'XAI_API_KEY',
-  },
-  {
-    kind: 'replicate',
-    name: 'Replicate',
-    description: 'Generate images with FLUX.1 Schnell.',
-    symbol: 'R',
-    variables: 'REPLICATE_API_TOKEN',
-  },
-  {
-    kind: 'ollama',
-    name: 'Ollama',
-    description: 'An Ollama server reachable from this gateway.',
-    symbol: 'O',
-    variables: '',
-  },
-  {
-    kind: 'openai-compatible',
-    name: 'Custom server',
-    description: 'A server with an OpenAI-compatible API.',
-    symbol: 'S',
-    variables: '',
   },
 ] as const;
 
@@ -82,7 +54,7 @@ export const anthropicCredentials = [
 ] as const;
 
 /**
- * Each activity selects a model independently; the initial choice follows the configured provider preference.
+ * Each model activity selects independently, with channel replies sharing the conversation model.
  * `tools` marks the activities that run the model as an agent, where its context window and
  * reasoning levels set the limits; generating images or speech and transcribing audio use
  * neither, so what is not catalogued about their models does not matter.
@@ -91,21 +63,14 @@ export const roles = [
   {
     key: 'conversation',
     label: 'Conversations',
-    hint: 'Used by chats, the API, WhatsApp, Telegram and webhooks unless a chat selects its own model.',
-    runtime: true,
-    tools: true,
-  },
-  {
-    key: 'channel',
-    label: 'Channels',
-    hint: 'WhatsApp, Telegram and webhooks. Uses the conversation model unless a channel model is selected.',
+    hint: 'Used for chats, API, WhatsApp, Telegram and webhook replies unless a conversation chooses its own model.',
     runtime: true,
     tools: true,
   },
   {
     key: 'image',
     label: 'Image generation',
-    hint: 'Generates images with a supported provider, including Replicate.',
+    hint: 'Generates images with a supported provider.',
     runtime: true,
     tools: false,
   },
@@ -129,7 +94,6 @@ export type Role = (typeof roles)[number]['key'];
 export const optionalRoles = optionalModelRoles;
 
 export const efforts: Array<{ value: ReasoningEffort; label: string }> = [
-  { value: 'none', label: 'No reasoning' },
   { value: 'minimal', label: 'Minimal' },
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },

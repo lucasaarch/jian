@@ -5,18 +5,21 @@ import {
   type ModelSelection,
   modelDefaultsRecordSchema,
   modelRoleSchema,
+  modelSelectionSchema,
   optionalModelRoles,
   type ProviderRecord,
   providerRecordSchema,
 } from '@jian/contracts';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Queryable } from '../storage/database.js';
-import { modelDefaults, providers } from '../storage/schema.js';
+import { gatewaySettings, modelDefaults, providers } from '../storage/schema.js';
 import { readAgentOverrides } from './agent-defaults.js';
 
 type Row = typeof providers.$inferSelect;
 // An older gateway reads this as a selected but unavailable provider, failing closed on rollback.
 const DISABLED_PROVIDER_ID = '00000000-0000-0000-0000-000000000000';
+const PAUSED_DEFAULTS_KEY = 'defaults:paused-models';
+const pausedDefaultsSchema = modelDefaultsRecordSchema.shape.paused;
 
 /** One selection per role; optional roles without a row start disabled. */
 export type RoleSelections = Record<ModelRole, ModelSelection | 'disabled' | null>;
@@ -29,11 +32,11 @@ export function toProviderRecord(row: Row): ProviderRecord {
   return providerRecordSchema.parse({
     id: row.id,
     name: row.name,
-    kind: row.kind,
+    // Migration 0135 deletes these retired public provider kinds before records are read.
+    kind: row.kind as ProviderRecord['kind'],
     ...(row.authMode ? { authMode: row.authMode } : {}),
     ...(row.credential ? { credential: row.credential } : {}),
     ...(row.apiKeyEnv ? { apiKeyEnv: row.apiKeyEnv } : {}),
-    ...(row.baseUrl ? { baseURL: row.baseUrl } : {}),
     ...(row.label ? { label: row.label } : {}),
     createdAt: row.createdAt.toISOString(),
     ...(row.revokedAt ? { revokedAt: row.revokedAt.toISOString() } : {}),
@@ -80,31 +83,6 @@ export async function listProviders(db: Queryable): Promise<ProviderRecord[]> {
   return rows.map(toProviderRecord);
 }
 
-/**
- * Upgrades the old OpenAI-compatible setup that pointed at Ollama, after its enum migration has
- * committed. Drizzle applies a whole migration batch in one transaction, so this cannot run in
- * the same SQL migration that adds the enum value.
- */
-export async function migrateLocalOllamaProvider(db: Queryable): Promise<void> {
-  const [ollama] = await db
-    .select({ id: providers.id })
-    .from(providers)
-    .where(and(eq(providers.kind, 'ollama'), isNull(providers.revokedAt)))
-    .limit(1);
-  if (ollama) return;
-
-  await db
-    .update(providers)
-    .set({ kind: 'ollama', name: 'Ollama', baseUrl: 'http://localhost:11434' })
-    .where(
-      and(
-        eq(providers.kind, 'openai-compatible'),
-        isNull(providers.revokedAt),
-        sql`lower(${providers.baseUrl}) = 'http://localhost:11434/v1'`,
-      ),
-    );
-}
-
 export async function insertProvider(db: Queryable, provider: ProviderRecord): Promise<void> {
   await db.insert(providers).values({
     id: provider.id,
@@ -113,7 +91,6 @@ export async function insertProvider(db: Queryable, provider: ProviderRecord): P
     authMode: provider.authMode ?? null,
     credential: provider.credential ?? null,
     apiKeyEnv: provider.apiKeyEnv ?? null,
-    baseUrl: provider.baseURL ?? null,
     label: provider.label ?? null,
     active: provider.active ?? true,
     createdAt: new Date(provider.createdAt),
@@ -171,6 +148,7 @@ export async function readModelDefaults(
     : (selections.audio ?? selections.transcription ?? null);
   selections.transcription =
     selections.audio && selections.audio !== 'disabled' ? selections.audio : null;
+  selections.channel = selections.conversation ?? null;
 
   // The record carries one timestamp for what is now several rows: the newest write stands for
   // the set, so a client that polls it still sees a change to any single role.
@@ -181,6 +159,7 @@ export async function readModelDefaults(
 
   const base = modelDefaultsRecordSchema.parse({
     ...selections,
+    paused: await readPausedDefaults(db),
     updatedAt: latest ? latest.toISOString() : fallbackUpdatedAt,
   });
   return profileId ? effectiveModels(base, await readAgentOverrides(db, profileId)) : base;
@@ -191,6 +170,7 @@ export async function writeModelDefaults(
   db: Queryable,
   selections: RoleSelections,
   at: Date,
+  paused: NonNullable<ModelDefaultsRecord['paused']> = {},
 ): Promise<void> {
   await db.delete(modelDefaults).where(inArray(modelDefaults.role, modelRoleSchema.options));
 
@@ -214,4 +194,33 @@ export async function writeModelDefaults(
   });
 
   await db.insert(modelDefaults).values(rows);
+  if (Object.keys(paused).length) {
+    await db
+      .insert(gatewaySettings)
+      .values({ key: PAUSED_DEFAULTS_KEY, value: paused, updatedAt: at })
+      .onConflictDoUpdate({
+        target: gatewaySettings.key,
+        set: { value: paused, updatedAt: at },
+      });
+  } else {
+    await db.delete(gatewaySettings).where(eq(gatewaySettings.key, PAUSED_DEFAULTS_KEY));
+  }
+}
+
+async function readPausedDefaults(
+  db: Queryable,
+): Promise<NonNullable<ModelDefaultsRecord['paused']>> {
+  const [row] = await db
+    .select({ value: gatewaySettings.value })
+    .from(gatewaySettings)
+    .where(eq(gatewaySettings.key, PAUSED_DEFAULTS_KEY))
+    .limit(1);
+  const parsed = pausedDefaultsSchema.safeParse(row?.value);
+  if (!parsed.success || !parsed.data) return {};
+  return Object.fromEntries(
+    Object.entries(parsed.data).flatMap(([key, value]) => {
+      const selection = modelSelectionSchema.safeParse(value);
+      return selection.success ? [[key, selection.data]] : [];
+    }),
+  );
 }

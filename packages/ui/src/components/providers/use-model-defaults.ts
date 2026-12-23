@@ -21,8 +21,12 @@ const empty: RoleValue = {
   disabled: false,
 };
 
-export function initial(selection: ModelSelection | 'disabled' | null): RoleValue {
-  if (selection === 'disabled') return { ...empty, disabled: true };
+export function initial(
+  selection: ModelSelection | 'disabled' | null,
+  paused?: ModelSelection,
+): RoleValue {
+  if (selection === 'disabled')
+    return paused ? { ...initial(paused), disabled: true } : { ...empty, disabled: true };
   if (!selection) return empty;
 
   return {
@@ -64,7 +68,11 @@ export function useModelDefaults(api: GatewayApi) {
           selection && selection !== 'disabled' && role.tools
             ? withDefaultEffort(selection, catalog)
             : selection;
-        return [role.key, initial(resolved ?? null)];
+        const paused =
+          role.key === 'image' || role.key === 'audio' || role.key === 'speech'
+            ? catalog.modelDefaults.paused?.[role.key]
+            : undefined;
+        return [role.key, initial(resolved ?? null, paused)];
       }),
     ) as Record<Role, RoleValue>;
   });
@@ -81,16 +89,21 @@ export function useModelDefaults(api: GatewayApi) {
     const snapshot = latest.current;
     if (!pending.size) return;
     try {
-      const saved = await api.setModelDefaults(
-        Object.fromEntries(
-          roles.map((role) => [
-            role.key,
-            pending.has(role.key)
-              ? toSelection(snapshot[role.key])
-              : (current.current[role.key] ?? null),
-          ]),
-        ) as ModelDefaultsInput,
+      const values = Object.fromEntries(
+        roles.map((role) => [
+          role.key,
+          pending.has(role.key)
+            ? toSelection(snapshot[role.key])
+            : (current.current[role.key] ?? null),
+        ]),
       );
+      const conversation = pending.has('conversation')
+        ? toSelection(snapshot.conversation)
+        : (current.current.conversation ?? null);
+      const saved = await api.setModelDefaults({
+        ...values,
+        channel: conversation,
+      } as ModelDefaultsInput);
       if (saved) current.current = saved;
       for (const role of pending)
         if (snapshot[role] === latest.current[role]) changed.current.delete(role);

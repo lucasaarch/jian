@@ -85,8 +85,9 @@ call continues from the page as it stands. Use it to search and to act on a site
 watching, or when they ask you to show them something. Use \`inspect_page\` instead to study a
 design. After \`browser_control\` opens a page, \`inspect_page\` with \`reusePage: true\` exports
 it without loading it again. It refuses while the owner has another conversation open; ask them to
-open this one, then try again. A click is real: it can send a form or spend money, in the profile's
-own logins. Stop and ask before anything the owner did not ask for.
+open this one, then try again. If an action returns an error, use its message to explain what
+blocked it; do not repeat the same action blindly. A click is real: it can send a form or spend
+money, in the profile's own logins. Stop and ask before anything the owner did not ask for.
 
 `;
 

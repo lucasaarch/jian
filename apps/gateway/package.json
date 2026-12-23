@@ -20,7 +20,6 @@
     "@jian/contracts": "workspace:*",
     "@lydell/node-pty": "1.1.0",
     "ai": "^7.1.15",
-    "ai-sdk-ollama": "^4.7.1",
     "baileys": "7.2.4",
     "cron-parser": "5.11.0",
     "diff": "9.0.0",
@@ -52,6 +51,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude tests/postgres.test.ts",
     "test:integration": "vitest run tests/postgres.test.ts",
+    "models:sync": "node scripts/sync-model-catalog.mjs",
     "build:server": "tsc -p tsconfig.build.json"
   },
   "devDependencies": {

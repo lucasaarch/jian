@@ -21,16 +21,7 @@ const endpointSchema = z.url().refine((value) => {
 
 export const modelSchema = z
   .strictObject({
-    provider: z.enum([
-      'openai',
-      'anthropic',
-      'google',
-      'openrouter',
-      'replicate',
-      'ollama',
-      'openai-compatible',
-      'openai-codex',
-    ]),
+    provider: z.enum(['openai', 'anthropic', 'google', 'openai-compatible', 'openai-codex']),
     modelId: z.string().trim().min(1).max(160),
     apiKeyEnv: z
       .string()
@@ -39,6 +30,7 @@ export const modelSchema = z
       )
       .optional(),
     providerId: z.uuid().optional(),
+    // Frozen adapter endpoint for built-in OpenAI API vendors such as Groq and xAI.
     // Frozen with the run so the request is built the same way the owner configured it, long
     // after the provider record may have been replaced.
     credential: providerCredentialSchema.optional(),
@@ -51,14 +43,6 @@ export const modelSchema = z
   .superRefine((value, ctx) => {
     if (value.apiKeyEnv && value.providerId) {
       ctx.addIssue({ code: 'custom', message: 'Configure at most one provider reference' });
-    }
-
-    if (value.provider === 'openai-compatible' && !value.baseURL) {
-      ctx.addIssue({ code: 'custom', message: 'baseURL is required for compatible providers' });
-    }
-
-    if (value.provider === 'ollama' && !value.baseURL) {
-      ctx.addIssue({ code: 'custom', message: 'baseURL is required for Ollama' });
     }
 
     if (value.baseURL && !/^https?:\/\//.test(value.baseURL)) {

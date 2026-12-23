@@ -93,6 +93,9 @@ export function createWindow(options: {
   const maximized = () => window.webContents.send('window:maximized', window.isMaximized());
   window.on('maximize', maximized);
   window.on('unmaximize', maximized);
+  const fullScreen = () => window.webContents.send('window:fullScreen', window.isFullScreen());
+  window.on('enter-full-screen', fullScreen);
+  window.on('leave-full-screen', fullScreen);
 
   void window.loadURL(`${APP_ORIGIN}/index.html`);
   return window;

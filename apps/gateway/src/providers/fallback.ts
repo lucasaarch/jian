@@ -1,6 +1,6 @@
 import type { ModelSelection, ProviderRecord, ReasoningEffort } from '@jian/contracts';
 import { bareModelId } from './capabilities.js';
-import type { CatalogEntry, ModelCatalog } from './catalog-source.js';
+import { type CatalogEntry, isHomologatedModel, type ModelCatalog } from './catalog-source.js';
 import type { ProviderModels } from './discovery.js';
 import type { ProviderAdmin } from './port.js';
 
@@ -84,7 +84,7 @@ export type Candidate = {
   id: string;
   displayName?: string;
   entry: CatalogEntry;
-  /** What the provider reports, else what the catalog does: empty when the model has none. */
+  /** Reasoning levels from the curated metadata, empty when the catalog has none. */
   reasoningEfforts: ReasoningEffort[];
 };
 
@@ -99,6 +99,7 @@ export async function conversationalModels(
 ): Promise<Candidate[]> {
   const listed = await models.list(provider.id).catch(() => null);
   return (listed?.models ?? []).flatMap((model) => {
+    if (!isHomologatedModel(provider.kind, bareModelId(model.id))) return [];
     const entry = catalog?.lookup(provider.kind, bareModelId(model.id));
     // Both directions have to be text; an image or audio model cannot answer a chat.
     if (!entry?.inputModalities.includes('text') || !entry.outputModalities.includes('text')) {

@@ -710,7 +710,7 @@ export class AgentRuntime {
       } else if (config.providerId) {
         providerKey = await this.options.gatewayVault?.read(providerSecret(config.providerId));
 
-        if (!providerKey && !['ollama', 'openai-compatible'].includes(config.provider)) {
+        if (!providerKey) {
           throw new Error('Provider key is not configured');
         }
 
@@ -2061,7 +2061,7 @@ export class AgentRuntime {
           const referenced = () => (defers ? referencedTools(messages) : new Set<string>());
           let inContext = referenced();
           // A model its router serves without tool calling refuses any request carrying one
-          // (OpenRouter answers 404), so it gets plain conversation instead.
+          // Unsupported tool calling gets plain conversation instead.
           const takesTools =
             (await this.services.providers?.loadCapabilities?.(config))?.tools !== false;
           if (takesTools && offeredNow('read_artifact') && !learning && !compactCommand) {
@@ -2320,12 +2320,26 @@ export class AgentRuntime {
                   messages: compacted.messages,
                   tools: activeTools,
                 });
+                const afterPrompt = fitPrompt({
+                  ...config,
+                  scale,
+                  policy: { inputTokens: Number.MAX_SAFE_INTEGER, outputTokens: 0 },
+                  instructions: codingInstructions,
+                  messages: compacted.messages,
+                  tools: activeTools,
+                });
                 compactedTo = { beforeTokens: before, afterTokens };
                 await this.services.lifecycle.checkpoint(profileId, runId, owner, {
                   phase: 'context-compacted',
                   summary,
                   beforeTokens: before,
                   afterTokens,
+                  prompt: {
+                    estimatedTokens: afterPrompt.estimatedTokens,
+                    breakdown: afterPrompt.breakdown,
+                    parts: measureParts(config, afterPrompt.messages, pinned),
+                    scale,
+                  },
                   via: compacted.via,
                   ...(inPlaceRefused ? { inPlaceRefused } : {}),
                   usage: spent,

@@ -16,6 +16,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SwitchControl } from '../../kit';
+import { choiceSearch } from '../../kit/choice-popup';
 import { useAppearance } from '../../lib/appearance';
 import { useGatewayMode } from '../../lib/gateway-mode';
 import { usePhone } from '../../lib/phone';
@@ -93,8 +94,10 @@ function SearchBox({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="model-menu-search">
-      <Search size={14} className="shrink-0" aria-hidden="true" />
+    <label className={`${choiceSearch} model-menu-search gap-2.5 pl-4`}>
+      <span className={icon} aria-hidden="true">
+        <Search size={14} />
+      </span>
       <input
         type="search"
         aria-label={label}

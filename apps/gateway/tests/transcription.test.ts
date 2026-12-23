@@ -64,53 +64,59 @@ it('transcribes on a Whisper server the owner runs, without a key', async () => 
   ]);
 });
 
-it('adds Groq with a key, a server with an address, and routes both through the OpenAI API', async () => {
+it('routes the homologated xAI transcription model to its speech-to-text endpoint', async () => {
+  let seen: { url: string; model: string } | undefined;
+  const client = new MediaProviders(async (url, options) => {
+    const form = options?.body as FormData;
+    seen = { url: String(url), model: String(form.get('model')) };
+    return Response.json({ text: 'A short synthetic transcript.' });
+  }, []);
+
+  const text = await client.analyze(
+    {
+      provider: 'openai-compatible',
+      modelId: 'grok-voice-transcribe-2.0',
+      baseURL: 'https://api.x.ai/v1',
+    },
+    'synthetic-xai-key',
+    audio,
+    'Transcribe.',
+    signal,
+  );
+
+  expect(text).toBe('A short synthetic transcript.');
+  expect(seen).toEqual({
+    url: 'https://api.x.ai/v1/stt',
+    model: 'grok-voice-transcribe-2.0',
+  });
+});
+
+it('adds Groq with a key and routes transcription through the OpenAI API', async () => {
   const services = await testServices();
 
   await expect(services.providers.createProvider({ name: 'Groq', kind: 'groq' })).rejects.toThrow(
     'API key',
   );
-  await expect(
-    services.providers.createProvider({ name: 'Whisper', kind: 'openai-compatible' }),
-  ).rejects.toThrow('address');
-
   const groq = await services.providers.createProvider({
     name: 'Groq',
     kind: 'groq',
     secret: 'gsk_synthetic',
   });
-  const whisper = await services.providers.createProvider({
-    name: 'Whisper',
-    kind: 'openai-compatible',
-    baseURL: 'http://whisper:8000/v1/',
-  });
-
   const viaGroq = await services.providers.selectedModel(
     { providerId: groq.id, modelId: 'whisper-large-v3-turbo' },
     services.store.db,
   );
-  const viaServer = await services.providers.selectedModel(
-    { providerId: whisper.id, modelId: 'Systran/faster-whisper-small' },
-    services.store.db,
-  );
-
   expect(viaGroq.config).toMatchObject({
     provider: 'openai-compatible',
     baseURL: 'https://api.groq.com/openai/v1',
     providerId: groq.id,
   });
-  expect(viaServer.config).toMatchObject({
-    provider: 'openai-compatible',
-    baseURL: 'http://whisper:8000/v1',
-  });
-
-  // Whisper is for incoming audio; the chat models of the same provider are for conversation.
+  // Whisper is for incoming audio; chat models from the same provider are for conversation.
   const model = (id: string) => ({ id, inputModalities: [], outputModalities: [], known: false });
 
   expect(supportsModelRole(groq, model('whisper-large-v3-turbo'), 'audio')).toBe(true);
   expect(supportsModelRole(groq, model('whisper-large-v3-turbo'), 'conversation')).toBe(false);
   expect(supportsModelRole(groq, model('llama-3.3-70b-versatile'), 'audio')).toBe(false);
-  expect(supportsModelRole(whisper, model('Systran/faster-whisper-small'), 'audio')).toBe(true);
 });
 
 it('adds xAI with a key and routes Grok through the OpenAI API at xAI', async () => {
@@ -142,6 +148,7 @@ it('adds xAI with a key and routes Grok through the OpenAI API at xAI', async ()
 
   expect(supportsModelRole(xai, model('grok-4'), 'conversation')).toBe(true);
   expect(supportsModelRole(xai, model('grok-4'), 'audio')).toBe(false);
+  expect(supportsModelRole(xai, model('grok-voice-transcribe-2.0'), 'audio')).toBe(true);
   // Images from its image models, speech from its one text-to-speech endpoint.
   expect(supportsModelRole(xai, model('grok-imagine-image'), 'image')).toBe(true);
   expect(supportsModelRole(xai, model('grok-4'), 'image')).toBe(false);
@@ -179,47 +186,4 @@ it('says what the provider refused, with its key masked', async () => {
   ).rejects.toThrow(
     'Media provider answered HTTP 400 — file must be one of flac mp3 ogg; key [REDACTED] was used',
   );
-});
-
-it('transcribes, draws and speaks through OpenRouter on its own endpoints', async () => {
-  const seen: Array<{ url: string; body: Record<string, unknown> }> = [];
-  const client = new MediaProviders(async (url, options) => {
-    const body = JSON.parse(String(options?.body)) as Record<string, unknown>;
-    seen.push({ url: String(url), body });
-    if (String(url).endsWith('/audio/transcriptions'))
-      return Response.json({ text: 'Call me at five.' });
-    if (String(url).endsWith('/images'))
-      return Response.json({ data: [{ b64_json: 'aW1n', media_type: 'image/webp' }] });
-    return new Response(new Uint8Array([1, 2, 3]));
-  }, []);
-  const config = (modelId: string) => ({ provider: 'openrouter' as const, modelId });
-
-  const text = await client.analyze(config('openai/whisper-1'), 'k', audio, 'Transcribe.', signal);
-  const image = await client.generate(
-    'image',
-    config('openai/gpt-image-1'),
-    'k',
-    'a cat',
-    undefined,
-    signal,
-  );
-  const speech = await client.generate(
-    'speech',
-    config('elevenlabs/eleven-v3'),
-    'k',
-    'Hello',
-    'sarah',
-    signal,
-  );
-
-  expect(text).toBe('Call me at five.');
-  expect(image).toEqual({ mimeType: 'image/webp', data: 'aW1n' });
-  expect(speech.mimeType).toBe('audio/mpeg');
-  expect(seen.map((call) => call.url)).toEqual([
-    'https://openrouter.ai/api/v1/audio/transcriptions',
-    'https://openrouter.ai/api/v1/images',
-    'https://openrouter.ai/api/v1/audio/speech',
-  ]);
-  expect(seen[0]?.body.input_audio).toEqual({ data: audio.data, format: 'ogg' });
-  expect(seen[2]?.body).toMatchObject({ voice: 'sarah', response_format: 'mp3' });
 });

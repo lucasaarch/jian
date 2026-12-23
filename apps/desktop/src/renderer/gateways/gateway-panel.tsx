@@ -110,7 +110,11 @@ export function GatewayPanel({
       <>
         <div className="flex min-h-0 flex-1">
           <NavigationProvider navigation={navigation}>
-            <WorkspaceRail />
+            <WorkspaceRail
+              settingsOpen={settings.open}
+              onSettings={() => settings.onOpenChange(true)}
+              onLeaveSettings={() => settings.onOpenChange(false)}
+            />
           </NavigationProvider>
           <aside
             aria-label="Gateway chats"
@@ -139,7 +143,14 @@ export function GatewayPanel({
     // chats: it opens at once, and still reads while the gateway cannot be reached.
     <QueryProvider keep={{ key: gateway.id, release: desktop().version }}>
       <NavigationProvider navigation={navigation}>
-        <ChatsApp directory={directory} thisMachine={thisMachine} threadTree={threadTree} />
+        <ChatsApp
+          directory={directory}
+          thisMachine={thisMachine}
+          threadTree={threadTree}
+          settingsOpen={settings.open}
+          onSettings={() => settings.onOpenChange(true)}
+          onLeaveSettings={() => settings.onOpenChange(false)}
+        />
         <AppSettings
           {...settings}
           gateways={settingsGateways}

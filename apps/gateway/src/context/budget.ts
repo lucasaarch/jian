@@ -10,6 +10,7 @@ import { CHECKPOINT } from './markers.js';
 import { type Kept, withKept } from './survivors.js';
 
 type Counter = (text: string) => number;
+export const VISUAL_PAGE_TOKENS = 8192;
 
 const encoders = new Map<TiktokenEncoding, Counter>();
 const byteCounter: Counter = (text) => Buffer.byteLength(text, 'utf8');
@@ -70,7 +71,7 @@ function messageCost(message: ModelMessage, count: Counter): number {
   const text = promptText(message, () => {
     images++;
   });
-  return count(text) + images * 8192 + 16;
+  return count(text) + images * VISUAL_PAGE_TOKENS + 16;
 }
 
 function schemaText(tools: ToolSet): string {

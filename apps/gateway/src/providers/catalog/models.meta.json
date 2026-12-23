@@ -1,0 +1,8 @@
+{
+  "source": "https://models.dev/api.json?type=all",
+  "syncedAt": "2026-12-23T16:18:00.286Z",
+  "sha256": "233074182c9bf300c449cc4944a315657c842273cd38b95f6cc2136667db7cca",
+  "providerCount": 5,
+  "modelCount": 25,
+  "documentedFallbackCount": 7
+}

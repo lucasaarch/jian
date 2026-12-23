@@ -152,7 +152,7 @@ function ProviderAccounts({
           {accounts.length > 0 ? 'Add another account' : 'Add account'}
         </Action>
         <span className="flex-1" />
-        <Action tone="quiet" onClick={close}>
+        <Action tone="outline" onClick={close}>
           OK
         </Action>
       </OverlayActions>

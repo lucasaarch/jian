@@ -12,8 +12,8 @@ const chat = (releaseDate: string, context = 200_000) => ({
 
 /** What a vendor listing really looks like: chat models mixed with everything else. */
 const catalogued = {
-  'claude-3-haiku': chat('2024-03-07', 200_000),
-  'claude-sonnet-4-5': chat('2025-09-29', 200_000),
+  'gpt-6-luna': chat('2026-09-22', 200_000),
+  'gpt-6.3-astra': chat('2026-12-11', 200_000),
   'voice-preview': {
     modalities: { input: ['text'], output: ['audio'] },
     release_date: '2026-01-01',
@@ -21,10 +21,10 @@ const catalogued = {
   'embed-v1': { modalities: { input: ['text'], output: [] }, release_date: '2026-02-01' },
 };
 
-async function setup(ids: string[], entries: Record<string, unknown> = catalogued) {
+async function setup(_ids: string[], entries: Record<string, unknown> = catalogued) {
   const now = 1_700_000_000_000;
   const catalog = new ModelCatalog(
-    (async () => Response.json({ anthropic: { models: entries } })) as typeof globalThis.fetch,
+    (async () => Response.json({ openai: { models: entries } })) as typeof globalThis.fetch,
     () => now,
     'https://models.test/api.json',
   );
@@ -32,17 +32,12 @@ async function setup(ids: string[], entries: Record<string, unknown> = catalogue
   const services = await testServices(() => now, catalog);
   const profile = await services.profiles.createProfile({ name: 'Atlas', instructions: 'Help.' });
   const provider = await services.providers.createProvider({
-    name: 'Anthropic',
-    kind: 'anthropic',
-    secret: 'synthetic-anthropic-key',
+    name: 'OpenAI',
+    kind: 'openai',
+    secret: 'synthetic-openai-key',
   });
 
-  const models = new ProviderModels(
-    { providers: services.providers, vault: services.gatewayVault },
-    (async () =>
-      Response.json({ data: ids.map((id) => ({ id })) })) as unknown as typeof globalThis.fetch,
-    { ttlMs: 60_000, clock: () => now, catalog },
-  );
+  const models = new ProviderModels(services.providers, catalog, () => now);
 
   const fallback = new ModelFallback(services.providers, models, catalog);
 
@@ -55,19 +50,19 @@ describe('a profile with a provider but no model chosen', () => {
   it('takes the newest model that both reads and writes text', async () => {
     const { provider, fallback } = await setup([
       'embed-v1',
-      'claude-3-haiku',
+      'gpt-6-luna',
       'voice-preview',
-      'claude-sonnet-4-5',
+      'gpt-6.3-astra',
     ]);
 
     expect(await fallback.pick()).toEqual({
       providerId: provider.id,
-      modelId: 'claude-sonnet-4-5',
+      modelId: 'gpt-6.3-astra',
     });
   });
 
   it('answers without the owner configuring anything, and keeps the choice', async () => {
-    const { services, profile } = await setup(['claude-3-haiku', 'claude-sonnet-4-5']);
+    const { services, profile } = await setup(['gpt-6-luna', 'gpt-6.3-astra']);
     const session = await services.sessions.createSession(profile.id, { title: 'First' });
 
     const run = await services.runs.submit(profile.id, session.id, {
@@ -75,16 +70,16 @@ describe('a profile with a provider but no model chosen', () => {
       requestKey: 'first',
     });
 
-    expect(run.model?.modelId).toBe('claude-sonnet-4-5');
+    expect(run.model?.modelId).toBe('gpt-6.3-astra');
 
     // Written as the default, so the panel agrees and the next run does not choose again.
     const defaults = await services.providers.modelDefaults();
 
-    expect(defaults.conversation?.modelId).toBe('claude-sonnet-4-5');
+    expect(defaults.conversation?.modelId).toBe('gpt-6.3-astra');
   });
 
   it('picks again when the chosen model belongs to a provider that was removed', async () => {
-    const { services, profile } = await setup(['claude-3-haiku', 'claude-sonnet-4-5']);
+    const { services, profile } = await setup(['gpt-6-luna', 'gpt-6.3-astra']);
     const gone = await services.providers.createProvider({
       name: 'Old key',
       kind: 'openai',
@@ -92,7 +87,7 @@ describe('a profile with a provider but no model chosen', () => {
     });
 
     await services.providers.setModelDefaults({
-      conversation: { providerId: gone.id, modelId: 'gpt-4.1' },
+      conversation: { providerId: gone.id, modelId: 'gpt-6.3-astra' },
     });
     await services.providers.revokeProvider(gone.id);
 
@@ -102,10 +97,8 @@ describe('a profile with a provider but no model chosen', () => {
       requestKey: 'stale',
     });
 
-    expect(run.model?.modelId).toBe('claude-sonnet-4-5');
-    expect((await services.providers.modelDefaults()).conversation?.modelId).toBe(
-      'claude-sonnet-4-5',
-    );
+    expect(run.model?.modelId).toBe('gpt-6.3-astra');
+    expect((await services.providers.modelDefaults()).conversation?.modelId).toBe('gpt-6.3-astra');
   });
 
   it('never picks a model the catalog cannot vouch for', async () => {
@@ -117,10 +110,10 @@ describe('a profile with a provider but no model chosen', () => {
   });
 
   it('leaves a model the owner chose alone', async () => {
-    const { services, profile, provider } = await setup(['claude-3-haiku', 'claude-sonnet-4-5']);
+    const { services, profile, provider } = await setup(['gpt-6-luna', 'gpt-6.3-astra']);
 
     await services.providers.setModelDefaults({
-      conversation: { providerId: provider.id, modelId: 'claude-3-haiku' },
+      conversation: { providerId: provider.id, modelId: 'gpt-6-luna' },
     });
 
     const session = await services.sessions.createSession(profile.id, { title: 'Chosen' });
@@ -129,6 +122,6 @@ describe('a profile with a provider but no model chosen', () => {
       requestKey: 'chosen',
     });
 
-    expect(run.model?.modelId).toBe('claude-3-haiku');
+    expect(run.model?.modelId).toBe('gpt-6-luna');
   });
 });

@@ -16,7 +16,7 @@ const title = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', ti
 const spoken = new Intl.DateTimeFormat('en', { dateStyle: 'full', timeZone: 'UTC' });
 
 const nav =
-  'grid size-7 place-items-center rounded-md text-muted transition-colors hover:bg-glass-hover hover:text-ink disabled:pointer-events-none disabled:opacity-30';
+  'grid size-8 place-items-center rounded-md text-muted transition-colors hover:bg-glass-hover hover:text-ink disabled:pointer-events-none disabled:opacity-30';
 
 /**
  * A month of days to pick one from, weeks starting on Sunday. Days before `min` cannot be picked,

@@ -4,6 +4,7 @@ import { ListChecks, Minus, Plus, Scan } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { iconButton, StatusPill } from '../../kit';
 import type { explore, MemoryHover } from './memory-camera';
+import type { MemoryTheme } from './memory-colors';
 import { MemoryPreview } from './memory-preview';
 import type { Cloud } from './memory-topics';
 
@@ -13,12 +14,14 @@ export function MemoryCanvas({
   focus,
   select,
   review,
+  theme,
 }: {
   review?: (() => void) | undefined;
   graph: MemoryMap;
   at?: string | undefined;
   focus: string;
   select: (key: string) => void;
+  theme: MemoryTheme;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -60,8 +63,15 @@ export function MemoryCanvas({
       });
       const [{ explore }, cloud] = await Promise.all([module, layout]);
       if (disposed || !el || !frame || !layer) return;
-      scene.current = explore(el, layer, frame, preview, cloud, graph, (key) =>
-        current.current.select(key),
+      scene.current = explore(
+        el,
+        layer,
+        frame,
+        preview,
+        cloud,
+        graph,
+        (key) => current.current.select(key),
+        theme,
       );
       scene.current.focus(current.current.focus);
       setReady(true);
@@ -77,7 +87,7 @@ export function MemoryCanvas({
       scene.current?.dispose();
       scene.current = undefined;
     };
-  }, [graph]);
+  }, [graph, theme]);
   return (
     <>
       <canvas
@@ -91,7 +101,7 @@ export function MemoryCanvas({
         ref={viewport}
         className="pointer-events-none absolute inset-0 right-(--map-right) bottom-(--map-bottom)"
       >
-        {hover && <MemoryPreview hover={hover} at={at} />}
+        {hover && <MemoryPreview hover={hover} at={at} theme={theme} />}
       </div>
       {!ready && !failed && (
         <span className="absolute left-1/2 top-1/2 -translate-x-1/2 text-sm text-muted">
@@ -118,7 +128,7 @@ export function MemoryCanvas({
       )}
       <MapControls pending={graph.pending} review={review}>
         {ready && (
-          <div className="glass flex rounded-full p-1 @max-2xl:flex-col">
+          <div className="glass-sidebar flex p-1 @max-2xl:flex-col">
             {[
               { label: 'Zoom out', icon: Minus, press: () => scene.current?.zoom(1.35) },
               { label: 'Zoom in', icon: Plus, press: () => scene.current?.zoom(1 / 1.35) },
@@ -160,7 +170,7 @@ export function MapControls({
             onClick={review}
             aria-label={`Review pending memories (${pending})`}
             title="Review pending memories"
-            className="glass flex h-9 items-center gap-2 rounded-full px-3 text-[13px] font-medium text-ink transition-colors hover:bg-glass-hover"
+            className="glass-sidebar flex h-8 items-center gap-2 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-glass-hover"
           >
             <ListChecks size={15} aria-hidden />
             <span className="@max-sm:sr-only">Review</span>

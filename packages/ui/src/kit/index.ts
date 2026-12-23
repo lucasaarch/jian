@@ -29,6 +29,7 @@ export {
   SectionHeading,
   surfaceCard,
 } from './page-layout';
+export { PaletteDialog } from './palette-dialog';
 export { Picker, PickerAction, PickerRow } from './picker';
 export { Progress } from './progress';
 export { RenameDialog, type Renaming } from './rename-dialog';
@@ -54,8 +55,10 @@ export {
   SettingsRowSkeleton,
   SettingsRowsSkeleton,
 } from './settings-skeleton';
+export { SidebarShell } from './sidebar-shell';
 export { Skeleton, SkeletonLine, SkeletonRegion } from './skeleton';
 export { SliderField } from './slider-field';
 export { pillClass, StatusPill, type StatusTone } from './status-pill';
 export { FieldLabel, FieldNote, TextArea, TextField } from './text-field';
 export { SwitchControl, Toggle } from './toggle';
+export { ToolbarGroups } from './toolbar-groups';

@@ -5,6 +5,7 @@ import { ScrollArea } from '@base-ui/react/scroll-area';
 import { Check, ChevronDown, Search, Zap } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { InfoTip, SwitchControl } from '../../kit';
+import { choiceOption, choiceSearch } from '../../kit/choice-popup';
 import type { ModelSelection, ReasoningEffort } from '../../lib/api';
 import { matchesQuery } from '../../lib/search';
 import { efforts } from '../providers/catalog';
@@ -126,7 +127,7 @@ export function ModelMenu({
         </span>
       }
     >
-      <label className="model-menu-search">
+      <label className={`model-menu-search ${choiceSearch}`}>
         <Search size={14} aria-hidden="true" />
         <input
           aria-label="Search models"
@@ -143,7 +144,7 @@ export function ModelMenu({
                 <li>
                   <button
                     type="button"
-                    className="model-option"
+                    className={`${choiceOption} model-option`}
                     aria-pressed={off.chosen}
                     onClick={() => {
                       off.choose();
@@ -162,7 +163,7 @@ export function ModelMenu({
                   <li key={`${entry.providerId}:${entry.modelId}`}>
                     <button
                       type="button"
-                      className="model-option"
+                      className={`${choiceOption} model-option`}
                       aria-pressed={chosen}
                       onClick={() => {
                         const effort = value?.reasoningEffort;
@@ -246,7 +247,7 @@ export function EffortMenu({
               <button
                 key={item.value}
                 type="button"
-                className="model-option"
+                className={`${choiceOption} model-option`}
                 aria-pressed={active}
                 onClick={() => {
                   onChange({ ...value, reasoningEffort: item.value });

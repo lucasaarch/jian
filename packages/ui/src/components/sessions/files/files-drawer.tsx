@@ -113,7 +113,7 @@ export function FilesDrawer({ api, profileId }: { api: FilesApi; profileId: stri
                 event.stopPropagation();
                 setWords('');
               }}
-              className="h-7 flex-1"
+              className="h-8 flex-1"
             />
           </div>
         </InspectorBar>

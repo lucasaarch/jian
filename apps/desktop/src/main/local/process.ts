@@ -9,6 +9,7 @@ import {
 } from '@jian/contracts';
 import { gatewayApiVersion } from '@jian/remote-core';
 import { app, Notification, type UtilityProcess, utilityProcess } from 'electron';
+import { browserErrorMessage } from '../browser-error';
 import { stablePort } from './address';
 import type { LocalCredentials } from './credentials';
 import { LocalLog } from './log';
@@ -120,7 +121,7 @@ export class LocalGateway {
       void work
         .catch((error) =>
           answer({
-            error: error instanceof Error ? error.message : 'Native browser action failed',
+            error: browserErrorMessage(error, 'Native browser action failed'),
           }),
         )
         .finally(() => this.inspections.delete(request.id));

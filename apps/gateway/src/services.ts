@@ -21,6 +21,7 @@ import { Profiles } from './profiles/service.js';
 import { Projects } from './projects/service.js';
 import type { ModelCatalog } from './providers/catalog-source.js';
 import { Providers } from './providers/service.js';
+import { ServiceAccounts } from './providers/service-accounts.js';
 import { SubscriptionUsageReader } from './providers/subscription-usage.js';
 import { PullWatchers } from './pulls/service.js';
 import { RepositoryStars } from './releases/repository.js';
@@ -50,6 +51,7 @@ import { Worktrees } from './worktrees/service.js';
 export type Services = {
   profiles: Profiles;
   providers: Providers;
+  serviceAccounts: ServiceAccounts;
   sessions: Sessions;
   artifacts: SessionArtifacts;
   projects: Projects;
@@ -133,6 +135,7 @@ export function buildServices({
 }): Services {
   const profiles = new Profiles(store, clock);
   const providers = new Providers(store, gatewayVault, clock, catalog);
+  const serviceAccounts = new ServiceAccounts(store, gatewayVault);
   const sessions = new Sessions(store, profiles, clock, mode === 'local');
   const projects = new Projects(store, profiles, clock, github);
   const memories = new Memories(store, profiles, sessions, clock);
@@ -144,6 +147,7 @@ export function buildServices({
     fetcher ?? createSafeFetch().fetch,
     undefined,
     clock,
+    serviceAccounts,
   );
   const media = new Media(store, providers, gatewayVault, fetcher ?? createSafeFetch().fetch);
   const subscriptionUsage = new SubscriptionUsageReader(
@@ -229,7 +233,9 @@ export function buildServices({
       gatewayVault,
       fetcher ?? createSafeFetch().fetch,
       nativeBrowser ?? machineBrowser(remote),
+      serviceAccounts,
     ),
+    serviceAccounts,
     releases,
     // The owner's own redeploy hooks may live on the host's private network (a Coolify or
     // Portainer beside Jian), which the outbound guard for agents would refuse; only the owner

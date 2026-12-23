@@ -1,8 +1,5 @@
-import { REPLICATE_IMAGE_MODEL } from '@jian/contracts';
 import { expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { generateReplicate } from '../src/media/replicate.js';
-import { ProviderModels } from '../src/providers/discovery.js';
 import { WebSearch } from '../src/web/service.js';
 import { testServices } from './helpers/services.js';
 
@@ -76,40 +73,6 @@ it('persists call preferences for this gateway only and checks account ownership
   }
 });
 
-it('only accepts Replicate as an image provider and keeps its token off the CDN', async () => {
-  const { providers, gatewayVault } = await testServices();
-  const providerModels = new ProviderModels({ providers, vault: gatewayVault });
-  const account = await providers.createProvider({
-    name: 'Images',
-    kind: 'replicate',
-    secret: 'synthetic-token',
-  });
-  const model = { providerId: account.id, modelId: REPLICATE_IMAGE_MODEL };
-  expect((await providerModels.list(account.id)).models[0]?.id).toBe(model.modelId);
-  await expect(providers.setModelDefaults({ conversation: model })).rejects.toThrow('cannot run');
-  expect((await providers.setModelDefaults({ image: model })).image).toEqual(model);
-  const image = await generateReplicate(
-    async (url, init) => {
-      if (String(url).includes('replicate.delivery')) {
-        expect(new Headers(init?.headers).has('authorization')).toBe(false);
-        return new Response(Buffer.from('89504e470d0a1a0a', 'hex'));
-      }
-      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer synthetic-token');
-      return Response.json({
-        id: 'sample',
-        status: 'succeeded',
-        output: ['https://replicate.delivery/image.png'],
-      });
-    },
-    'synthetic-token',
-    model.modelId,
-    'A lake',
-    '1:1',
-    AbortSignal.timeout(1000),
-  );
-  expect(image.mimeType).toBe('image/png');
-});
-
 it('persists xAI transcription, spoken language and voice separately from live calls', async () => {
   const { providers } = await testServices();
   const account = await providers.createProvider({
@@ -124,15 +87,13 @@ it('persists xAI transcription, spoken language and voice separately from live c
     voiceName: 'aurora',
     language: 'pt-BR',
   };
-  await providers.setModelDefaults({ audio, speech });
-  expect(await providers.modelDefaults()).toMatchObject({ audio, speech });
+  await expect(providers.setModelDefaults({ audio, speech })).rejects.toThrow('not been approved');
   await providers.setLiveCallDefaults({
     mode: 'account',
     accountId: account.id,
     provider: 'xai',
     voiceId: 'liora',
   });
-  expect(await providers.modelDefaults()).toMatchObject({ audio, speech });
 });
 
 it('sends multipart xAI transcription and the chosen spoken language on synthesis', async () => {

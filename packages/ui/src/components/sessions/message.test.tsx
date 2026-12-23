@@ -70,7 +70,6 @@ it('puts actions after the agent response without a visual author header', async
         }
         agent={{ name: 'Nova', avatar }}
         onReply={() => {}}
-        onReact={async () => {}}
         group={false}
         people={new Map()}
         opensRun

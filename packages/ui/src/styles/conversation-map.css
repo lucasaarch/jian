@@ -59,19 +59,4 @@
     @apply w-6;
     background: var(--ink);
   }
-  .conversation-map-tip {
-    @apply glass pointer-events-none invisible absolute left-9 top-1/2 z-10 grid w-72 -translate-y-1/2 gap-1 rounded-xl px-3.5 py-2.5 text-left text-[13px] leading-snug opacity-0 transition-opacity;
-    color: var(--ink);
-  }
-  .conversation-map-tip > span {
-    @apply line-clamp-3;
-  }
-  .conversation-map-tip > small {
-    @apply line-clamp-2 text-[12.5px];
-    color: var(--muted);
-  }
-  .conversation-map-mark:hover .conversation-map-tip,
-  .conversation-map-mark:focus-visible .conversation-map-tip {
-    @apply visible opacity-100;
-  }
 }

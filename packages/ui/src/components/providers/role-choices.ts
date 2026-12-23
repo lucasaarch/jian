@@ -6,7 +6,7 @@ import {
   voicesForGroq,
   xaiVoices,
 } from '@jian/contracts';
-import type { ModelCatalog, ModelSelection, Provider, ProviderModel } from '../../lib/api';
+import type { ModelCatalog, ModelSelection, Provider } from '../../lib/api';
 import type { SelectOption } from '../ui/select';
 import { efforts, modelLabel, type Role } from './catalog';
 
@@ -23,28 +23,10 @@ export type RoleValue = {
 export const choiceOf = (providerId: string, modelId: string) =>
   providerId && modelId ? `${providerId}:${modelId}` : '';
 
-const claudeSubscriptionModels = new Set([
-  'claude-opus-5',
-  'claude-opus-5-5',
-  'claude-fable-5-1',
-  'claude-fable-5-2',
-  'claude-sonnet-5',
-  'claude-sonnet-5-5',
-  'claude-haiku-5',
-  'claude-haiku-5-5',
-]);
-
-/** The gateway already filters ChatGPT models by account visibility. */
-function isSelectableModel(provider: Provider, model: ProviderModel) {
-  const id = model.id.toLowerCase().replace(/-\d{8}$/, '');
-  if (provider.kind === 'anthropic' && provider.credential === 'subscription') {
-    return claudeSubscriptionModels.has(id);
-  }
-  return true;
-}
-
 const providerName = (provider: Provider) =>
-  `${provider.name}${provider.kind === 'openai' ? (provider.authMode === 'codex' ? ' · ChatGPT' : ' · API key') : ''}`;
+  `${provider.name}${
+    provider.kind === 'openai' ? (provider.authMode === 'codex' ? ' · ChatGPT' : ' · API key') : ''
+  }`;
 
 /**
  * Every model of every connected provider that can do this activity, in one list: the owner
@@ -60,9 +42,7 @@ export function modelChoices(
     .filter((provider) => supportsProviderRole(provider, role))
     .flatMap((provider) =>
       (catalog.providerModels[provider.id]?.models ?? [])
-        .filter(
-          (model) => isSelectableModel(provider, model) && supportsModelRole(provider, model, role),
-        )
+        .filter((model) => supportsModelRole(provider, model, role))
         .map((model) => ({
           value: choiceOf(provider.id, model.id),
           // Only the name: an uncatalogued model is flagged once it is chosen, not in the menu.

@@ -95,7 +95,7 @@ export function GeneralSettings({
             href={REPOSITORY}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-glass-edge bg-glass-hover px-2.5 text-xs font-medium text-ink transition-colors hover:bg-glass-press"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-glass-edge bg-glass-hover px-2.5 text-xs font-medium text-ink transition-colors hover:bg-glass-press"
           >
             <GitHubLogo size={13} />
             GitHub

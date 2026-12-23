@@ -71,7 +71,12 @@ export async function activeAccountOf(
     .from(providers)
     .where(
       and(
-        ofVendor(vendorOf({ kind: named.kind, authMode: named.authMode ?? undefined })),
+        ofVendor(
+          vendorOf({
+            kind: named.kind as ProviderRecord['kind'],
+            authMode: named.authMode ?? undefined,
+          }),
+        ),
         isNull(providers.revokedAt),
         eq(providers.active, true),
       ),

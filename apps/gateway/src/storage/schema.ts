@@ -89,12 +89,8 @@ export const providerKind = pgEnum('provider_kind', [
   'openai',
   'anthropic',
   'google',
-  'openrouter',
-  'replicate',
   'groq',
   'xai',
-  'ollama',
-  'openai-compatible',
 ]);
 
 /** A connected computer is shared across profiles; access is granted per profile, default empty. */
@@ -159,8 +155,6 @@ export const providers = pgTable(
     // written before the panel asked, where the credential's own prefix answers instead.
     credential: text('credential').$type<ProviderCredential>(),
     apiKeyEnv: text('api_key_env'),
-    // Where an OpenAI-compatible server's API is; null for every vendor with a fixed address.
-    baseUrl: text('base_url'),
     // A row is one account of its vendor; the owner may name it ("Work"). Null only on a row
     // revoked before accounts existed.
     label: text('label'),

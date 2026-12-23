@@ -156,9 +156,6 @@ importers:
       ai:
         specifier: ^7.1.15
         version: 7.1.15(zod@4.6.7)
-      ai-sdk-ollama:
-        specifier: ^4.7.1
-        version: 4.7.1(ai@7.1.15(zod@4.6.7))(zod@4.6.7)
       baileys:
         specifier: 7.2.4
         version: 7.2.4(sharp@0.35.6(@types/node@26.6.12))
@@ -3096,12 +3093,6 @@ packages:
     resolution: {integrity: sha512-TQf59BsZnytt8GdJKLPfUZ54g/iaUL2OWDSFCCvMOhsHduDQxO8xC4PNeyIkVcA5KwL2phPSv0douC0fgWzmnA==}
     engines: {node: '>= 20'}
 
-  ai-sdk-ollama@4.7.1:
-    resolution: {integrity: sha512-Mj9SH1cY9sGfxyBaGA/myToPho5wG1kfm4IVAZSqBVvhJclW+HqkR9L+6kT5vfzOHOFiD9/JQZkvuFpb8n1zOQ==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      ai: ^7.0.137
-
   ai@7.1.15:
     resolution: {integrity: sha512-HLesnufbVRwzNT0BFhS1sZubuep7PKMVPPs0ddCelZsyXExlLLNzMaRWVYYrtyAfJVM0TxwB/iAHklPQy+319A==}
     engines: {node: '>=22'}
@@ -4327,10 +4318,6 @@ packages:
   jsonfile@6.2.1:
     resolution: {integrity: sha512-zwOTdL3rFQ/lRdBnntKVOX6k5cKJwEc1HdilT71BWEu7J41gXIB2MRp+vxduPSwZJPWBxEzv4yH1wYLJGUHX4Q==}
 
-  jsonrepair@3.15.0:
-    resolution: {integrity: sha512-wy8OTjwsJwQRnQJkKnMJJ9vcytRdBPAgIF/Hy6+s1dAj42BHMKiyL8JzEieIl3JY7idt8eyHwBWTO8mh/+mtwA==}
-    hasBin: true
-
   jszip@3.10.2:
     resolution: {integrity: sha512-3l+rb15IOWtUhU0H5MFqES/T6Kh7abYwjosBey/vD6hDt8zoEffkSC5Ws5SGtgVw3gBx2NEbhTeSW1+kWkpyTQ==}
 
@@ -4751,9 +4738,6 @@ packages:
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
-
-  ollama@0.6.4:
-    resolution: {integrity: sha512-KzM6b5Sq0TgipeMTdImuELr/V4eNqrTf37PRzUTHCPPieFmboYw6qPn+pX7+lg0nSP1jsKwy4AFkiQFXhqHeZA==}
 
   on-exit-leak-free@2.1.2:
     resolution: {integrity: sha512-0eJJY6hXLGf1udHwfNftBqH+g73EU4B504nZeKpz1sYRKafAghwxEJunB2O7rDZkL4PGfsMVnTXZ2EjibbqcsA==}
@@ -5773,9 +5757,6 @@ packages:
 
   webcrypto-core@1.9.2:
     resolution: {integrity: sha512-gsXecm82UQNlTBURJGuqOWy1Ww08S3kZUcr3aOJS02Pk0xLtkfeUAVC0u0xhgdonFme80edSJUIJyuvL/7250Q==}
-
-  whatwg-fetch@3.6.20:
-    resolution: {integrity: sha512-EqhiFU6daOA8kpjOWTL0olhVOF3i7OrFzSYiGsEMB8GcXS+RrzauAERX65xMeNWVqxA6HXH2m69Z9LaKKdisfg==}
 
   whatwg-mimetype@3.0.0:
     resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
@@ -7863,16 +7844,6 @@ snapshots:
 
   agent-base@9.0.0: {}
 
-  ai-sdk-ollama@4.7.1(ai@7.1.15(zod@4.6.7))(zod@4.6.7):
-    dependencies:
-      '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.96(zod@4.6.7)
-      ai: 7.1.15(zod@4.6.7)
-      jsonrepair: 3.15.0
-      ollama: 0.6.4
-    transitivePeerDependencies:
-      - zod
-
   ai@7.1.15(zod@4.6.7):
     dependencies:
       '@ai-sdk/gateway': 4.0.176(zod@4.6.7)
@@ -9290,8 +9261,6 @@ snapshots:
     optionalDependencies:
       graceful-fs: 4.2.11
 
-  jsonrepair@3.15.0: {}
-
   jszip@3.10.2:
     dependencies:
       lie: 3.3.0
@@ -9713,10 +9682,6 @@ snapshots:
       object-keys: 1.1.1
 
   obug@3.0.0: {}
-
-  ollama@0.6.4:
-    dependencies:
-      whatwg-fetch: 3.6.20
 
   on-exit-leak-free@2.1.2: {}
 
@@ -10880,8 +10845,6 @@ snapshots:
       '@peculiar/utils': 2.0.3
       asn1js: 3.1.0
       tslib: 2.9.1
-
-  whatwg-fetch@3.6.20: {}
 
   whatwg-mimetype@3.0.0: {}
 

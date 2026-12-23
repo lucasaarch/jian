@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, ShieldCheck, ShieldHalf, ShieldOff } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { choiceOption } from '../../kit/choice-popup';
 import type { GatewayApi, ProtectionMode, Session } from '../../lib/api';
 import { keys } from '../../lib/query/keys';
 import { Menu, type MenuAlign } from './model-menu';
@@ -12,22 +13,22 @@ import { Menu, type MenuAlign } from './model-menu';
 const modes: Array<{
   value: ProtectionMode;
   label: string;
-  detail: string;
   icon: typeof ShieldCheck;
+  colour: string;
 }> = [
   {
     value: 'ask',
     label: 'Ask first',
-    detail: 'Asks before acting',
     icon: ShieldCheck,
+    colour: 'text-accent',
   },
   {
     value: 'auto',
     label: 'Auto',
-    detail: 'Blocks only what could destroy or leak',
     icon: ShieldHalf,
+    colour: 'text-good',
   },
-  { value: 'full', label: 'Full access', detail: 'Acts without asking', icon: ShieldOff },
+  { value: 'full', label: 'Full access', icon: ShieldOff, colour: 'text-warn' },
 ];
 
 /**
@@ -104,7 +105,7 @@ export function SessionProtection({
       onOpenChange={setOpen}
       trigger={
         <span className="protection-trigger" data-mode={value}>
-          <Icon size={15} aria-hidden="true" />
+          <Icon size={15} className={current.colour} aria-hidden="true" />
           <span className="model-trigger-name">{current.label}</span>
         </span>
       }
@@ -114,15 +115,12 @@ export function SessionProtection({
           <button
             key={mode.value}
             type="button"
-            className="model-option"
+            className={`${choiceOption} model-option`}
             aria-pressed={mode.value === value}
             onClick={() => void choose(mode.value)}
           >
-            <mode.icon size={15} aria-hidden="true" />
-            <span className="model-option-name">
-              {mode.label}
-              <small>{mode.detail}</small>
-            </span>
+            <mode.icon size={15} className={mode.colour} aria-hidden="true" />
+            <span className="model-option-name">{mode.label}</span>
             {mode.value === value && <Check size={14} aria-hidden="true" />}
           </button>
         ))}

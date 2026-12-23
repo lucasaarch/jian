@@ -1,16 +1,7 @@
-'use client';
-
-import { useState } from 'react';
 import type { SectionActions } from '../../components/props';
-import {
-  type DecisionUse,
-  decisionSwitched,
-  decisionUses,
-} from '../../components/providers/decision-uses';
 import { useServiceKey } from '../../components/providers/use-service-key';
-import { SettingsGroup, Toggle } from '../../kit';
-import type { DecisionsStatus } from '../../lib/api/types';
-import { type ServiceChange, ServiceRow } from './service-key-card';
+import { SectionHeading } from '../../kit';
+import { ServiceRow } from './service-key-card';
 
 /**
  * The services the whole installation reaches through a key of its own, a line each: searching
@@ -22,108 +13,81 @@ export function ServicesCards({ api, mutate, busy }: SectionActions) {
   const status = (provider: 'tavily' | 'brave') =>
     search.status && {
       ...search.status,
+      accounts: (search.status.accounts ?? []).filter((account) => account.provider === provider),
       configured:
-        search.status.connected?.includes(provider) ??
-        (search.status.configured && search.status.provider === provider),
-      updatedAt: search.status.provider === provider ? search.status.updatedAt : undefined,
+        (search.status.accounts ?? []).some((account) => account.provider === provider) ||
+        (search.status.connected?.includes(provider) ??
+          (search.status.configured && search.status.provider === provider)),
+      updatedAt: search.status.accounts?.find(
+        (account) => account.provider === provider && account.active,
+      )?.updatedAt,
     };
   const jev = useServiceKey(api.decisions, mutate);
 
   return (
     <>
-      <SettingsGroup title="Search">
-        <ServiceRow
-          service={{
-            kind: 'tavily',
-            vendor: 'Tavily',
-            source: 'tavily.com',
-            description: 'Search the web and news with Tavily.',
-            removal: 'Search switches to another connected service if available.',
-            save: api.setWebSearch,
-            remove: api.removeWebSearch,
-          }}
-          status={status('tavily')}
-          change={search.change}
-          busy={busy}
-        />
-        <ServiceRow
-          service={{
-            kind: 'brave',
-            vendor: 'Brave Search',
-            source: 'brave.com/search/api',
-            description: 'Search the web and news with Brave Search.',
-            removal: 'Search switches to another connected service if available.',
-            save: api.setBraveSearch,
-            remove: () => api.removeWebSearch('brave'),
-          }}
-          status={status('brave')}
-          change={search.change}
-          busy={busy}
-        />
-      </SettingsGroup>
-      <SettingsGroup title="Intelligence">
-        <ServiceRow
-          service={{
-            kind: 'typesafe',
-            vendor: 'TypeSafe AI',
-            source: 'typesafe.ai',
-            description:
-              'Jev gives agents a second opinion. TypeSafe AI receives each message, action or shortlist that Jev evaluates. Repeated questions use cached answers. Without a key, agents use fixed rules.',
-            removal: 'The fixed rules decide again.',
-            save: api.setDecisions,
-            remove: api.removeDecisions,
-          }}
-          status={jev.status}
-          change={jev.change}
-          busy={busy}
-        />
-      </SettingsGroup>
-      {jev.status?.configured && (
-        <DecisionUses
-          status={jev.status}
-          change={jev.change}
-          updateDecisions={api.updateDecisions}
-        />
-      )}
+      <section className="grid min-w-0 grid-cols-1 gap-2" aria-label="Search">
+        <SectionHeading title="Search" />
+        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+          <ServiceRow
+            service={{
+              kind: 'tavily',
+              vendor: 'Tavily',
+              source: 'tavily.com',
+              description: 'Search the web and news with Tavily.',
+              provider: 'tavily',
+              load: api.webSearch,
+              add: (name, key) => api.addServiceProviderAccount('tavily', name, key),
+              removeAccount: api.removeServiceProviderAccount,
+              activateAccount: api.activateServiceProviderAccount,
+              renameAccount: api.renameServiceProviderAccount,
+            }}
+            status={status('tavily')}
+            change={search.change}
+            busy={busy}
+          />
+          <ServiceRow
+            service={{
+              kind: 'brave',
+              vendor: 'Brave Search',
+              source: 'brave.com/search/api',
+              description: 'Search the web and news with Brave Search.',
+              provider: 'brave',
+              load: api.webSearch,
+              add: (name, key) => api.addServiceProviderAccount('brave', name, key),
+              removeAccount: api.removeServiceProviderAccount,
+              activateAccount: api.activateServiceProviderAccount,
+              renameAccount: api.renameServiceProviderAccount,
+            }}
+            status={status('brave')}
+            change={search.change}
+            busy={busy}
+          />
+        </div>
+      </section>
+      <section className="grid min-w-0 grid-cols-1 gap-2" aria-label="Intelligence">
+        <SectionHeading title="Intelligence" />
+        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+          <ServiceRow
+            service={{
+              kind: 'typesafe',
+              vendor: 'TypeSafe AI',
+              source: 'typesafe.ai',
+              description:
+                'Jev gives agents a second opinion. TypeSafe AI receives each message, action or shortlist that Jev evaluates. Repeated questions use cached answers. Without a key, agents use fixed rules.',
+              provider: 'typesafe',
+              load: api.decisions,
+              add: (name, key) => api.addServiceProviderAccount('typesafe', name, key),
+              removeAccount: api.removeServiceProviderAccount,
+              activateAccount: api.activateServiceProviderAccount,
+              renameAccount: api.renameServiceProviderAccount,
+            }}
+            status={jev.status}
+            change={jev.change}
+            busy={busy}
+          />
+        </div>
+      </section>
     </>
-  );
-}
-
-/**
- * Each judgement, switched between Jev and the fixed rule. A switch moves the moment it is
- * pressed, while the gateway is told; refused, it goes back to what the gateway holds, and the
- * refusal is said.
- */
-function DecisionUses({
-  status,
-  change,
-  updateDecisions,
-}: {
-  status: DecisionsStatus;
-  change: ServiceChange<DecisionsStatus>;
-  updateDecisions: SectionActions['api']['updateDecisions'];
-}) {
-  // What was pressed and not yet answered, over what the gateway last said.
-  const [pressed, setPressed] = useState<Partial<Record<DecisionUse, boolean>>>({});
-
-  const flip = async (use: DecisionUse, title: string, on: boolean) => {
-    setPressed((current) => ({ ...current, [use]: on }));
-    await change(() => updateDecisions({ uses: { [use]: on } }), decisionSwitched(title, on));
-    // Answered either way: what the gateway holds now is shown, the new value or the old one.
-    setPressed(({ [use]: _settled, ...rest }) => rest);
-  };
-
-  return (
-    <SettingsGroup title="Decided by Jev" note="Off uses the fixed rule">
-      {decisionUses.map(({ use, title, what }) => (
-        <Toggle
-          key={use}
-          label={title}
-          detail={what}
-          checked={pressed[use] ?? status.uses[use]}
-          onCheckedChange={(on) => void flip(use, title, on)}
-        />
-      ))}
-    </SettingsGroup>
   );
 }

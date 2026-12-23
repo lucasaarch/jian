@@ -1,13 +1,14 @@
 'use client';
 
 import { Menu } from '@base-ui/react/menu';
+import { GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import { ChevronRight, Ellipsis, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useInView, useIsPresent, useReducedMotion } from 'motion/react';
 import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import { agentActivity } from '../components/sessions/activity-labels';
 import { WhatsAppLogo } from '../components/ui';
-import { AgentFace, iconButton, menuPopup } from '../kit';
+import { AgentFace, iconButton, menuPopup, type Renaming } from '../kit';
 import { ShinyText } from '../kit/shiny-text';
 import {
   type Contact,
@@ -17,15 +18,15 @@ import {
   type Run,
   type Session,
 } from '../lib/api';
-import { conversationName } from '../lib/conversation-name';
-import { ago } from '../lib/format';
+import { conversationName, renamedContact } from '../lib/conversation-name';
 import type { AgentItemPage } from '../lib/navigation';
 import { type AgentMaintenance, useAgentOverlay } from '../lib/stores/agent-overlay';
 import { unread } from '../lib/unread';
+import { notifyError } from '../lib/workspace';
 import type { GatewayConnection } from '../platform/gateway';
 import { AgentActionEntries, AgentEditMenu } from './agent-edit-menu';
+import { ChatRow } from './chat-row';
 import { lastAt } from './chat-sections';
-import { ThreadPin, ThreadStatus } from './thread-status';
 
 export type ThreadGateway = {
   id: string;
@@ -76,7 +77,7 @@ function useDisclosure(key: string, initiallyOpen: boolean) {
 }
 
 const row =
-  'flex min-w-0 items-center gap-2 rounded-md text-left text-[13px] text-muted transition-colors hover:text-ink aria-[current=page]:text-ink';
+  'flex min-w-0 items-center gap-2 rounded-md text-left text-[13px] text-muted transition-colors hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink';
 
 const hoverActions =
   'flex items-center gap-0.5 opacity-0 transition-opacity group-hover/agent:opacity-100 group-focus-within/agent:opacity-100 pointer-coarse:opacity-100';
@@ -147,10 +148,10 @@ function GatewayGroup({
   const contentId = useId();
   return (
     <section aria-label={gateway.name} className="grid min-w-0 content-start gap-px">
-      <div className="flex min-h-7 min-w-0 items-center gap-1 pl-2.5 pr-0.5">
+      <div className="flex min-h-8 min-w-0 items-center gap-1 pl-2.5 pr-0.5">
         <button
           type="button"
-          className="flex min-h-7 min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
           onClick={toggle}
           aria-expanded={expanded}
           aria-controls={contentId}
@@ -293,10 +294,7 @@ function AgentGroup({
   const openPage = (page: AgentItemPage) => open({ ...target, page });
   const threadListId = useId();
   return (
-    <div
-      data-selected={selected || undefined}
-      className="group/agent grid min-w-0 rounded-lg transition-colors hover:bg-glass-hover/60 data-selected:bg-glass-press/55"
-    >
+    <div data-selected={selected || undefined} className="group/agent grid min-w-0 rounded-lg">
       <div className="relative flex min-w-0 items-center">
         <AgentEditMenu
           onEdit={edit}
@@ -306,7 +304,7 @@ function AgentGroup({
           trigger={
             <button
               type="button"
-              className={`${row} min-h-10 w-full px-2 pr-9 focus-visible:bg-glass-hover group-hover/agent:pr-24 group-focus-within/agent:pr-24`}
+              className={`${row} min-h-8 w-full px-2 pr-9 focus-visible:bg-glass-hover group-hover/agent:pr-24 group-focus-within/agent:pr-24`}
               aria-current={selected ? 'page' : undefined}
               title={`${agent.name} · ${gateway.name}`}
               onClick={() => {
@@ -340,7 +338,7 @@ function AgentGroup({
                 <Ellipsis size={15} aria-hidden="true" />
               </Menu.Trigger>
               <Menu.Portal>
-                <Menu.Positioner align="end" sideOffset={5} className="z-50">
+                <Menu.Positioner align="start" sideOffset={5} className="z-50">
                   <Menu.Popup className={menuPopup}>
                     <AgentActionEntries onEdit={edit} onMaintenance={maintain} onPage={openPage} />
                   </Menu.Popup>
@@ -374,11 +372,14 @@ function AgentGroup({
         </div>
       </div>
       <Disclosure id={threadListId} open={expanded}>
-        <div className="grid min-w-0 gap-px px-1.5 pb-1.5">
+        <div className="mt-1 grid min-w-0 gap-px px-1.5 pb-1.5">
           {useActiveRows ? (
             activeThreads
           ) : (
             <ThreadList
+              api={api}
+              gatewayId={gateway.id}
+              profileId={agent.id}
               sessions={sessions.data}
               runs={runs}
               contacts={contacts.data ?? []}
@@ -406,6 +407,9 @@ function SidebarAgentFace({ agent }: { agent: Profile }) {
 }
 
 function ThreadList({
+  api,
+  gatewayId,
+  profileId,
   sessions,
   runs,
   contacts,
@@ -414,6 +418,9 @@ function ThreadList({
   failed,
   open,
 }: {
+  api: GatewayApi;
+  gatewayId: string;
+  profileId: string;
   sessions?: Session[] | undefined;
   runs: Run[];
   contacts: Contact[];
@@ -435,38 +442,81 @@ function ThreadList({
       </p>
     );
   }
+
+  const key = ['sessions', gatewayId, profileId];
+  const save = async (write: () => Promise<unknown>, message: string) => {
+    try {
+      await write();
+      await index.invalidateQueries({ queryKey: key });
+      await index.invalidateQueries({ queryKey: ['contacts', gatewayId, profileId] });
+      return true;
+    } catch (error) {
+      notifyError(error, message);
+      return false;
+    }
+  };
+
   return (
     <ul className="grid min-w-0 grid-cols-1 gap-px">
       {sorted.map((session) => (
-        <li key={session.id} className="min-w-0">
-          <button
-            type="button"
-            className={`${row} min-h-7 w-full bg-glass-hover/25 px-2 hover:bg-glass-hover/75 focus-visible:outline-2 focus-visible:outline-accent`}
-            onClick={() => open(session.id)}
-          >
-            <ThreadStatus
-              waiting={runs.some((run) => run.sessionId === session.id && run.status === 'waiting')}
-              working={runs.some(
-                (run) =>
-                  run.sessionId === session.id &&
-                  (run.status === 'running' || run.status === 'queued'),
-              )}
-              unread={Boolean(unread(session))}
-            />
-            {session.channel === 'whatsapp' && <WhatsAppLogo size={13} />}
-            <span className="min-w-0 flex-1 truncate text-ink">
-              {conversationName(session, { profiles, projects: [], contacts })}
-            </span>
-            {session.pinned ? (
-              <ThreadPin />
-            ) : (
-              <time className="shrink-0 text-[11px] text-muted" dateTime={lastAt(session)}>
-                {ago(lastAt(session))}
-              </time>
-            )}
-          </button>
-        </li>
+        <ChatRow
+          key={session.id}
+          compact
+          name={conversationName(session, { profiles, projects: [], contacts })}
+          icon={session.channel === 'whatsapp' ? <WhatsAppLogo size={13} /> : undefined}
+          at={lastAt(session)}
+          selected={false}
+          unread={unread(session)}
+          working={runs.some(
+            (run) =>
+              run.sessionId === session.id && (run.status === 'running' || run.status === 'queued'),
+          )}
+          waiting={runs.some((run) => run.sessionId === session.id && run.status === 'waiting')}
+          pinned={session.pinned}
+          open={() => open(session.id)}
+          pin={() =>
+            void save(
+              () => api.setSessionPin(profileId, session.id, !session.pinned),
+              'The chat could not be pinned.',
+            )
+          }
+          renaming={renameFor(session, contacts, api, profileId, save)}
+          remove={() =>
+            save(() => api.deleteSession(profileId, session.id), 'The chat could not be deleted.')
+          }
+        />
       ))}
     </ul>
   );
+}
+
+function renameFor(
+  session: Session,
+  contacts: Contact[],
+  api: GatewayApi,
+  profileId: string,
+  save: (write: () => Promise<unknown>, message: string) => Promise<boolean>,
+): Renaming | undefined {
+  if (session.channel === GATEWAY_SESSION_CHANNEL) {
+    return {
+      what: 'chat',
+      maxLength: 160,
+      rename: (title) =>
+        save(
+          () => api.renameSession(profileId, session.id, title),
+          'The chat could not be renamed.',
+        ),
+    };
+  }
+  const contact = renamedContact(session, contacts);
+  if (!contact) return undefined;
+  return {
+    what: 'contact',
+    maxLength: 100,
+    rename: (title) =>
+      save(
+        () => api.updateContact(profileId, contact.id, { displayName: title }),
+        'The contact could not be renamed.',
+      ),
+  };
 }

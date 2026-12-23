@@ -2,28 +2,13 @@ import type { ModelCapabilities } from '@jian/contracts';
 import { z } from 'zod';
 import type { Clock } from '../core/clock.js';
 import { readCappedJson } from '../core/read-capped.js';
+import curatedModels from './catalog/models.json' with { type: 'json' };
 import type { ProviderKind } from './catalog.js';
-
-/**
- * A public catalog of what each model can do, maintained outside this repository. It is the
- * answer to a question no provider listing answers completely: Anthropic and Gemini report
- * token limits but not modalities or reasoning levels, and OpenAI reports neither.
- *
- * Keeping the same facts in a table here would mean shipping a release every time a model is
- * announced, and being wrong in between.
- */
-const CATALOG_URL = 'https://models.dev/api.json';
 
 /** The most either listing may take, in bytes: several times the size of the real ones. */
 const MAX_CATALOG_BYTES = 32 * 1024 * 1024;
 
-/**
- * OpenRouter's own public listing, every output kind: the only source that says which of its
- * models draw, speak, transcribe or take tools. Read with the catalog, so a run knows it too.
- */
-export const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models?output_modalities=all';
-
-/** Long enough that the panel never waits on it, short enough to pick up a new model same-day. */
+/** Only explicit test sources refresh; production reads its curated file offline. */
 const TTL_MS = 4 * 60 * 60 * 1000;
 
 const effort = z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
@@ -74,6 +59,8 @@ const catalog = z.record(
   z.string(),
   z.looseObject({ models: z.record(z.string(), z.unknown()).optional().catch(undefined) }),
 );
+const curatedCatalog = z.record(z.string(), z.record(z.string(), z.unknown()));
+const curatedModelRecords = curatedCatalog.parse(curatedModels);
 
 export type CatalogEntry = {
   displayName?: string;
@@ -91,72 +78,6 @@ export type CatalogEntry = {
   tools?: boolean;
   voices?: string[];
 };
-
-/** One model of OpenRouter's listing, read leniently like the catalog. */
-export const routedModel = z.looseObject({
-  id: z.string().min(1).max(160),
-  name: z.string().optional().catch(undefined),
-  context_length: z.number().nullish().catch(undefined),
-  top_provider: z
-    .looseObject({ max_completion_tokens: z.number().nullish().catch(undefined) })
-    .optional()
-    .catch(undefined),
-  architecture: z
-    .looseObject({
-      input_modalities: z.array(z.string()).optional().catch(undefined),
-      output_modalities: z.array(z.string()).optional().catch(undefined),
-    })
-    .optional()
-    .catch(undefined),
-  supported_parameters: z.array(z.string()).optional().catch(undefined),
-  supported_voices: z.array(z.string().min(1).max(80)).nullish().catch(undefined),
-  endpoints: z.array(z.string()).optional().catch(undefined),
-});
-
-export type RoutedModel = z.infer<typeof routedModel>;
-
-/** The endpoints Jian calls; a model served only elsewhere (embeddings, video) is not offered. */
-const routedOutputs: Record<string, ModelCapabilities['inputModalities'][number]> = {
-  '/api/v1/chat/completions': 'text',
-  '/api/v1/audio/transcriptions': 'text',
-  '/api/v1/images': 'image',
-  '/api/v1/audio/speech': 'audio',
-};
-
-/**
- * What one OpenRouter model can do. Its output is read from the endpoints that serve it, not its
- * modalities: `openrouter/auto` lists image output but cannot be called on the Image API, and a
- * chat model that also speaks is still reached through chat. Undefined when Jian can call none.
- */
-export function routedEntry(model: RoutedModel): CatalogEntry | undefined {
-  const outputs = model.endpoints
-    ? [...new Set(model.endpoints.flatMap((path) => routedOutputs[path] ?? []))]
-    : modalities(model.architecture?.output_modalities);
-  if (model.endpoints && !outputs.length) return undefined;
-  const chat = model.endpoints?.includes('/api/v1/chat/completions') ?? true;
-  const parameters = model.supported_parameters;
-
-  return {
-    ...(model.name ? { displayName: model.name.slice(0, 200) } : {}),
-    ...(model.context_length ? { contextWindow: model.context_length } : {}),
-    ...(model.top_provider?.max_completion_tokens
-      ? { maxOutputTokens: model.top_provider.max_completion_tokens }
-      : {}),
-    // The router says whether a model takes an effort, not which levels: the contract's own.
-    reasoningEfforts: parameters?.includes('reasoning_effort') ? ['low', 'medium', 'high'] : [],
-    // The router names a document `file`; the contract calls it `pdf`.
-    inputModalities: [
-      ...new Set(
-        modalities(
-          model.architecture?.input_modalities?.map((value) => (value === 'file' ? 'pdf' : value)),
-        ),
-      ),
-    ],
-    outputModalities: outputs,
-    ...(chat && parameters && !parameters.includes('tools') ? { tools: false } : {}),
-    ...(model.supported_voices?.length ? { voices: model.supported_voices.slice(0, 200) } : {}),
-  };
-}
 
 const modalities = (values: string[] | undefined): ModelCapabilities['inputModalities'] =>
   (values ?? []).flatMap((value) => {
@@ -200,34 +121,53 @@ type Source<T> = { value?: T; nextAttempt: number; retryMs: number };
 const FIRST_RETRY_MS = 60_000;
 const MAX_RETRY_MS = 15 * 60_000;
 
-/**
- * Reads the catalog once every few hours and keeps the last good copy forever. A catalog that
- * cannot be reached never blocks a run and never empties a model list: the caller falls through
- * to whatever the provider itself reported.
- */
+function snapshotProviders(): Map<string, Listing> {
+  const byProvider = new Map<string, Listing>();
+  for (const [provider, listedModels] of Object.entries(curatedModelRecords)) {
+    const models = new Map<string, CatalogEntry>();
+    for (const [id, model] of Object.entries(listedModels)) {
+      const parsedModel = entry.safeParse(model);
+      if (parsedModel.success) models.set(id.toLowerCase(), toEntry(parsedModel.data));
+    }
+    byProvider.set(provider, models);
+  }
+  return byProvider;
+}
+
+/** The curated catalog is also the gateway's exact allowlist of selectable IDs. */
+export function isHomologatedModel(provider: string, modelId: string): boolean {
+  const models = curatedModelRecords[provider];
+  return Boolean(models && Object.hasOwn(models, modelId.toLowerCase()));
+}
+
+/** Catalog order is intentional: newest conversation models come first in provider selectors. */
+export function homologatedModelIds(provider: string): readonly string[] {
+  return Object.keys(curatedModelRecords[provider] ?? {});
+}
+
+/** Reads the compact local allowlist and metadata; production never fetches model lists. */
 export class ModelCatalog {
   private readonly providers: Source<Map<string, Listing>> = {
+    value: snapshotProviders(),
     nextAttempt: 0,
     retryMs: FIRST_RETRY_MS,
   };
-  private readonly router: Source<Listing> = { nextAttempt: 0, retryMs: FIRST_RETRY_MS };
   private inflight: Promise<void> | undefined;
 
   constructor(
     private readonly fetcher: typeof globalThis.fetch = fetch,
     private readonly clock: Clock = Date.now,
-    private readonly url = CATALOG_URL,
+    private readonly url?: string,
     private readonly report: (reason: string) => void = (reason) =>
       console.warn(`jian: could not refresh ${reason}`),
-    /** An empty URL skips OpenRouter's listing. */
-    private readonly routerUrl: string | undefined = OPENROUTER_MODELS_URL,
   ) {}
 
   /** Never throws: a missing catalog is a gap to fall through, not a failure to report. */
   async prime(): Promise<void> {
     this.inflight ??= Promise.all([
-      this.refresh(this.providers, 'model catalog', () => this.load()),
-      this.refresh(this.router, 'OpenRouter listing', () => this.loadRouted()),
+      ...(this.url
+        ? [this.refresh(this.providers, 'model catalog', () => this.load(this.url as string))]
+        : []),
     ])
       .then(() => undefined)
       .finally(() => {
@@ -253,20 +193,7 @@ export class ModelCatalog {
   }
 
   lookup(kind: ProviderKind, modelId: string): CatalogEntry | undefined {
-    const catalogued = this.catalogued(kind, modelId);
-    const routed =
-      kind === 'openrouter' ? this.router.value?.get(modelId.toLowerCase()) : undefined;
-
-    if (!routed) return catalogued;
-
-    // The router's own word on what it serves wins; the catalog still adds prices and dates.
-    return {
-      ...catalogued,
-      ...routed,
-      inputModalities: routed.inputModalities.length
-        ? routed.inputModalities
-        : (catalogued?.inputModalities ?? []),
-    };
+    return this.catalogued(kind, modelId);
   }
 
   private catalogued(kind: ProviderKind, modelId: string): CatalogEntry | undefined {
@@ -283,6 +210,7 @@ export class ModelCatalog {
     const bare = id.includes('/') ? (id.split('/').pop() ?? id) : id;
 
     return (
+      models.get(id) ??
       models.get(bare) ??
       [...models.entries()]
         .filter(([key]) => bare.startsWith(`${key}-`))
@@ -302,23 +230,8 @@ export class ModelCatalog {
     return readCappedJson(response, MAX_CATALOG_BYTES);
   }
 
-  private async loadRouted(): Promise<Listing> {
-    const routed: Listing = new Map();
-    if (!this.routerUrl) return routed;
-    const body = z
-      .looseObject({ data: z.array(z.unknown()) })
-      .safeParse(await this.read(this.routerUrl));
-    if (!body.success) throw new Error('Invalid model listing');
-    for (const item of body.data.data) {
-      const model = routedModel.safeParse(item);
-      const described = model.success ? routedEntry(model.data) : undefined;
-      if (model.success && described) routed.set(model.data.id.toLowerCase(), described);
-    }
-    return routed;
-  }
-
-  private async load(): Promise<Map<string, Listing>> {
-    const parsed = catalog.parse(await this.read(this.url));
+  private async load(url: string): Promise<Map<string, Listing>> {
+    const parsed = catalog.parse(await this.read(url));
     const byProvider = new Map<string, Listing>();
 
     for (const [provider, body] of Object.entries(parsed)) {

@@ -1,4 +1,4 @@
-import { InspectorOpener, SidebarBar, useStageShowing, WindowControls } from '@jian/ui';
+import { SidebarBar, useStageShowing, WindowControls } from '@jian/ui';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { GatewaySummary } from '../../shared/bridge';
 import { desktop } from '../desktop';
@@ -9,13 +9,17 @@ const drag = '[-webkit-app-region:drag]';
 const idle = () => () => {};
 
 /**
- * The app's own title bar, in place of the system's, drawn over the top of the window rather than
- * above it: the sidebar and whatever is open beside it run up to the window's edge. The window
- * moves by that whole top strip. Its left end is the chat sidebar's top — put it away, search,
- * back and forward. On macOS the traffic lights sit at its left; elsewhere the window's own
- * buttons float at the right, over what is open there.
+ * The app's own title bar, drawn over the window rather than above it. The Rail occupies the
+ * left edge; the sidebar's own controls start after it. macOS traffic lights stay over the Rail
+ * in a window and disappear in full screen. Windows and Linux draw their own buttons at right.
  */
-export function TitleBar({ gateway }: { gateway?: GatewaySummary }) {
+export function TitleBar({
+  gateway,
+  fullScreen,
+}: {
+  gateway?: GatewaySummary;
+  fullScreen: boolean;
+}) {
   const mac = desktop().platform === 'darwin';
   const staged = useStageShowing();
   const memory = gateway ? navigationFor(gateway.id) : undefined;
@@ -58,10 +62,16 @@ export function TitleBar({ gateway }: { gateway?: GatewaySummary }) {
       <div aria-hidden="true" className={`${drag} absolute inset-x-0 top-0 h-(--title-bar)`} />
       {/* Nothing to put away, search or go back to while the onboarding is up: only the window's own. */}
       {!staged && (
-        <header className="absolute top-0 left-0 z-30 flex h-(--title-bar) pt-2 select-none">
+        <header className="absolute top-0 left-0 z-30 flex h-(--title-bar) pt-2 select-none over-sidebar:left-(--rail-width)">
           <SidebarBar
-            // Room for the traffic lights, which macOS draws over this end of the bar.
-            leading={<div className={mac ? 'w-17 shrink-0' : 'w-3 shrink-0'} />}
+            // With the Rail hidden, keep the sidebar toggle clear of macOS traffic lights.
+            leading={
+              mac ? (
+                !fullScreen && <div className="w-20 shrink-0 over-sidebar:w-4" />
+              ) : (
+                <div className="w-3 shrink-0 over-sidebar:hidden" />
+              )
+            }
             desktopLayout
             shortcuts={shortcuts}
             {...(memory
@@ -77,8 +87,6 @@ export function TitleBar({ gateway }: { gateway?: GatewaySummary }) {
           />
         </header>
       )}
-      {/* The same as the web's, in the same place (packages/ui, inspector-opener.tsx). */}
-      <InspectorOpener />
       {!mac && (
         <WindowControls
           actions={desktop().windowControls}

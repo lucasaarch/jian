@@ -35,9 +35,9 @@ import {
   vendorOf,
 } from './accounts.js';
 import { readAgentOverrides, writeAgentOverrides } from './agent-defaults.js';
-import { modelCapabilities } from './capabilities.js';
+import { CODEX_CONTEXT_LIMIT, modelCapabilities } from './capabilities.js';
 import { environmentProvider, GROQ_BASE_URL, providerKinds, XAI_BASE_URL } from './catalog.js';
-import type { ModelCatalog } from './catalog-source.js';
+import { isHomologatedModel, type ModelCatalog } from './catalog-source.js';
 import { anthropicCredential } from './claude-subscription.js';
 import {
   findProvider,
@@ -45,10 +45,10 @@ import {
   isUniqueViolation,
   listProviders,
   markProviderRevoked,
-  migrateLocalOllamaProvider,
   readModelDefaults,
   writeModelDefaults,
 } from './repository.js';
+import { ServiceAccounts } from './service-accounts.js';
 import { takesFast } from './speed.js';
 
 /** Where a provider's key lives in the vault. Revoking the provider takes the key with it. */
@@ -97,11 +97,6 @@ export class Providers {
     private readonly catalog?: ModelCatalog,
   ) {}
 
-  /** Moves a prior Ollama connection from the generic API provider after schema migration. */
-  migrateLegacyOllamaConnection(): Promise<void> {
-    return migrateLocalOllamaProvider(this.store.db);
-  }
-
   /** Each vendor's active account, and a key from the host for a vendor with none stored. */
   async providers() {
     const stored = await listProviders(this.store.db);
@@ -125,19 +120,8 @@ export class Providers {
   }
 
   async createProvider(input: unknown) {
-    const { secret, credential, baseURL, ...data } = providerInputSchema.parse(input);
-    const server = data.kind === 'openai-compatible' || data.kind === 'ollama';
-
-    if (server && !baseURL) {
-      throw new GatewayError(
-        400,
-        data.kind === 'ollama'
-          ? 'Give the Ollama server address, such as http://localhost:11434'
-          : 'Give the address of the server, such as http://localhost:11434/v1',
-      );
-    }
-
-    if (!server && !secret) {
+    const { secret, credential, ...data } = providerInputSchema.parse(input);
+    if (!secret) {
       throw new GatewayError(400, 'Paste the API key for this provider');
     }
 
@@ -151,7 +135,6 @@ export class Providers {
             ? { credential: anthropicCredential(credential, undefined, secret) }
             : {}),
           // An address is the server's alone; every vendor has its own, fixed.
-          ...(server && baseURL ? { baseURL: baseURL.replace(/\/+$/, '') } : {}),
           id: randomUUID(),
           createdAt: nowIso(this.clock),
         },
@@ -353,6 +336,9 @@ export class Providers {
       throw new GatewayError(409, 'Spoken language is only available for voice replies.');
     const chosen = await this.selectedModel(selection, tx);
     const provider = available.find((item) => item.id === selection.providerId);
+    if (provider && !isHomologatedModel(provider.kind, selection.modelId)) {
+      throw new GatewayError(409, 'This model has not been approved for Jian');
+    }
     if (
       selection.language &&
       provider?.kind === 'xai' &&
@@ -383,14 +369,22 @@ export class Providers {
     if (live) await this.validateLive(live);
     if (Object.keys(models).length) await this.warmCatalog();
     const available = await this.providers();
+    const searchAvailable =
+      !search ||
+      search === 'auto' ||
+      Boolean((await new ServiceAccounts(this.store, this.vault).list(search)).length);
     // Merge only edited keys under the profile lock. A concurrent change to a different
     // field must survive, and inherited fields must never be materialized as snapshots.
     return this.store.transaction(profileId, async (tx) => {
       const current = await readAgentOverrides(tx, profileId);
-      if (search && search !== 'auto' && !(await this.vault.read(`web-search:${search}`, tx)))
-        throw new GatewayError(409, 'Connect this search provider first');
+      if (!searchAvailable) throw new GatewayError(409, 'Connect this search provider first');
       for (const [role, choice] of Object.entries(models)) {
-        if (choice && choice !== 'disabled')
+        const previous = current[role as keyof typeof current] as
+          | ModelSelection
+          | 'disabled'
+          | null
+          | undefined;
+        if (choice && choice !== 'disabled' && !sameModelChoice(choice, previous))
           await this.validateChoice(tx, role as ModelRole, choice, available);
       }
       const next = { ...current, ...values };
@@ -402,6 +396,7 @@ export class Providers {
 
   async setModelDefaults(input: unknown) {
     const data = modelDefaultsInputSchema.parse(input);
+    data.channel = data.conversation;
     // Older clients may still send transcription. Both names now address one audio selection.
     if (data.transcription && (data.audio === null || !Object.hasOwn(input as object, 'audio'))) {
       data.audio = data.transcription;
@@ -412,11 +407,20 @@ export class Providers {
 
     return this.store.transaction(GATEWAY_SCOPE, async (tx) => {
       const current = await readModelDefaults(tx, nowIso(this.clock));
+      const paused = { ...current.paused };
 
       // The panel sends every role on each save. A stored choice can fail today's role checks
       // while the owner only wants to change another activity — validate only what actually
       // changed so one stale role cannot block the rest.
       for (const [role, selection] of Object.entries(data)) {
+        if (role === 'image' || role === 'audio' || role === 'speech') {
+          if (selection === 'disabled') {
+            const previous = current[role];
+            if (previous && previous !== 'disabled') paused[role] = previous;
+          } else if (selection) {
+            delete paused[role];
+          }
+        }
         if (!selection || selection === 'disabled') continue;
         if (sameModelChoice(selection, current[role as ModelRole])) continue;
         await this.validateChoice(tx, role as ModelRole, selection, available);
@@ -424,9 +428,9 @@ export class Providers {
 
       const updatedAt = nowIso(this.clock);
 
-      await writeModelDefaults(tx, data, new Date(updatedAt));
+      await writeModelDefaults(tx, data, new Date(updatedAt), paused);
 
-      return modelDefaultsRecordSchema.parse({ ...data, updatedAt });
+      return modelDefaultsRecordSchema.parse({ ...data, paused, updatedAt });
     });
   }
 
@@ -444,13 +448,18 @@ export class Providers {
       config.provider === 'openai-codex'
         ? 'openai'
         : config.provider === 'openai-compatible'
-          ? 'openrouter'
+          ? config.baseURL === XAI_BASE_URL
+            ? 'xai'
+            : config.baseURL === GROQ_BASE_URL
+              ? 'groq'
+              : 'openai'
           : config.provider;
     return modelCapabilities(
       kind,
       config.modelId,
       undefined,
       this.catalog?.lookup(kind, config.modelId),
+      config.provider === 'openai-codex' ? CODEX_CONTEXT_LIMIT : undefined,
     );
   }
 
@@ -469,19 +478,17 @@ export class Providers {
       throw new GatewayError(409, 'Selected provider or model is unavailable');
     }
 
-    // Which models exist is the provider's answer and can change between two requests, so a
-    // selection is never checked against a list: a provider outage would otherwise revoke a
-    // model the owner already chose. Only the provider itself has to be live.
+    // Model availability is determined by Jian's curated catalog, not by a live provider query.
+    // Upstream credentials may still lack entitlement to a curated model at execution time.
     const model = modelCapabilities(
       provider.kind,
       selection.modelId,
       undefined,
       this.catalog?.lookup(provider.kind, selection.modelId),
+      provider.authMode === 'codex' ? CODEX_CONTEXT_LIMIT : undefined,
     );
 
-    // Only a model whose accepted levels are actually known can have a level refused here.
-    // For anything uncatalogued the provider is the authority: refusing on our own missing
-    // information is how a working model ends up unusable.
+    // Catalog metadata is the authority for supported reasoning levels.
     if (
       selection.reasoningEffort &&
       model.reasoningEfforts.length > 0 &&
@@ -545,15 +552,11 @@ export class Providers {
 function accountConfig(provider: ProviderRecord) {
   return {
     // Groq, xAI and a server the owner runs all speak the OpenAI API at their own address.
-    ...(provider.kind === 'groq' || provider.kind === 'xai' || provider.kind === 'openai-compatible'
+    ...(provider.kind === 'groq' || provider.kind === 'xai'
       ? {
           provider: 'openai-compatible' as const,
           baseURL:
-            provider.kind === 'groq'
-              ? GROQ_BASE_URL
-              : provider.kind === 'xai'
-                ? XAI_BASE_URL
-                : (provider.baseURL ?? ''),
+            provider.kind === 'groq' ? GROQ_BASE_URL : provider.kind === 'xai' ? XAI_BASE_URL : '',
         }
       : {
           provider: provider.authMode === 'codex' ? ('openai-codex' as const) : provider.kind,
@@ -561,7 +564,6 @@ function accountConfig(provider: ProviderRecord) {
     ...(provider.kind === 'anthropic'
       ? { credential: anthropicCredential(provider.credential, provider.apiKeyEnv, undefined) }
       : {}),
-    ...(provider.kind === 'ollama' ? { baseURL: provider.baseURL } : {}),
     ...(provider.apiKeyEnv ? { apiKeyEnv: provider.apiKeyEnv } : { providerId: provider.id }),
   };
 }

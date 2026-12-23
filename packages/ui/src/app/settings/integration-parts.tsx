@@ -13,7 +13,7 @@ export function ExternalAction({ href, children }: { href: string; children: Rea
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex h-7 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap text-muted transition-colors hover:bg-glass-hover hover:text-ink"
+      className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap text-muted transition-colors hover:bg-glass-hover hover:text-ink"
     >
       {children}
       <ExternalLink size={13} aria-hidden="true" />

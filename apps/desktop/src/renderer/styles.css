@@ -5,11 +5,11 @@
 @source ".";
 
 :root {
-  /* The strip the window is held by, drawn over the top of the chats rather than above them. */
+  /* The title strip overlays the panel. The Rail ground reaches above it; its icons stay below. */
   --title-bar: 2.75rem;
   --rail-width: 3.25rem;
-  --rail-top: var(--title-bar);
-  --rail-inset: 0px;
+  --rail-top: 0px;
+  --rail-inset: var(--title-bar);
   --app-height: 100dvh;
   /* What the panel keeps clear at the top of the sidebar for the strip's buttons. */
   --chrome-top: var(--title-bar);

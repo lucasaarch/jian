@@ -11,7 +11,7 @@ import {
   ShaderMaterial,
   WebGLRenderer,
 } from 'three';
-import { memoryColors } from './memory-colors';
+import { type MemoryTheme, memoryColors } from './memory-colors';
 import type { Strands } from './memory-strands';
 import type { Cloud } from './memory-topics';
 
@@ -45,11 +45,13 @@ export function cloudRenderer(
   paths: Strands,
   sizes: Float32Array,
   density: number,
+  theme: MemoryTheme,
 ) {
   const colors = new Float32Array(cloud.positions.length);
   const color = new Color();
+  const colorsByKind = memoryColors(theme);
   const hues = map.nodes.map((node, i) => {
-    const hue = memoryColors[node.kind];
+    const hue = colorsByKind[node.kind];
     color.set(hue).toArray(colors, i * 3);
     return hue;
   });

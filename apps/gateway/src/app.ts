@@ -34,6 +34,7 @@ import { registerProjectRoutes } from './projects/routes.js';
 import type { CodexLogin } from './providers/codex/login.js';
 import type { ProviderModels } from './providers/discovery.js';
 import { registerProviderRoutes } from './providers/routes.js';
+import { registerServiceAccountRoutes } from './providers/service-account-routes.js';
 import { registerReleaseRoutes } from './releases/routes.js';
 import { registerRemoteRoutes } from './remote/routes.js';
 import { registerReviewRoutes } from './reviews/routes.js';
@@ -186,6 +187,7 @@ export function createApp(
   // it, unlimited; registering them as the next plugin puts them after it.
   void app.register(async (routes) => {
     registerProviderRoutes(routes, options);
+    registerServiceAccountRoutes(routes, options.serviceAccounts);
     if (options.github) {
       registerIntegrationRoutes(
         routes,

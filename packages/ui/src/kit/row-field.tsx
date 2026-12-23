@@ -3,7 +3,7 @@
 import type { InputHTMLAttributes, Ref, TextareaHTMLAttributes } from 'react';
 
 const field =
-  'rounded-lg border border-glass-edge bg-glass-hover text-[13px] text-ink outline-none transition-[border-color,background-color] placeholder:text-muted/70 hover:bg-glass-press focus:border-ink/25 focus:bg-glass-press';
+  'rounded-md border border-glass-edge bg-glass-hover text-[13px] text-ink outline-none transition-colors placeholder:text-muted/70 hover:bg-glass-press focus:border-ink/25 focus:bg-glass-press';
 
 /**
  * A field at the end of a settings row, named by the row: `labelledBy` is the row's title, so
@@ -42,7 +42,7 @@ export function RowTextArea({
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       {...props}
-      className={`${field} min-h-48 w-full resize-y px-3 py-2.5 leading-relaxed`}
+      className={`${field} min-h-48 w-full resize-y px-2.5 py-2 leading-relaxed`}
     />
   );
 }

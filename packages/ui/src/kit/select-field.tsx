@@ -1,10 +1,12 @@
 'use client';
 
 import { Combobox } from '@base-ui/react/combobox';
+import { ScrollArea } from '@base-ui/react/scroll-area';
 import { Select } from '@base-ui/react/select';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
-import { type ReactNode, useId, useRef } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { matchesQuery } from '../lib/search';
+import { choiceOption, choicePopup, choiceSearch } from './choice-popup';
 import { filterBox } from './search-field';
 import { bareInput, control, Labelled } from './text-field';
 
@@ -24,16 +26,18 @@ const CHIPS_SHOWN = 2;
 // The list is as wide as the field, so it never runs past the form it sits in, and rides above
 // the overlay the form is drawn in.
 const positioner = 'z-[60]';
-const popup =
-  'glass-popup grid max-h-[min(20rem,var(--available-height))] origin-(--transform-origin) overflow-hidden text-[13px] text-ink outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0';
-const list =
-  'scroll-inset grid min-h-0 content-start gap-px overflow-x-hidden overflow-y-auto p-1 outline-none';
-const item =
-  'flex h-9 min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 outline-none select-none data-disabled:opacity-45 data-highlighted:bg-glass-press';
-const trigger = `${control} flex h-10 min-w-0 items-center gap-2.5 text-left data-popup-open:border-ink/25 data-popup-open:bg-glass-press`;
+const popup = `${choicePopup} grid max-h-[min(20rem,var(--available-height))] origin-(--transform-origin) transition-[opacity,translate,scale] duration-150 ease-out data-ending-style:translate-y-1 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:translate-y-1 data-starting-style:scale-[0.98] data-starting-style:opacity-0`;
+const list = 'grid min-h-0 content-start gap-px p-1 outline-none';
+const scrollArea = 'flex min-h-0 min-w-0 flex-col';
+const scrollViewport = 'min-h-0 min-w-0 overscroll-contain';
+const scrollbar = 'my-1.5 w-1.5';
+const thumb = 'mx-px rounded-full bg-ink/25';
+const item = `${choiceOption} data-disabled:opacity-45 data-highlighted:bg-glass-press`;
+const trigger =
+  'flex h-8 min-w-0 items-center gap-2.5 rounded-md border border-glass-edge bg-glass-hover px-2.5 text-left text-[13px] text-ink outline-none transition-colors hover:bg-glass-press focus:border-ink/25 focus:bg-glass-press focus:shadow-none data-popup-open:border-ink/25 data-popup-open:bg-glass-press';
 /** The small outline button's look, as `Action tone="outline" size="small"` draws it. */
 const buttonTrigger =
-  'inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-glass-edge bg-glass-hover px-2.5 text-xs font-medium text-ink transition-colors hover:bg-glass-press disabled:pointer-events-none disabled:opacity-45 data-popup-open:bg-glass-press';
+  'inline-flex h-8 max-w-full items-center gap-1.5 rounded-md border border-glass-edge bg-glass-hover px-2.5 text-xs font-medium text-ink transition-colors hover:bg-glass-press disabled:pointer-events-none disabled:opacity-45 data-popup-open:bg-glass-press';
 
 function Option({ option }: { option: FieldOption }) {
   return (
@@ -56,16 +60,25 @@ function Matches() {
       <Combobox.Empty className="px-3 py-3 text-[13px] text-muted empty:hidden">
         Nothing matches.
       </Combobox.Empty>
-      <Combobox.List className={list}>
-        {(option: FieldOption) => (
-          <Combobox.Item key={option.value} value={option} className={item}>
-            <Option option={option} />
-            <Combobox.ItemIndicator className="shrink-0">
-              <Check size={14} aria-hidden="true" />
-            </Combobox.ItemIndicator>
-          </Combobox.Item>
-        )}
-      </Combobox.List>
+      <ScrollArea.Root className={scrollArea}>
+        <ScrollArea.Viewport className={scrollViewport}>
+          <ScrollArea.Content>
+            <Combobox.List className={list}>
+              {(option: FieldOption) => (
+                <Combobox.Item key={option.value} value={option} className={item}>
+                  <Option option={option} />
+                  <Combobox.ItemIndicator className="shrink-0">
+                    <Check size={14} aria-hidden="true" />
+                  </Combobox.ItemIndicator>
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </ScrollArea.Content>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar className={scrollbar}>
+          <ScrollArea.Thumb className={thumb} />
+        </ScrollArea.Scrollbar>
+      </ScrollArea.Root>
     </div>
   );
 }
@@ -117,6 +130,15 @@ function Choice({
 }: ChoiceProps) {
   const chosen = options.find((option) => option.value === value);
   const positioned = `${positioner} ${width}`;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [align, setAlign] = useState<'start' | 'end'>('end');
+  const placeInward = (open: boolean) => {
+    if (!open) return;
+    const bounds = trigger.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const center = bounds.left + bounds.width / 2;
+    setAlign(center < window.innerWidth / 2 ? 'start' : 'end');
+  };
 
   if (searchable) {
     return (
@@ -127,14 +149,15 @@ function Choice({
         isItemEqualToValue={(a: FieldOption, b: FieldOption) => a.value === b.value}
         filter={matches}
         disabled={disabled}
+        onOpenChange={placeInward}
       >
-        <Combobox.Trigger {...triggerProps} className={triggerClass}>
+        <Combobox.Trigger ref={trigger} {...triggerProps} className={triggerClass}>
           {shown}
         </Combobox.Trigger>
         <Combobox.Portal>
-          <Combobox.Positioner side="bottom" align="end" sideOffset={6} className={positioned}>
+          <Combobox.Positioner side="bottom" align={align} sideOffset={8} className={positioned}>
             <Combobox.Popup aria-label={label} className={`${popup} grid-rows-[auto_1fr]`}>
-              <div className="flex h-10 items-center gap-2 border-b border-glass-edge px-3 text-muted">
+              <div className={choiceSearch}>
                 <Search size={14} aria-hidden="true" />
                 <Combobox.Input
                   aria-label={`Search ${label.toLowerCase()}`}
@@ -156,29 +179,39 @@ function Choice({
       value={value}
       onValueChange={(next: string | null) => next !== null && onValueChange(next)}
       disabled={disabled}
+      onOpenChange={placeInward}
     >
-      <Select.Trigger {...triggerProps} className={triggerClass}>
+      <Select.Trigger ref={trigger} {...triggerProps} className={triggerClass}>
         {shown}
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner
           side="bottom"
-          align="end"
-          sideOffset={6}
+          align={align}
+          sideOffset={8}
           alignItemWithTrigger={false}
           className={positioned}
         >
           <Select.Popup aria-label={label} className={popup}>
-            <Select.List className={list}>
-              {options.map((option) => (
-                <Select.Item key={option.value} value={option.value} className={item}>
-                  <Option option={option} />
-                  <Select.ItemIndicator className="shrink-0">
-                    <Check size={14} aria-hidden="true" />
-                  </Select.ItemIndicator>
-                </Select.Item>
-              ))}
-            </Select.List>
+            <ScrollArea.Root className={scrollArea}>
+              <ScrollArea.Viewport className={scrollViewport}>
+                <ScrollArea.Content>
+                  <Select.List className={list}>
+                    {options.map((option) => (
+                      <Select.Item key={option.value} value={option.value} className={item}>
+                        <Option option={option} />
+                        <Select.ItemIndicator className="shrink-0">
+                          <Check size={14} aria-hidden="true" />
+                        </Select.ItemIndicator>
+                      </Select.Item>
+                    ))}
+                  </Select.List>
+                </ScrollArea.Content>
+              </ScrollArea.Viewport>
+              <ScrollArea.Scrollbar className={scrollbar}>
+                <ScrollArea.Thumb className={thumb} />
+              </ScrollArea.Scrollbar>
+            </ScrollArea.Root>
           </Select.Popup>
         </Select.Positioner>
       </Select.Portal>
@@ -284,7 +317,7 @@ export function MultiSelectField({
             a click of their own. */}
         <div
           ref={field}
-          className={`${control} relative flex h-10 items-center pr-9 pl-1.5 has-focus-visible:border-ink/25 has-data-popup-open:border-ink/25 has-data-popup-open:bg-glass-press`}
+          className={`${control} relative flex h-8 items-center pr-9 pl-1.5 has-focus-visible:border-ink/25 has-data-popup-open:border-ink/25 has-data-popup-open:bg-glass-press`}
         >
           <Combobox.Trigger
             id={id}
@@ -333,7 +366,7 @@ export function MultiSelectField({
             className={`${positioner} w-(--anchor-width)`}
           >
             <Combobox.Popup aria-label={label} className={`${popup} grid-rows-[auto_1fr]`}>
-              <div className="flex h-10 items-center gap-2 border-b border-glass-edge px-3 text-muted">
+              <div className="flex h-8 items-center gap-2 border-b border-glass-edge px-3 text-muted">
                 <Search size={14} aria-hidden="true" />
                 <Combobox.Input
                   aria-label={`Search ${label.toLowerCase()}`}
@@ -396,7 +429,7 @@ export function SelectButton({
 /**
  * A choice that narrows a list, beside its search: as tall as the search box and drawn like it,
  * showing what is chosen. Its list is as wide as it needs, not as the trigger. `className`
- * matches a search made shorter, as the Inspector's bar makes it (`h-7`).
+ * matches a search made shorter, as the Inspector's bar makes it (`h-8`).
  */
 export function FilterSelect({
   label,

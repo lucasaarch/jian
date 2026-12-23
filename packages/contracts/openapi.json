@@ -13963,10 +13963,70 @@
                       "properties": {
                         "mode": {
                           "type": "string",
-                          "enum": [
-                            "ask",
-                            "off"
-                          ]
+                          "const": "ask"
+                        }
+                      },
+                      "required": [
+                        "mode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "off"
+                        },
+                        "resume": {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "const": "account"
+                            },
+                            "accountId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "openai",
+                                "google",
+                                "xai"
+                              ]
+                            },
+                            "voiceId": {
+                              "type": "string",
+                              "maxLength": 128
+                            },
+                            "language": {
+                              "type": "string",
+                              "enum": [
+                                "pt-BR",
+                                "pt-PT",
+                                "en-US",
+                                "en-GB",
+                                "es-MX",
+                                "es-ES",
+                                "fr-FR",
+                                "de-DE",
+                                "it-IT",
+                                "ja-JP",
+                                "ko-KR",
+                                "hi-IN",
+                                "cmn-CN"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "accountId",
+                            "provider"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -14141,10 +14201,70 @@
                     "properties": {
                       "mode": {
                         "type": "string",
-                        "enum": [
-                          "ask",
-                          "off"
-                        ]
+                        "const": "ask"
+                      }
+                    },
+                    "required": [
+                      "mode"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "const": "off"
+                      },
+                      "resume": {
+                        "type": "object",
+                        "properties": {
+                          "mode": {
+                            "type": "string",
+                            "const": "account"
+                          },
+                          "accountId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "openai",
+                              "google",
+                              "xai"
+                            ]
+                          },
+                          "voiceId": {
+                            "type": "string",
+                            "maxLength": 128
+                          },
+                          "language": {
+                            "type": "string",
+                            "enum": [
+                              "pt-BR",
+                              "pt-PT",
+                              "en-US",
+                              "en-GB",
+                              "es-MX",
+                              "es-ES",
+                              "fr-FR",
+                              "de-DE",
+                              "it-IT",
+                              "ja-JP",
+                              "ko-KR",
+                              "hi-IN",
+                              "cmn-CN"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "mode",
+                          "accountId",
+                          "provider"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -14219,10 +14339,70 @@
                       "properties": {
                         "mode": {
                           "type": "string",
-                          "enum": [
-                            "ask",
-                            "off"
-                          ]
+                          "const": "ask"
+                        }
+                      },
+                      "required": [
+                        "mode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "off"
+                        },
+                        "resume": {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "const": "account"
+                            },
+                            "accountId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "openai",
+                                "google",
+                                "xai"
+                              ]
+                            },
+                            "voiceId": {
+                              "type": "string",
+                              "maxLength": 128
+                            },
+                            "language": {
+                              "type": "string",
+                              "enum": [
+                                "pt-BR",
+                                "pt-PT",
+                                "en-US",
+                                "en-GB",
+                                "es-MX",
+                                "es-ES",
+                                "fr-FR",
+                                "de-DE",
+                                "it-IT",
+                                "ja-JP",
+                                "ko-KR",
+                                "hi-IN",
+                                "cmn-CN"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "accountId",
+                            "provider"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -14393,28 +14573,44 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "provider": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "tavily",
-                          "brave"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "tavily",
+                              "brave"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "const": "auto"
+                          }
                         ]
-                      },
-                      {
-                        "type": "string",
-                        "const": "auto"
                       }
-                    ]
+                    },
+                    "required": [
+                      "provider"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "enabled"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "provider"
-                ],
-                "additionalProperties": false
+                ]
               }
             }
           }
@@ -14433,6 +14629,9 @@
                         "tavily",
                         "brave"
                       ]
+                    },
+                    "enabled": {
+                      "type": "boolean"
                     },
                     "automatic": {
                       "type": "boolean"
@@ -14454,11 +14653,61 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tavily",
+                                  "brave"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "typesafe"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "name",
+                          "active",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "provider",
-                    "configured"
+                    "configured",
+                    "accounts"
                   ],
                   "additionalProperties": false
                 }
@@ -14581,6 +14830,9 @@
                         "brave"
                       ]
                     },
+                    "enabled": {
+                      "type": "boolean"
+                    },
                     "automatic": {
                       "type": "boolean"
                     },
@@ -14601,11 +14853,61 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tavily",
+                                  "brave"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "typesafe"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "name",
+                          "active",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "provider",
-                    "configured"
+                    "configured",
+                    "accounts"
                   ],
                   "additionalProperties": false
                 }
@@ -14758,6 +15060,9 @@
                         "brave"
                       ]
                     },
+                    "enabled": {
+                      "type": "boolean"
+                    },
                     "automatic": {
                       "type": "boolean"
                     },
@@ -14778,11 +15083,61 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tavily",
+                                  "brave"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "typesafe"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "name",
+                          "active",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "provider",
-                    "configured"
+                    "configured",
+                    "accounts"
                   ],
                   "additionalProperties": false
                 }
@@ -14918,6 +15273,9 @@
                         "brave"
                       ]
                     },
+                    "enabled": {
+                      "type": "boolean"
+                    },
                     "automatic": {
                       "type": "boolean"
                     },
@@ -14938,12 +15296,833 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tavily",
+                                  "brave"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "typesafe"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "name",
+                          "active",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "provider",
-                    "configured"
+                    "configured",
+                    "accounts"
                   ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service-provider-accounts": {
+      "get": {
+        "operationId": "listServiceProviderAccounts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "provider": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "tavily",
+                              "brave"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "const": "typesafe"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "provider",
+                      "name",
+                      "active",
+                      "updatedAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addServiceProviderAccount",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "tavily",
+                          "brave"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "const": "typesafe"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "apiKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16000,
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "provider",
+                  "name",
+                  "apiKey"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "provider": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "tavily",
+                            "brave"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "const": "typesafe"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "provider",
+                    "name",
+                    "active",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service-provider-accounts/{id}": {
+      "patch": {
+        "operationId": "renameServiceProviderAccount",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeServiceProviderAccount",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service-provider-accounts/{id}/active": {
+      "put": {
+        "operationId": "activateServiceProviderAccount",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Required permission: admin.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
                   "additionalProperties": false
                 }
               }
@@ -15168,13 +16347,63 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tavily",
+                                  "brave"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "typesafe"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "name",
+                          "active",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "provider",
                     "configured",
                     "uses",
-                    "usage"
+                    "usage",
+                    "accounts"
                   ],
                   "additionalProperties": false
                 }
@@ -15427,13 +16656,63 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tavily",
+                                  "brave"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "typesafe"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "name",
+                          "active",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "provider",
                     "configured",
                     "uses",
-                    "usage"
+                    "usage",
+                    "accounts"
                   ],
                   "additionalProperties": false
                 }
@@ -15700,13 +16979,63 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tavily",
+                                  "brave"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "typesafe"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "name",
+                          "active",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "provider",
                     "configured",
                     "uses",
-                    "usage"
+                    "usage",
+                    "accounts"
                   ],
                   "additionalProperties": false
                 }
@@ -15930,13 +17259,63 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "provider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "tavily",
+                                  "brave"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "typesafe"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "provider",
+                          "name",
+                          "active",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "provider",
                     "configured",
                     "uses",
-                    "usage"
+                    "usage",
+                    "accounts"
                   ],
                   "additionalProperties": false
                 }
@@ -16341,12 +17720,8 @@
                           "openai",
                           "anthropic",
                           "google",
-                          "openrouter",
-                          "replicate",
                           "groq",
-                          "xai",
-                          "ollama",
-                          "openai-compatible"
+                          "xai"
                         ]
                       },
                       "credential": {
@@ -16355,11 +17730,6 @@
                           "key",
                           "subscription"
                         ]
-                      },
-                      "baseURL": {
-                        "type": "string",
-                        "maxLength": 500,
-                        "format": "uri"
                       },
                       "label": {
                         "type": "string",
@@ -16526,12 +17896,8 @@
                       "openai",
                       "anthropic",
                       "google",
-                      "openrouter",
-                      "replicate",
                       "groq",
-                      "xai",
-                      "ollama",
-                      "openai-compatible"
+                      "xai"
                     ]
                   },
                   "secret": {
@@ -16546,11 +17912,6 @@
                       "key",
                       "subscription"
                     ]
-                  },
-                  "baseURL": {
-                    "type": "string",
-                    "maxLength": 500,
-                    "format": "uri"
                   },
                   "label": {
                     "type": "string",
@@ -16586,12 +17947,8 @@
                         "openai",
                         "anthropic",
                         "google",
-                        "openrouter",
-                        "replicate",
                         "groq",
-                        "xai",
-                        "ollama",
-                        "openai-compatible"
+                        "xai"
                       ]
                     },
                     "credential": {
@@ -16600,11 +17957,6 @@
                         "key",
                         "subscription"
                       ]
-                    },
-                    "baseURL": {
-                      "type": "string",
-                      "maxLength": 500,
-                      "format": "uri"
                     },
                     "label": {
                       "type": "string",
@@ -16775,12 +18127,8 @@
                           "openai",
                           "anthropic",
                           "google",
-                          "openrouter",
-                          "replicate",
                           "groq",
-                          "xai",
-                          "ollama",
-                          "openai-compatible"
+                          "xai"
                         ]
                       },
                       "credential": {
@@ -16789,11 +18137,6 @@
                           "key",
                           "subscription"
                         ]
-                      },
-                      "baseURL": {
-                        "type": "string",
-                        "maxLength": 500,
-                        "format": "uri"
                       },
                       "label": {
                         "type": "string",
@@ -16995,12 +18338,8 @@
                         "openai",
                         "anthropic",
                         "google",
-                        "openrouter",
-                        "replicate",
                         "groq",
-                        "xai",
-                        "ollama",
-                        "openai-compatible"
+                        "xai"
                       ]
                     },
                     "credential": {
@@ -17009,11 +18348,6 @@
                         "key",
                         "subscription"
                       ]
-                    },
-                    "baseURL": {
-                      "type": "string",
-                      "maxLength": 500,
-                      "format": "uri"
                     },
                     "label": {
                       "type": "string",
@@ -17191,12 +18525,8 @@
                         "openai",
                         "anthropic",
                         "google",
-                        "openrouter",
-                        "replicate",
                         "groq",
-                        "xai",
-                        "ollama",
-                        "openai-compatible"
+                        "xai"
                       ]
                     },
                     "credential": {
@@ -17205,11 +18535,6 @@
                         "key",
                         "subscription"
                       ]
-                    },
-                    "baseURL": {
-                      "type": "string",
-                      "maxLength": 500,
-                      "format": "uri"
                     },
                     "label": {
                       "type": "string",
@@ -17389,12 +18714,8 @@
                         "openai",
                         "anthropic",
                         "google",
-                        "openrouter",
-                        "replicate",
                         "groq",
-                        "xai",
-                        "ollama",
-                        "openai-compatible"
+                        "xai"
                       ]
                     },
                     "credential": {
@@ -17403,11 +18724,6 @@
                         "key",
                         "subscription"
                       ]
-                    },
-                    "baseURL": {
-                      "type": "string",
-                      "maxLength": 500,
-                      "format": "uri"
                     },
                     "label": {
                       "type": "string",
@@ -17875,6 +19191,7 @@
                       "additionalProperties": false
                     },
                     "channel": {
+                      "description": "Deprecated compatibility field. Channel replies use the conversation override.",
                       "type": [
                         "object",
                         "null"
@@ -18097,10 +19414,70 @@
                           "properties": {
                             "mode": {
                               "type": "string",
-                              "enum": [
-                                "ask",
-                                "off"
-                              ]
+                              "const": "ask"
+                            }
+                          },
+                          "required": [
+                            "mode"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "const": "off"
+                            },
+                            "resume": {
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "type": "string",
+                                  "const": "account"
+                                },
+                                "accountId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "openai",
+                                    "google",
+                                    "xai"
+                                  ]
+                                },
+                                "voiceId": {
+                                  "type": "string",
+                                  "maxLength": 128
+                                },
+                                "language": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pt-BR",
+                                    "pt-PT",
+                                    "en-US",
+                                    "en-GB",
+                                    "es-MX",
+                                    "es-ES",
+                                    "fr-FR",
+                                    "de-DE",
+                                    "it-IT",
+                                    "ja-JP",
+                                    "ko-KR",
+                                    "hi-IN",
+                                    "cmn-CN"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "mode",
+                                "accountId",
+                                "provider"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -18335,6 +19712,7 @@
                         "additionalProperties": false
                       },
                       "channel": {
+                        "description": "Deprecated compatibility field. Channel replies use the conversation override.",
                         "type": [
                           "object",
                           "null"
@@ -18557,10 +19935,70 @@
                             "properties": {
                               "mode": {
                                 "type": "string",
-                                "enum": [
-                                  "ask",
-                                  "off"
-                                ]
+                                "const": "ask"
+                              }
+                            },
+                            "required": [
+                              "mode"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "const": "off"
+                              },
+                              "resume": {
+                                "type": "object",
+                                "properties": {
+                                  "mode": {
+                                    "type": "string",
+                                    "const": "account"
+                                  },
+                                  "accountId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "openai",
+                                      "google",
+                                      "xai"
+                                    ]
+                                  },
+                                  "voiceId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "language": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pt-BR",
+                                      "pt-PT",
+                                      "en-US",
+                                      "en-GB",
+                                      "es-MX",
+                                      "es-ES",
+                                      "fr-FR",
+                                      "de-DE",
+                                      "it-IT",
+                                      "ja-JP",
+                                      "ko-KR",
+                                      "hi-IN",
+                                      "cmn-CN"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "mode",
+                                  "accountId",
+                                  "provider"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -18704,6 +20142,7 @@
                       "additionalProperties": false
                     },
                     "channel": {
+                      "description": "Deprecated compatibility field. Channel replies use the conversation override.",
                       "type": [
                         "object",
                         "null"
@@ -18926,10 +20365,70 @@
                           "properties": {
                             "mode": {
                               "type": "string",
-                              "enum": [
-                                "ask",
-                                "off"
-                              ]
+                              "const": "ask"
+                            }
+                          },
+                          "required": [
+                            "mode"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "const": "off"
+                            },
+                            "resume": {
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "type": "string",
+                                  "const": "account"
+                                },
+                                "accountId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "openai",
+                                    "google",
+                                    "xai"
+                                  ]
+                                },
+                                "voiceId": {
+                                  "type": "string",
+                                  "maxLength": 128
+                                },
+                                "language": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pt-BR",
+                                    "pt-PT",
+                                    "en-US",
+                                    "en-GB",
+                                    "es-MX",
+                                    "es-ES",
+                                    "fr-FR",
+                                    "de-DE",
+                                    "it-IT",
+                                    "ja-JP",
+                                    "ko-KR",
+                                    "hi-IN",
+                                    "cmn-CN"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "mode",
+                                "accountId",
+                                "provider"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -19155,6 +20654,7 @@
                     },
                     "channel": {
                       "default": null,
+                      "description": "Deprecated compatibility field. Channel replies use the conversation model.",
                       "type": [
                         "object",
                         "null"
@@ -19533,6 +21033,141 @@
                       ],
                       "additionalProperties": false
                     },
+                    "paused": {
+                      "type": "object",
+                      "properties": {
+                        "image": {
+                          "type": "object",
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "audio": {
+                          "type": "object",
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "speech": {
+                          "type": "object",
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
                     "updatedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -19712,6 +21347,7 @@
                   },
                   "channel": {
                     "default": null,
+                    "description": "Deprecated compatibility field. Channel replies use the conversation model.",
                     "type": [
                       "object",
                       "null"
@@ -20153,6 +21789,7 @@
                     },
                     "channel": {
                       "default": null,
+                      "description": "Deprecated compatibility field. Channel replies use the conversation model.",
                       "type": [
                         "object",
                         "null"
@@ -20529,6 +22166,141 @@
                         "providerId",
                         "modelId"
                       ],
+                      "additionalProperties": false
+                    },
+                    "paused": {
+                      "type": "object",
+                      "properties": {
+                        "image": {
+                          "type": "object",
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "audio": {
+                          "type": "object",
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "speech": {
+                          "type": "object",
+                          "properties": {
+                            "providerId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "modelId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            },
+                            "reasoningEffort": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "minimal",
+                                "low",
+                                "medium",
+                                "high",
+                                "xhigh",
+                                "max"
+                              ]
+                            },
+                            "fast": {
+                              "type": "boolean"
+                            },
+                            "language": {
+                              "type": "string"
+                            },
+                            "voiceName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "providerId",
+                            "modelId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
                       "additionalProperties": false
                     },
                     "updatedAt": {
@@ -21184,9 +22956,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -22090,9 +23859,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -22994,9 +24760,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -37450,9 +39213,6 @@
                               "openai",
                               "anthropic",
                               "google",
-                              "openrouter",
-                              "replicate",
-                              "ollama",
                               "openai-compatible",
                               "openai-codex"
                             ]
@@ -37786,9 +39546,6 @@
                           "openai",
                           "anthropic",
                           "google",
-                          "openrouter",
-                          "replicate",
-                          "ollama",
                           "openai-compatible",
                           "openai-codex"
                         ]
@@ -37979,9 +39736,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -38328,9 +40082,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -38669,9 +40420,6 @@
                           "openai",
                           "anthropic",
                           "google",
-                          "openrouter",
-                          "replicate",
-                          "ollama",
                           "openai-compatible",
                           "openai-codex"
                         ]
@@ -38852,9 +40600,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -39496,9 +41241,6 @@
                                   "openai",
                                   "anthropic",
                                   "google",
-                                  "openrouter",
-                                  "replicate",
-                                  "ollama",
                                   "openai-compatible",
                                   "openai-codex"
                                 ]
@@ -45025,9 +46767,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -46500,9 +48239,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -47409,9 +49145,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -48297,9 +50030,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -50276,9 +52006,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -60214,6 +61941,52 @@
                       ],
                       "additionalProperties": false
                     },
+                    "composition": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "detailed": {
+                          "type": "boolean"
+                        },
+                        "sections": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "tokens": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "tokens"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "visualPages": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "detailed",
+                        "sections",
+                        "visualPages"
+                      ],
+                      "additionalProperties": false
+                    },
                     "totals": {
                       "type": "object",
                       "properties": {
@@ -60285,6 +62058,7 @@
                     "compactAt",
                     "measuredAt",
                     "model",
+                    "composition",
                     "totals",
                     "compacted"
                   ],
@@ -63014,9 +64788,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -71055,9 +72826,6 @@
                               "openai",
                               "anthropic",
                               "google",
-                              "openrouter",
-                              "replicate",
-                              "ollama",
                               "openai-compatible",
                               "openai-codex"
                             ]
@@ -71934,9 +73702,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]
@@ -72812,9 +74577,6 @@
                             "openai",
                             "anthropic",
                             "google",
-                            "openrouter",
-                            "replicate",
-                            "ollama",
                             "openai-compatible",
                             "openai-codex"
                           ]

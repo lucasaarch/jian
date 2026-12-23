@@ -113,7 +113,7 @@ export function ContextRing({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="start" sideOffset={8} className="z-50">
-          <Popover.Popup className="glass-popup grid w-72 origin-(--transform-origin) gap-3 p-4 text-[13px] text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0">
+          <Popover.Popup className="glass-popup grid max-h-[min(34rem,calc(100dvh-2rem))] w-72 origin-(--transform-origin) gap-3 overflow-y-auto p-4 text-[13px] text-ink outline-none scroll-inset transition-[opacity,scale] duration-150 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0">
             <header className="flex items-center gap-3">
               <Ring {...tone} size={28} />
               <div className="grid min-w-0 gap-0.5">
@@ -134,7 +134,26 @@ export function ContextRing({
                     ? ` ${context.model.modelId} holds ${counted(context.window)}.`
                     : ''}
                 </p>
-                <dl className="m-0 grid gap-1.5 border-t border-glass-edge pt-3">
+                {context.composition && (
+                  <div className="grid gap-1.5 border-t border-glass-edge pt-3">
+                    <p className="m-0 text-xs font-medium text-muted">
+                      {context.composition.detailed ? 'Context components' : 'Prompt breakdown'}
+                    </p>
+                    <dl className="m-0 grid gap-1.5 text-xs">
+                      {context.composition.sections
+                        .filter((section) => section.tokens > 0)
+                        .map((section) => (
+                          <Line key={section.key} label={section.label}>
+                            {counted(section.tokens)}
+                          </Line>
+                        ))}
+                      {context.composition.visualPages > 0 && (
+                        <Line label="Page count">{context.composition.visualPages}</Line>
+                      )}
+                    </dl>
+                  </div>
+                )}
+                <dl className="m-0 grid gap-1.5 border-t border-glass-edge pt-3 text-xs">
                   <Line label="Input">
                     {counted(context.totals.inputTokens)}
                     {context.totals.cachedInputTokens > 0 && (
@@ -165,7 +184,7 @@ export function ContextRing({
                 tone="outline"
                 size="small"
                 busy={compacting}
-                className="justify-self-start"
+                className="w-full justify-center"
                 onClick={async () => {
                   setCompacting(true);
                   try {

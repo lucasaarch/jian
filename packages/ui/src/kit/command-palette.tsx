@@ -1,6 +1,5 @@
 'use client';
 
-import { Search } from 'lucide-react';
 import {
   Fragment,
   type KeyboardEvent,
@@ -8,12 +7,9 @@ import {
   useEffect,
   useId,
   useMemo,
-  useRef,
   useState,
 } from 'react';
-import { Action } from './action';
-import { Overlay, OverlayActions } from './overlay';
-import { bareInput } from './text-field';
+import { PaletteDialog } from './palette-dialog';
 
 export type Command = {
   id: string;
@@ -43,12 +39,19 @@ function matches(command: Command, query: string): boolean {
 }
 
 /** What the palette is called and says, when it lists something other than commands. */
-export type PaletteLabels = { title: string; search: string; placeholder: string; empty: string };
+export type PaletteLabels = {
+  title: string;
+  search: string;
+  placeholder: string;
+  idle: string;
+  empty: string;
+};
 
 const commandLabels: PaletteLabels = {
   title: 'Command palette',
   search: 'Search commands',
   placeholder: 'Type a command',
+  idle: 'Type to search commands.',
   empty: 'No command matches.',
 };
 
@@ -71,9 +74,8 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const list = useId();
-  const viewport = useRef<HTMLDivElement>(null);
   const shown = useMemo(
-    () => commands.filter((command) => matches(command, query)),
+    () => (query.trim() ? commands.filter((command) => matches(command, query)) : []),
     [commands, query],
   );
 
@@ -104,39 +106,30 @@ export function CommandPalette({
   useEffect(() => {
     if (!open || !shown[active]) return;
     const option = document.getElementById(`${list}-${shown[active].id}`);
-    if (option && viewport.current?.contains(option)) option.scrollIntoView({ block: 'nearest' });
+    if (option && document.getElementById(list)?.contains(option))
+      option.scrollIntoView({ block: 'nearest' });
   }, [open, active, shown, list]);
 
   return (
-    <Overlay open={open} onOpenChange={onOpenChange} title={labels.title} size="palette">
-      <div className="flex h-12 items-center gap-2.5 border-b border-glass-edge px-4">
-        <Search size={15} className="shrink-0 text-muted" aria-hidden="true" />
-        <input
-          role="combobox"
-          aria-expanded="true"
-          aria-controls={list}
-          aria-activedescendant={shown[active] ? `${list}-${shown[active].id}` : undefined}
-          aria-label={labels.search}
-          placeholder={labels.placeholder}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActive(0);
-          }}
-          onKeyDown={keys}
-          className={`${bareInput} text-[14px]`}
-        />
-      </div>
-      <div
-        ref={viewport}
-        id={list}
-        role="listbox"
-        aria-label={labels.title}
-        // One column as wide as the palette: an implicit column grew to the longest title,
-        // and the list scrolled sideways instead of cutting it short.
-        className="scroll-inset grid max-h-80 grid-cols-1 gap-px overflow-x-hidden overflow-y-auto p-1.5"
-      >
-        {shown.map((command, index) => (
+    <PaletteDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={labels.title}
+      searchLabel={labels.search}
+      placeholder={labels.placeholder}
+      query={query}
+      onQueryChange={(value) => {
+        setQuery(value);
+        setActive(0);
+      }}
+      onSearchKeyDown={keys}
+      activeDescendant={shown[active] ? `${list}-${shown[active].id}` : undefined}
+      listId={list}
+    >
+      {!query.trim() ? (
+        <p className="px-3 py-6 text-center text-[13px] text-muted">{labels.idle}</p>
+      ) : (
+        shown.map((command, index) => (
           <Fragment key={command.id}>
             {/* Found by typing, the best match matters and not where it is kept. */}
             {!query && command.group && command.group !== shown[index - 1]?.group && (
@@ -155,7 +148,7 @@ export function CommandPalette({
               onMouseMove={() => setActive(index)}
               onClick={() => run(command)}
               onKeyDown={(event) => event.key === 'Enter' && run(command)}
-              className="flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] aria-selected:bg-glass-press"
+              className="flex h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] aria-selected:bg-glass-press"
             >
               <span
                 className={`grid size-4 shrink-0 place-items-center ${command.danger ? 'text-bad' : 'text-muted'}`}
@@ -177,16 +170,11 @@ export function CommandPalette({
               )}
             </div>
           </Fragment>
-        ))}
-        {shown.length === 0 && (
-          <p className="px-3 py-6 text-center text-[13px] text-muted">{labels.empty}</p>
-        )}
-      </div>
-      <OverlayActions>
-        <Action tone="quiet" onClick={() => onOpenChange(false)}>
-          Cancel
-        </Action>
-      </OverlayActions>
-    </Overlay>
+        ))
+      )}
+      {query.trim() && shown.length === 0 && (
+        <p className="px-3 py-6 text-center text-[13px] text-muted">{labels.empty}</p>
+      )}
+    </PaletteDialog>
   );
 }

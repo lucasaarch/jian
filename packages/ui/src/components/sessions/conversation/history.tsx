@@ -180,16 +180,10 @@ export function History({
       group,
       chat,
       onReply: replies ? (message) => replied.current?.(message) : undefined,
-      react: api.react
-        ? async (message, emoji) => {
-            const updated = await api.react?.(profileId, sessionId, message.id, emoji);
-            if (updated) store.getState().messageChanged(updated);
-          }
-        : undefined,
       decide: (runId, decision) => settle(api.decideApproval?.(profileId, runId, decision)),
       answer: (runId, choice) => settle(api.answerRun?.(profileId, runId, choice)),
     }),
-    [api, profileId, sessionId, agent, agents, group, chat, replies, settle, store],
+    [api, profileId, agent, agents, group, chat, replies, settle],
   );
 
   const learning = Boolean(reviewRow);

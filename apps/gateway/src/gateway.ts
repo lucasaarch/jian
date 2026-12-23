@@ -118,7 +118,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
   // What each model can do is read from a catalog maintained outside this repository, so a model
   // released today works today. It goes out through the same guarded client as every other
   // provider call. Media routing loads it before deciding whether native vision is available.
-  const catalog = new ModelCatalog(outbound.fetch);
+  const catalog = new ModelCatalog();
 
   const vault = new Vault(store, box);
   // Vendor credentials belong to the installation; everything else a profile types is its own.
@@ -169,11 +169,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
   services.media.useCodexLogin(codexLogin);
   services.subscriptionUsage.useCodexLogin(codexLogin);
 
-  const providerModels = new ProviderModels(
-    { providers: services.providers, vault: gatewayVault },
-    outbound.fetch,
-    { catalog, codexLogin },
-  );
+  const providerModels = new ProviderModels(services.providers, catalog);
 
   // A profile answers as soon as a provider exists: with no model chosen, one is taken from what
   // the provider reports and written as the profile's default.
@@ -281,7 +277,6 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
     async start(listen) {
       stage = 'database';
       await store.migrate();
-      await services.providers.migrateLegacyOllamaConnection();
       // Secrets of the MCP servers migration 0071 made the installation's; nothing once done.
       await moveMcpSecrets(store, vault, gatewayVault);
       // SSH keys that still live only as files in an earlier per-agent folder; nothing once imported.

@@ -195,7 +195,7 @@ function Webhook({ status }: { status: GitHubReviewsStatus }) {
                 href={webhook.appSettingsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted transition-colors hover:bg-glass-hover hover:text-ink"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted transition-colors hover:bg-glass-hover hover:text-ink"
               >
                 Open the App on GitHub
                 <ExternalLink size={12} aria-hidden="true" />

@@ -15,43 +15,19 @@ const chat = (release: string, effort = false, output?: number, input = (output 
   ...(output !== undefined ? { cost: { input, output } } : {}),
 });
 
-/** One public catalog for every vendor the tests list models from. */
+/** Metadata for the five models currently selected in the gateway catalog. */
 const catalog = new ModelCatalog(
   (async () =>
     Response.json({
-      anthropic: {
-        models: {
-          'claude-opus-5-5': chat('2026-08-01', true, 25),
-          'claude-sonnet-5-5': chat('2026-08-01', true),
-          'claude-haiku-5-5': chat('2026-08-01'),
-          // Newer than Opus and twice its price, input and output alike.
-          'claude-fable-5-2': chat('2026-10-01', true, 50),
-          // Newer still, with no price in the catalog.
-          'claude-fable-5-3': chat('2026-11-01', true),
-          // Above Opus on output only.
-          'claude-opus-5-5-long': chat('2026-10-15', true, 50, 5),
-        },
-      },
       openai: {
         models: {
-          'gpt-6-astra': chat('2026-07-01', true, 40),
-          'gpt-6': chat('2026-07-01', true, 10),
-          'gpt-6-mini': chat('2026-07-01', true),
-          // A family no name rule knows, newer than the rest and priced above `astra`.
-          'gpt-6-sage': chat('2026-09-01', true, 80),
-          'text-embedding-4': {
-            modalities: { input: ['text'], output: [] },
-            release_date: '2026-07-01',
-          },
+          'gpt-6.3-astra': chat('2026-12-11', true, 40),
+          'gpt-6.2-sol': chat('2026-11-17', true, 10),
+          'gpt-6.1-terra': chat('2026-10-26', true, 5),
+          'gpt-6-luna': chat('2026-09-22', true, 0.5),
         },
       },
-      xai: {
-        models: {
-          'grok-5': chat('2026-06-01'),
-          'grok-5-fast': chat('2026-06-01'),
-          'grok-5-heavy': chat('2026-06-01'),
-        },
-      },
+      xai: { models: { 'grok-4.7': chat('2026-09-21', true, 6, 2) } },
     })) as typeof globalThis.fetch,
   () => now,
   'https://models.test/api.json',
@@ -70,15 +46,9 @@ const provider = (
 });
 
 const listed: Record<string, string[]> = {
-  'openai-key': ['gpt-6-astra', 'gpt-6', 'gpt-6-mini', 'text-embedding-4'],
-  chatgpt: ['gpt-6-astra', 'gpt-6', 'gpt-6-mini'],
-  claude: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
-  'anthropic-key': ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
-  grok: ['grok-5', 'grok-5-fast', 'grok-5-heavy'],
-  'openai-priced': ['gpt-6-astra', 'gpt-6', 'gpt-6-mini', 'gpt-6-sage'],
-  'claude-fable': ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
-  'claude-unpriced': ['claude-opus-5-5', 'claude-fable-5-2', 'claude-fable-5-3'],
-  'claude-long': ['claude-opus-5-5', 'claude-opus-5-5-long'],
+  'openai-key': ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
+  chatgpt: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
+  grok: ['grok-4.7'],
 };
 
 function tiers(records: ProviderRecord[]) {
@@ -109,7 +79,7 @@ describe('the tier a model is in', () => {
     const tier = (id: string) => modelTier({ id });
 
     expect(
-      ['claude-haiku-5-5', 'gpt-6-mini', 'gpt-5-nano', 'grok-5-fast', 'gemini-3-flash'].map(tier),
+      ['claude-haiku-5-5', 'gpt-5.4-mini', 'gpt-5-nano', 'grok-5-fast', 'gemini-3-flash'].map(tier),
     ).toEqual(['light', 'light', 'light', 'light', 'light']);
     expect(
       [
@@ -121,7 +91,7 @@ describe('the tier a model is in', () => {
         'gpt-5.1-codex-max',
       ].map(tier),
     ).toEqual(['deep', 'deep', 'deep', 'deep', 'deep', 'deep']);
-    expect(['claude-sonnet-5-5', 'gpt-6', 'grok-5', 'o3'].map(tier)).toEqual([
+    expect(['claude-sonnet-5-5', 'gpt-6-luna', 'grok-4.7', 'o3'].map(tier)).toEqual([
       'standard',
       'standard',
       'standard',
@@ -131,108 +101,46 @@ describe('the tier a model is in', () => {
 });
 
 describe('the model a tier gets', () => {
-  const apiKeys = [
-    provider('openai-key', 'openai', { authMode: 'api' }),
-    provider('anthropic-key', 'anthropic', { credential: 'key' }),
-  ];
+  const apiKeys = [provider('openai-key', 'openai', { authMode: 'api' })];
 
-  it('goes to a subscription before any API key', async () => {
-    const picker = tiers([
-      ...apiKeys,
-      provider('claude', 'anthropic', { credential: 'subscription' }),
-      provider('chatgpt', 'openai', { authMode: 'codex' }),
-    ]);
+  it('uses the newest curated model that fits each available tier', async () => {
+    const picker = tiers([...apiKeys, provider('chatgpt', 'openai', { authMode: 'codex' })]);
 
     expect(await picker.pick('deep')).toMatchObject({
-      providerId: 'claude',
-      modelId: 'claude-opus-5-5',
+      providerId: 'chatgpt',
+      modelId: 'gpt-6.3-astra',
       reasoningEffort: 'high',
     });
-    expect(await picker.pick('light')).toMatchObject({
-      providerId: 'claude',
-      modelId: 'claude-haiku-5-5',
-    });
-    // The parent's subscription is asked first among the subscriptions.
-    expect(await picker.pick('standard', 'chatgpt')).toEqual({
+    expect(await picker.pick('standard')).toMatchObject({
       providerId: 'chatgpt',
-      modelId: 'gpt-6',
+      modelId: 'gpt-6.2-sol',
       reasoningEffort: 'medium',
     });
+    expect(await picker.pick('light')).toBeNull();
   });
 
-  it('takes Grok before other API keys, and the parent provider first among keys', async () => {
+  it('prefers Grok ahead of OpenAI API keys when both offer the tier', async () => {
     const picker = tiers([...apiKeys, provider('grok', 'xai')]);
 
-    expect(await picker.pick('light')).toMatchObject({
+    expect(await picker.pick('standard')).toEqual({
       providerId: 'grok',
-      modelId: 'grok-5-fast',
+      modelId: 'grok-4.7',
+      reasoningEffort: 'medium',
     });
-    // Grok has no effort levels in this catalog, so none is set.
-    expect(await picker.pick('deep')).toEqual({ providerId: 'grok', modelId: 'grok-5-heavy' });
-
-    const keys = tiers(apiKeys);
-    expect(await keys.pick('light', 'anthropic-key')).toMatchObject({
-      providerId: 'anthropic-key',
-      modelId: 'claude-haiku-5-5',
-    });
-    expect(await keys.pick('light')).toMatchObject({
+    expect(await picker.pick('deep')).toMatchObject({
       providerId: 'openai-key',
-      modelId: 'gpt-6-mini',
+      modelId: 'gpt-6.3-astra',
     });
   });
 
-  it('puts an unknown family priced above the deep models in premium, not in standard', async () => {
-    const picker = tiers([provider('openai-priced', 'openai', { authMode: 'api' })]);
+  it('uses the deep curated model when no premium model is selected', async () => {
+    const picker = tiers(apiKeys);
 
-    // `gpt-6-sage` is the newest model and its name says no tier; by name alone it would take
-    // every standard subagent at eight times the price of the standard model. At twice the
-    // deep `astra`, it is premium.
-    expect(await picker.pick('standard')).toMatchObject({ modelId: 'gpt-6' });
-    expect(await picker.pick('deep')).toMatchObject({ modelId: 'gpt-6-astra' });
-    expect(await picker.pick('premium')).toMatchObject({ modelId: 'gpt-6-sage' });
-  });
-
-  it('keeps deep on the newest deep model that is not priced well above the others', async () => {
-    const picker = tiers([provider('claude-fable', 'anthropic', { credential: 'subscription' })]);
-
-    // Fable is the newest deep-named model, at twice Opus: deep stays on Opus, and Fable is
-    // only ever had by asking for premium.
-    expect(await picker.pick('deep')).toEqual({
-      providerId: 'claude-fable',
-      modelId: 'claude-opus-5-5',
-      reasoningEffort: 'high',
-    });
-    expect(await picker.pick('premium')).toEqual({
-      providerId: 'claude-fable',
-      modelId: 'claude-fable-5-2',
-      reasoningEffort: 'high',
-    });
-  });
-
-  it('never makes a model premium without the prices to say so', async () => {
-    // Fable 5.3 has no price: its name puts it in deep, and as the newest it takes deep there.
-    const unpriced = tiers([provider('claude-unpriced', 'anthropic', { credential: 'key' })]);
-    expect(await unpriced.pick('deep')).toMatchObject({ modelId: 'claude-fable-5-3' });
-    expect(await unpriced.pick('premium')).toMatchObject({ modelId: 'claude-fable-5-2' });
-
-    // Dearer on output alone is not premium.
-    const long = tiers([provider('claude-long', 'anthropic', { credential: 'key' })]);
-    expect(await long.pick('deep')).toMatchObject({ modelId: 'claude-opus-5-5-long' });
-  });
-
-  it('gives premium the deep model where no provider has a premium one', async () => {
-    const picker = tiers([provider('claude', 'anthropic', { credential: 'subscription' })]);
-
-    expect(await picker.pick('premium')).toMatchObject({ modelId: 'claude-opus-5-5' });
+    expect(await picker.pick('premium')).toMatchObject({ modelId: 'gpt-6.3-astra' });
   });
 
   it('skips a revoked credential and answers nothing when no provider has the tier', async () => {
-    const picker = tiers([
-      provider('claude', 'anthropic', {
-        credential: 'subscription',
-        revokedAt: new Date(now).toISOString(),
-      }),
-    ]);
+    const picker = tiers([provider('grok', 'xai', { revokedAt: new Date(now).toISOString() })]);
 
     expect(await picker.pick('standard')).toBeNull();
   });

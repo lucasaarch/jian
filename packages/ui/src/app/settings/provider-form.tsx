@@ -43,8 +43,6 @@ export function ConnectForm({
   const [credential, setCredential] = useState<Credential>(as?.credential ?? 'key');
   const name = as?.name ?? entry.name;
   const [label, setLabel] = useState('');
-  const server = entry.kind === 'ollama' || entry.kind === 'openai-compatible';
-  const [baseURL, setBaseURL] = useState(entry.kind === 'ollama' ? 'http://localhost:11434' : '');
   const [secret, setSecret] = useState('');
   const [error, setError] = useState('');
   const detail = anthropicCredentials.find((item) => item.value === credential)?.detail;
@@ -52,7 +50,7 @@ export function ConnectForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
-    const request = providerRequest(entry, { secret, credential, label, baseURL });
+    const request = providerRequest(entry, { secret, credential, label });
     if ('error' in request) {
       setError(request.error);
       return;
@@ -83,35 +81,13 @@ export function ConnectForm({
           </small>
         </div>
       )}
-      {server && (
-        <TextField
-          label="Server URL"
-          type="url"
-          required
-          value={baseURL}
-          onChange={(event) => setBaseURL(event.target.value)}
-          hint={
-            entry.kind === 'ollama'
-              ? 'Use the server root as seen from this gateway.'
-              : 'Include the API path, usually /v1.'
-          }
-        />
-      )}
       <TextField
-        label={
-          server
-            ? 'API key (optional)'
-            : as
-              ? as.credential === 'subscription'
-                ? 'Token'
-                : 'API key'
-              : secretLabel(entry)
-        }
+        label={as ? (as.credential === 'subscription' ? 'Token' : 'API key') : secretLabel(entry)}
         hint={secretHint(environment)}
         type="password"
         autoComplete="off"
         spellCheck={false}
-        required={!server}
+        required
         value={secret}
         onChange={(event) => setSecret(event.target.value)}
       />

@@ -65,7 +65,7 @@ export function ConversationMap({
         <button
           key={entry.id}
           type="button"
-          className="conversation-map-mark"
+          className="conversation-map-mark group"
           aria-current={entry.id === active ? 'true' : undefined}
           aria-label={entry.text}
           onClick={() =>
@@ -74,9 +74,14 @@ export function ConversationMap({
               ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
           }
         >
-          <span className="conversation-map-tip" aria-hidden="true">
-            <span>{entry.text}</span>
-            {entry.reply && <small>{entry.reply}</small>}
+          <span
+            className="glass-popup pointer-events-none invisible absolute left-9 top-1/2 z-10 grid w-72 -translate-y-1/2 gap-1 px-3 py-2 text-left text-[13px] leading-snug text-ink opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+            aria-hidden="true"
+          >
+            <span className="line-clamp-3">{entry.text}</span>
+            {entry.reply && (
+              <small className="line-clamp-2 text-xs text-muted">{entry.reply}</small>
+            )}
           </span>
         </button>
       ))}

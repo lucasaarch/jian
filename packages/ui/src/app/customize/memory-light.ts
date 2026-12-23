@@ -1,5 +1,5 @@
 import type { MemoryMap } from '@jian/contracts';
-import { memoryColors } from './memory-colors';
+import { type MemoryTheme, memoryColors } from './memory-colors';
 import type { Strands } from './memory-strands';
 
 // An edge lights just its endpoints. A node lights its immediate neighborhood,
@@ -78,10 +78,12 @@ export function lighting(
   links: Uint32Array,
   paths: Strands,
   sizes: Float32Array,
+  theme: MemoryTheme,
 ) {
   const ctx = overlay.getContext('2d');
   if (!ctx) throw new Error('Highlight layer unavailable');
-  const hues = map.nodes.map((node) => memoryColors[node.kind]);
+  const colorsByKind = memoryColors(theme);
+  const hues = map.nodes.map((node) => colorsByKind[node.kind]);
   const blend = highlights(links);
   let visible = false;
   const circle = (x: number, y: number, r: number) => {

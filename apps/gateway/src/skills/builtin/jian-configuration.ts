@@ -19,13 +19,21 @@ Shared by the whole installation.
   message, name, address, file or credential. The owner turns it off there; a host with
   \`DO_NOT_TRACK=1\` or \`JIAN_TELEMETRY=off\` has it off for good.
 - **Providers**: choose the gateway in the header on desktop when there are several. Manage AI
-  accounts, custom servers, Replicate for images, Tavily and Brave for search, and TypeSafe AI (Jev) for decisions.
-  Configure lists accounts. Runs use the active one. Codex lists models available to that ChatGPT account.
-- **Defaults**: the same gateway selection carries over. Choose the starting model for new chats,
-  channels, search provider, image generation, transcription, voice replies and live call preferences.
-  Transcription account accepts xAI and audio-capable Gemini models. Voice reply account has its own spoken language and voice, separate from Live call account.
-  Choosing a model in a chat only changes that chat. Its model handles compaction. Live call
-  preferences alone do not start a call.
+  accounts, Tavily and Brave for search, and TypeSafe AI (Jev) for decisions.
+  Configure lists accounts. Runs use the active one. Model pickers show the same curated models
+  for every account of a provider, including API-key and subscription accounts. Jian does not
+  query provider model-list APIs. Syncing models.dev refreshes metadata for selected IDs only;
+  adding another ID requires an explicit change to apps/gateway/src/providers/catalog/models.json.
+  ChatGPT Codex accounts use the approved OpenAI conversation models, have a maximum 258,000-token
+  context window, and are not offered for image, audio, transcription or speech capabilities.
+- **Defaults**: the same gateway selection carries over. Choose the shared conversation model for
+  new chats and channel replies, plus search provider, image generation, transcription, voice replies
+  preferences.
+  Switch web search, image generation, transcription and voice replies on or off on their cards;
+  choose a provider, account or model in the select below.
+  Transcription account accepts xAI, GroqCloud, and audio-capable Gemini models. Voice reply
+  account has its own spoken language and voice.
+  Choosing a model in a chat only changes that chat. Its model handles compaction.
 - **SSH keys**: the keys every agent uses for Git.
 - **Machines**: the computers connected to this gateway and how to add their workers. Jian
   Desktop connects its own computer to the local gateway and to the server gateways it uses.

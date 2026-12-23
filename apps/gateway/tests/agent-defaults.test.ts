@@ -9,14 +9,13 @@ async function setup() {
   const first = await profiles.createProfile({ name: 'Sky', instructions: 'Help.' });
   const second = await profiles.createProfile({ name: 'River', instructions: 'Help.' });
   const { id: providerId } = await providers.createProvider({
-    name: 'Gemini',
-    kind: 'google',
-    secret: 'synthetic-google-key',
+    name: 'OpenAI',
+    kind: 'openai',
+    secret: 'synthetic-openai-key',
   });
   const model = (modelId: string) => ({ providerId, modelId });
   await providers.setModelDefaults({
-    conversation: model('gemini-2.5-flash'),
-    speech: model('gemini-3.8-flash-tts'),
+    conversation: model('gpt-6.1-terra'),
   });
   return { services, first: first.id, second: second.id, model, providers };
 }
@@ -33,28 +32,27 @@ it('isolates new conversations, explicit selections and restored inheritance acr
       })
     ).model?.modelId;
   };
-  const conversation = model('gemini-3.7-flash');
+  const conversation = model('gpt-6.2-sol');
   await providers.patchAgentDefaults(first, {
     values: { conversation, speech: 'disabled' },
     inherit: [],
   });
   expect(await run(first)).toBe(conversation.modelId);
-  expect(await run(second)).toBe('gemini-2.5-flash');
-  expect(await run(first, model('gemini-3-pro'))).toBe('gemini-3-pro');
-  expect((await providers.modelDefaults()).speech).toEqual(model('gemini-3.8-flash-tts'));
-  await providers.setModelDefaults({ conversation: model('gemini-2.5-pro') });
+  expect(await run(second)).toBe('gpt-6.1-terra');
+  expect(await run(first, model('gpt-6.3-astra'))).toBe('gpt-6.3-astra');
+  await providers.setModelDefaults({ conversation: model('gpt-6.3-astra') });
   expect((await providers.modelDefaults(first)).conversation).toEqual(conversation);
   expect(
     await providers.patchAgentDefaults(first, { values: {}, inherit: ['conversation'] }),
   ).toEqual({ speech: 'disabled' });
-  expect(await run(first)).toBe('gemini-2.5-pro');
+  expect(await run(first)).toBe('gpt-6.3-astra');
 });
 
 it('merges simultaneous independent edits, preserves explicit nulls and rolls back invalid changes', async () => {
   const { first, second, providers, model } = await setup();
   await Promise.all([
     providers.patchAgentDefaults(first, {
-      values: { channel: null, audio: model('gemini-2.5-flash') },
+      values: { conversation: null, audio: 'disabled' },
       inherit: [],
     }),
     providers.patchAgentDefaults(first, { values: { live: { mode: 'off' } }, inherit: [] }),
@@ -63,13 +61,13 @@ it('merges simultaneous independent edits, preserves explicit nulls and rolls ba
   expect(await providers.liveCallDefaults(second)).toEqual({ mode: 'ask' });
   await expect(
     providers.patchAgentDefaults(first, {
-      values: { audio: model('gemini-3.8-flash-tts') },
+      values: { audio: model('gpt-6.2-sol') },
       inherit: ['live'],
     }),
   ).rejects.toThrow('cannot run');
   expect(await providers.agentDefaults(first)).toEqual({
-    channel: null,
-    audio: model('gemini-2.5-flash'),
+    conversation: null,
+    audio: 'disabled',
     live: { mode: 'off' },
   });
   expect(await providers.agentDefaults(second)).toEqual({});
@@ -133,16 +131,16 @@ it('protects agent defaults and rejects unknown agents and conflicting edits', a
 it('follows a change of active credential without pinning inherited fields', async () => {
   const { providers, first, second, model } = await setup();
   await providers.patchAgentDefaults(first, {
-    values: { conversation: model('gemini-3.7-flash'), image: 'disabled' },
+    values: { conversation: model('gpt-6.2-sol'), image: 'disabled' },
     inherit: [],
   });
   const account = await providers.createProvider({
     name: 'Second',
-    kind: 'google',
+    kind: 'openai',
     secret: 'synthetic-key-two',
   });
   expect(await providers.agentDefaults(first)).toEqual({
-    conversation: { providerId: account.id, modelId: 'gemini-3.7-flash' },
+    conversation: { providerId: account.id, modelId: 'gpt-6.2-sol' },
     image: 'disabled',
   });
   expect(await providers.agentDefaults(second)).toEqual({});

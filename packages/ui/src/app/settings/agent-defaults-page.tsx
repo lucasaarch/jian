@@ -41,7 +41,6 @@ export function AgentDefaultsPage({ profileId }: { profileId: string }) {
   for (const key of draft.inherit) delete overrides[key];
   const inherited: AgentOverrides = {
     conversation: catalog.modelDefaults.conversation,
-    channel: catalog.modelDefaults.channel,
     image: catalog.modelDefaults.image,
     audio: catalog.modelDefaults.audio,
     speech: catalog.modelDefaults.speech,
@@ -75,7 +74,12 @@ export function AgentDefaultsPage({ profileId }: { profileId: string }) {
       };
     });
   const wrap = (key: Field, content: ReactNode) => {
-    const label = key === 'search' || key === 'live' ? labels[key] : fields[key][0];
+    const label =
+      key === 'search' || key === 'live'
+        ? labels[key]
+        : key === 'channel'
+          ? fields.conversation[0]
+          : fields[key][0];
     return Object.hasOwn(overrides, key) ? (
       <div className="relative min-w-0">
         {content}
@@ -113,8 +117,7 @@ export function AgentDefaultsPage({ profileId }: { profileId: string }) {
   ) as Record<Role, RoleValue>;
   const change = (role: Role, patch: Partial<RoleValue>) => {
     const next = toSelection({ ...values[role], ...patch });
-    if (role === 'conversation' || role === 'channel')
-      update(role, next === 'disabled' ? null : next);
+    if (role === 'conversation') update(role, next === 'disabled' ? null : next);
     else update(role, next);
   };
   const field = (role: Role) =>
@@ -145,14 +148,13 @@ export function AgentDefaultsPage({ profileId }: { profileId: string }) {
       )}
       <div className="grid grid-cols-1 gap-4">
         {field('conversation')}
-        {field('channel')}
         <section aria-label="AI tools" className="grid grid-cols-1 gap-4">
           <h2 className="text-xs font-medium text-muted">AI tools</h2>
           {wrap(
             'search',
             <SearchDefaultsField
               status={search}
-              value={overrides.search ?? 'auto'}
+              value={overrides.search && overrides.search !== 'auto' ? overrides.search : ''}
               busy={busy}
               save={(next) => update('search', next)}
             />,

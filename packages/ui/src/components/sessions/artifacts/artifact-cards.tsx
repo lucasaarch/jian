@@ -87,14 +87,14 @@ export function ArtifactCards({
               event.stopPropagation();
               setWords('');
             }}
-            className="h-7 flex-1"
+            className="h-8 flex-1"
           />
           <FilterSelect
             label="Type"
             value={type}
             options={TYPE_FILTERS}
             onValueChange={(next) => setType(next as '' | SessionArtifact['type'])}
-            className="h-7"
+            className="h-8"
           />
         </div>
       </InspectorBar>

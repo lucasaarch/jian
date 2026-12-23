@@ -169,9 +169,7 @@ for (const aiEnabled of [true, false]) {
     // In the conversation's toolbar below it, not in its header.
     expect(result.control?.closest('.agent-toolbar')).not.toBeNull();
     // Thread badges share the content toolbar; the channel's controls remain in their dock.
-    expect(
-      result.element.querySelector('.conversation-content-toolbar[role="toolbar"]'),
-    ).not.toBeNull();
+    expect(result.element.querySelector('.page-content-toolbar[role="toolbar"]')).not.toBeNull();
     expect(result.control?.getAttribute('aria-label')).toBe('AI replies for Customer');
     expect(result.control?.getAttribute('aria-checked')).toBe(String(aiEnabled));
     expect(result.element.textContent).toContain('Channel paused');
@@ -229,7 +227,7 @@ it.each(['from scratch', 'with a project'])(
     await act(async () => goTo(`/agents/${profile.id}/sessions${query}`));
 
     expect(result.element.querySelector('button[aria-label="Project"]')).not.toBeNull();
-    expect(result.element.querySelector('.conversation-content-toolbar')).toBeNull();
+    expect(result.element.querySelector('.page-content-toolbar')).toBeNull();
     expect(result.createGatewaySession).not.toHaveBeenCalled();
     expect(result.element.querySelector('section[aria-label="New chat"]')).not.toBeNull();
     const input = result.element.querySelector<HTMLTextAreaElement>('textarea');
@@ -264,7 +262,7 @@ it.each(['from scratch', 'with a project'])(
     expect(result.element.textContent).toContain('History');
     expect(result.element.querySelector('button[aria-label="Project"]')).toBeNull();
     expect(result.element.querySelector('.composer-context [title="atlas"]')).toBeNull();
-    const toolbar = result.element.querySelector('.conversation-content-toolbar');
+    const toolbar = result.element.querySelector('.page-content-toolbar');
     const label = toolbar?.querySelector('[title="atlas"]');
     const badges = toolbar?.querySelector('.session-badges');
     expect(badges).not.toBeNull();

@@ -4,6 +4,7 @@ import { AGENT_SESSION_CHANNEL, GATEWAY_SESSION_CHANNEL } from '@jian/contracts'
 import { onlineManager, useQuery } from '@tanstack/react-query';
 import { Folder } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { ToolbarGroups } from '../../kit/toolbar-groups';
 import type { MediaUpload, Message, Run, Session } from '../../lib/api';
 import { GatewayAnswer } from '../../lib/api/result';
 import { conversationName, workspaceName } from '../../lib/conversation-name';
@@ -41,6 +42,7 @@ import { useFiles } from './files/store';
 import { GitHubDrawer, GitHubLinks } from './github';
 import { History } from './history';
 import { InspectorLayout } from './inspector-host';
+import { InspectorOpener } from './inspector-opener';
 import { SessionModel } from './model-picker';
 import { SessionObjective } from './objective';
 import { SessionProtection } from './protection-menu';
@@ -261,22 +263,25 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
         aria-label={conversationName(active, { projects, contacts, profiles })}
       >
         {!phone && (
-          <header
-            className="conversation-content-toolbar"
-            role="toolbar"
-            aria-label="Conversation toolbar"
-          >
-            {project && (
-              <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-                <Folder size={14} className="shrink-0" aria-hidden="true" />
-                <span className="truncate" title={project}>
-                  <span className="sr-only">Project: </span>
-                  {project}
-                </span>
-              </span>
-            )}
-            {badges()}
-          </header>
+          <ToolbarGroups
+            ariaLabel="Page toolbar"
+            leading={
+              <>
+                {project && (
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                    <Folder size={14} className="shrink-0" aria-hidden="true" />
+                    <span className="truncate" title={project}>
+                      <span className="sr-only">Project: </span>
+                      {project}
+                    </span>
+                  </span>
+                )}
+                {badges()}
+              </>
+            }
+            trailing={<InspectorOpener />}
+            className="page-content-toolbar"
+          />
         )}
         <ModelNames.Provider value={modelName}>
           <GitHubLinks api={api}>
@@ -323,6 +328,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                           <Composer
                             key={`composer-${active.id}`}
                             draftKey={draftKey(profile.id, active.id)}
+                            focusOnMount
                             name={profile.name}
                             replyTo={replyTo}
                             onCancelReply={() => setReplyTo(undefined)}
@@ -359,7 +365,6 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                                   api={api}
                                   profileId={profile.id}
                                   session={active}
-                                  channel={false}
                                   className="composer-model-control"
                                   remembers
                                   saved={() => void refresh()}

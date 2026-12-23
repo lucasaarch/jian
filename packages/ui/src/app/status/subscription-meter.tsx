@@ -48,7 +48,7 @@ function StatusRing({ subscription }: { subscription: SubscriptionUsage }) {
   const circumference = 2 * Math.PI * 11;
   return (
     <span
-      className="grid justify-items-center gap-0.5"
+      className="grid justify-items-center"
       title={`${nameOf(subscription)}: ${used.toFixed(0)}% used`}
     >
       <span className="relative grid size-8 place-items-center">
@@ -80,15 +80,20 @@ function StatusRing({ subscription }: { subscription: SubscriptionUsage }) {
         </svg>
         <ProviderLogo kind={provider} size={13} />
       </span>
-      <span className={`text-[9px] tabular-nums ${ink(used)}`}>{used.toFixed(0)}%</span>
     </span>
   );
 }
 
-function Details({ subscription }: { subscription: SubscriptionUsage }) {
+function Details({
+  subscription,
+  className,
+}: {
+  subscription: SubscriptionUsage;
+  className?: string;
+}) {
   const windows = windowsOf(subscription);
   return (
-    <section className="grid gap-2.5">
+    <section className={`grid gap-2.5 ${className ?? ''}`}>
       <h3 className="m-0 flex items-center gap-2 text-[13px] font-medium">
         <ProviderLogo kind={subscription.provider === 'codex' ? 'openai' : 'anthropic'} size={14} />
         {nameOf(subscription)}
@@ -134,7 +139,7 @@ export function SubscriptionMeter() {
   return (
     <Popover.Root>
       <Popover.Trigger
-        className="flex flex-col items-center gap-2 rounded-xl p-1 text-ink outline-none transition-colors hover:bg-glass-hover focus-visible:ring-2 focus-visible:ring-accent"
+        className="flex flex-col items-center gap-2 rounded-xl p-0 text-ink outline-none transition-colors hover:bg-glass-hover focus-visible:ring-2 focus-visible:ring-accent"
         aria-label={`Subscription limits: ${usage.map((item) => `${nameOf(item)} ${Math.max(...windowsOf(item).map(({ window }) => window.usedPercent)).toFixed(0)}% used`).join(', ')}`}
       >
         {usage.map((subscription) => (
@@ -146,9 +151,9 @@ export function SubscriptionMeter() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="right" align="end" sideOffset={8} className="z-50">
-          <Popover.Popup className="glass-popup grid w-72 origin-(--transform-origin) gap-4 p-4 text-[13px] text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
+          <Popover.Popup className="glass-popup grid w-72 origin-(--transform-origin) gap-3 p-4 text-[13px] text-ink outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0">
             <header className="grid gap-0.5">
-              <Popover.Title className="m-0 text-sm font-semibold">
+              <Popover.Title className="m-0 text-[13px] font-medium">
                 Subscription limits
               </Popover.Title>
               <p className="m-0 text-xs leading-relaxed text-muted">
@@ -156,10 +161,11 @@ export function SubscriptionMeter() {
                 until it resets.
               </p>
             </header>
-            {usage.map((subscription) => (
+            {usage.map((subscription, index) => (
               <Details
                 key={subscription.providerId ?? subscription.provider}
                 subscription={subscription}
+                className={index ? 'border-t border-glass-edge pt-3' : undefined}
               />
             ))}
           </Popover.Popup>

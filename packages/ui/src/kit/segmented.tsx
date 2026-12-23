@@ -40,7 +40,7 @@ export function Segmented<T extends string>({
           onClick={(event) => onChange(option.value, { x: event.clientX, y: event.clientY })}
           // A choice is never broken over two lines: in a row too narrow for them all, it is the
           // row that scrolls (ScrollStrip).
-          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 whitespace-nowrap text-muted transition-colors hover:text-ink data-pressed:bg-glass-press data-pressed:text-ink ${flat ? 'h-7 text-xs' : 'h-full text-[13px]'}`}
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 whitespace-nowrap text-muted transition-colors hover:text-ink data-pressed:bg-glass-press data-pressed:text-ink ${flat ? 'h-8 text-xs' : 'h-full text-[13px]'}`}
         >
           {option.icon}
           {option.label}

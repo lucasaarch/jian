@@ -3,6 +3,8 @@
 import { ChevronLeft, ChevronRight, PanelLeft, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { iconButton } from '../kit/icon-button';
+import { ToolbarGroups } from '../kit/toolbar-groups';
+import { usePhone } from '../lib/phone';
 import { useChatSearch } from '../lib/stores/chat-search';
 import { useLayout } from '../lib/stores/layout';
 import { shortcutOf } from './commands/keybindings';
@@ -50,7 +52,8 @@ export function SidebarBar({
         search: shortcutOf(keymaps.commands.find((command) => command.id === 'search-chats')?.keys),
       }
     : shortcuts;
-  const collapsed = useLayout((state) => state.chatList);
+  const phone = usePhone();
+  const collapsed = useLayout((state) => state.chatList) && !phone;
   const toggle = useLayout((state) => state.toggle);
   const search = useChatSearch((state) => state.setOpen);
 
@@ -68,57 +71,74 @@ export function SidebarBar({
     </button>
   );
 
-  return (
-    <div
-      className={`flex shrink-0 items-center phone:w-full! ${
-        desktopLayout
-          ? 'h-7 gap-2 pr-3 over-sidebar:w-[calc(var(--rail-width)+var(--sidebar-width))]'
-          : 'h-full gap-0.5 pr-2 over-sidebar:w-(--sidebar-width)'
-      }`}
-    >
-      {leading}
-      {history && (
-        <>
-          <button
-            type="button"
-            className={iconButton}
-            onClick={history.back}
-            disabled={!history.canBack}
-            aria-label="Back"
-            title={titled('Back', shortcuts.back)}
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <button
-            type="button"
-            className={iconButton}
-            onClick={history.forward}
-            disabled={!history.canForward}
-            aria-label="Forward"
-            title={titled('Forward', shortcuts.forward)}
-          >
-            <ChevronRight size={16} />
-          </button>
-        </>
-      )}
-      {!desktopLayout && sidebarToggle}
+  const historyButtons = history && !collapsed && (
+    <>
       <button
         type="button"
-        className={`${iconButton} ${desktopLayout ? 'ml-auto' : ''}`}
-        onClick={() => search(true)}
-        aria-label="Search chats"
-        title={titled('Search chats', bound.search)}
+        className={iconButton}
+        onClick={history.back}
+        disabled={!history.canBack}
+        aria-label="Back"
+        title={titled('Back', shortcuts.back)}
       >
-        <Search size={15} />
+        <ChevronLeft size={16} />
       </button>
-      {desktopLayout && sidebarToggle}
-      {trailing && (
+      <button
+        type="button"
+        className={iconButton}
+        onClick={history.forward}
+        disabled={!history.canForward}
+        aria-label="Forward"
+        title={titled('Forward', shortcuts.forward)}
+      >
+        <ChevronRight size={16} />
+      </button>
+    </>
+  );
+  const searchButton = !collapsed && (
+    <button
+      type="button"
+      className={iconButton}
+      onClick={() => search(true)}
+      aria-label="Search chats"
+      title={titled('Search chats', bound.search)}
+    >
+      <Search size={15} />
+    </button>
+  );
+  const sidebarActions = desktopLayout ? (
+    <>
+      {searchButton}
+      {sidebarToggle}
+    </>
+  ) : (
+    <>
+      {sidebarToggle}
+      {searchButton}
+    </>
+  );
+
+  return (
+    <ToolbarGroups
+      leading={
         <>
-          {!history && <span className="min-w-2 flex-1" />}
+          {leading}
+          {historyButtons}
+        </>
+      }
+      trailing={
+        <>
+          {sidebarActions}
+          {trailing && !history && <span className="min-w-2 flex-1" />}
           {trailing}
         </>
-      )}
-    </div>
+      }
+      className={`shrink-0 phone:w-full! ${
+        desktopLayout
+          ? 'h-8 pr-3 w-[var(--chrome-collapsed-width,6.5rem)] over-sidebar:w-(--sidebar-width) over-sidebar:pl-3'
+          : 'h-full px-2 w-[var(--chrome-collapsed-width,5.5rem)] over-sidebar:w-(--sidebar-width)'
+      }`}
+    />
   );
 }
 

@@ -32,7 +32,7 @@ import { isOfficeDocument, officeText } from './documents.js';
 import { pdfPage, pdfText } from './pdf.js';
 import { type MediaMeter, MediaProviders } from './providers.js';
 import { findMedia, type MediaAsset, mediaIdsIn, mediaMarker } from './repository.js';
-import { speechVoice, speechVoices } from './voices.js';
+import { speechVoices } from './voices.js';
 
 type MediaRole = 'audio' | 'image' | 'speech';
 
@@ -352,9 +352,7 @@ export class Media {
           : config.providerId
             ? await this.vault.read(providerSecret(config.providerId))
             : undefined;
-    // A server the owner runs, such as a local Whisper, may take no key at all.
-    if (!key && !(config.providerId && ['ollama', 'openai-compatible'].includes(config.provider)))
-      throw new Error('Media provider key is not configured');
+    if (!key) throw new Error('Media provider key is not configured');
     return { config, key: key ?? '', voiceName: selected.voiceName, language: selected.language };
   }
 
@@ -725,15 +723,7 @@ export class Media {
     if (existing) return this.share(run, existing.id, existing.id, undefined, target);
     const { config, key, voiceName, language } = await this.selection(kind, run.profileId);
     const chosenVoice = voice ?? voiceName;
-    // OpenRouter's voices are per model, named in its listing: checked here, where it is read.
-    const selectedVoice =
-      kind === 'speech' && config.provider === 'openrouter'
-        ? speechVoice(
-            config,
-            chosenVoice,
-            (await this.providers.loadCapabilities(config)).voices,
-          ) || undefined
-        : chosenVoice;
+    const selectedVoice = chosenVoice;
     const deadline = AbortSignal.any([
       signal ?? new AbortController().signal,
       AbortSignal.timeout(180_000),

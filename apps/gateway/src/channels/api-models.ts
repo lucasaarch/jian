@@ -7,6 +7,7 @@ import {
   supportsProviderRole,
 } from '@jian/contracts';
 import { GatewayError } from '../core/errors.js';
+import { isHomologatedModel } from '../providers/catalog-source.js';
 import type { ProviderModels } from '../providers/discovery.js';
 import { preferredProviders } from '../providers/fallback.js';
 import type { ProviderAdmin } from '../providers/port.js';
@@ -45,7 +46,11 @@ export class ApiModels {
 
     return live.flatMap((provider, index) =>
       (lists[index]?.models ?? [])
-        .filter((model) => supportsModelRole(provider, model, 'conversation'))
+        .filter(
+          (model) =>
+            isHomologatedModel(provider.kind, model.id) &&
+            supportsModelRole(provider, model, 'conversation'),
+        )
         .map((model) => ({ provider, model })),
     );
   }
@@ -64,7 +69,7 @@ export class ApiModels {
   }
 
   /**
-   * `selection` at this effort. A model no provider lists right now keeps the effort: the run
+   * `selection` at this effort. A model outside the curated catalog keeps the effort: the run
    * that uses it checks the effort again against the capability table.
    */
   async withEffort(

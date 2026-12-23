@@ -136,6 +136,7 @@ export function serveBridge(deps: {
   });
   // Closing hides the window into the tray, as the system's own close button would.
   ipcMain.on('window:close', () => deps.window()?.close());
+  ipcMain.handle('window:isFullScreen', () => deps.window()?.isFullScreen() ?? false);
 
   ipcMain.handle('settings:openAtLogin', () => app.getLoginItemSettings().openAtLogin);
   ipcMain.handle('settings:setOpenAtLogin', (_event, open: boolean) => {

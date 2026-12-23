@@ -1,5 +1,6 @@
 'use client';
 
+import { Plus } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { SectionActions } from '../../components/props';
 import { useCodexLogin } from '../../components/providers/use-codex-login';
@@ -91,13 +92,27 @@ export function CodexDialog({
           <p className="text-sm leading-relaxed text-muted">{state}</p>
           {connected && <AccountList service="Codex" accounts={accounts} actions={actions} />}
           <OverlayActions>
-            <span className="flex-1" />
-            <Action tone="quiet" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Action>
-            <Action tone="primary" busy={busy || pending} onClick={signIn}>
-              {connected ? 'Add another account' : 'Sign in'}
-            </Action>
+            {connected ? (
+              <>
+                <Action tone="outline" busy={busy || pending} onClick={signIn}>
+                  <Plus size={14} aria-hidden="true" />
+                  Add another account
+                </Action>
+                <span className="flex-1" />
+                <Action tone="outline" onClick={() => onOpenChange(false)}>
+                  OK
+                </Action>
+              </>
+            ) : (
+              <>
+                <Action tone="quiet" onClick={() => onOpenChange(false)}>
+                  Cancel
+                </Action>
+                <Action tone="primary" busy={busy || pending} onClick={signIn}>
+                  Sign in
+                </Action>
+              </>
+            )}
           </OverlayActions>
         </div>
       </Overlay>

@@ -128,6 +128,18 @@ function Window() {
   };
   const connect = useCallback(() => setConnecting(true), []);
   const mac = desktop().platform === 'darwin';
+  const [fullScreen, setFullScreen] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    const stop = desktop().windowControls.onFullScreen(setFullScreen);
+    void desktop()
+      .windowControls.isFullScreen()
+      .then((value) => mounted && setFullScreen(value));
+    return () => {
+      mounted = false;
+      stop();
+    };
+  }, []);
   useWindowCommands({
     openSettings,
     gateways,
@@ -151,11 +163,15 @@ function Window() {
       style={
         {
           '--window-controls': mac ? '0px' : '6rem',
+          '--chrome-collapsed-width': mac && fullScreen ? '3rem' : mac ? '7.25rem' : '3.75rem',
+          '--rail-top': mac && !fullScreen ? 'var(--title-bar)' : '0px',
+          '--rail-inset':
+            mac && fullScreen ? '0.5rem' : mac ? 'var(--title-bar)' : 'var(--title-bar)',
           '--chrome-end': 'calc(var(--window-controls) + 1.5rem)',
         } as CSSProperties
       }
     >
-      <TitleBar gateway={current} />
+      <TitleBar gateway={current} fullScreen={fullScreen} />
       {/* Layout containment makes this area the box the panel's fixed pieces are placed in. */}
       <BrowserInspector hidden={settings.open || connecting || staged}>
         <div

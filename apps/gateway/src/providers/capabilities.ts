@@ -16,6 +16,9 @@ const floor = {
   inputModalities: ['text'] as ModelCapabilities['inputModalities'],
 };
 
+/** Codex subscription accounts expose less context than the corresponding API models. */
+export const CODEX_CONTEXT_LIMIT = 258_000;
+
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, Math.floor(value)));
 
@@ -43,6 +46,7 @@ export function modelCapabilities(
   modelId: string,
   reported?: ReportedCapabilities,
   catalogued?: CatalogEntry,
+  maxContextWindow?: number,
 ): ModelCapabilities {
   const contextWindow = reported?.contextWindow ?? catalogued?.contextWindow;
   const maxOutputTokens = reported?.maxOutputTokens ?? catalogued?.maxOutputTokens;
@@ -54,16 +58,19 @@ export function modelCapabilities(
     : catalogued?.inputModalities?.length
       ? catalogued.inputModalities
       : undefined;
+  const contextCeiling = Math.min(maxContextWindow ?? 20_000_000, 20_000_000);
 
   return {
-    contextWindow: contextWindow ? clamp(contextWindow, 4096, 20_000_000) : floor.contextWindow,
+    contextWindow: contextWindow
+      ? clamp(contextWindow, 4096, contextCeiling)
+      : Math.min(floor.contextWindow, contextCeiling),
     maxOutputTokens: maxOutputTokens
       ? clamp(maxOutputTokens, 256, 1_000_000)
       : floor.maxOutputTokens,
     reasoningEfforts,
     ...(takesFast(kind, bareModelId(modelId)) ? { fast: true } : {}),
     inputModalities: inputModalities ?? floor.inputModalities,
-    outputModalities: kind === 'replicate' ? ['image'] : (catalogued?.outputModalities ?? []),
+    outputModalities: catalogued?.outputModalities ?? [],
     ...(catalogued?.tools === false ? { tools: false } : {}),
     ...(catalogued?.voices?.length ? { voices: catalogued.voices } : {}),
     // Known means a source spoke for this model, not that every field came from one.

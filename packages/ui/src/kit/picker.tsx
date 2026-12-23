@@ -5,9 +5,9 @@ import { Settings2 } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
 const triggers = {
-  pill: 'flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted transition-colors hover:bg-glass-hover hover:text-ink data-popup-open:bg-glass-press data-popup-open:text-ink',
+  pill: 'flex h-8 max-w-56 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted transition-colors hover:bg-glass-hover hover:text-ink data-popup-open:bg-glass-press data-popup-open:text-ink',
   // Lit by the row that holds it, so what sits beside it in that row lights with it.
-  row: 'flex h-10 w-full min-w-0 items-center gap-2.5 px-2 text-left text-[13px] text-ink',
+  row: 'flex h-8 w-full min-w-0 items-center gap-2.5 px-2 text-left text-[13px] text-ink',
 };
 
 /** A pill's list is a sidebar wide; a row's is as wide as what it opens against. */
@@ -117,7 +117,7 @@ export function PickerRow({
           type="button"
           onClick={onSettings}
           aria-label={settingsLabel ?? `${label} settings`}
-          className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center text-muted opacity-0 transition-[opacity,color] hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+          className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center text-muted opacity-0 transition-[opacity,color] hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
         >
           <Settings2 size={15} />
         </button>

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { credentialSchema } from './security.js';
+import { serviceAccountSchema } from './web.js';
 
 /**
  * The service that answers the gateway's own questions — whether a group message calls an
@@ -73,6 +74,7 @@ export const decisionsStatusSchema = z.strictObject({
   uses: decisionUsesSchema,
   /** The last seven UTC days, most recent first; days and uses with nothing spent are absent. */
   usage: z.array(decisionUsageSchema),
+  accounts: z.array(serviceAccountSchema),
 });
 
 export type DecisionUse = z.infer<typeof decisionUseSchema>;

@@ -168,6 +168,8 @@ export interface DesktopBridge {
     toggleMaximize(): void;
     close(): void;
     onMaximized(listener: (maximized: boolean) => void): () => void;
+    isFullScreen(): Promise<boolean>;
+    onFullScreen(listener: (fullScreen: boolean) => void): () => void;
   };
   setOpenAtLogin(open: boolean): Promise<void>;
   /** Asks the owner for a folder of this computer; null when they cancel. */

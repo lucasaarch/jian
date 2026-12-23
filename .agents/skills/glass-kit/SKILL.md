@@ -21,7 +21,7 @@ from the rest is a bug.
 | Need | Use |
 |---|---|
 | Button | `Action`, tones `primary`, `glass`, `quiet`, `outline`, `danger`; `size="icon"` for one holding only an icon, named by `aria-label` |
-| Icon-only button in a bar | `iconButton` classes: round, 1.75rem, no ground or border until hovered |
+| Icon-only button in a bar | `iconButton` classes: round, 2rem, no ground or border until hovered |
 | Field | `TextField`, `TextArea`, `SelectField`, `DateTimeField`, `RowInput` |
 | Compact choice in a repeated row | `SelectButton` with the displayed value as children |
 | Search and filter a list | `SearchField`, with a `FilterSelect` beside it |

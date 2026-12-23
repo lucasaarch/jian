@@ -50,13 +50,13 @@ export function StudioIsland({
             aria-pressed={chosen}
             title={label}
             onClick={() => onChange(tab)}
-            className="relative flex h-9 items-center rounded-full px-2.5 text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-pressed:text-ink"
+            className="relative flex h-8 items-center rounded-md px-2.5 text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-pressed:text-ink"
           >
             {chosen ? (
               <motion.span
                 layoutId="studio-tab"
                 transition={transition}
-                className="absolute inset-0 rounded-full bg-glass-press"
+                className="absolute inset-0 rounded-md bg-glass-press"
               />
             ) : null}
             <span className="relative grid size-4.5 place-items-center">

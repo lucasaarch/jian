@@ -559,6 +559,16 @@ export const sessionContextSchema = z.strictObject({
   compactAt: z.number().int().positive(),
   measuredAt: timestamp.nullable(),
   model: z.strictObject({ provider: z.string(), modelId: z.string() }).nullable(),
+  /** Approximate components of the most recent prompt that is still in this context. */
+  composition: z
+    .strictObject({
+      detailed: z.boolean(),
+      sections: z.array(
+        z.strictObject({ key: z.string(), label: z.string(), tokens: z.number().nonnegative() }),
+      ),
+      visualPages: z.number().int().nonnegative(),
+    })
+    .nullable(),
   /** Every turn of the conversation added up. */
   totals: z.strictObject({
     inputTokens: z.number().nonnegative(),

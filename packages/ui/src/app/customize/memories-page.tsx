@@ -5,6 +5,7 @@ import { Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { matchingMemories } from '../../components/memories/memory-actions';
+import { useThemeChoice } from '../../components/shell/theme';
 import { Action, FilterDate, FilterSelect, iconButton, SearchField } from '../../kit';
 import type { Memory } from '../../lib/api';
 
@@ -42,6 +43,8 @@ function allowMapDoubleClick(panel: HTMLDivElement | null) {
 
 export function MemoriesPage({ selection }: { selection?: Selection } = {}) {
   const { id } = useAgent();
+  const { theme } = useThemeChoice();
+  const colorsByKind = memoryColors(theme);
   const { api } = useActions();
   const projects = useProjects();
   const cached = useQueryClient().getQueryData<Memory[]>(keys.memories(id)) ?? [];
@@ -216,14 +219,21 @@ export function MemoriesPage({ selection }: { selection?: Selection } = {}) {
         )}
 
         {map.nodes.length > 0 ? (
-          <MemoryCanvas at={at} graph={map} focus={open} select={select} review={showReview} />
+          <MemoryCanvas
+            at={at}
+            graph={map}
+            focus={open}
+            select={select}
+            review={showReview}
+            theme={theme}
+          />
         ) : (
           <MapControls pending={map.pending} review={showReview} />
         )}
         <div className="pointer-events-none absolute inset-0 right-(--map-right) bottom-(--map-bottom) @container transition-[right,bottom] duration-400 ease-out motion-reduce:transition-none [&>*]:pointer-events-auto">
           {types.length > 0 && (
             <div
-              className={`glass absolute bottom-5 left-5 max-h-[65%] ${open ? '@max-2xl:hidden' : ''} w-[150px] overflow-y-auto rounded-2xl p-1.5 text-xs text-muted @max-2xl:bottom-20 @max-2xl:left-3`}
+              className={`glass-sidebar absolute bottom-5 left-5 max-h-[65%] ${open ? '@max-2xl:hidden' : ''} w-[150px] overflow-y-auto p-1.5 text-[13px] text-ink @max-2xl:bottom-20 @max-2xl:left-3`}
             >
               <h2 className="p-1.5 text-[13px] font-semibold text-ink">Filters</h2>
               <ul aria-label="Memory types" className="grid gap-y-[0.5px]">
@@ -238,7 +248,7 @@ export function MemoriesPage({ selection }: { selection?: Selection } = {}) {
                       <span
                         aria-hidden="true"
                         className="size-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: memoryColors[type] }}
+                        style={{ backgroundColor: colorsByKind[type] }}
                       />
                       {type}
                     </button>
@@ -250,7 +260,7 @@ export function MemoriesPage({ selection }: { selection?: Selection } = {}) {
           {search && (
             <div
               ref={finder}
-              className="glass absolute inset-x-3 bottom-20 z-10 mx-auto grid max-h-[65%] max-w-xl gap-2 overflow-y-auto rounded-2xl p-3"
+              className="glass-sidebar absolute inset-x-3 bottom-20 z-10 mx-auto grid max-h-[65%] max-w-xl gap-3 overflow-y-auto p-3"
             >
               <div className="flex gap-2">
                 <SearchField
@@ -329,7 +339,7 @@ export function MemoriesPage({ selection }: { selection?: Selection } = {}) {
                   {map.nodes.slice(0, limit).map((n) => (
                     <button
                       type="button"
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] hover:bg-glass-hover"
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] hover:bg-glass-hover"
                       key={n.key}
                       onClick={() => select(n.key)}
                     >
@@ -346,7 +356,7 @@ export function MemoriesPage({ selection }: { selection?: Selection } = {}) {
               )}
             </div>
           )}
-          <div className="glass absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full p-1.5">
+          <div className="glass-sidebar absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-1 p-1.5">
             <button
               type="button"
               className={iconButton}
@@ -397,7 +407,7 @@ export function MemoriesPage({ selection }: { selection?: Selection } = {}) {
               transition: { duration: still ? 0 : 0.18 },
             }}
             transition={{ duration: still ? 0 : 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="glass absolute inset-x-3 bottom-3 top-[44%] z-20 flex min-h-0 flex-col overflow-hidden rounded-3xl @3xl:top-[calc(var(--chrome-top,0px)+0.75rem)] @3xl:left-auto @3xl:w-96"
+            className="glass-sidebar absolute inset-x-3 bottom-3 top-[44%] z-20 flex min-h-0 flex-col overflow-hidden @3xl:top-[calc(var(--chrome-top,0px)+0.75rem)] @3xl:left-auto @3xl:w-96"
           >
             {detail ? (
               <MemoryPage

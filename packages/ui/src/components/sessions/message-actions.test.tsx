@@ -1,4 +1,4 @@
-import { act, useState } from 'react';
+import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Message } from '../../lib/api';
@@ -25,64 +25,6 @@ const message: Message = {
   content: 'The proposal is ready.',
   createdAt: '2026-10-31T10:00:00Z',
 };
-const button = (label: string) =>
-  document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-
-it('keeps the chosen reaction in the header, replaces it and removes it by choosing it again', async () => {
-  const save = vi.fn(async (_emoji: string | null) => {});
-  function Harness() {
-    const [current, setCurrent] = useState(message);
-    return (
-      <ChatMessage
-        message={current}
-        agent={{ name: 'Nova', avatar: null }}
-        people={new Map()}
-        group={false}
-        opensRun
-        onReact={async (emoji) => {
-          await save(emoji);
-          setCurrent({ ...message, reactions: emoji ? [{ actor: 'owner', emoji }] : [] });
-        }}
-      />
-    );
-  }
-  await act(async () => root.render(<Harness />));
-  await act(async () => button('React to message')?.click());
-  await act(async () => button('React ❤️')?.click());
-  expect(save).toHaveBeenLastCalledWith('❤️');
-  expect(button('React to message')?.textContent).toBe('❤️');
-  expect(button('React to message')?.hasAttribute('data-persistent')).toBe(true);
-  expect(element.querySelector('.message-reactions')).toBeNull();
-  await act(async () => button('React to message')?.click());
-  await act(async () => button('React ❤️')?.click());
-  expect(save).toHaveBeenLastCalledWith(null);
-  expect(button('React to message')?.hasAttribute('data-persistent')).toBe(false);
-});
-
-it('releases disabled controls after a failed reaction and allows another attempt', async () => {
-  const react = vi
-    .fn()
-    .mockRejectedValueOnce(new Error('Synthetic connection failure'))
-    .mockResolvedValueOnce(undefined);
-  await act(async () =>
-    root.render(
-      <ChatMessage
-        message={message}
-        agent={{ name: 'Nova', avatar: null }}
-        people={new Map()}
-        group={false}
-        opensRun
-        onReact={react}
-      />,
-    ),
-  );
-  await act(async () => button('React to message')?.click());
-  await act(async () => button('React 👍')?.click());
-  expect(button('React 👍')?.disabled).toBe(false);
-  await act(async () => button('React 👍')?.click());
-  expect(react).toHaveBeenCalledTimes(2);
-});
-
 it('anchors agent reactions to the user bubble without adding user header actions', async () => {
   await act(async () =>
     root.render(

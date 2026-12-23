@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { ToolbarGroups } from '../../kit/toolbar-groups';
 import type {
   GatewayApi,
   MediaUpload,
@@ -13,6 +14,7 @@ import type {
   Session,
 } from '../../lib/api';
 import { useAppearance } from '../../lib/appearance';
+import { usePhone } from '../../lib/phone';
 import { keys } from '../../lib/query/keys';
 import { type Attachment, draftKey, useAttached, useDrafts } from '../../lib/stores/drafts';
 import { releaseFiles, uploadOnce } from '../../lib/stores/outbox';
@@ -27,6 +29,7 @@ import { AgentHero } from './agent-hero';
 import { Composer } from './composer';
 import { ContextRing } from './context-ring';
 import { adoptInspector } from './inspector-host';
+import { InspectorOpener } from './inspector-opener';
 import { ChatMessage } from './message';
 import { SessionModel } from './model-picker';
 import { OutgoingFiles } from './outgoing';
@@ -79,6 +82,7 @@ export function DraftPane({
 }) {
   const client = useQueryClient();
   const pane = useRef<HTMLElement>(null);
+  const phone = usePhone();
   const arriving = useSearchParams().has('arriving');
   const { still } = useAppearance();
   useEffect(() => {
@@ -233,6 +237,13 @@ export function DraftPane({
 
   return (
     <section ref={pane} className="conversation-pane" aria-label="New chat">
+      {!phone && (
+        <ToolbarGroups
+          ariaLabel="Page toolbar"
+          trailing={<InspectorOpener />}
+          className="page-content-toolbar"
+        />
+      )}
       {sending ? (
         <div className="message-history" aria-busy={!sending.failed}>
           <div className="message-list">
@@ -280,6 +291,7 @@ export function DraftPane({
         <Composer
           key={composerRound}
           draft
+          focusOnMount={!arriving}
           locked={Boolean(sending)}
           draftKey={words}
           // Only here: what a chat works on is chosen once, and said in the sidebar after that.
@@ -324,7 +336,6 @@ export function DraftPane({
               <SessionModel
                 api={api}
                 profileId={profile.id}
-                channel={false}
                 draftModel={model}
                 onDraftChange={setModel}
                 className="composer-model-control"

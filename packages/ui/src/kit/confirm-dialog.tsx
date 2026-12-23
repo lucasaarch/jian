@@ -99,7 +99,7 @@ export function ConfirmDialog({
               onChange={(event) => setTyped(event.target.value)}
               autoComplete="off"
               spellCheck={false}
-              className="h-10 rounded-xl border border-glass-edge bg-glass-hover px-3.5 py-0 text-sm text-ink outline-none transition-[border-color,background-color] focus:border-bad/50 focus:bg-glass-press"
+              className="h-8 rounded-md border border-glass-edge bg-glass-hover px-2.5 py-0 text-sm text-ink outline-none transition-colors focus:border-bad/50 focus:bg-glass-press"
             />
           </div>
         )}

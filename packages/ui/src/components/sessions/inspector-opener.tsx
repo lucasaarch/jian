@@ -7,10 +7,8 @@ import { useStageShowing } from '../../lib/stores/onboarding';
 import { useInspectorAway } from '../../lib/stores/screen';
 
 /**
- * The way to open the Inspector while it is closed, at the window's top right: where the open
- * Inspector keeps its close button, in its size and hover, so it is one button whether the
- * Inspector is open or not. Centred in a 2.5rem bar, the Inspector's row of tabs. Every host
- * draws it in the same place; it stands clear of the window's own buttons a host draws there.
+ * The page toolbar's way to open the Inspector while it is closed. It shares the close button's
+ * size and hover, so it is one button whether the Inspector is open or not.
  *
  * It is gone while there is nothing to open it beside: the Inspector already open, a screen in
  * the conversation's place (pull requests, Artifacts, settings), or a whole-window scene. Opened
@@ -30,7 +28,7 @@ export function InspectorOpener() {
         type="button"
         aria-label="Open inspector"
         onClick={() => useCrew.getState().reopen()}
-        className={`absolute top-1.5 right-[calc(var(--window-controls,0px)+var(--inspector-inset))] z-30 ${iconButton}`}
+        className={iconButton}
       >
         <PanelRight size={15} aria-hidden="true" />
       </button>

@@ -4,8 +4,8 @@ import { ChevronLeft } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { usePhone } from '../lib/phone';
 import { useLayout } from '../lib/stores/layout';
-import { BackLink, PageBody, PageHeading, SectionHeading, surfaceCard } from './page-layout';
-import { SearchField } from './search-field';
+import { PageBody, PageHeading, SectionHeading, surfaceCard } from './page-layout';
+import { SidebarShell } from './sidebar-shell';
 
 export type SettingsPage = {
   id: string;
@@ -18,43 +18,26 @@ export type SettingsPage = {
   trailing?: ReactNode;
 };
 
-const found = (page: SettingsPage, query: string) => {
-  const haystack = [page.label, page.group ?? '', ...(page.keywords ?? [])].join(' ').toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((word) => haystack.includes(word));
-};
-
 /**
- * The inside of a page of settings (kit `Page`): where the app's sidebar was, the way back out of
- * it, a search of its pages and the list to pick one from; where the conversation was, the open
+ * The inside of a page of settings (kit `Page`): the list of settings pages and the open
  * one in a column of cards. The list is the sidebar's width and ground, keeps `--chrome-top`
  * clear for the host's title bar as the sidebar does, and goes away with it. On a phone the list and the open
  * page take turns: it starts on the list, or on the page when `startOnPage` says it was asked for
  * by name.
  */
 export function SettingsLayout({
-  onBack,
   pages,
   current,
   onSelect,
   startOnPage = false,
   title,
-  searchLabel = 'Search settings',
-  emptyLabel = 'No setting matches.',
   backLabel = 'Settings',
   action,
   ownHeading = false,
   children,
 }: {
-  /** Out of the page, back to the conversation. */
-  onBack: () => void;
   /** What the open page is called, for a page the list does not hold, such as a new one. */
   title?: string;
-  searchLabel?: string;
-  emptyLabel?: string;
   /** The way back to the list, on a phone: what the list is called. */
   backLabel?: string;
   /** Across from the way back, for what can be added to the list. */
@@ -67,13 +50,11 @@ export function SettingsLayout({
   startOnPage?: boolean;
   children: ReactNode;
 }) {
-  const [query, setQuery] = useState('');
   const [reading, setReading] = useState(startOnPage);
   const phone = usePhone();
   // Put away as the sidebar is, by the same button: a phone has no room beside it to do so.
   const collapsed = useLayout((state) => state.chatList) && !phone;
-  const shown = pages.filter((page) => found(page, query));
-  const groups = [...new Set(shown.map((page) => page.group ?? ''))];
+  const groups = [...new Set(pages.map((page) => page.group ?? ''))];
   const open = pages.find((page) => page.id === current);
   const select = (id: string) => {
     setReading(true);
@@ -82,26 +63,13 @@ export function SettingsLayout({
 
   return (
     <div data-reading={reading} className="group/settings flex size-full min-w-0">
-      <nav
-        aria-label={backLabel}
+      <SidebarShell
+        label={backLabel}
         hidden={collapsed}
-        className="flex min-h-0 w-(--sidebar-width) shrink-0 flex-col gap-3 border-r border-line bg-sidebar px-2 pt-[calc(var(--chrome-top,0px)+0.5rem)] pb-2.5 phone:w-full phone:border-r-0 phone:bg-canvas phone:group-data-[reading=true]/settings:hidden"
+        resizable={!phone}
+        className="min-h-0 gap-3 px-2 pt-[calc(var(--chrome-top,0px)+0.5rem)] pb-2.5 phone:w-full phone:border-r-0 phone:bg-canvas phone:group-data-[reading=true]/settings:hidden"
       >
-        <div className="flex items-center justify-between gap-2">
-          <BackLink onClick={onBack} className="px-2.5">
-            Back
-          </BackLink>
-          {action}
-        </div>
-        <SearchField
-          label={searchLabel}
-          value={query}
-          onValueChange={setQuery}
-          onKeyDown={(event) => {
-            // Enter opens the first page found, as typing a name and pressing it would ask.
-            if (event.key === 'Enter' && shown[0]) select(shown[0].id);
-          }}
-        />
+        {action && <div className="flex items-center justify-end gap-2">{action}</div>}
         {/* One column the sidebar's width, not its longest name's: an implicit `auto` column
             grows to a label that does not wrap, and the list then scrolls sideways instead of
             truncating it. The sidebar never scrolls sideways. */}
@@ -111,7 +79,7 @@ export function SettingsLayout({
               {group && (
                 <span className="px-2.5 pt-1 pb-1 text-xs font-medium text-muted">{group}</span>
               )}
-              {shown
+              {pages
                 .filter((page) => (page.group ?? '') === group)
                 .map((page) => (
                   <button
@@ -119,7 +87,7 @@ export function SettingsLayout({
                     type="button"
                     onClick={() => select(page.id)}
                     aria-current={page.id === current ? 'page' : undefined}
-                    className="flex h-8 items-center phone:h-11 phone:aria-[current=page]:bg-transparent gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-ink/80 transition-colors hover:bg-glass-hover hover:text-ink aria-[current=page]:bg-glass-press aria-[current=page]:text-ink"
+                    className="flex h-8 items-center phone:aria-[current=page]:bg-transparent gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-ink/80 transition-colors hover:bg-glass-hover hover:text-ink aria-[current=page]:bg-glass-press aria-[current=page]:text-ink"
                   >
                     <span className="grid size-4 place-items-center text-muted">{page.icon}</span>
                     <span className="min-w-0 flex-1 truncate">{page.label}</span>
@@ -128,12 +96,8 @@ export function SettingsLayout({
                 ))}
             </div>
           ))}
-          {/* A list with nothing in it yet is not a search that found nothing. */}
-          {shown.length === 0 && query && (
-            <p className="px-2.5 py-2 text-[13px] text-muted">{emptyLabel}</p>
-          )}
         </div>
-      </nav>
+      </SidebarShell>
       <PageBody
         label={title ?? open?.label}
         className="phone:group-data-[reading=false]/settings:hidden"

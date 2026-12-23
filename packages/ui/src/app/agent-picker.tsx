@@ -13,7 +13,7 @@ import { AgentEditMenu } from './agent-edit-menu';
 import { WaitingCount } from './agent-overlays';
 
 const gear =
-  'relative mr-1 grid size-7 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink';
+  'relative mr-1 grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink';
 
 /**
  * The way into the agent's settings, always in reach. Contacts waiting for approval are counted

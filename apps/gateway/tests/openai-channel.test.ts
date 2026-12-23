@@ -46,8 +46,8 @@ async function setup({ allowAll = true } = {}) {
     secret: 'synthetic-anthropic-key',
   });
   const lists: Record<string, ProviderModel[]> = {
-    [openai.id]: [model('gpt-6-luna', ['low', 'medium', 'high']), model('shared-model', [])],
-    [anthropic.id]: [model('claude-nova', ['low', 'high']), model('shared-model', [])],
+    [openai.id]: [model('gpt-6-luna', ['low', 'medium', 'high']), model('claude-sonnet-5-5', [])],
+    [anthropic.id]: [model('claude-sonnet-5-5', ['low', 'high'])],
   };
   channels.useModels(
     new ApiModels(services.providers, {
@@ -236,8 +236,6 @@ describe('the OpenAI-compatible door of an API channel', () => {
           .data.map((item: { id: string; owned_by: string }) => [item.id, item.owned_by]),
       ).toEqual([
         ['default', 'jian'],
-        ['claude-nova', 'anthropic'],
-        ['shared-model', 'anthropic'],
         ['gpt-6-luna', 'openai'],
       ]);
     } finally {
@@ -467,12 +465,9 @@ describe('the OpenAI-compatible door of an API channel', () => {
       );
       expect(await f.services.runs.activities(f.profile.id)).toEqual([]);
 
-      const shared = await f.turn(ask('Hello', { model: 'shared-model' }));
-      expect(shared.response.json().model).toBe('shared-model');
-      expect((await f.sessionOf(shared.run.sessionId)).model).toEqual({
-        providerId: f.providers.anthropic.id,
-        modelId: 'shared-model',
-      });
+      const unapproved = await f.chat(ask('Hello', { model: 'shared-model' }));
+      expect(unapproved.statusCode).toBe(400);
+      expect(unapproved.json().error.message).toBe('Unknown model shared-model');
     } finally {
       await f.app.close();
     }
@@ -589,7 +584,7 @@ describe('API channel conversations through the webhook', () => {
 
     try {
       await f.services.providers.setModelDefaults({
-        conversation: { providerId: f.providers.anthropic.id, modelId: 'claude-nova' },
+        conversation: { providerId: f.providers.openai.id, modelId: 'gpt-6-luna' },
       });
       const ingress = (payload: Record<string, unknown>) =>
         f.app.inject({
@@ -610,8 +605,8 @@ describe('API channel conversations through the webhook', () => {
       expect(session.protection).toBe('auto');
       expect(session.model).toBeUndefined();
       expect(run.modelSelection).toEqual({
-        providerId: f.providers.anthropic.id,
-        modelId: 'claude-nova',
+        providerId: f.providers.openai.id,
+        modelId: 'gpt-6-luna',
       });
 
       expect(
@@ -636,8 +631,8 @@ describe('API channel conversations through the webhook', () => {
       ]);
       expect(reset.statusCode).toBe(202);
       expect((await f.sessionOf(run.sessionId)).model).toEqual({
-        providerId: f.providers.anthropic.id,
-        modelId: 'claude-nova',
+        providerId: f.providers.openai.id,
+        modelId: 'gpt-6-luna',
         reasoningEffort: 'high',
       });
     } finally {

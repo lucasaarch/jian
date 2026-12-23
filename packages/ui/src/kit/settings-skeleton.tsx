@@ -43,8 +43,8 @@ export function SettingsRowSkeleton({
         <>
           {toggle && <Skeleton className="h-5 w-8 rounded-full" />}
           {menu && <Skeleton className="h-8 w-36 rounded-lg" />}
-          {buttons > 0 && <Skeleton className="h-7 w-20" />}
-          {buttons > 1 && <Skeleton className="h-7 w-20" />}
+          {buttons > 0 && <Skeleton className="h-8 w-20" />}
+          {buttons > 1 && <Skeleton className="h-8 w-20" />}
         </>
       )}
     </SettingsRow>

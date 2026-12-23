@@ -103,9 +103,13 @@ export function AppSettings({
   useUsage(open ? panelFeatureOf(`settings_${current}`) : undefined);
 
   return (
-    <Screen open={open} onClose={() => onOpenChange(false)} title="Settings">
+    <Screen
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="Settings"
+      className="left-[var(--rail-width,3rem)] phone:left-0"
+    >
       <SettingsLayout
-        onBack={() => onOpenChange(false)}
         pages={pages}
         ownHeading={Boolean(scoped && gateways?.length)}
         current={current}

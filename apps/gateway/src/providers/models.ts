@@ -4,7 +4,6 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { ModelConfig } from '@jian/contracts';
 import type { LanguageModel } from 'ai';
-import { createOllama } from 'ai-sdk-ollama';
 import { createSafeFetch } from '../security/outbound.js';
 import { providerEnvironment } from './catalog.js';
 import { limitsKey, recordClaudeLimits } from './claude-limits.js';
@@ -29,15 +28,11 @@ export async function resolveModel(
     (config.apiKeyEnv ||
     config.providerId ||
     config.provider === 'openai-compatible' ||
-    config.provider === 'ollama' ||
     config.provider === 'openai-codex'
       ? undefined
       : env[providerEnvironment(config.provider, env) ?? '']);
 
   if (!apiKey) {
-    if (config.provider === 'ollama' && config.baseURL) {
-      return createOllama({ baseURL: config.baseURL, fetch: fetcher })(config.modelId);
-    }
     throw new Error('Provider key is not configured');
   }
 
@@ -57,16 +52,6 @@ export async function resolveModel(
       })(config.modelId);
     case 'openai-codex':
       return createCodexModel(apiKey, config.modelId, fetcher);
-    case 'replicate':
-      throw new Error('Replicate only generates images');
-    case 'openrouter':
-      // The router speaks the OpenAI shape; its model ids carry the vendor prefix as given.
-      return createOpenAICompatible({
-        name: 'openrouter',
-        apiKey,
-        baseURL: config.baseURL ?? 'https://openrouter.ai/api/v1',
-        fetch: fetcher,
-      }).chatModel(config.modelId);
     case 'anthropic': {
       // A subscription token is not a key: it goes as a bearer, with Claude Code's own betas
       // and client identity, or Anthropic refuses it however valid it is.
@@ -98,10 +83,5 @@ export async function resolveModel(
         baseURL: config.baseURL,
         fetch: fetcher,
       }).chatModel(config.modelId);
-    case 'ollama':
-      if (!config.baseURL) {
-        throw new Error('baseURL is required for Ollama');
-      }
-      return createOllama({ baseURL: config.baseURL, apiKey, fetch: fetcher })(config.modelId);
   }
 }

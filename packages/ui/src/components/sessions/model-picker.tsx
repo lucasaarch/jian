@@ -22,7 +22,6 @@ export function SessionModel({
   draftModel,
   onDraftChange,
   className,
-  channel,
   saved,
   menuAlign,
   remembers = false,
@@ -33,8 +32,6 @@ export function SessionModel({
   draftModel?: Session['model'];
   onDraftChange?: (model: Session['model']) => void;
   className?: string;
-  /** A WhatsApp or Telegram conversation, which follows the Channels default. */
-  channel: boolean;
   saved: () => void;
   /** Where the menus line up with their triggers; the end unless the controls sit on the left. */
   menuAlign?: MenuAlign;
@@ -52,7 +49,6 @@ export function SessionModel({
   };
   const providers = usableProviders(catalog);
   const fallback =
-    (channel ? catalog.modelDefaults.channel : undefined) ??
     catalog.modelDefaults.conversation ??
     preferredModelSelection('conversation', catalog, providers);
   const model = withDefaultEffort(

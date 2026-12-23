@@ -11,6 +11,28 @@ export const providerCalls = (client: Client) => ({
   providers: () => result(client.GET('/v1/providers')),
   createProvider: (body: NewProvider) => result(client.POST('/v1/providers', { body })),
   providerAccounts: () => result(client.GET('/v1/provider-accounts')),
+  serviceProviderAccounts: () => result(client.GET('/v1/service-provider-accounts')),
+  addServiceProviderAccount: (
+    provider: 'tavily' | 'brave' | 'typesafe',
+    name: string,
+    apiKey: string,
+  ) => result(client.POST('/v1/service-provider-accounts', { body: { provider, name, apiKey } })),
+  renameServiceProviderAccount: (id: string, name: string) =>
+    result(
+      client.PATCH('/v1/service-provider-accounts/{id}', {
+        params: { path: { id } },
+        body: { name },
+      }),
+    ),
+  activateServiceProviderAccount: (id: string) =>
+    result(
+      client.PUT('/v1/service-provider-accounts/{id}/active', {
+        params: { path: { id } },
+        body: {},
+      }),
+    ),
+  removeServiceProviderAccount: (id: string) =>
+    result(client.DELETE('/v1/service-provider-accounts/{id}', { params: { path: { id } } })),
   renameProviderAccount: (providerId: string, label: string) =>
     result(
       client.PATCH('/v1/providers/{providerId}', {
@@ -42,6 +64,8 @@ export const providerCalls = (client: Client) => ({
     result(client.PUT('/v1/web-search', { body: { provider: 'brave', apiKey } })),
   chooseWebSearch: (provider: 'brave' | 'tavily' | 'auto') =>
     result(client.PATCH('/v1/web-search', { body: { provider } })),
+  setWebSearchEnabled: (enabled: boolean) =>
+    result(client.PATCH('/v1/web-search', { body: { enabled } })),
   removeWebSearch: (provider: 'tavily' | 'brave' = 'tavily') =>
     result(client.DELETE('/v1/web-search', { params: { query: { provider } } })),
   liveCallDefaults: () => result(client.GET('/v1/live-call-defaults')),

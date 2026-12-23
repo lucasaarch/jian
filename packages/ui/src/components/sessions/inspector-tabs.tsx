@@ -62,7 +62,7 @@ export function InspectorTabs({
             aria-selected={tab.key === following}
             aria-controls={`${id}-panel`}
             tabIndex={tab.key === following ? 0 : -1}
-            className="flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-lg pr-1 pl-2 text-xs text-muted transition-colors hover:text-ink aria-selected:text-ink"
+            className="flex h-8 min-w-0 max-w-44 items-center gap-1.5 rounded-lg pr-1 pl-2 text-xs text-muted transition-colors hover:text-ink aria-selected:text-ink"
             title={tab.kind === 'browser' ? tab.title || tab.url : undefined}
             onClick={() => useCrew.getState().select(tab.key)}
             onKeyDown={(event) => {

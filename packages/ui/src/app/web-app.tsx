@@ -3,7 +3,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { LogOut, Settings, SquarePen } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { InspectorOpener } from '../components/sessions/inspector-opener';
 import { Mark } from '../components/ui';
 import { iconButton } from '../kit/icon-button';
 import { useGatewayMode } from '../lib/gateway-mode';
@@ -120,13 +119,14 @@ function SignedIn() {
     // The bar over the sidebar's top keeps this much clear; a phone adds its status bar. A screen
     // whose header runs at the window's top keeps its end clear of the Inspector's button there
     // (--chrome-end, as the desktop sets it).
-    <div className="[--chrome-end:1.5rem] [--chrome-top:2.75rem] phone:[--chrome-top:calc(2.75rem+env(safe-area-inset-top))]">
+    <div className="[--chrome-collapsed-width:5.5rem] [--chrome-end:1.5rem] [--chrome-top:2.75rem] phone:[--chrome-top:calc(2.75rem+env(safe-area-inset-top))]">
       <NavigationAt href={overlay ? behind : href}>
         <ChatsApp
+          settingsOpen={overlay}
+          onSettings={() => openSettings()}
           header={
-            <header className="absolute top-0 left-0 z-30 flex h-(--chrome-top) phone:right-0 phone:pt-[env(safe-area-inset-top)]">
+            <header className="absolute top-0 left-0 z-30 flex h-(--chrome-top) over-sidebar:left-(--rail-width) phone:right-0 phone:left-0 phone:pt-[env(safe-area-inset-top)]">
               <SidebarBar
-                leading={<div className="w-1.5 shrink-0" />}
                 shortcuts={{ search: shortcut }}
                 trailing={
                   <>
@@ -145,8 +145,6 @@ function SignedIn() {
               />
             </header>
           }
-          // The desktop draws the same in its title bar (apps/desktop, title-bar.tsx).
-          corner={<InspectorOpener />}
         />
       </NavigationAt>
       <AppSettings

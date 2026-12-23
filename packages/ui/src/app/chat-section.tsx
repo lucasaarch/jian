@@ -45,7 +45,7 @@ export function ChatSection({
           onClick={toggle}
           aria-expanded={!closed}
           aria-controls={list}
-          className="flex h-7 w-full min-w-0 items-center gap-1 pr-8 pl-2.5 text-left text-xs font-medium text-muted transition-colors hover:text-ink"
+          className="flex h-8 w-full min-w-0 items-center gap-1 pr-8 pl-2.5 text-left text-xs font-medium text-muted transition-colors hover:text-ink"
         >
           <span className="min-w-0 truncate">{name}</span>
           <FoldChevron
@@ -144,7 +144,7 @@ function Rows({ rows, nested = false }: { rows: ReactNode[]; nested?: boolean })
           <button
             type="button"
             onClick={() => setAll(!all)}
-            className={`h-7 w-full rounded-lg pr-2.5 ${nested ? 'pl-8.5' : 'pl-2.5'} text-left text-xs text-muted hover:bg-glass-hover hover:text-ink`}
+            className={`h-8 w-full rounded-lg pr-2.5 ${nested ? 'pl-8.5' : 'pl-2.5'} text-left text-xs text-muted hover:bg-glass-hover hover:text-ink`}
           >
             {all ? 'Show less' : `Show ${rows.length - FIRST} more`}
           </button>

@@ -1,5 +1,6 @@
 import type { RemoteBrowserParams, RemoteBrowserResult } from '@jian/contracts';
 import type { JianBrowser } from '../browser';
+import { browserErrorMessage } from '../browser-error';
 
 /** How long an action may take here; the browser gives up first, at 45 seconds. */
 const TIMEOUT_MS = 55_000;
@@ -73,10 +74,7 @@ export async function browserAnswer(
     };
   } catch (failure) {
     return {
-      error: (failure instanceof Error ? failure.message : 'The browser action failed').slice(
-        0,
-        2000,
-      ),
+      error: browserErrorMessage(failure, 'The browser action failed').slice(0, 2000),
     };
   }
 }

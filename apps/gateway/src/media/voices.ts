@@ -19,20 +19,9 @@ const legacyVoices = new Set([
 ]);
 
 /**
- * `voices` is what the model's listing names, for a router whose voices differ per model
- * (OpenRouter); the vendors here have one fixed set each.
+ * `voices` is a model's named choices; the supported vendors here have one fixed set each.
  */
-export function speechVoices(config: ModelConfig, voices: string[] = []) {
-  if (config.provider === 'openrouter') {
-    return {
-      provider: 'OpenRouter',
-      model: config.modelId,
-      // Empty leaves the voice to the model's own default.
-      defaultVoice: voices[0] ?? '',
-      supportsInstructions: false,
-      voices: voices.map((name) => ({ name })),
-    };
-  }
+export function speechVoices(config: ModelConfig, _voices: string[] = []) {
   if (config.provider === 'google') {
     return {
       provider: 'Gemini',

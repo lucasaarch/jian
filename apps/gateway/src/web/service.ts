@@ -12,6 +12,7 @@ import { GatewayError } from '../core/errors.js';
 import { pageText } from '../core/html-text.js';
 import { findMedia } from '../media/repository.js';
 import { readAgentOverrides } from '../providers/agent-defaults.js';
+import { ServiceAccounts } from '../providers/service-accounts.js';
 import { GATEWAY_SCOPE, type GatewayVault } from '../security/gateway-vault.js';
 import type { WebAccess } from '../skills/builtin/web-research.js';
 import type { Store } from '../storage/database.js';
@@ -26,6 +27,7 @@ import { isClaudeArtifact, readClaudeArtifact } from './render.js';
 type Engine = WebSearchStatus['provider'];
 const secret = (provider: Engine) => `web-search:${provider}`;
 const DEFAULT = 'defaults:web-search';
+const ENABLED = 'defaults:web-search-enabled';
 const TAVILY = 'https://api.tavily.com/search';
 const TIMEOUT_MS = 20_000;
 /** A page past this is not read further: an agent reads a page, it does not mirror a site. */
@@ -72,46 +74,71 @@ export class WebSearch {
     private readonly vault: GatewayVault,
     private readonly fetcher: typeof fetch,
     private readonly native?: NativeBrowser,
+    private readonly accounts: ServiceAccounts = new ServiceAccounts(store, vault),
   ) {}
 
   async status(): Promise<WebSearchStatus> {
+    for (const provider of webSearchProviderSchema.options)
+      await this.accounts.migrateLegacy(
+        provider,
+        secret(provider),
+        provider === 'tavily' ? 'Tavily' : 'Brave Search',
+      );
+    const accounts = await this.accounts.list();
     const rows = await this.store.db
       .select({ name: gatewaySecrets.name, updatedAt: gatewaySecrets.updatedAt })
       .from(gatewaySecrets)
       .where(inArray(gatewaySecrets.name, webSearchProviderSchema.options.map(secret)));
-    const connected = webSearchProviderSchema.options.filter((engine) =>
-      rows.some((row) => row.name === secret(engine)),
+    const connected = webSearchProviderSchema.options.filter(
+      (engine) =>
+        accounts.some((account) => account.provider === engine) ||
+        rows.some((row) => row.name === secret(engine)),
     );
     const preferred = await this.vault.read(DEFAULT);
+    const enabled = (await this.vault.read(ENABLED)) !== 'false';
     const provider = connected.find((engine) => engine === preferred) ?? connected[0] ?? 'tavily';
     const row = rows.find((r) => r.name === secret(provider));
+    const active = accounts.find((account) => account.provider === provider && account.active);
     return {
       provider,
+      enabled,
       ...(preferred === 'auto' ? { automatic: true } : {}),
-      configured: !!row,
-      ...(row ? { connected, updatedAt: row.updatedAt.toISOString() } : {}),
+      configured: Boolean(active || row),
+      ...(active || row
+        ? { connected, updatedAt: active?.updatedAt ?? row?.updatedAt.toISOString() }
+        : {}),
+      accounts,
     };
   }
 
   async configure(input: unknown): Promise<WebSearchStatus> {
     const { provider, apiKey } = webSearchInputSchema.parse(input);
-    await this.store.transaction(GATEWAY_SCOPE, async (tx) => {
-      await this.vault.put(secret(provider), apiKey.trim(), tx);
-      if (!(await this.vault.read(DEFAULT, tx))) {
-        // Existing installations only had Tavily. Adding another key must not redirect searches.
-        const existing = provider !== 'tavily' && (await this.vault.read(secret('tavily'), tx));
-        await this.vault.put(DEFAULT, existing ? 'tavily' : provider, tx);
-      }
-    });
+    const existing = await this.accounts.list(provider);
+    await this.accounts.add(provider, provider === 'tavily' ? 'Tavily' : 'Brave Search', apiKey);
+    if (!(await this.vault.read(DEFAULT))) {
+      // Existing installations only had Tavily. Adding another key must not redirect searches.
+      const legacy = provider !== 'tavily' && (await this.vault.read(secret('tavily')));
+      await this.vault.put(DEFAULT, existing.length || legacy ? 'tavily' : provider);
+    }
     return this.status();
   }
 
   async choose(input: unknown) {
-    const { provider } = z
-      .strictObject({ provider: webSearchProviderSchema.or(z.literal('auto')) })
+    const choice = z
+      .union([
+        z.strictObject({ provider: webSearchProviderSchema.or(z.literal('auto')) }),
+        z.strictObject({ enabled: z.boolean() }),
+      ])
       .parse(input);
+    if ('enabled' in choice) {
+      await this.vault.put(ENABLED, String(choice.enabled));
+      return this.status();
+    }
+    const { provider } = choice;
+    const activeKey = provider === 'auto' ? undefined : await this.accounts.activeKey(provider);
+    const legacyKey = provider === 'auto' ? undefined : await this.vault.read(secret(provider));
     await this.store.transaction(GATEWAY_SCOPE, async (tx) => {
-      if (provider !== 'auto' && !(await this.vault.read(secret(provider), tx)))
+      if (provider !== 'auto' && !activeKey && !legacyKey)
         throw new GatewayError(409, 'Connect this search provider first');
       await this.vault.put(DEFAULT, provider, tx);
     });
@@ -120,11 +147,14 @@ export class WebSearch {
 
   async remove(engine?: Engine): Promise<WebSearchStatus> {
     const provider = engine ?? (await this.status()).connected?.[0] ?? 'tavily';
+    for (const account of await this.accounts.list(provider))
+      await this.accounts.remove(account.id);
     await this.store.transaction(GATEWAY_SCOPE, async (tx) => {
       await this.vault.discard(secret(provider), tx);
       if ((await this.vault.read(DEFAULT, tx)) === provider) {
         const other = provider === 'brave' ? 'tavily' : 'brave';
-        if (await this.vault.read(secret(other), tx)) await this.vault.put(DEFAULT, other, tx);
+        if ((await this.accounts.list(other)).length || (await this.vault.read(secret(other), tx)))
+          await this.vault.put(DEFAULT, other, tx);
         else await this.vault.discard(DEFAULT, tx);
       }
     });
@@ -140,12 +170,15 @@ export class WebSearch {
     const override = profileId
       ? (await readAgentOverrides(this.store.db, profileId)).search
       : undefined;
+    if (!override && (await this.vault.read(ENABLED)) === 'false')
+      throw new GatewayError(409, 'Web search is disabled in Defaults');
     const preference = override ?? (await this.vault.read(DEFAULT));
     const provider =
       preference === 'auto'
         ? ((await this.status()).connected?.[0] ?? 'tavily')
         : webSearchProviderSchema.parse(preference ?? 'tavily');
-    const key = await this.vault.read(secret(provider));
+    const key =
+      (await this.accounts.activeKey(provider)) ?? (await this.vault.read(secret(provider)));
 
     if (!key) {
       throw new GatewayError(

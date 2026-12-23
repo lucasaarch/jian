@@ -9,7 +9,7 @@
    exist at runtime. */
 @layer components {
   .decision-card {
-    @apply glass grid w-full gap-4 rounded-2xl p-4;
+    @apply glass grid w-full gap-3 rounded-lg p-3;
   }
   .decision-head {
     @apply flex flex-col items-start gap-2;
@@ -42,7 +42,7 @@
     color: var(--ink);
   }
   .decision-request > button {
-    @apply glass inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-colors hover:bg-glass-hover;
+    @apply glass inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition-colors hover:bg-glass-hover;
     color: var(--muted);
   }
   .decision-request > button:hover {
@@ -56,7 +56,7 @@
   }
   /* The request as it would be sent, on a slightly deeper ground, in the shared syntax colours. */
   .decision-request pre {
-    @apply mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-glass-press px-3 py-2.5 font-mono text-xs leading-5;
+    @apply mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-glass-press px-3 py-2.5 font-mono text-xs leading-5;
     color: var(--ink);
   }
   .decision-request .decision-preview {
@@ -67,14 +67,11 @@
     @apply m-0 grid list-none gap-2 p-0;
   }
   .decision-option {
-    @apply flex w-full items-start gap-2.5 rounded-full px-3 py-2.5 text-left text-[13px] leading-snug transition-colors;
+    @apply flex w-full items-start gap-2.5 rounded-md bg-glass-hover px-2.5 py-2 text-left text-[13px] leading-snug transition-colors;
     color: var(--ink);
   }
-  .decision-option {
-    @apply glass;
-  }
   button.decision-option:hover:not(:disabled) {
-    background: var(--glass-hover);
+    background: var(--glass-press);
   }
   button.decision-option:disabled {
     @apply cursor-default opacity-60;

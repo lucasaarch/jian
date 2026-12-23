@@ -169,7 +169,6 @@ export function ScheduleForm({
             <SessionModel
               api={api}
               profileId={profileId}
-              channel={false}
               draftModel={draft.model}
               onDraftChange={draft.setModel}
               saved={() => {}}

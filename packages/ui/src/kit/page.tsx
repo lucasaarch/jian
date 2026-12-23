@@ -19,16 +19,18 @@ export function Page({
   onClose,
   title,
   children,
+  className,
 }: {
   open: boolean;
   onClose: () => void;
   /** What assistive technology calls it. */
   title: string;
   children: ReactNode;
+  className?: string;
 }) {
   if (!open) return null;
   return (
-    <Shown onClose={onClose} title={title}>
+    <Shown onClose={onClose} title={title} className={className}>
       {children}
     </Shown>
   );
@@ -38,10 +40,12 @@ function Shown({
   onClose,
   title,
   children,
+  className,
 }: {
   onClose: () => void;
   title: string;
   children: ReactNode;
+  className?: string;
 }) {
   const root = useRef<HTMLElement>(null);
   const close = useRef(onClose);
@@ -67,7 +71,7 @@ function Shown({
       data-app-page
       // Over the app's panes, under what a host draws in its title bar (z-30) and anything
       // that floats (z-40 and up). Fixed, so it is the box a host keeps its panel in.
-      className="fixed inset-0 z-[25] flex min-h-0 bg-canvas text-ink outline-none"
+      className={`fixed inset-0 z-[25] flex min-h-0 bg-canvas text-ink outline-none ${className ?? ''}`}
     >
       {children}
     </section>

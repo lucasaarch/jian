@@ -67,7 +67,7 @@ export function FindBar({ find }: { find: ReturnType<typeof useFind> }) {
     <search
       ref={bar}
       aria-label="Find in file"
-      className="glass-strong absolute top-2 right-4 z-10 flex h-9 max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-full py-1 pr-1 pl-3 shadow-lg phone:right-2"
+      className="glass-strong absolute top-2 right-4 z-10 flex h-8 max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-lg py-1 pr-1 pl-3 shadow-lg phone:right-2"
     >
       {/* The bar is the field: a box of its own inside it would be a frame in a frame. */}
       <label className="flex h-full w-48 min-w-0 items-center gap-2 text-muted phone:w-32">

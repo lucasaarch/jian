@@ -422,8 +422,7 @@ export class Runs {
           });
         }
       }
-      // No list is invented here: which models a key can call is the provider's answer, so a
-      // run needs either a model the owner chose or one picked from what a provider reports.
+      // Jian has no curated model for this provider, so a run needs an explicit model choice.
       if (!chosen && !profile.model.apiKeyEnv && !profile.model.providerId) {
         throw new NoModelAvailable();
       }

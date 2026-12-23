@@ -72,7 +72,7 @@ export class ApiConversations {
   private async gatewayDefault(profileId?: string): Promise<ModelSelection | undefined> {
     const defaults = await readModelDefaults(this.services.store.db, nowIso(this.clock), profileId);
 
-    return defaults.channel ?? defaults.conversation ?? undefined;
+    return defaults.conversation ?? undefined;
   }
 
   /** The gateway's default model at this effort. */
@@ -89,8 +89,7 @@ export class ApiConversations {
   }
 
   /**
-   * Refuses what a caller may not ask for: a protection above Auto, a model no provider lists,
-   * an effort the model does not offer.
+   * Refuses a protection above Auto, a model outside the curated catalog, or an unsupported effort.
    */
   async change(
     request: Pick<IncomingMessage, 'protection' | 'model' | 'effort'>,

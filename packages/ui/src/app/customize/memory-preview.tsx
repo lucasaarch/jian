@@ -4,9 +4,17 @@ import { useAgent } from '../../lib/query/agent';
 import { keys } from '../../lib/query/keys';
 import { useActions } from '../../lib/workspace';
 import type { MemoryHover } from './memory-camera';
-import { memoryColors } from './memory-colors';
+import { type MemoryTheme, memoryColors } from './memory-colors';
 
-export function MemoryPreview({ hover, at }: { hover: MemoryHover; at: string | undefined }) {
+export function MemoryPreview({
+  hover,
+  at,
+  theme,
+}: {
+  hover: MemoryHover;
+  at: string | undefined;
+  theme: MemoryTheme;
+}) {
   const { id } = useAgent();
   const { api } = useActions();
   const { node, x, y } = hover;
@@ -21,6 +29,7 @@ export function MemoryPreview({ hover, at }: { hover: MemoryHover; at: string | 
     staleTime: 30000,
     retry: false,
   });
+  const colorsByKind = memoryColors(theme);
   const content =
     memory.data?.content ?? (memory.isPending ? 'Loading memory…' : 'Preview unavailable.');
   useLayoutEffect(() => {
@@ -50,12 +59,12 @@ export function MemoryPreview({ hover, at }: { hover: MemoryHover; at: string | 
     <div
       ref={card}
       role="tooltip"
-      className="glass-strong pointer-events-none absolute z-10 grid w-72 max-w-[calc(100%-1rem)] gap-1.5 rounded-2xl p-3.5 text-ink [overflow-wrap:anywhere]"
+      className="glass-sidebar pointer-events-none absolute z-10 grid w-72 max-w-[calc(100%-1rem)] gap-1.5 p-3 text-ink [overflow-wrap:anywhere]"
     >
       <div className="flex items-center gap-2 text-xs capitalize text-muted">
         <span
           className="size-2 rounded-full"
-          style={{ backgroundColor: memoryColors[node.kind] }}
+          style={{ backgroundColor: colorsByKind[node.kind] }}
         />
         {node.kind}
       </div>

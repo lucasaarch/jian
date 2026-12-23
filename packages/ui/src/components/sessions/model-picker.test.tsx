@@ -61,7 +61,6 @@ async function pick({
         <SessionModel
           api={api}
           profileId={profile.id}
-          channel={false}
           saved={() => {}}
           remembers={remembers}
           onDraftChange={() => {}}

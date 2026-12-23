@@ -38,6 +38,10 @@ surface, move ordinary layout, spacing, color and radius declarations into the o
 | Type | IBM Plex Sans. Use 13 px medium for compact titles, 12 px muted for status and hints, 14 px for form values and 15 px for conversation text. | Use IBM Plex Mono for code, tabular figures for changing counts. A section heading earns its place only when it distinguishes groups. |
 | Color | `ink` for content, `muted` for support, `glass-hover` for hover, `glass-press` for active states. Use the [theme tokens](../packages/ui/src/styles/themes.css) in both themes. | Reserve `accent` for focus and commitment. Pair `good`, `warn` or `bad` with a meaningful label or icon. Keep provider marks recognizable. |
 
+For nested navigation, show the active parent through its label or icon and reserve the persistent
+surface highlight for the selected child. Do not stack two selected backgrounds when the child
+already identifies the current destination. Keep hover feedback available on both rows.
+
 A repeated row has a stable leading icon, a flexible text column and a stable trailing action.
 Use `min-w-0` on the shrinking column, truncate the summary and expose the full value. Let
 instructions and errors wrap. Keep a selected row distinguishable from hover without changing
@@ -50,18 +54,16 @@ Specify the tone explicitly. The component default is `glass`.
 
 | User intent | Tone | Examples and limits |
 | --- | --- | --- |
-| Commit the active task | `primary` | Save, Create, OK in an informational dialog. At most one visible primary per active task. A list of providers can have zero. |
-| Find a repeated or secondary action without hovering | `outline` | Configure, Override, Add or Import opening a form. Use equal emphasis across peer rows. |
+| Commit the active task | `primary` | Save or Create. At most one visible primary per active task. A list of providers can have zero. |
+| Find a repeated or secondary action without hovering | `outline` | Configure, Override, Add or Import opening a form, or OK in an informational dialog. Use equal emphasis across peer rows. |
 | Leave, dismiss or take an optional action | `quiet` (ghost) | Cancel beside Save, Back or a low-priority helper. No resting border. Use the actual prop `tone="quiet"`. |
 | Confirm a destructive operation | `danger` | Delete or Reset in a confirmation. Explain the effect and keep Cancel available. Avoid a competing primary in that dialog. |
 | Stand alone over exposed content | `glass` | A floating action that needs its own background for legibility. Avoid stacking glass buttons inside a framed settings row. |
 
 | Location | Size | Pairing |
 | --- | --- | --- |
-| Repeated row | `small`, 28 px | Configure and Override, next to compact text or a `SelectButton` |
-| Heading or toolbar | `field`, 32 px | Add beside search and filters, Save defaults in a page heading |
-| Dialog footer | `regular`, 36 px | Cancel then Save, same size and baseline |
-| Standalone icon action | `icon`, 36 px | Supply an accessible name. In a bar use [iconButton](../packages/ui/src/kit/icon-button.ts) with a tooltip and accessible name. |
+| Any action | `small`, `field` or `regular`, 32 px high | Keep text size and horizontal padding appropriate to its role. |
+| Icon action | `icon`, 32 px square | Supply an accessible name. In a bar use [iconButton](../packages/ui/src/kit/icon-button.ts), 32 px round, with a tooltip and accessible name. |
 
 Use `busy` on the action performing the request and disable conflicting actions. Preserve the
 verb while saving. Keep a failed draft open and place the error near the failed control.
@@ -74,9 +76,9 @@ Density follows the job. A long option list needs search. It does not determine 
 
 | Question | Use | Why |
 | --- | --- | --- |
-| Does a short choice sit beside an existing label in a repeated row? | `SelectButton`, 28 px | A compact outline trigger. Pass the displayed value as children. Use when options are recognizable without a separate explanation. |
+| Does a short choice sit beside an existing label in a repeated row? | `SelectButton`, 32 px | A compact outline trigger. Pass the displayed value as children. Use when options are recognizable without a separate explanation. |
 | Does this narrow the current list? | `FilterSelect`, 32 px | Matches `SearchField` and `Action size="field"`. Include an explicit way to clear the filter. |
-| Is the value itself the subject of the form? | `SelectField`, 40 px | Give it a visible label and space to read the selected model, account or voice. Use `description` for consequences and `hint` for brief guidance. |
+| Is the value itself the subject of the form? | `SelectField`, 32 px | Give it a visible label and space to read the selected model, account or voice. Use `description` for consequences and `hint` for brief guidance. |
 | Can several values be selected together? | `MultiSelectField` | Use `values` and `onValuesChange`. Keep the field height stable as selections accumulate. |
 | Would seeing all choices help comparison? | `Segmented` | Use for a few short, mutually exclusive modes that fit. Use `flat` for panel tabs. Switch to a select if labels collide. |
 | Does a binary setting apply immediately? | `SwitchControl` or `Toggle` | State the enabled behavior. Give the switch a label. Use a select when there is a third state such as inheritance. |
@@ -124,12 +126,16 @@ import { ProviderTitle } from './app/settings/provider-title';
 import { CodeBlock } from './components/ui/code-block';
 ```
 
-### Providers — repeated rows
+### Providers — independent cards
 
-In [Providers](../packages/ui/src/app/settings/providers-page.tsx), use Files changed for the scan pattern. Give each category one frame. Keep the provider
-logo beside its name, connection status beneath it and Configure at the same trailing edge.
-Use the same row for connected and disconnected providers. Change the state text and available
-action. Avoid a different background, card grid or primary button for each integration.
+In [Providers](../packages/ui/src/app/settings/providers-page.tsx), follow the Gateway V2 provider
+cards: one bordered, 8 px card per provider, with its mark at the leading edge, name and account
+summary in the flexible center, and connection state plus one trailing action. Keep the card's
+ground and height consistent for connected and disconnected providers. Use a check for a connected
+provider and an add action when it is not connected; show unreachable as a labeled state. Keep
+account management behind the same card action, and use inset divided rows only when accounts need
+direct per-account actions. Place cards in a responsive grid under quiet section headings; do not
+wrap the grid in another card.
 
 ```tsx
 function ProviderGroup({ configure }: { configure: () => void }) {
@@ -191,6 +197,11 @@ description, model and dependent fields together. Give language and voice equal 
 they fit. Use the container width so a desktop pane can stack them too. This example shows
 the dependent fields for a provider with compatible choices.
 
+Use one Conversation model for new chats and channel replies; do not add a separate Channels model field.
+Capability cards that can be turned off put the kit's switch in the upper-right of the card. Their
+selects choose only a provider, account or model; activation belongs to the switch, never an `Off`
+option in the list.
+
 ```tsx
 function SpeechFields() {
   const [language, setLanguage] = useState('en');
@@ -217,7 +228,10 @@ into a stored override just to display it.
 
 ### Overlay — one task with a clear exit
 
-Use [Overlay](../packages/ui/src/kit/overlay.tsx) for a focused task. Use `form` for a form,
+Use [Overlay](../packages/ui/src/kit/overlay.tsx) for a focused task. Its outer frame and internal
+cards use the 8 px base radius; inset account and detail cards use the same edge and radius, with
+one clear spacing step between the dialog body and each card. Use a bordered secondary action for
+an informational dialog's OK when it should read as a real exit control. Use `form` for a form,
 `page` for longer reading and `comparison` for side-by-side review. Give a full destination
 its own page. Keep descriptions in the body. Align header, body and actions with
 [overlay-body](../packages/ui/src/styles/kit.css). Its inset is 20 px, 16 px on phones.
@@ -286,14 +300,20 @@ the digit count. Avoid outer padding that separates the gutter from the frame.
 | [Files changed](../packages/ui/src/styles/code-change.css) | One group with a muted 12 px title aligned to its rows. Use 8 px before the list, 2 px between compact rows, and the 8 px base radius for hover corners. | File paths, counts and diff actions. |
 | [User message](../packages/ui/src/styles/surfaces-content.css) | Quiet `--glass` background, thin `glass-edge`, 8 px corners, 14 px horizontal and 8 px vertical padding. | Right alignment, 85% maximum width and 15 px left-aligned prose. |
 | [Subagent card](../packages/ui/src/components/sessions/crew.tsx) · [Styles](../packages/ui/src/styles/crew.css) | Compact two-line summary, 8 px base radius, 12 px horizontal and 10 px vertical padding. Lead with identity, keep metadata muted and action visible. | Bot and Subagent label, name, time and arrow above status, tier and model. |
+| [Question and approval cards](../packages/ui/src/components/sessions/decision-cards.tsx) | One glass frame with the 8 px base radius. Keep question choices as inset rows with 6 px corners and the recommended choice labeled. | The agent's Markdown prompt, recommendation and answer state. |
 | [Composer popovers and selects](../packages/ui/src/styles/model-menu.css) · [Controls](../packages/ui/src/styles/controls.css) | 8 px popup corners, 6 px trigger and option corners, 13 px labels, balanced insets, a check for selection. Right-side triggers open left; left-side triggers open right. | Model list uses 6 px padding and an overlaid scrollbar. Shared form choices own their padding. |
+
+Put repeated actions beside the final visible item in the logical unit they affect. If a turn or
+execution emits several messages, show one action row on its final answer and make actions such as
+copy and reply operate on the whole execution. Offer reactions only where they communicate useful
+feedback to the recipient.
 
 ## Refactor an inconsistent screen
 
 | Symptom | Decision |
 | --- | --- |
 | Every provider looks like a separate call to action | Group equivalent rows. Use one status treatment, one trailing outline action and a shared edge. Keep provider logos, remove decorative tiles. |
-| A 40 px selector sits beside a 32 px search | If it filters results use `FilterSelect`. If it edits a saved default move it into a labeled form group. |
+| Inputs, selects and actions differ in height | Use the kit's 32 px single-line field and action primitives. Textareas keep a comfortable multiline height with the same field edge, radius and padding. |
 | Every setting has its own prominent Save button | Identify the persistence boundary. Keep one Save for a staged form. For an immediate change, show progress and recovery at the field. |
 | Nested frames compete with the content | Keep the group frame. Use spacing inside, an inset CodeBlock for diagnostics and the Overlay footer for actions. |
 | A long value pushes actions off screen | Let the text column shrink. Stack dependent fields, preserve action labels and expose full values in the picker. |

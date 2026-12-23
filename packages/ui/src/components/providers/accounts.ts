@@ -16,8 +16,8 @@ export const credentialOf = (provider: Provider): Credential =>
     ? 'subscription'
     : 'key';
 
-export function accountsOf(accounts: Provider[], of: AccountsOf): Provider[] {
-  return accounts.filter(
+export function accountsOf(accounts: Provider[] | undefined, of: AccountsOf): Provider[] {
+  return (accounts ?? []).filter(
     (account) =>
       account.kind === of.kind &&
       !account.revokedAt &&
@@ -58,15 +58,16 @@ export function accountFacts(
   usage: SubscriptionUsage | undefined,
 ): string {
   const saved = `saved on ${date(account.createdAt)}`;
-  const what = account.baseURL
-    ? `At ${account.baseURL}`
-    : account.authMode === 'codex'
+  const what =
+    account.authMode === 'codex'
       ? `ChatGPT login ${saved}`
       : account.kind === 'anthropic' && credentialOf(account) === 'subscription'
         ? `Subscription token ${saved}`
         : `API key ${saved}`;
 
-  return [what, list?.models.length ? count(list.models.length, 'model') : '', usageLine(usage)]
+  const modelCount = list?.models.length;
+
+  return [what, modelCount ? count(modelCount, 'model') : '', usageLine(usage)]
     .filter(Boolean)
     .join(' · ');
 }

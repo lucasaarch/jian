@@ -46,7 +46,7 @@
   /* As wide as what it lists, within the screen, and opening above the composer: glass, as
      every list that opens over the app. */
   .model-menu {
-    @apply glass-popup flex max-h-[min(28rem,70dvh)] w-max min-w-44 flex-col overflow-hidden rounded-lg text-[13px];
+    @apply glass-popup flex max-h-[min(28rem,70dvh)] w-max min-w-44 flex-col overflow-hidden text-[13px] text-ink outline-none;
     max-width: calc(100vw - 2rem);
     transform-origin: var(--transform-origin);
     transition:
@@ -81,9 +81,7 @@
   }
   /* The same search as every list that opens over the app: one height, one size of text. */
   .model-menu-search {
-    @apply flex h-10 shrink-0 items-center gap-2 border-b px-3;
-    border-color: var(--glass-edge);
-    color: var(--muted);
+    @apply text-muted;
   }
   .model-menu-search input,
   .model-menu-search input:focus {
@@ -129,8 +127,7 @@
     @apply ml-auto;
   }
   .model-option {
-    @apply flex w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 py-2 text-left outline-none transition-colors;
-    color: var(--ink);
+    @apply w-full transition-colors;
   }
   button.model-option:hover,
   button.model-option:focus-visible {

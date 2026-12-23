@@ -15,6 +15,7 @@ const labels = {
   title: 'Search chats',
   search: 'Search chats',
   placeholder: 'Search chats',
+  idle: 'Type to search chats.',
   empty: 'No chat matches.',
 };
 

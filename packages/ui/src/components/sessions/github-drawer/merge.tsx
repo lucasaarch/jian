@@ -59,7 +59,7 @@ export function MergeButton({
           <Menu.Trigger
             aria-label="Merge method"
             disabled={blocked}
-            className="grid h-7 w-7 place-items-center rounded-r-md border-l border-on-accent/25 bg-accent text-on-accent transition-colors hover:bg-accent-hover disabled:pointer-events-none disabled:opacity-45"
+            className="grid h-8 w-8 place-items-center rounded-r-md border-l border-on-accent/25 bg-accent text-on-accent transition-colors hover:bg-accent-hover disabled:pointer-events-none disabled:opacity-45"
           >
             <ChevronDown size={13} aria-hidden="true" />
           </Menu.Trigger>

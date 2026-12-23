@@ -1,10 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { ProviderRecord } from '@jian/contracts';
 
-/**
- * Names and environment variables only. The models an account can use are asked of the
- * provider (see `discovery.ts`); a list written here would be a guess presented as fact.
- */
+/** Provider identity and credential names; selectable models live in the curated local catalog. */
 export const providerCatalog = {
   anthropic: {
     name: 'Anthropic',
@@ -18,13 +15,6 @@ export const providerCatalog = {
     name: 'OpenAI',
     env: ['OPENAI_API_KEY'],
   },
-  // One key for every model the router carries, and the only listing that reports a model's
-  // window, output ceiling, modalities and whether it takes an effort — so nothing about an
-  // OpenRouter model is guessed here.
-  openrouter: {
-    name: 'OpenRouter',
-    env: ['OPENROUTER_API_KEY'],
-  },
   // Fast Whisper transcription with a free tier, behind the OpenAI API at Groq's address.
   groq: {
     name: 'GroqCloud',
@@ -34,17 +24,6 @@ export const providerCatalog = {
   xai: {
     name: 'xAI',
     env: ['XAI_API_KEY'],
-  },
-  replicate: { name: 'Replicate', env: ['REPLICATE_API_TOKEN'] },
-  ollama: {
-    name: 'Ollama',
-    env: [],
-  },
-  // A server the owner points at — a local Whisper, for one. It has an address, not a vendor,
-  // so the environment has no key to offer for it.
-  'openai-compatible': {
-    name: 'OpenAI-compatible server',
-    env: [],
   },
 } as const;
 

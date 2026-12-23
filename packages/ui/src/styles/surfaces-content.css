@@ -381,7 +381,7 @@
     @apply text-left;
   }
   .chat-line.mine:not(.member) {
-    @apply relative isolate mb-6 ml-auto w-fit max-w-[85%] self-end px-3.5 py-2;
+    @apply relative isolate mb-6 ml-auto min-w-16 w-fit max-w-[85%] self-end px-3.5 py-2;
   }
   .chat-speaker + .message-media {
     @apply mt-0;

@@ -1,11 +1,80 @@
 import type { ContextPolicy, ModelConfig, SessionContext } from '@jian/contracts';
 import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { VISUAL_PAGE_TOKENS } from '../context/budget.js';
 import { compactionThreshold } from '../context/compaction.js';
 import { measuredScale } from '../context/scale.js';
 import type { Queryable } from '../storage/database.js';
 import { checkpoints, runs } from '../storage/schema.js';
 
 const count = (value: unknown) => Math.max(0, Math.round(Number(value ?? 0)) || 0);
+
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+
+function compositionOf(value: unknown, used: number | null) {
+  const prompt = record(value);
+  // Step checkpoints store the three breakdown fields beside `parts`; compaction checkpoints
+  // wrap them under `breakdown` to keep the top-level compaction record small and readable.
+  const breakdown = record(prompt?.breakdown) ?? prompt;
+  if (!breakdown) return null;
+  const parts = record(prompt?.parts) ?? {};
+
+  const messages = count(breakdown.messages);
+  const visualPages = count(parts.visualPages);
+  const visualTokens = Math.min(messages, visualPages * VISUAL_PAGE_TOKENS);
+  const messageBudget = messages - visualTokens;
+  const classified = [
+    count(parts.skills),
+    count(parts.automaticMemory) + count(parts.memoryTools),
+    count(parts.historyTools) + count(parts.activeTools),
+    count(parts.conversation),
+    count(parts.documents),
+  ];
+  const classifiedTotal = classified.reduce((sum, value) => sum + value, 0);
+  const messageScale =
+    classifiedTotal > messageBudget && classifiedTotal ? messageBudget / classifiedTotal : 1;
+  const detailed = Boolean(record(prompt?.parts));
+  const base = detailed
+    ? [
+        count(breakdown.system),
+        count(breakdown.tools),
+        ...classified.map((value) => value * messageScale),
+        visualTokens,
+        Math.max(0, messageBudget - classifiedTotal * messageScale),
+      ]
+    : [count(breakdown.system), count(breakdown.tools), messages];
+  const estimate = count(prompt?.estimatedTokens) || base.reduce((sum, value) => sum + value, 0);
+  const factor = estimate > 0 ? (used ?? estimate * Number(prompt?.scale || 1)) / estimate : 1;
+  const labels = detailed
+    ? ([
+        ['instructions', 'System instructions'],
+        ['tool-definitions', 'Tool definitions'],
+        ['skills', 'Skills'],
+        ['memory', 'Memory'],
+        ['tool-activity', 'Tool activity'],
+        ['conversation', 'Conversation'],
+        ['documents', 'Documents and media'],
+        ['visual-pages', 'Visual pages'],
+        ['other', 'Other context'],
+      ] as const)
+    : ([
+        ['instructions', 'System instructions'],
+        ['tool-definitions', 'Tool definitions'],
+        ['messages', 'Messages and media'],
+      ] as const);
+
+  return {
+    detailed,
+    sections: labels.map(([key, label], index) => ({
+      key,
+      label,
+      tokens: Math.max(0, Math.round((base[index] ?? 0) * factor)),
+    })),
+    visualPages,
+  };
+}
 
 /**
  * How full a conversation's context is, read from what the runtime already records: each step's
@@ -58,9 +127,12 @@ export async function sessionContext(
   const model = step?.model ?? agent.model;
   const limit = Math.max(1, policy.inputTokens - policy.outputTokens);
   const usage = (step?.data as { usage?: { inputTokens?: unknown } } | undefined)?.usage;
+  const latestStepData = step?.data as
+    | { usage?: { inputTokens?: unknown }; prompt?: unknown }
+    | undefined;
   const prompt = (step?.data as { prompt?: { estimatedTokens?: unknown } } | undefined)?.prompt;
   const compactedData = compaction?.data as
-    | { beforeTokens?: unknown; afterTokens?: unknown }
+    | { beforeTokens?: unknown; afterTokens?: unknown; prompt?: unknown }
     | undefined;
   // A compaction after the last call is the size the next call starts from.
   const compactedLast = compaction && (!step || compaction.at > step.at);
@@ -77,6 +149,14 @@ export async function sessionContext(
     compactAt: compactionThreshold(limit),
     measuredAt: (compactedLast ? compaction.at : step?.at)?.toISOString() ?? null,
     model: { provider: model.provider, modelId: model.modelId },
+    composition: compactedLast
+      ? compositionOf(compactedData?.prompt, count(compactedData?.afterTokens))
+      : compositionOf(
+          latestStepData?.prompt,
+          latestStepData?.usage?.inputTokens == null
+            ? null
+            : count(latestStepData.usage.inputTokens),
+        ),
     totals: {
       inputTokens: count(totals?.input),
       cachedInputTokens: count(totals?.cached),
