@@ -1,7 +1,9 @@
 import {
   type AppCommand,
+  BrowserNavigationControls,
   BrowserStart,
   BrowserToolbar,
+  BrowserToolbarActions,
   browserPageOfInspector,
   conversationOfInspector,
   InspectorHost,
@@ -54,8 +56,10 @@ export function BrowserInspector({
   hidden?: boolean;
 }) {
   const seen = useRef(new Map<string, number>());
+  const [browserState, setBrowserState] = useState(initial);
   useEffect(() => {
     const follow = (state: BrowserState) => {
+      setBrowserState(state);
       // The app and the main process change conversation in turn: what is about another waits.
       if (conversationOfInspector() !== state.sessionId) return;
       const key = state.sessionId ?? '';
@@ -101,6 +105,14 @@ export function BrowserInspector({
   return (
     <InspectorHost
       browser={<BrowserPanel hidden={hidden} />}
+      browserLeading={
+        <BrowserNavigationControls
+          canBack={browserState.canBack}
+          canForward={browserState.canForward}
+          loading={browserState.loading}
+          onCommand={(command) => void desktop().browser.command(command)}
+        />
+      }
       wholePanel
       openBrowser={openNativeBrowser}
       closeBrowser={closeNativeBrowser}
@@ -271,15 +283,18 @@ export function BrowserPanel({ hidden = false }: { hidden?: boolean }) {
     };
   }, [state.open, state.url, state.activePageId, hidden]);
   return (
-    <section className="flex min-h-0 flex-1 flex-col" aria-label="Jian Browser">
+    <section
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      aria-label="Jian Browser"
+    >
       <BrowserToolbar
         url={state.url === 'about:blank' ? '' : state.url}
         enabled={state.open}
-        canBack={state.canBack}
-        canForward={state.canForward}
-        loading={state.loading}
-        favorite={state.favorite}
         onNavigate={navigate}
+      />
+      <BrowserToolbarActions
+        url={state.url === 'about:blank' ? '' : state.url}
+        favorite={state.favorite}
         onCommand={(command) => desktop().browser.command(command)}
         onFavorite={(on) => void desktop().browser.setFavorite(on, state.url, state.title)}
         onScreenshot={() => desktop().browser.screenshot()}
@@ -296,7 +311,7 @@ export function BrowserPanel({ hidden = false }: { hidden?: boolean }) {
           {error || state.error}
         </p>
       )}
-      <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
+      <div ref={viewport} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         {picture && (
           <>
             <img src={picture.image} alt="" className="absolute inset-0 size-full object-cover" />

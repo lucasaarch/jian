@@ -25,7 +25,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { HoverTip, iconButton, MenuEntry, menuPopup } from '../../kit';
+import { HoverTip, iconButton, MenuEntry, menuPopup, ToolbarGroups } from '../../kit';
 import { githubItemOf } from '../../lib/github-links';
 import { usePhone } from '../../lib/phone';
 import { type BrowserPageTab, type InspectorTab, useCrew } from '../../lib/stores/crew';
@@ -33,6 +33,7 @@ import { MIN_CHAT_WIDTH, useLayout } from '../../lib/stores/layout';
 import { useInspectorAway } from '../../lib/stores/screen';
 import { watchSize } from '../../lib/watch-size';
 import { InspectorTabs } from './inspector-tabs';
+import { TerminalSessionTabs } from './terminal/session-tabs';
 import { inTerminal, openTerminalTab, terminalLabel } from './terminal/tabs';
 
 /** The conversation's browser brought forward, or opened if it has none yet. */
@@ -79,6 +80,8 @@ const hasFiles = (crew: Checkout) =>
   !crew.machineId && Boolean(crew.projectId || crew.worktrees || crew.projects);
 
 const Portal = createContext<HTMLElement | null | undefined>(undefined);
+const ToolbarLeading = createContext<HTMLElement | null>(null);
+export const useInspectorToolbarLeading = () => useContext(ToolbarLeading);
 export const openBrowserInspector = (pageId: string) => useCrew.getState().browser(pageId);
 export const syncBrowserInspector = (pages: BrowserPageTab[]) =>
   useCrew.getState().syncBrowser(pages);
@@ -122,6 +125,8 @@ export function InspectorLayout({ children }: { children: ReactNode }) {
 }
 
 const WIDTH_KEY = 'jian:inspector-size';
+/** Keep the existing Inspector panels in source while rebuilding their surface in stages. */
+const SHOW_LEGACY_INSPECTOR_TABS = false;
 const MIN_WIDTH = 300;
 const clamp = (width: number, available: number) =>
   Math.max(MIN_WIDTH, Math.min(width, Math.max(MIN_WIDTH, available)));
@@ -178,6 +183,7 @@ function InspectorEmpty({ actions }: { actions: InspectorAction[] }) {
 export function InspectorHost({
   children,
   browser,
+  browserLeading,
   openBrowser,
   closeBrowser,
   adoptBrowser,
@@ -187,6 +193,8 @@ export function InspectorHost({
   /** Wraps the sidebar too, not only the conversation, so full screen must leave it in place. */
   wholePanel?: boolean;
   browser?: ReactNode;
+  /** Browser navigation belongs in the leading side of the shared Inspector toolbar. */
+  browserLeading?: ReactNode;
   openBrowser?: () => void;
   adoptBrowser?: (sessionId: string) => void;
   /** Closes the page behind a browser tab. */
@@ -202,9 +210,10 @@ export function InspectorHost({
   const worktrees = useCrew((state) => state.worktrees);
   const files = useCrew(hasFiles);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
+  const [toolbarLeading, setToolbarLeading] = useState<HTMLDivElement | null>(null);
   const [chosen, setChosen] = useState(savedWidth);
   const [area, setArea] = useState(0);
-  const [sidebar, setSidebar] = useState(0);
+  const [navigation, setNavigation] = useState(0);
   const phone = usePhone();
   const fullChosen = useCrew((state) => state.full);
   const root = useRef<HTMLDivElement>(null);
@@ -221,9 +230,13 @@ export function InspectorHost({
     if (!element) return;
     const measure = () => {
       setArea(element.getBoundingClientRect().width);
-      // The sidebar shares this area only where the host wraps the whole panel.
-      const nav = element.querySelector('[data-chat-sidebar]');
-      setSidebar(nav ? nav.getBoundingClientRect().width : 0);
+      // Full screen replaces the conversation, but leaves both navigation columns in place.
+      const chatSidebar = element.querySelector('[data-chat-sidebar]');
+      const workspaceRail = element.querySelector('[data-workspace-rail]');
+      setNavigation(
+        (chatSidebar?.getBoundingClientRect().width ?? 0) +
+          (workspaceRail?.getBoundingClientRect().width ?? 0),
+      );
     };
     measure();
     const unwatch = watchSize(measure, element);
@@ -236,8 +249,8 @@ export function InspectorHost({
     };
   }, []);
   // What is left for the Inspector once the sidebar and the chat's minimum are taken.
-  const room = area - sidebar - MIN_CHAT_WIDTH;
-  const width = clamp(chosen ?? defaultWidth(area - sidebar), room);
+  const room = area - navigation - MIN_CHAT_WIDTH;
+  const width = clamp(chosen ?? defaultWidth(area - navigation), room);
   // Before the first measurement there is no known room; don't treat that as an impossibly small
   // window and flash the Inspector over the conversation while its contents load.
   const full = !phone && (fullChosen || (area > 0 && room < MIN_WIDTH));
@@ -343,124 +356,215 @@ export function InspectorHost({
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1">
       <Portal.Provider value={target}>
-        <div
-          data-inspector-beside={full && opened ? 'full' : undefined}
-          // Exactly the sidebar: the panel's own content has no width to go by once the chat is out.
-          style={full && opened && wholePanel ? { width: sidebar } : undefined}
-          className={`flex min-h-0 min-w-0 flex-col ${full && opened ? (wholePanel ? 'flex-none' : 'hidden') : 'flex-1'}`}
-        >
-          {children}
-        </div>
-        {opened && (
-          <aside
-            data-inspector-host
-            data-full={full || undefined}
-            aria-label="Inspector"
-            // Taking the chat's place, the sidebar's own border already parts them.
-            className="inspector-host glass-bar relative flex min-h-0 shrink-0 flex-col border-l border-glass-edge data-full:border-l-0"
-            style={{ '--inspector-width': `${width}px` } as CSSProperties}
+        <ToolbarLeading.Provider value={toolbarLeading}>
+          <div
+            data-inspector-beside={full && opened ? 'full' : undefined}
+            // Keep both navigation columns visible when the Inspector takes the chat's place.
+            style={full && opened && wholePanel ? { width: navigation } : undefined}
+            className={`flex min-h-0 min-w-0 flex-col ${full && opened ? (wholePanel ? 'flex-none' : 'hidden') : 'flex-1'}`}
           >
-            <hr
-              aria-label="Resize inspector"
-              aria-orientation="vertical"
-              aria-valuenow={Math.round(width)}
-              aria-valuemin={MIN_WIDTH}
-              aria-valuemax={Math.max(MIN_WIDTH, room)}
-              tabIndex={0}
-              className="absolute inset-y-0 -left-2 z-40 m-0 h-full w-2 cursor-col-resize touch-none border-0 bg-transparent focus-visible:outline focus-visible:outline-1 focus-visible:outline-ink/20"
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                  event.preventDefault();
-                  resize(width + (event.key === 'ArrowLeft' ? 32 : -32));
-                }
-              }}
-              onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                drag.current = { x: event.clientX, width };
-              }}
-              onPointerMove={(event) => {
-                if (drag.current) resize(drag.current.width + drag.current.x - event.clientX);
-              }}
-              onPointerUp={finish}
-              onPointerCancel={finish}
-              onLostPointerCapture={finish}
-            />
-            {/* The close button sits at the Inspector's edge, the one its content keeps to. */}
-            <div
-              // Full screen with the sidebar put away reaches the title bar's own buttons.
-              className={`inspector-tabs relative z-40 flex h-10 shrink-0 items-center gap-1 pr-[calc(var(--window-controls,0px)+var(--inspector-inset))] ${full && wholePanel && !sidebar ? 'pl-52' : 'pl-(--inspector-inset)'} [-webkit-app-region:no-drag]`}
+            {children}
+          </div>
+          {opened && (
+            <aside
+              data-inspector-host
+              data-full={full || undefined}
+              aria-label="Inspector"
+              // Taking the chat's place, the sidebar's own border already parts them.
+              className="inspector-host relative flex min-h-0 shrink-0 flex-col border-l border-glass-edge bg-surface data-full:border-l-0"
+              style={{ '--inspector-width': `${width}px` } as CSSProperties}
             >
-              <div className="flex min-w-0 flex-1 items-center gap-1">
-                <InspectorTabs
-                  tabs={tabs}
-                  following={following}
-                  id={id}
-                  label={label}
-                  onClose={closeTab}
-                />
-                {tabs.length > 0 && (
-                  <Menu.Root>
-                    <Menu.Trigger aria-label="Open in inspector" className={iconButton}>
-                      <Plus size={15} />
-                    </Menu.Trigger>
-                    <Menu.Portal>
-                      <Menu.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
-                        <Menu.Popup className={menuPopup}>
-                          {actions.map(({ label: name, icon: Icon, run }) => (
-                            <MenuEntry key={name} icon={<Icon size={14} />} onClick={run}>
-                              {name}
-                            </MenuEntry>
-                          ))}
-                        </Menu.Popup>
-                      </Menu.Positioner>
-                    </Menu.Portal>
-                  </Menu.Root>
-                )}
-              </div>
-              {!phone && (
-                <HoverTip tip={full ? 'Exit full screen' : 'Full screen'} side="bottom" align="end">
-                  <button
-                    type="button"
-                    aria-label={full ? 'Exit full screen' : 'Full screen'}
-                    aria-pressed={full}
-                    // Without room for the chat there is nothing to go back to.
-                    disabled={room < MIN_WIDTH}
-                    className={iconButton}
-                    onClick={() => useCrew.getState().toggleFull()}
+              <hr
+                aria-label="Resize inspector"
+                aria-orientation="vertical"
+                aria-valuenow={Math.round(width)}
+                aria-valuemin={MIN_WIDTH}
+                aria-valuemax={Math.max(MIN_WIDTH, room)}
+                tabIndex={0}
+                className="absolute inset-y-0 -left-2 z-40 m-0 h-full w-2 cursor-col-resize touch-none border-0 bg-transparent focus-visible:outline focus-visible:outline-1 focus-visible:outline-ink/20"
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                    event.preventDefault();
+                    resize(width + (event.key === 'ArrowLeft' ? 32 : -32));
+                  }
+                }}
+                onPointerDown={(event) => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  drag.current = { x: event.clientX, width };
+                }}
+                onPointerMove={(event) => {
+                  if (drag.current) resize(drag.current.width + drag.current.x - event.clientX);
+                }}
+                onPointerUp={finish}
+                onPointerCancel={finish}
+                onLostPointerCapture={finish}
+              />
+              {SHOW_LEGACY_INSPECTOR_TABS ? (
+                <>
+                  {/* The close button sits at the Inspector's edge, the one its content keeps to. */}
+                  <div
+                    // Full screen with the sidebar put away reaches the title bar's own buttons.
+                    className={`inspector-tabs relative z-40 flex h-10 shrink-0 items-center gap-1 pr-[calc(var(--window-controls,0px)+var(--inspector-inset))] ${full && wholePanel && !navigation ? 'pl-52' : 'pl-(--inspector-inset)'} [-webkit-app-region:no-drag]`}
                   >
-                    {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                  </button>
-                </HoverTip>
-              )}
-              {/* An opened tab hands this button the focus: no tip for that, only for a pointer. */}
-              <HoverTip tip="Close inspector" hoverOnly side="bottom" align="end">
-                <button
-                  type="button"
-                  aria-label="Close inspector"
-                  ref={closer}
-                  className={iconButton}
-                  onClick={close}
-                >
-                  <PanelRight size={15} />
-                </button>
-              </HoverTip>
-            </div>
-            <div
-              role="tabpanel"
-              id={`${id}-panel`}
-              aria-labelledby={`${id}-${tabs.findIndex((tab) => tab.key === following)}`}
-              className="flex min-h-0 flex-1 flex-col"
-            >
-              {shown?.kind === 'browser' ? (
-                browser
-              ) : shown ? (
-                <div ref={setTarget} className="flex min-h-0 flex-1 flex-col" />
+                    <div className="flex min-w-0 flex-1 items-center gap-1">
+                      <InspectorTabs
+                        tabs={tabs}
+                        following={following}
+                        id={id}
+                        label={label}
+                        onClose={closeTab}
+                      />
+                      {tabs.length > 0 && (
+                        <Menu.Root>
+                          <Menu.Trigger aria-label="Open in inspector" className={iconButton}>
+                            <Plus size={15} />
+                          </Menu.Trigger>
+                          <Menu.Portal>
+                            <Menu.Positioner
+                              side="bottom"
+                              align="start"
+                              sideOffset={6}
+                              className="z-50"
+                            >
+                              <Menu.Popup className={menuPopup}>
+                                {actions.map(({ label: name, icon: Icon, run }) => (
+                                  <MenuEntry key={name} icon={<Icon size={14} />} onClick={run}>
+                                    {name}
+                                  </MenuEntry>
+                                ))}
+                              </Menu.Popup>
+                            </Menu.Positioner>
+                          </Menu.Portal>
+                        </Menu.Root>
+                      )}
+                    </div>
+                    {!phone && (
+                      <HoverTip
+                        tip={full ? 'Exit full screen' : 'Full screen'}
+                        side="bottom"
+                        align="end"
+                      >
+                        <button
+                          type="button"
+                          aria-label={full ? 'Exit full screen' : 'Full screen'}
+                          aria-pressed={full}
+                          // Without room for the chat there is nothing to go back to.
+                          disabled={room < MIN_WIDTH}
+                          className={iconButton}
+                          onClick={() => useCrew.getState().toggleFull()}
+                        >
+                          {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                        </button>
+                      </HoverTip>
+                    )}
+                    {/* An opened tab hands this button the focus: no tip for that, only for a pointer. */}
+                    <HoverTip tip="Close inspector" hoverOnly side="bottom" align="end">
+                      <button
+                        type="button"
+                        aria-label="Close inspector"
+                        ref={closer}
+                        className={iconButton}
+                        onClick={close}
+                      >
+                        <PanelRight size={15} />
+                      </button>
+                    </HoverTip>
+                  </div>
+                  <div
+                    role="tabpanel"
+                    id={`${id}-panel`}
+                    aria-labelledby={`${id}-${tabs.findIndex((tab) => tab.key === following)}`}
+                    className="flex min-h-0 flex-1 flex-col"
+                  >
+                    {shown?.kind === 'browser' ? (
+                      browser
+                    ) : shown ? (
+                      <div ref={setTarget} className="flex min-h-0 flex-1 flex-col" />
+                    ) : (
+                      <InspectorEmpty actions={actions} />
+                    )}
+                  </div>
+                </>
               ) : (
-                <InspectorEmpty actions={actions} />
+                <>
+                  <ToolbarGroups
+                    ariaLabel="Inspector toolbar"
+                    leading={
+                      <div ref={setToolbarLeading} className="flex items-center gap-1">
+                        {shown?.kind === 'browser' ? (
+                          browserLeading
+                        ) : shown?.kind === 'terminal' ? (
+                          <HoverTip tip="New terminal" side="bottom" align="center">
+                            <button
+                              type="button"
+                              aria-label="New terminal"
+                              className={iconButton}
+                              onClick={() => void openTerminalTab()}
+                            >
+                              <Plus size={15} aria-hidden="true" />
+                            </button>
+                          </HoverTip>
+                        ) : null}
+                      </div>
+                    }
+                    trailing={
+                      <>
+                        {!phone && (
+                          <HoverTip
+                            tip={full ? 'Exit full screen' : 'Full screen'}
+                            side="bottom"
+                            align="end"
+                          >
+                            <button
+                              type="button"
+                              aria-label={full ? 'Exit full screen' : 'Full screen'}
+                              aria-pressed={full}
+                              disabled={room < MIN_WIDTH}
+                              className={iconButton}
+                              onClick={() => useCrew.getState().toggleFull()}
+                            >
+                              {full ? (
+                                <Minimize2 size={14} aria-hidden="true" />
+                              ) : (
+                                <Maximize2 size={14} aria-hidden="true" />
+                              )}
+                            </button>
+                          </HoverTip>
+                        )}
+                        <HoverTip tip="Close inspector" hoverOnly side="bottom" align="end">
+                          <button
+                            type="button"
+                            aria-label="Close inspector"
+                            ref={closer}
+                            className={iconButton}
+                            onClick={close}
+                          >
+                            <PanelRight size={15} aria-hidden="true" />
+                          </button>
+                        </HoverTip>
+                      </>
+                    }
+                    className={`relative z-40 h-(--chrome-top) shrink-0 pr-[calc(var(--window-controls,0px)+var(--inspector-inset))] ${full && wholePanel && !navigation ? 'pl-52' : 'pl-(--inspector-inset)'} [-webkit-app-region:no-drag]`}
+                  />
+                  {shown?.kind === 'terminal' && (
+                    <TerminalSessionTabs tabs={tabs} following={following} />
+                  )}
+                  <section
+                    data-inspector-content
+                    aria-label="Inspector content"
+                    className="flex min-h-0 min-w-0 flex-1 flex-col"
+                  >
+                    {shown?.kind === 'browser' ? (
+                      browser
+                    ) : shown ? (
+                      <div ref={setTarget} className="flex min-h-0 flex-1 flex-col" />
+                    ) : null}
+                  </section>
+                </>
               )}
-            </div>
-          </aside>
-        )}
+            </aside>
+          )}
+        </ToolbarLeading.Provider>
       </Portal.Provider>
     </div>
   );

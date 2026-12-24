@@ -31,6 +31,7 @@ from the rest is a bug.
 | Anything over the page | `Overlay`, `OverlayActions`, `ConfirmDialog`, `RenameDialog` (a name typed over) |
 | Room of pages with a list | `Page` with `SettingsLayout`, `SettingsGroup`, `SettingsRow` |
 | A screen's column, heading and cards | `PageBody`, `PageHeading`, `BackLink`, `PageToolbar`, `SectionHeading`, `surfaceCard` |
+| A list with no items yet | `EmptyState`, with a short title and explanation |
 | Waiting | `Skeleton`, `SkeletonRegion`, `SettingsPageSkeleton`, `Progress` |
 | State or a hint | `StatusPill`, `InfoTip`, `HoverTip` |
 | An agent | `AgentFace`, `AgentHero` |

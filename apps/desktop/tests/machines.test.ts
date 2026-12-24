@@ -89,6 +89,10 @@ function memoryEntries(initial: Record<string, MachineEntry> = {}): MachineEntri
     delete: async (id) => {
       all.delete(id);
     },
+    retire: async (id) => {
+      const entry = all.get(id);
+      if (entry) all.set(id, { machineId: entry.machineId, token: '' });
+    },
   };
 }
 

@@ -20,10 +20,13 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import {
   Action,
   ConfirmDialog,
+  HoverTip,
+  iconButton,
   MenuDivider,
   MenuEntry,
   menuPopup,
@@ -32,11 +35,59 @@ import {
   OverlayHeading,
   RowInput,
 } from '../../kit';
+import { useInspectorToolbarLeading } from './inspector-host';
 
 type CookieSource = { id: string; name: string };
 
-const icon =
-  'grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-glass-hover hover:text-ink disabled:pointer-events-none disabled:opacity-45';
+/** Browser navigation sits in the Inspector toolbar, beside its other leading actions. */
+export function BrowserNavigationControls({
+  canBack,
+  canForward,
+  loading,
+  onCommand,
+}: {
+  canBack: boolean;
+  canForward: boolean;
+  loading: boolean;
+  onCommand: (command: 'back' | 'forward' | 'reload' | 'stop') => void;
+}) {
+  return (
+    <>
+      <HoverTip tip="Back" side="bottom" align="center">
+        <button
+          type="button"
+          className={iconButton}
+          aria-label="Browser back"
+          disabled={!canBack}
+          onClick={() => onCommand('back')}
+        >
+          <ArrowLeft size={15} aria-hidden="true" />
+        </button>
+      </HoverTip>
+      <HoverTip tip="Forward" side="bottom" align="center">
+        <button
+          type="button"
+          className={iconButton}
+          aria-label="Browser forward"
+          disabled={!canForward}
+          onClick={() => onCommand('forward')}
+        >
+          <ArrowRight size={15} aria-hidden="true" />
+        </button>
+      </HoverTip>
+      <HoverTip tip={loading ? 'Stop loading' : 'Reload'} side="bottom" align="center">
+        <button
+          type="button"
+          className={iconButton}
+          aria-label={loading ? 'Stop loading page' : 'Reload page'}
+          onClick={() => onCommand(loading ? 'stop' : 'reload')}
+        >
+          {loading ? <X size={15} aria-hidden="true" /> : <RotateCw size={15} aria-hidden="true" />}
+        </button>
+      </HoverTip>
+    </>
+  );
+}
 
 /** Bringing logins in is the owner's decision, and what the agents can then do is said first. */
 function ImportCookies({
@@ -119,14 +170,9 @@ const CLEARING: Record<Clearing, { title: string; detail: string; done: string }
   },
 };
 
-export function BrowserToolbar({
+export function BrowserToolbarActions({
   url,
-  enabled,
-  canBack,
-  canForward,
-  loading,
   favorite,
-  onNavigate,
   onCommand,
   onFavorite,
   onScreenshot,
@@ -136,12 +182,7 @@ export function BrowserToolbar({
   onImportCookies,
 }: {
   url: string;
-  enabled: boolean;
-  canBack: boolean;
-  canForward: boolean;
-  loading: boolean;
   favorite: boolean;
-  onNavigate: (address: string) => void;
   onCommand: (command: 'back' | 'forward' | 'reload' | 'hard-reload' | 'stop') => void;
   onFavorite: (on: boolean) => void;
   onScreenshot: () => Promise<boolean>;
@@ -153,16 +194,14 @@ export function BrowserToolbar({
     scope: 'site' | 'all',
   ) => Promise<{ imported: number; skipped: number }>;
 }) {
-  const [address, setAddress] = useState(url);
+  const target = useInspectorToolbarLeading();
   const [sources, setSources] = useState<CookieSource[]>([]);
   const [importing, setImporting] = useState<CookieSource>();
-  const label = useId();
   const [clearing, setClearing] = useState<Clearing>();
   // Kept while the dialog fades out, so its words do not change on the way.
   const lastClearing = useRef<Clearing>('cookies');
   if (clearing) lastClearing.current = clearing;
   const shownClearing = CLEARING[lastClearing.current];
-  useEffect(() => setAddress(url), [url]);
   const clear = async (what: Clearing, done: string) => {
     try {
       await onClear(what);
@@ -178,167 +217,190 @@ export function BrowserToolbar({
       return undefined;
     }
   })();
+  return target
+    ? createPortal(
+        <>
+          <button
+            type="button"
+            className={iconButton}
+            aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+            aria-pressed={favorite}
+            disabled={!url}
+            onClick={() => onFavorite(!favorite)}
+          >
+            <Star size={15} className={favorite ? 'fill-current text-ink' : ''} />
+          </button>
+          <Menu.Root
+            onOpenChange={(open) => {
+              if (open) void cookieSources().then(setSources);
+            }}
+          >
+            <Menu.Trigger aria-label="Browser options" className={iconButton}>
+              <Ellipsis size={15} />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
+                <Menu.Popup className={`${menuPopup} min-w-56`}>
+                  <MenuEntry
+                    icon={<Camera size={14} />}
+                    disabled={!url}
+                    onClick={() =>
+                      void onScreenshot().then((taken) =>
+                        taken
+                          ? toast.success('Screenshot copied to the clipboard')
+                          : toast.error('The page could not be captured'),
+                      )
+                    }
+                  >
+                    Take screenshot
+                  </MenuEntry>
+                  <MenuDivider />
+                  <MenuEntry
+                    icon={<RefreshCcw size={14} />}
+                    disabled={!url}
+                    onClick={() => onCommand('hard-reload')}
+                  >
+                    Hard reload
+                  </MenuEntry>
+                  <MenuEntry
+                    icon={<Copy size={14} />}
+                    disabled={!url}
+                    onClick={() => void navigator.clipboard.writeText(url)}
+                  >
+                    Copy current URL
+                  </MenuEntry>
+                  <MenuEntry
+                    icon={<ExternalLink size={14} />}
+                    disabled={!url}
+                    onClick={onOpenExternal}
+                  >
+                    Open in default browser
+                  </MenuEntry>
+                  <MenuDivider />
+                  <MenuEntry
+                    icon={<History size={14} />}
+                    onClick={() => setClearing('history')}
+                    danger
+                  >
+                    Clear browsing history
+                  </MenuEntry>
+                  <MenuEntry
+                    icon={<Trash2 size={14} />}
+                    onClick={() => setClearing('cookies')}
+                    danger
+                  >
+                    Clear cookies
+                  </MenuEntry>
+                  <MenuEntry
+                    icon={<Database size={14} />}
+                    onClick={() => setClearing('cache')}
+                    danger
+                  >
+                    Clear cache
+                  </MenuEntry>
+                  {sources.length > 0 && <MenuDivider />}
+                  {sources.map((source) => (
+                    <MenuEntry
+                      key={source.id}
+                      icon={<Cookie size={14} />}
+                      onClick={() => setImporting(source)}
+                    >
+                      Import cookies from {source.name}
+                    </MenuEntry>
+                  ))}
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+          <ConfirmDialog
+            open={clearing !== undefined}
+            onOpenChange={(open) => !open && setClearing(undefined)}
+            title={shownClearing.title}
+            phrase={clearing ?? ''}
+            action={shownClearing.title}
+            run={() => {
+              if (clearing) void clear(clearing, CLEARING[clearing].done);
+              setClearing(undefined);
+            }}
+          >
+            {shownClearing.detail}
+          </ConfirmDialog>
+          <ImportCookies
+            source={importing}
+            host={host}
+            close={() => setImporting(undefined)}
+            run={async (scope) => {
+              if (!importing) return;
+              try {
+                const { imported, skipped } = await onImportCookies(importing.id, scope);
+                toast.success(
+                  `Imported ${imported} cookies from ${importing.name}${skipped ? `; ${skipped} refused` : ''}`,
+                );
+              } catch (failure) {
+                toast.error(failure instanceof Error ? failure.message : 'The import failed');
+              }
+            }}
+          />
+        </>,
+        target,
+      )
+    : null;
+}
+
+/** The address row follows the Inspector toolbar and shares the terminal tabs' compact height. */
+export function BrowserToolbar({
+  url,
+  enabled,
+  onNavigate,
+}: {
+  url: string;
+  enabled: boolean;
+  onNavigate: (address: string) => void;
+}) {
+  const [address, setAddress] = useState(url);
+  const field = useRef<HTMLInputElement>(null);
+  const label = useId();
+  useEffect(() => {
+    setAddress(url);
+    if (enabled && !url) field.current?.focus();
+  }, [enabled, url]);
   return (
     <form
       data-inspector-head="header"
-      className="flex shrink-0 items-center gap-2 border-b border-glass-edge px-(--inspector-inset) pt-1 pb-3"
+      className="flex h-10 min-w-0 shrink-0 items-center gap-2 border-b border-glass-edge px-(--inspector-inset) pb-2"
       onSubmit={(event) => {
         event.preventDefault();
         onNavigate(address);
       }}
     >
-      <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          className={icon}
-          aria-label="Browser back"
-          disabled={!canBack}
-          onClick={() => onCommand('back')}
-        >
-          <ArrowLeft size={15} />
-        </button>
-        <button
-          type="button"
-          className={icon}
-          aria-label="Browser forward"
-          disabled={!canForward}
-          onClick={() => onCommand('forward')}
-        >
-          <ArrowRight size={15} />
-        </button>
-        <button
-          type="button"
-          className={icon}
-          aria-label={loading ? 'Stop loading page' : 'Reload page'}
-          onClick={() => onCommand(loading ? 'stop' : 'reload')}
-        >
-          {loading ? <X size={15} /> : <RotateCw size={15} />}
-        </button>
-      </div>
       <label id={label} htmlFor={`${label}-address`} className="sr-only">
         Browser address
       </label>
-      <RowInput
-        id={`${label}-address`}
-        disabled={!enabled}
-        labelledBy={label}
-        className="min-w-0 flex-1 rounded-full"
-        value={address}
-        placeholder="Search or enter URL"
-        onChange={(event) => setAddress(event.target.value)}
-        autoComplete="off"
-        spellCheck={false}
-      />
-      <button
-        type="button"
-        className={icon}
-        aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-        aria-pressed={favorite}
-        disabled={!url}
-        onClick={() => onFavorite(!favorite)}
-      >
-        <Star size={15} className={favorite ? 'fill-current text-ink' : ''} />
-      </button>
-      <Menu.Root
-        onOpenChange={(open) => {
-          if (open) void cookieSources().then(setSources);
-        }}
-      >
-        <Menu.Trigger aria-label="Browser options" className={icon}>
-          <Ellipsis size={15} />
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-            <Menu.Popup className={`${menuPopup} min-w-56`}>
-              <MenuEntry
-                icon={<Camera size={14} />}
-                disabled={!url}
-                onClick={() =>
-                  void onScreenshot().then((taken) =>
-                    taken
-                      ? toast.success('Screenshot copied to the clipboard')
-                      : toast.error('The page could not be captured'),
-                  )
-                }
-              >
-                Take screenshot
-              </MenuEntry>
-              <MenuDivider />
-              <MenuEntry
-                icon={<RefreshCcw size={14} />}
-                disabled={!url}
-                onClick={() => onCommand('hard-reload')}
-              >
-                Hard reload
-              </MenuEntry>
-              <MenuEntry
-                icon={<Copy size={14} />}
-                disabled={!url}
-                onClick={() => void navigator.clipboard.writeText(url)}
-              >
-                Copy current URL
-              </MenuEntry>
-              <MenuEntry icon={<ExternalLink size={14} />} disabled={!url} onClick={onOpenExternal}>
-                Open in default browser
-              </MenuEntry>
-              <MenuDivider />
-              <MenuEntry icon={<History size={14} />} onClick={() => setClearing('history')} danger>
-                Clear browsing history
-              </MenuEntry>
-              <MenuEntry icon={<Trash2 size={14} />} onClick={() => setClearing('cookies')} danger>
-                Clear cookies
-              </MenuEntry>
-              <MenuEntry icon={<Database size={14} />} onClick={() => setClearing('cache')} danger>
-                Clear cache
-              </MenuEntry>
-              {sources.length > 0 && <MenuDivider />}
-              {sources.map((source) => (
-                <MenuEntry
-                  key={source.id}
-                  icon={<Cookie size={14} />}
-                  onClick={() => setImporting(source)}
-                >
-                  Import cookies from {source.name}
-                </MenuEntry>
-              ))}
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
-      <ConfirmDialog
-        open={clearing !== undefined}
-        onOpenChange={(open) => !open && setClearing(undefined)}
-        title={shownClearing.title}
-        phrase={clearing ?? ''}
-        action={shownClearing.title}
-        run={() => {
-          if (clearing) void clear(clearing, CLEARING[clearing].done);
-          setClearing(undefined);
-        }}
-      >
-        {shownClearing.detail}
-      </ConfirmDialog>
-      <ImportCookies
-        source={importing}
-        host={host}
-        close={() => setImporting(undefined)}
-        run={async (scope) => {
-          if (!importing) return;
-          try {
-            const { imported, skipped } = await onImportCookies(importing.id, scope);
-            toast.success(
-              `Imported ${imported} cookies from ${importing.name}${skipped ? `; ${skipped} refused` : ''}`,
-            );
-          } catch (failure) {
-            toast.error(failure instanceof Error ? failure.message : 'The import failed');
-          }
-        }}
-      />
+      <div className="relative min-w-0 flex-1">
+        <RowInput
+          ref={field}
+          id={`${label}-address`}
+          disabled={!enabled}
+          labelledBy={label}
+          className="w-full rounded-full pl-9"
+          value={address}
+          placeholder="Search or enter URL"
+          onChange={(event) => setAddress(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <Search
+          size={15}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+        />
+      </div>
     </form>
   );
 }
 
 type Place = { url: string; title: string };
+const RECENT_LIMIT = 8;
 const hostOf = (url: string) => {
   try {
     return new URL(url).host + new URL(url).pathname.replace(/\/$/, '');
@@ -362,7 +424,7 @@ function PlaceRow({
   onForget?: () => void;
 }) {
   return (
-    <li className="group relative flex items-center rounded-lg transition-colors hover:bg-glass-hover">
+    <li className="group relative flex min-w-0 items-center rounded-lg transition-colors hover:bg-glass-hover">
       <button
         type="button"
         onClick={onOpen}
@@ -412,41 +474,14 @@ export function BrowserStart({
   onFavorite: (on: boolean, place: Place) => void;
   onForget: (url: string) => void;
 }) {
-  const [typed, setTyped] = useState('');
-  const field = useRef<HTMLInputElement>(null);
-  // A new tab is for typing where to go.
-  useEffect(() => field.current?.focus(), []);
-  const section = 'px-2.5 pb-1 text-xs text-muted';
+  const section = 'min-w-0 px-2.5 pb-1 text-xs text-muted';
   return (
-    <div className="absolute inset-0 overflow-y-auto px-8 pt-16 pb-10">
-      <div className="mx-auto grid w-full max-w-md gap-6">
-        <form
-          className="relative"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (typed.trim()) onNavigate(typed);
-          }}
-        >
-          <Search
-            size={14}
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted"
-          />
-          <input
-            ref={field}
-            aria-label="Search or enter a website"
-            placeholder="Search or enter URL"
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            className="h-8 w-full rounded-md border border-glass-edge bg-glass-hover pr-4 pl-9 text-[13px] text-ink outline-none transition-colors placeholder:text-muted focus:border-ink/25"
-          />
-        </form>
+    <div className="absolute inset-0 overflow-x-hidden overflow-y-auto px-8 pt-16 pb-10">
+      <div className="mx-auto grid w-full min-w-0 max-w-md gap-6">
         {places.favorites.length > 0 && (
-          <section aria-label="Favorites">
+          <section aria-label="Favorites" className="min-w-0">
             <h3 className={section}>Favorites</h3>
-            <ul className="grid gap-0.5">
+            <ul className="grid max-h-64 min-w-0 gap-0.5 overflow-y-auto overscroll-contain">
               {places.favorites.map((place) => (
                 <PlaceRow
                   key={place.url}
@@ -460,10 +495,10 @@ export function BrowserStart({
           </section>
         )}
         {places.recents.length > 0 && (
-          <section aria-label="Recents">
+          <section aria-label="Recents" className="min-w-0">
             <h3 className={section}>Recents</h3>
-            <ul className="grid gap-0.5">
-              {places.recents.map((place) => (
+            <ul className="grid min-w-0 gap-0.5">
+              {places.recents.slice(0, RECENT_LIMIT).map((place) => (
                 <PlaceRow
                   key={place.url}
                   place={place}

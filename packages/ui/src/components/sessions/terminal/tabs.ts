@@ -3,7 +3,7 @@ import { type InspectorTab, useCrew } from '../../../lib/stores/crew';
 import type { TerminalApi } from './link';
 import { expectedSize, shownTerminal } from './screen';
 
-type Here = { api: TerminalApi; profileId: string };
+type Here = { api: TerminalApi; profileId: string; sessionId?: string };
 
 /**
  * The agent whose conversation is on screen, and the way to its gateway. The Inspector's own
@@ -45,7 +45,9 @@ export async function openTerminalTab(replaces?: string) {
   }
 
   const { api, profileId } = here;
-  const { sessionId, tabs } = useCrew.getState();
+  const crew = useCrew.getState();
+  const sessionId = here.sessionId ?? crew.sessionId;
+  const { tabs } = crew;
   const old = tabs.find((tab) => tab.key === replaces);
   const ended = old?.kind === 'terminal' ? shownTerminal(old.terminalId) : undefined;
 
@@ -58,7 +60,8 @@ export async function openTerminalTab(replaces?: string) {
     });
 
     // The owner moved to another conversation while it opened: no tab there is waiting for it.
-    if (useCrew.getState().sessionId !== sessionId) {
+    const currentSession = useCrew.getState().sessionId;
+    if (currentSession && currentSession !== sessionId) {
       void api.closeTerminal(profileId, terminal.id).catch(() => {});
       return;
     }
@@ -68,6 +71,19 @@ export async function openTerminalTab(replaces?: string) {
   } finally {
     opening = false;
   }
+}
+
+/** Shows the last terminal already open, or starts one when this conversation has none. */
+export function showTerminalTab() {
+  const crew = useCrew.getState();
+  const tab = [...crew.tabs].reverse().find((item) => item.kind === 'terminal');
+  if (tab?.kind !== 'terminal') {
+    void openTerminalTab();
+    return;
+  }
+
+  if (!crew.opened) crew.reopen();
+  useCrew.getState().select(tab.key);
 }
 
 /** Whether a key was pressed in a terminal, which reads Escape and the rest itself. */

@@ -14,6 +14,8 @@ export type SettingsPage = {
   group?: string;
   /** Other words someone may search for it by. */
   keywords?: string[];
+  /** One line under the page heading. */
+  description?: ReactNode;
   /** At the end of its line: a count, how it stands. */
   trailing?: ReactNode;
 };
@@ -112,7 +114,9 @@ export function SettingsLayout({
           <ChevronLeft size={16} />
           {backLabel}
         </button>
-        {!ownHeading && <PageHeading title={title ?? open?.label} />}
+        {!ownHeading && (
+          <PageHeading title={title ?? open?.label} description={open?.description} />
+        )}
         {children}
       </PageBody>
     </div>

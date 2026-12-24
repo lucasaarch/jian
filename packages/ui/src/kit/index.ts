@@ -6,6 +6,7 @@ export { ColorField } from './color-field';
 export { type Command, CommandPalette, type PaletteLabels } from './command-palette';
 export { ConfirmDialog } from './confirm-dialog';
 export { DateTimeField, FilterDate, TimeField } from './date-time-field';
+export { EmptyState } from './empty-state';
 export { AgentFace } from './face';
 export { Fold, FoldChevron } from './fold';
 export { iconButton } from './icon-button';

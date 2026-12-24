@@ -40,14 +40,26 @@ function TerminalView({
   const [screen] = useState(() => terminalScreen(api, profileId, terminalId));
   const state = useSyncExternalStore(screen.link.subscribe, screen.link.state, screen.link.state);
   const [starting, setStarting] = useState(false);
+  const autoRestarted = useRef(false);
   const said = notice(state);
 
   useEffect(() => (mount.current ? screen.show(mount.current) : undefined), [screen]);
+  useEffect(() => {
+    if ((state.status !== 'exited' && state.status !== 'gone') || autoRestarted.current) return;
+
+    autoRestarted.current = true;
+    setStarting(true);
+    void openTerminalTab(tabKey).finally(() => setStarting(false));
+  }, [state.status, tabKey]);
 
   return (
     // The Inspector's Escape is left to the shell while a key is pressed in here.
-    <section data-terminal aria-label="Terminal" className="terminal flex min-h-0 flex-1 flex-col">
-      <div ref={mount} className="relative min-h-0 flex-1" />
+    <section
+      data-terminal
+      aria-label="Terminal"
+      className="terminal flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <div ref={mount} className="relative min-h-0 min-w-0 flex-1" />
       {said && (
         <div
           role="status"
@@ -80,11 +92,19 @@ function TerminalView({
  * conversation, which is what knows the agent and its gateway: it also tells the Inspector's
  * frame where a new terminal opens.
  */
-export function TerminalDrawer({ api, profileId }: { api: TerminalApi; profileId: string }) {
+export function TerminalDrawer({
+  api,
+  profileId,
+  sessionId,
+}: {
+  api: TerminalApi;
+  profileId: string;
+  sessionId?: string;
+}) {
   const tab = useCrew((state) => state.tabs.find((item) => item.key === state.following));
   const hosted = useInspectorHosted();
 
-  useEffect(() => terminalsHere({ api, profileId }), [api, profileId]);
+  useEffect(() => terminalsHere({ api, profileId, sessionId }), [api, profileId, sessionId]);
 
   // Only in the Inspector: a conversation drawn without one has nowhere to put a terminal.
   if (!hosted || tab?.kind !== 'terminal') return null;

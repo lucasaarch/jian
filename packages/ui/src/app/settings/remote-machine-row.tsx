@@ -1,6 +1,6 @@
 'use client';
 
-import { KeyRound } from 'lucide-react';
+import { Cloud, KeyRound, Laptop } from 'lucide-react';
 import { useState } from 'react';
 import {
   behind,
@@ -77,17 +77,32 @@ export function MachineRow({
     <>
       <SettingsRow
         title={
-          <span className="flex items-center gap-2">
-            <span className="truncate">{machine.name}</span>
-            {ours && <StatusPill>This computer</StatusPill>}
-            <StatusPill tone={machine.online ? 'good' : 'quiet'}>
-              {machine.online ? 'Online' : 'Offline'}
-            </StatusPill>
-            {machine.outdated && <StatusPill tone="bad">Update needed</StatusPill>}
-            <span className="truncate text-xs text-muted">{machineKind(machine)}</span>
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-glass-hover text-muted">
+              {ours ? (
+                <Laptop size={16} strokeWidth={1.7} aria-hidden="true" />
+              ) : (
+                <Cloud size={16} strokeWidth={1.7} aria-hidden="true" />
+              )}
+            </span>
+            <span className="grid min-w-0 gap-0.5">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="truncate">{machine.name}</span>
+                {ours && <StatusPill>This computer</StatusPill>}
+              </span>
+              <span className="truncate text-xs text-muted">
+                {machineKind(machine) || 'System details unavailable'}
+              </span>
+            </span>
           </span>
         }
       >
+        <span className="flex flex-wrap items-center gap-1.5">
+          <StatusPill tone={machine.online ? 'good' : 'quiet'}>
+            {machine.online ? 'Online' : 'Offline'}
+          </StatusPill>
+          {machine.outdated && <StatusPill tone="bad">Update needed</StatusPill>}
+        </span>
         <Action
           tone="outline"
           size="small"

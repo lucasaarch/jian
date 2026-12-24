@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
+    "@fontsource/fira-code": "5.3.0",
     "@jian/contracts": "workspace:*",
     "@jian/sdk": "workspace:*",
     "@tanstack/react-query": "^5.108.9",

@@ -1,15 +1,16 @@
 'use client';
 
-import { Plus } from 'lucide-react';
+import { Cloud, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { type Machine, useRemoteMachines } from '../../components/remote/machines';
 import {
   Action,
   ConfirmDialog,
+  EmptyState,
+  PageHeading,
   SettingsGroup,
   SettingsPageSkeleton,
   SettingsRow,
-  SettingsRowSkeleton,
   SettingsRowsSkeleton,
   StatusPill,
 } from '../../kit';
@@ -24,15 +25,18 @@ import { MachineRow } from './remote-machine-row';
 export type ThisComputer = { machineId: string | null };
 
 /** A couple of machines' shape: a name with how it stands, and Configure. */
-const MachineRowsWaiting = () => <SettingsRowsSkeleton count={2} pill />;
+const MachineRowsWaiting = () => <SettingsRowsSkeleton count={2} pill description />;
 
 /** The machines page before it can read its list: the machines' shape, then the row that adds. */
 export function MachinesWaiting() {
   return (
     <SettingsPageSkeleton label="Loading machines…">
-      <SettingsGroup title="Machines">
+      <PageHeading
+        title="Machines"
+        description="Connect computers as remote targets for agent commands and Computer Use."
+      />
+      <SettingsGroup>
         <MachineRowsWaiting />
-        <SettingsRowSkeleton index={2} />
       </SettingsGroup>
     </SettingsPageSkeleton>
   );
@@ -71,53 +75,62 @@ export function MachinesPage({ thisComputer }: { thisComputer?: ThisComputer | u
     : remote.machines;
 
   const failure = remote.loadError || (adding ? '' : remote.error);
-  const note = failure ? (
-    <span role="alert" className="text-bad">
-      {failure}
-    </span>
-  ) : remote.loading ? undefined : remote.machines.length === 0 && !thisComputer ? (
-    'None yet'
-  ) : undefined;
+  const showRows =
+    machines.length > 0 || Boolean(thisComputer && !ours) || (remote.loading && !failure);
 
   return (
     <>
-      <SettingsGroup
+      <PageHeading
         title="Machines"
-        note={note}
-        loading={remote.loading && !failure && 'Loading machines…'}
-      >
-        {remote.loading && !failure && <MachineRowsWaiting />}
-        {thisComputer && !ours && (
-          // Not on this gateway yet: the app registers it as soon as it can.
-          <SettingsRow
-            title={
-              <span className="flex items-center gap-2">
-                This computer
-                <StatusPill>Connecting</StatusPill>
-              </span>
-            }
-          />
-        )}
-        {machines.map((machine) => (
-          <MachineRow
-            key={machine.id}
-            api={api}
-            machine={machine}
-            ours={machine === ours}
-            version={remote.version}
-            busy={remote.busy}
-            onUpdated={remote.refresh}
-            onRotate={() => ask(machine, 'rotate')}
-            onRemove={() => ask(machine, 'remove')}
-          />
-        ))}
-        <SettingsRow title="Add a machine">
-          <Action tone="outline" size="small" onClick={() => setAdding(true)}>
-            <Plus size={13} />
+        description="Connect computers as remote targets for agent commands and Computer Use."
+        actions={
+          <Action tone="outline" size="field" onClick={() => setAdding(true)}>
+            <Plus size={14} />
             Add
           </Action>
-        </SettingsRow>
-      </SettingsGroup>
+        }
+      />
+      {failure && (
+        <p role="alert" className="text-sm text-bad">
+          {failure}
+        </p>
+      )}
+      {showRows && (
+        <SettingsGroup loading={remote.loading && !failure && 'Loading machines…'}>
+          {remote.loading && !failure && <MachineRowsWaiting />}
+          {thisComputer && !ours && (
+            // Not on this gateway yet: the app registers it as soon as it can.
+            <SettingsRow
+              title={
+                <span className="flex items-center gap-2">
+                  This computer
+                  <StatusPill>Connecting</StatusPill>
+                </span>
+              }
+            />
+          )}
+          {machines.map((machine) => (
+            <MachineRow
+              key={machine.id}
+              api={api}
+              machine={machine}
+              ours={machine === ours}
+              version={remote.version}
+              busy={remote.busy}
+              onUpdated={remote.refresh}
+              onRotate={() => ask(machine, 'rotate')}
+              onRemove={() => ask(machine, 'remove')}
+            />
+          ))}
+        </SettingsGroup>
+      )}
+      {!showRows && !failure && (
+        <EmptyState
+          icon={<Cloud size={18} aria-hidden="true" />}
+          title="No machines connected"
+          description="Add a machine to let agents run commands and use Computer Use on another computer."
+        />
+      )}
       <AddMachine
         open={adding}
         onOpenChange={setAdding}

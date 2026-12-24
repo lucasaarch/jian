@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { realpath, stat } from 'node:fs/promises';
+import { mkdir, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, sep } from 'node:path';
 import type { Session } from '@jian/contracts';
 import { commandEnvironment } from '../agent/shell.js';
@@ -113,7 +113,12 @@ async function environment(home: string, shell: string): Promise<NodeJS.ProcessE
       ? { LANG: 'en_US.UTF-8' }
       : {};
 
-  return { ...env, ...locale, SHELL: shell, ...screen };
+  return {
+    ...env,
+    ...locale,
+    SHELL: shell,
+    ...screen,
+  };
 }
 
 /** The real path of a folder that exists, and on a server only inside the shared directory. */
@@ -133,8 +138,8 @@ async function usable(path: string | undefined, home: string): Promise<string | 
 
 /**
  * The conversation's checkout on this machine, in the order its agent's commands would find it:
- * its worktree, its first folder, its project's checkout. A conversation that works on a remote
- * machine has none of these here, and its terminal still opens on the gateway, in the home.
+ * its worktree, its first folder, its project's checkout. A true remote-machine session has no
+ * checkout here; the desktop's This computer ID is normalized to local before this lookup.
  */
 async function folderFor(
   places: TerminalPlaces,
@@ -146,7 +151,9 @@ async function folderFor(
 
   // Belonging to the profile is a condition of the read: another profile's conversation is a 404.
   const session = await places.sessions.session(profileId, sessionId);
-  if (session.remoteMachineId) return home;
+  // The desktop gateway is the machine itself. A conversation saved by an older version may
+  // still carry the id it gave "This computer" before that id was normalized on reads.
+  if (session.remoteMachineId && !onOwnerComputer()) return home;
 
   const [worktree] = await places.worktrees.recordedOnGateway(profileId, sessionId);
   const checkout = session.projectIds?.length
@@ -154,6 +161,10 @@ async function folderFor(
     : session.projectId
       ? await projectCheckout(profileId, session.projectId, sessionId)
       : undefined;
+
+  // A project conversation has a stable checkout path before the repository is cloned there.
+  // Create that directory so its first terminal still starts in the project's workspace.
+  if (checkout) await mkdir(checkout, { recursive: true });
 
   for (const candidate of [worktree?.path, session.folders?.[0], checkout]) {
     const folder = await usable(candidate, home);

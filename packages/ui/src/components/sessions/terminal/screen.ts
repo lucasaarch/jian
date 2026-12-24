@@ -13,8 +13,8 @@ const PADDING = { x: 16, y: 16 };
 /** The room xterm keeps for its scrollbar, in px. */
 const SCROLLBAR = 14;
 const SCROLLBACK_LINES = 5000;
-/** The kit's mono face. Its `--font-mono` is Tailwind's name, which the page does not carry. */
-const FONT_FAMILY = '"IBM Plex Mono", monospace';
+/** Fira Code is bundled with the shared UI, so the terminal gets it on both hosts. */
+const FONT_FAMILY = '"Fira Code", monospace';
 
 const tokens = () => {
   const style = getComputedStyle(document.documentElement);
@@ -22,15 +22,15 @@ const tokens = () => {
 };
 
 /**
- * The kit's colours as xterm takes them. The ground is clear, so the Inspector's glass shows
- * through as it does behind everything else there; the sixteen colours are in terminal.css.
+ * The kit's colours as xterm takes them. Its ground follows the Inspector's solid surface in
+ * both themes; the sixteen colours are in terminal.css.
  */
 function palette(): ITheme {
   const token = tokens();
   const colour = (name: string) => token(`--terminal-${name}`);
 
   return {
-    background: 'rgba(0, 0, 0, 0)',
+    background: token('--surface'),
     foreground: token('--ink'),
     cursor: token('--ink'),
     cursorAccent: token('--canvas'),
@@ -60,7 +60,7 @@ function palette(): ITheme {
  */
 export function expectedSize(): TerminalSize {
   const room = document
-    .querySelector('[data-inspector-host] [role=tabpanel]')
+    .querySelector('[data-inspector-host] [data-inspector-content]')
     ?.getBoundingClientRect();
   const probe = document.createElement('span');
   probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${FONT_SIZE}px ${FONT_FAMILY}`;
@@ -104,6 +104,14 @@ const screens = new Map<string, TerminalScreen>();
 const themed = new Set<() => void>();
 let themeWatch: MutationObserver | undefined;
 
+// Commands were briefly saved by terminal id; remove those entries now that the tool is gone.
+try {
+  for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+    const key = localStorage.key(index);
+    if (key?.startsWith('jian:terminal-history:')) localStorage.removeItem(key);
+  }
+} catch {}
+
 function createScreen(
   api: TerminalApi,
   profileId: string,
@@ -121,6 +129,7 @@ function createScreen(
   let early = '';
   let disposed = false;
   let fitted = false;
+  let alternateWheel = 0;
 
   const link = linkTerminal(api, profileId, terminalId, {
     write: (data) => {
@@ -159,6 +168,28 @@ function createScreen(
         made.onData(link.send);
         made.onResize(link.resize);
       }
+      made.attachCustomWheelEventHandler((event) => {
+        if (made.buffer.active.type !== 'alternate' || made.modes.mouseTrackingMode !== 'none')
+          return true;
+
+        // Full-screen TUIs often use the alternate buffer without enabling mouse reporting.
+        // In that case xterm can only scroll an empty scrollback, so translate the wheel to the
+        // paging keys those interfaces read instead.
+        const delta =
+          event.deltaMode === WheelEvent.DOM_DELTA_LINE
+            ? event.deltaY * 16
+            : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+              ? event.deltaY * 80
+              : event.deltaY;
+        alternateWheel += delta;
+        const pages = Math.trunc(alternateWheel / 80);
+        if (pages) {
+          alternateWheel -= pages * 80;
+          const key = pages < 0 ? '\u001b[5~' : '\u001b[6~';
+          for (let count = 0; count < Math.min(Math.abs(pages), 3); count += 1) link.send(key);
+        }
+        return false;
+      });
       // Ctrl+C belongs to the shell, so copying takes Shift as well, as terminals do outside
       // macOS, where Cmd+C is the browser's own and needs nothing here.
       made.attachCustomKeyEventHandler((event) => {
@@ -209,7 +240,8 @@ function createScreen(
         refit();
         if (!readOnly && mayTakeFocus()) term.focus();
       });
-      const unwatch = watchSize(refit, container);
+      const host = container.closest('[data-inspector-host]');
+      const unwatch = host ? watchSize(refit, container, host) : watchSize(refit, container);
 
       return () => {
         shown = false;

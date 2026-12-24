@@ -29,7 +29,7 @@ import { AgentHero } from './agent-hero';
 import { Composer } from './composer';
 import { ContextRing } from './context-ring';
 import { adoptInspector } from './inspector-host';
-import { InspectorOpener } from './inspector-opener';
+import { InspectorPageTools } from './inspector-opener';
 import { ChatMessage } from './message';
 import { SessionModel } from './model-picker';
 import { OutgoingFiles } from './outgoing';
@@ -240,7 +240,7 @@ export function DraftPane({
       {!phone && (
         <ToolbarGroups
           ariaLabel="Page toolbar"
-          trailing={<InspectorOpener />}
+          trailing={<InspectorPageTools />}
           className="page-content-toolbar"
         />
       )}

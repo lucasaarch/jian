@@ -223,7 +223,7 @@ export function Composer({
 
   return (
     <form
-      className="composer relative grid px-[var(--composer-inset,0.75rem)] pb-5 pt-2"
+      className="composer relative grid px-[var(--composer-inset,0.75rem)] pb-[var(--composer-inset,0.75rem)] pt-2"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();

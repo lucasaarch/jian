@@ -48,6 +48,7 @@ import { checkoutChanges, readChanges, worktreeMergeBase } from './changes.js';
 import { listCreatedPullAnswers } from './created-pulls.js';
 import { listRootFiles, readRootFile, sessionFileRoots } from './files.js';
 import { compactLoads } from './loads.js';
+import { isLocalMachineId, sessionMachineId } from './local-machine.js';
 import { cloneOnMachine, MachineAnswers, machineReader } from './machine-checkout.js';
 import { objectiveAt, sanitizeObjectiveText } from './objective.js';
 import type { SessionStart } from './port.js';
@@ -184,7 +185,7 @@ export class Sessions {
         title: null,
         channel: GATEWAY_SESSION_CHANNEL,
         ...(workspace.projectId ? { projectId: workspace.projectId } : {}),
-        ...(data.remoteMachineId ? { remoteMachineId: data.remoteMachineId } : {}),
+        ...(workspace.remoteMachineId ? { remoteMachineId: workspace.remoteMachineId } : {}),
         ...workspace.rest,
         protection: 'ask',
         createdAt: nowIso(this.clock),
@@ -280,7 +281,7 @@ export class Sessions {
           profileId,
           sessionId,
           workspace.projectId,
-          data.remoteMachineId,
+          workspace.remoteMachineId ?? null,
           workspaceOfSession(workspace.rest),
         ),
         'Session',
@@ -304,6 +305,8 @@ export class Sessions {
     },
     tx: Queryable,
   ) {
+    const localTarget = isLocalMachineId(data.remoteMachineId);
+    const remoteMachineId = sessionMachineId(data.remoteMachineId);
     const ids = [
       ...new Set([...(data.projectId ? [data.projectId] : []), ...(data.projectIds ?? [])]),
     ];
@@ -311,10 +314,10 @@ export class Sessions {
     if (folders.length && ids.length) {
       throw new GatewayError(400, 'A chat works on folders or on repositories, not on both.');
     }
-    if (folders.length && !data.remoteMachineId && !this.ownComputer) {
+    if (folders.length && !remoteMachineId && !this.ownComputer) {
       throw new GatewayError(400, 'Folders belong to a machine: this gateway has none of its own.');
     }
-    if (data.cloneInto && (!data.remoteMachineId || !ids.length)) {
+    if (data.cloneInto && (!(remoteMachineId || localTarget) || !ids.length)) {
       throw new GatewayError(400, 'A clone destination needs repositories and a machine.');
     }
     for (const id of ids) {
@@ -325,11 +328,12 @@ export class Sessions {
         .limit(1);
       assertFound(project, 'Project');
     }
-    if (data.remoteMachineId) await this.assertMachine(data.remoteMachineId, tx);
+    if (remoteMachineId) await this.assertMachine(remoteMachineId, tx);
 
     return {
       // One repository keeps binding the chat to it, as it always has.
       projectId: ids.length === 1 ? (ids[0] ?? null) : null,
+      ...(remoteMachineId ? { remoteMachineId } : {}),
       rest: {
         ...(ids.length > 1 ? { projectIds: ids } : {}),
         ...(folders.length ? { folders } : {}),

@@ -8,6 +8,8 @@ export interface MachineEntries {
   get(gatewayId: string): MachineEntry | undefined;
   set(gatewayId: string, entry: MachineEntry): Promise<void>;
   delete(gatewayId: string): Promise<void>;
+  /** Drops the retired worker token but keeps its id for conversations that already target it. */
+  retire(gatewayId: string): Promise<void>;
 }
 
 /** A gateway as registration needs it: where it answers and the host token that signs for it. */
@@ -17,8 +19,8 @@ export type GatewayAccess = { id: string; url: string; local?: boolean; token: s
 class RegistrationError extends Error {}
 
 /**
- * Makes sure this computer has a working machine token on each gateway. The local gateway
- * uses the same worker for Computer Use as a server, even though it runs shell tools directly.
+ * Makes sure this computer has a worker token on each server gateway. Its own gateway executes
+ * shell and file tools directly, so this computer needs no machine registration there.
  */
 export class MachineRegistry {
   /** One registration at a time per gateway: two at once would create two machines. */
@@ -58,6 +60,21 @@ export class MachineRegistry {
     this.generations.set(gatewayId, (this.generations.get(gatewayId) ?? 0) + 1);
     this.pending.delete(gatewayId);
     await this.deps.entries.delete(gatewayId);
+  }
+
+  /** Removes the app-created self-machine from its local gateway, retaining its id for old chats. */
+  async unregisterLocal(gateway: GatewayAccess): Promise<void> {
+    if (!gateway.local) return;
+    const saved = this.deps.entries.get(gateway.id);
+    if (!saved) return;
+    const response = await this.request(
+      gateway,
+      'DELETE',
+      `/v1/remote/machines/${encodeURIComponent(saved.machineId)}`,
+    );
+    if (!response.ok && response.status !== 404)
+      throw refused('removing this computer from its local gateway', response);
+    await this.deps.entries.retire(gateway.id);
   }
 
   private async register(gateway: GatewayAccess): Promise<MachineEntry | undefined> {
@@ -109,7 +126,7 @@ export class MachineRegistry {
   /** Signed with the host token unless a worker token is given; JSON both ways. */
   private request(
     gateway: GatewayAccess,
-    method: 'GET' | 'POST',
+    method: 'DELETE' | 'GET' | 'POST',
     path: string,
     options: { token?: string; body?: unknown } = {},
   ): Promise<Response> {

@@ -13,7 +13,12 @@ import {
   WorkspaceRail,
 } from '@jian/ui';
 import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
-import { type GatewaySummary, gatewayOrigin, STATUS_SAID } from '../../shared/bridge';
+import {
+  type GatewaySummary,
+  gatewayOrigin,
+  LOCAL_GATEWAY_ID,
+  STATUS_SAID,
+} from '../../shared/bridge';
 import { desktop } from '../desktop';
 import { appHost, gatewaySettings } from '../settings/hosts';
 import { useThisComputer } from '../settings/this-computer';
@@ -30,6 +35,8 @@ export function GatewayPanel({
   gateways,
   openThread,
   settings,
+  selectGateway,
+  addGateway,
 }: {
   gateway: GatewaySummary;
   gateways: GatewaySummary[];
@@ -41,6 +48,8 @@ export function GatewayPanel({
     page: string;
     onPageChange: (page: string) => void;
   };
+  selectGateway: (id: string) => void;
+  addGateway: () => void;
 }) {
   // Before the first query this panel makes: every request goes to the main process, which
   // signs it for this gateway. Web Push is off, since the app shows system notifications itself.
@@ -84,9 +93,9 @@ export function GatewayPanel({
     () => ({
       pickFolder: () => desktop().pickFolder(),
       machineId: thisComputer?.machineId ?? null,
-      ownGateway: gateway.local,
+      ownGateway: gateway.id === LOCAL_GATEWAY_ID,
     }),
-    [thisComputer?.machineId, gateway.local],
+    [thisComputer?.machineId, gateway.id],
   );
   useGatewayOnline(
     gateway.status !== 'offline' && !(gateway.status === 'connecting' && !gateway.url),
@@ -129,9 +138,13 @@ export function GatewayPanel({
           <AppSettings
             {...settings}
             host={appHost}
+            connectedGateways={gateways.map(gatewaySettings)}
+            onAddGateway={addGateway}
+            onSelectGateway={selectGateway}
             gateways={settingsGateways.map((item) =>
               item.id === gateway.id ? { ...item, available: false } : item,
             )}
+            gateway={{ ...gatewaySettings(gateway), ...(thisComputer ? { thisComputer } : {}) }}
           />
         </NavigationProvider>
       </>
@@ -154,6 +167,9 @@ export function GatewayPanel({
         <AppSettings
           {...settings}
           gateways={settingsGateways}
+          connectedGateways={gateways.map(gatewaySettings)}
+          onAddGateway={addGateway}
+          onSelectGateway={selectGateway}
           host={appHost}
           gateway={{ ...gatewaySettings(gateway), ...(thisComputer ? { thisComputer } : {}) }}
         />

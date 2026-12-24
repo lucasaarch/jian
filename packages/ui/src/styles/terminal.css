@@ -1,3 +1,4 @@
+@import "@fontsource/fira-code/400.css";
 @import "@xterm/xterm/css/xterm.css" layer(components);
 
 /* A terminal in the Inspector. The sixteen colours a shell asks for by number, as the kit has
@@ -5,7 +6,7 @@
    takes them as values, read off the page, so each is a plain colour it can parse (`rgba()`
    with commas for the one that is see-through). */
 :root {
-  --terminal-selection: rgba(245, 245, 243, 0.22);
+  --terminal-selection: rgba(245, 245, 243, 0.28);
   --terminal-black: #1c1c1c;
   --terminal-red: var(--bad);
   --terminal-green: var(--good);
@@ -20,7 +21,7 @@
 
 /* On a light ground "white" cannot be white: it is the quiet ink, as light terminals have it. */
 :root[data-theme="light"] {
-  --terminal-selection: rgba(23, 23, 22, 0.16);
+  --terminal-selection: rgba(23, 23, 22, 0.24);
   --terminal-black: var(--ink);
   --terminal-blue: #1f5fbf;
   --terminal-cyan: #0f7482;
@@ -44,5 +45,10 @@
   .terminal-screen .xterm {
     height: 100%;
     padding: 8px 4px 8px 12px;
+  }
+  /* Keep the viewport on the Inspector's solid surface while xterm paints its screen. */
+  .terminal-screen .xterm .xterm-viewport,
+  .terminal-screen .xterm .composition-view {
+    background-color: var(--surface);
   }
 }

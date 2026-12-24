@@ -65,6 +65,7 @@ export function WorkspaceRail({
 
   return (
     <nav
+      data-workspace-rail
       aria-label="Workspace"
       className="relative z-[26] flex w-[var(--rail-width,3rem)] shrink-0 flex-col items-center bg-sidebar pt-[var(--rail-inset,calc(var(--chrome-top,0px)+0.5rem))] after:absolute after:top-[var(--rail-top,0px)] after:right-0 after:bottom-0 after:w-px after:bg-line after:content-['']"
     >

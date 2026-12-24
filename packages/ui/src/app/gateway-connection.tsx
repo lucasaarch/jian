@@ -1,5 +1,6 @@
 'use client';
 
+import { Laptop, Plus, Server } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import {
   Action,
@@ -7,6 +8,7 @@ import {
   Overlay,
   OverlayActions,
   OverlayHeading,
+  PageHeading,
   SettingsGroup,
   SettingsRow,
   StatusPill,
@@ -32,6 +34,49 @@ export type GatewayActions = {
   remove: (id: string) => Promise<void>;
 };
 
+/** All gateways kept by the desktop app, managed from its App settings. */
+export function GatewaysPage({
+  gateways,
+  activeGatewayId,
+  onAdd,
+  onSelect,
+}: {
+  gateways: readonly { info: GatewayInfo; actions?: GatewayActions }[];
+  activeGatewayId?: string;
+  onAdd?: () => void;
+  onSelect?: (id: string) => void;
+}) {
+  return (
+    <>
+      <PageHeading
+        title="Gateways"
+        description="Manage the gateways connected to this desktop app."
+        actions={
+          onAdd && (
+            <Action tone="outline" size="field" onClick={onAdd}>
+              <Plus size={14} />
+              Connect
+            </Action>
+          )
+        }
+      />
+      {gateways.length > 0 && (
+        <SettingsGroup>
+          {gateways.map((item) => (
+            <GatewayConnection
+              key={item.info.id}
+              gateway={item.info}
+              host={item.actions}
+              active={item.info.id === activeGatewayId}
+              onSelect={onSelect}
+            />
+          ))}
+        </SettingsGroup>
+      )}
+    </>
+  );
+}
+
 /**
  * How the app reaches the gateway in use, a line each: where it answers, and its release with
  * how it stands. For one elsewhere, its token and its removal from the app are behind Configure.
@@ -39,52 +84,71 @@ export type GatewayActions = {
 export function GatewayConnection({
   gateway,
   host,
+  active,
+  onSelect,
 }: {
   gateway: GatewayInfo;
-  host: GatewayActions;
+  host?: GatewayActions;
+  active: boolean;
+  onSelect?: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const details = [
+    gateway.local ? 'Runs on this computer.' : gateway.url || 'Starting…',
+    gateway.version ?? 'Development build',
+  ].join(' · ');
 
   return (
     <>
-      <SettingsGroup>
-        <SettingsRow title="Address">
-          <span className="font-mono text-xs text-muted">{gateway.url || 'Starting…'}</span>
-        </SettingsRow>
-        <SettingsRow
-          title={
-            <span className="flex items-center gap-2">
-              Version
+      <SettingsRow
+        title={
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-glass-hover text-muted">
+              {gateway.local ? (
+                <Laptop size={16} strokeWidth={1.7} aria-hidden="true" />
+              ) : (
+                <Server size={16} strokeWidth={1.7} aria-hidden="true" />
+              )}
+            </span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="truncate">{gateway.name}</span>
+              {gateway.local && <StatusPill>This computer</StatusPill>}
+              {active && <StatusPill>In use</StatusPill>}
               <StatusPill tone={gateway.state === 'Connected' ? 'good' : 'quiet'}>
                 {gateway.state}
               </StatusPill>
             </span>
-          }
-        >
-          <span className="text-xs text-muted">{gateway.version ?? 'Development build'}</span>
-        </SettingsRow>
-        {!gateway.local && (
-          <SettingsRow title="Credentials">
-            <Action
-              tone="outline"
-              size="small"
-              aria-label={`Configure ${gateway.name}`}
-              onClick={() => setOpen(true)}
-            >
-              Configure
-            </Action>
-          </SettingsRow>
+          </span>
+        }
+        description={details}
+      >
+        {!active && onSelect && (
+          <Action tone="outline" size="small" onClick={() => onSelect(gateway.id)}>
+            Use gateway
+          </Action>
         )}
-      </SettingsGroup>
+        {!gateway.local && host && (
+          <Action
+            tone="outline"
+            size="small"
+            aria-label={`Configure ${gateway.name}`}
+            onClick={() => setOpen(true)}
+          >
+            Configure
+          </Action>
+        )}
+      </SettingsRow>
       <Overlay open={open} onOpenChange={setOpen} title={gateway.name} size="form">
-        <Credentials
-          gateway={gateway}
-          host={host}
-          close={() => setOpen(false)}
-          remove={() => setAsking(true)}
-        />
+        {host && (
+          <Credentials
+            gateway={gateway}
+            host={host}
+            close={() => setOpen(false)}
+            remove={() => setAsking(true)}
+          />
+        )}
       </Overlay>
       <ConfirmDialog
         open={asking}
@@ -95,7 +159,7 @@ export function GatewayConnection({
         busy={removing}
         run={async () => {
           setRemoving(true);
-          await host.remove(gateway.id);
+          await host?.remove(gateway.id);
           setRemoving(false);
           setAsking(false);
           setOpen(false);

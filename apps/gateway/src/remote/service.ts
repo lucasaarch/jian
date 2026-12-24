@@ -211,6 +211,8 @@ export class Remote {
     private release: () => string | undefined = () => gatewayRelease(),
     /** Holds a task's secret environment; without it, no task can carry one. */
     private vault?: Pick<GatewayVault, 'put' | 'read' | 'discard'>,
+    /** Historical self-machine id on a local gateway, which is no longer a remote target. */
+    private localMachine: () => string | undefined = () => undefined,
   ) {}
 
   async list() {
@@ -220,7 +222,10 @@ export class Remote {
       .orderBy(asc(remoteMachines.createdAt));
     const now = this.clock();
     const release = this.release();
-    return rows.map((machine) => publicMachine(machine, now, release));
+    const localMachineId = this.localMachine();
+    return rows
+      .filter((machine) => machine.id !== localMachineId)
+      .map((machine) => publicMachine(machine, now, release));
   }
 
   async create(input: unknown) {

@@ -1,18 +1,19 @@
 'use client';
 
-import { Check, Copy, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useSshKeys } from '../../components/ssh-keys/keys';
 import {
   Action,
   ConfirmDialog,
+  EmptyState,
   Overlay,
   OverlayActions,
   OverlayHeading,
+  PageHeading,
   SettingsGroup,
   SettingsPageSkeleton,
   SettingsRow,
-  SettingsRowSkeleton,
   SettingsRowsSkeleton,
   StatusPill,
   TextField,
@@ -30,9 +31,9 @@ const KeyRowsWaiting = () => <SettingsRowsSkeleton count={2} pill description bu
 export function SshKeysWaiting() {
   return (
     <SettingsPageSkeleton label="Loading keys…">
-      <SettingsGroup title="Keys">
+      <PageHeading title="SSH keys" description="Manage the keys agents use for Git and SSH." />
+      <SettingsGroup>
         <KeyRowsWaiting />
-        <SettingsRowSkeleton index={2} />
       </SettingsGroup>
     </SettingsPageSkeleton>
   );
@@ -52,69 +53,83 @@ export function SshKeysPage() {
   const [asking, setAsking] = useState(false);
   const { copied, failed, copy } = useCopy();
 
-  const note = error ? (
-    <span role="alert" className="text-bad">
-      {error}
-    </span>
-  ) : loading ? undefined : keys.length === 0 ? (
-    'None yet'
-  ) : undefined;
-
   return (
     <>
-      <SettingsGroup title="Keys" note={note} loading={loading && !error && 'Loading keys…'}>
-        {loading && !error && <KeyRowsWaiting />}
-        {keys.map((key) => (
-          <SettingsRow
-            key={key.id}
-            title={
-              <span className="flex items-center gap-2">
-                <span className="truncate">{key.name}</span>
-                <StatusPill>Ed25519</StatusPill>
-              </span>
-            }
-            description={
-              failed === key.id ? (
-                <span role="alert" className="text-bad">
-                  The clipboard was refused; copy it from the gateway's web panel.
-                </span>
-              ) : (
-                `Created ${date(key.createdAt)}`
-              )
-            }
-          >
-            <Action
-              tone="outline"
-              size="small"
-              aria-label={`Copy the public key of ${key.name}`}
-              onClick={() => void copy(key.id, key.publicKey)}
-            >
-              {copied === key.id ? <Check size={13} /> : <Copy size={13} />}
-              {copied === key.id ? 'Copied' : 'Copy'}
-            </Action>
-            <Action
-              tone="danger"
-              size="small"
-              className="border border-bad/40"
-              aria-label={`Delete ${key.name}`}
-              disabled={busy}
-              onClick={() => {
-                setRemoving(key);
-                setAsking(true);
-              }}
-            >
-              <Trash2 size={13} />
-              Delete
-            </Action>
-          </SettingsRow>
-        ))}
-        <SettingsRow title="Create SSH key">
-          <Action tone="outline" size="small" onClick={() => setCreating(true)}>
-            <Plus size={13} />
+      <PageHeading
+        title="SSH keys"
+        description="Manage the keys agents use for Git and SSH."
+        actions={
+          <Action tone="outline" size="field" onClick={() => setCreating(true)}>
+            <Plus size={14} />
             Create
           </Action>
-        </SettingsRow>
-      </SettingsGroup>
+        }
+      />
+      {error && (
+        <p role="alert" className="text-sm text-bad">
+          {error}
+        </p>
+      )}
+      {(loading && !error) || keys.length > 0 ? (
+        <SettingsGroup loading={loading && !error && 'Loading keys…'}>
+          {loading && !error && <KeyRowsWaiting />}
+          {keys.map((key) => (
+            <SettingsRow
+              key={key.id}
+              title={
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-md bg-glass-hover text-muted">
+                    <KeyRound size={16} strokeWidth={1.7} aria-hidden="true" />
+                  </span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="truncate">{key.name}</span>
+                    <StatusPill>Ed25519</StatusPill>
+                  </span>
+                </span>
+              }
+              description={
+                failed === key.id ? (
+                  <span role="alert" className="text-bad">
+                    The clipboard was refused; copy it from the gateway's web panel.
+                  </span>
+                ) : (
+                  `Created ${date(key.createdAt)}`
+                )
+              }
+            >
+              <Action
+                tone="outline"
+                size="small"
+                aria-label={`Copy the public key of ${key.name}`}
+                onClick={() => void copy(key.id, key.publicKey)}
+              >
+                {copied === key.id ? <Check size={13} /> : <Copy size={13} />}
+                {copied === key.id ? 'Copied' : 'Copy'}
+              </Action>
+              <Action
+                tone="danger"
+                size="small"
+                className="border border-bad/40"
+                aria-label={`Delete ${key.name}`}
+                disabled={busy}
+                onClick={() => {
+                  setRemoving(key);
+                  setAsking(true);
+                }}
+              >
+                <Trash2 size={13} />
+                Delete
+              </Action>
+            </SettingsRow>
+          ))}
+        </SettingsGroup>
+      ) : !error ? (
+        <EmptyState
+          icon={<KeyRound size={18} aria-hidden="true" />}
+          title="No SSH keys yet"
+          description="Create a key pair for agents to use with Git and other SSH services."
+        />
+      ) : null}
       <NewKey open={creating} onOpenChange={setCreating} create={create} busy={busy} />
       <ConfirmDialog
         open={asking}

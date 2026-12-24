@@ -35,6 +35,7 @@ import { createSafeFetch } from './security/outbound.js';
 import type { Vault } from './security/vault.js';
 import { ObjectiveContinuation } from './sessions/continuation.js';
 import { isPullCreation } from './sessions/created-pulls.js';
+import { getLocalMachineId } from './sessions/local-machine.js';
 import { Sessions } from './sessions/service.js';
 import { Settings } from './settings/service.js';
 import { SkillLibrary } from './skills/library.js';
@@ -186,7 +187,7 @@ export function buildServices({
     },
   });
 
-  const remote = new Remote(store, clock, undefined, gatewayVault);
+  const remote = new Remote(store, clock, undefined, gatewayVault, getLocalMachineId);
   // Without GitHub connected a created pull request is recorded as one nothing can watch.
   const pulls = new PullWatchers(
     store,

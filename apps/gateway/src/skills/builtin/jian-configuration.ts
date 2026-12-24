@@ -36,14 +36,17 @@ Shared by the whole installation.
   Choosing a model in a chat only changes that chat. Its model handles compaction.
 - **SSH keys**: the keys every agent uses for Git.
 - **Machines**: the computers connected to this gateway and how to add their workers. Jian
-  Desktop connects its own computer to the local gateway and to the server gateways it uses.
-  The current device appears as This computer.
+  Desktop connects its own computer to server gateways it uses; the local gateway already runs on
+  that computer. This computer appears under Machines only on server gateways.
 - **Mobile**: on a server gateway, pairs a phone with the Jian app by QR code (it needs the
   public address), lists paired phones and when each was last seen, sets notification previews
   per phone, and revokes one.
 - **Updates**: on a server gateway, installs a newer release through the compose \`updater\`
   service or a redeploy webhook per component (\`{version}\` filled in). Owner-only.
-- **Connection**: on a server gateway, how this panel reaches it.
+- **Gateways**: in the desktop app's **App** group, lists saved gateways, shows which one is in
+  use, switches between them, connects another server gateway by address and host token, and lets
+  the owner replace a saved token or remove a gateway from this computer. Removing it does not
+  delete the gateway or its data.
 
 ## Plugins
 

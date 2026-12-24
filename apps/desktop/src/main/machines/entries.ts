@@ -5,7 +5,7 @@ import { seal, unseal, VAULT_MISSING, vaultAvailable } from '../gateways/store';
 import type { MachineEntries, MachineEntry } from './registry';
 
 type Saved = {
-  /** By gateway id: this computer's machine there, its worker token sealed as host tokens are. */
+  /** By gateway id: this computer's machine id, and its worker token when it is still active. */
   machines: Record<string, { machineId: string; sealedToken: string }>;
 };
 
@@ -26,9 +26,9 @@ const unsealInTime = (sealed: string) =>
   ]);
 
 /**
- * This computer as a machine on the app's gateways, kept in userData beside the gateways: the
- * switch, on until the owner turns it off, and each machine's worker token, sealed by the
- * operating system's vault, opened once on load and held in memory.
+ * This computer's worker entries on server gateways, kept in userData beside the gateways. Tokens
+ * are sealed by the operating system's vault, opened once on load and held in memory. The retired
+ * local id stays so conversations created before local execution was fixed still resolve locally.
  */
 export class MachineFile implements MachineEntries {
   private saved: Saved = { machines: {} };
@@ -85,6 +85,18 @@ export class MachineFile implements MachineEntries {
     const machines = { ...this.saved.machines };
     delete machines[gatewayId];
     this.saved.machines = machines;
+    await this.save();
+  }
+
+  /** Keeps an old gateway id for routing conversations without retaining its worker token. */
+  async retire(gatewayId: string): Promise<void> {
+    const machine = this.saved.machines[gatewayId];
+    if (!machine) return;
+    this.tokens.set(gatewayId, '');
+    this.saved.machines = {
+      ...this.saved.machines,
+      [gatewayId]: { machineId: machine.machineId, sealedToken: '' },
+    };
     await this.save();
   }
 

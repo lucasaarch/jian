@@ -17,7 +17,7 @@ import { Page as Screen, SettingsLayout, type SettingsPage } from '../kit';
 import { useOnboarding } from '../lib/stores/onboarding';
 import { useUsage } from '../lib/usage';
 import { Appearance } from './appearance';
-import { type GatewayActions, GatewayConnection, type GatewayInfo } from './gateway-connection';
+import { type GatewayActions, type GatewayInfo, GatewaysPage } from './gateway-connection';
 import { GatewayPage, type GatewayPageId, GatewayPageWaiting } from './gateway-pages';
 import type { ThreadGateway } from './gateway-threads';
 import { type AppHost, GeneralSettings } from './general-settings';
@@ -35,7 +35,7 @@ export type GatewaySettings = {
   thisComputer?: ThisComputer;
 };
 
-type Page = 'general' | 'appearance' | GatewayPageId | 'connection';
+type Page = 'general' | 'appearance' | 'gateways' | GatewayPageId;
 
 /**
  * Settings, from ⌘, or the status bar's gear: the app's own, and under them the gateway in use's,
@@ -48,6 +48,9 @@ export function AppSettings({
   host,
   gateway,
   gateways,
+  connectedGateways,
+  onAddGateway,
+  onSelectGateway,
   page: asked,
   onPageChange,
   grouped = true,
@@ -57,6 +60,10 @@ export function AppSettings({
   host: AppHost;
   gateway?: GatewaySettings;
   gateways?: readonly ThreadGateway[];
+  /** Gateways this desktop app keeps, with actions that stay in its main process. */
+  connectedGateways?: readonly GatewaySettings[];
+  onAddGateway?: () => void;
+  onSelectGateway?: (id: string) => void;
   /**
    * The page open, for a host that keeps it itself — the web, in its address — with what to do
    * when another is picked. Without it the page keeps its own, starting on General.
@@ -75,6 +82,7 @@ export function AppSettings({
   const page = asked ?? own;
   const listed = [
     ...appPages,
+    ...(connectedGateways ? [gatewayManagementPage] : []),
     ...(gateway ? gatewayPages(gateway) : gateways?.length ? providerPages('Gateways') : []),
   ];
   const pages = grouped
@@ -92,6 +100,9 @@ export function AppSettings({
       page={current}
       host={host}
       gateway={gateway}
+      connectedGateways={connectedGateways}
+      onAddGateway={onAddGateway}
+      onSelectGateway={onSelectGateway}
       showOnboarding={() => {
         onOpenChange(false);
         showOnboarding();
@@ -109,7 +120,12 @@ export function AppSettings({
     >
       <SettingsLayout
         pages={pages}
-        ownHeading={Boolean(scoped && gateways?.length)}
+        ownHeading={
+          Boolean(scoped && gateways?.length) ||
+          current === 'machines' ||
+          current === 'ssh-keys' ||
+          current === 'gateways'
+        }
         current={current}
         onSelect={onPageChange ?? setOwn}
         // A page named by the host was asked for by name: a phone opens on it, not on the list.
@@ -137,11 +153,17 @@ function PageOf({
   page,
   host,
   gateway,
+  connectedGateways,
+  onAddGateway,
+  onSelectGateway,
   showOnboarding,
 }: {
   page: Page;
   host: AppHost;
   gateway: GatewaySettings | undefined;
+  connectedGateways: readonly GatewaySettings[] | undefined;
+  onAddGateway: (() => void) | undefined;
+  onSelectGateway: ((id: string) => void) | undefined;
   showOnboarding: () => void;
 }) {
   if (page === 'general')
@@ -153,20 +175,25 @@ function PageOf({
       />
     );
   if (page === 'appearance') return <Appearance />;
-  if (!gateway && page !== 'models' && page !== 'providers') return null;
-  if (page === 'connection') {
-    if (!gateway?.actions) return null;
+  if (page === 'gateways') {
+    if (!connectedGateways) return null;
     return (
-      <GatewayConnection key={gateway.info.id} gateway={gateway.info} host={gateway.actions} />
+      <GatewaysPage
+        gateways={connectedGateways}
+        activeGatewayId={gateway?.info.id}
+        onAdd={onAddGateway}
+        onSelect={onSelectGateway}
+      />
     );
   }
+  if (!gateway && page !== 'models' && page !== 'providers') return null;
   // A gateway's page reads it first; while it does, the page's place holds the page's shape.
   return (
     <Suspense fallback={<GatewayPageWaiting page={page} />}>
       <GatewayPage
         key={`${gateway?.info.id}-${page}`}
         page={page}
-        thisComputer={gateway?.thisComputer}
+        thisComputer={gateway?.info.local ? undefined : gateway?.thisComputer}
       />
     </Suspense>
   );
@@ -174,12 +201,21 @@ function PageOf({
 
 const APP = 'App';
 
+const gatewayManagementPage: SettingsPage = {
+  id: 'gateways',
+  label: 'Gateways',
+  icon: <Link2 size={15} />,
+  group: APP,
+  keywords: ['connect', 'server', 'address', 'token', 'remote', 'gateway'],
+};
+
 const appPages: SettingsPage[] = [
   {
     id: 'general',
     label: 'General',
     icon: <Settings2 size={15} />,
     group: APP,
+    description: 'App behavior, privacy, and version details.',
     keywords: [
       'startup',
       'login',
@@ -198,6 +234,7 @@ const appPages: SettingsPage[] = [
     label: 'Appearance',
     icon: <Palette size={15} />,
     group: APP,
+    description: 'Choose the color theme for this computer.',
     keywords: ['theme', 'dark', 'light'],
   },
 ];
@@ -206,7 +243,7 @@ const appPages: SettingsPage[] = [
  * The gateway's pages, under its name. A gateway the host does not keep has no connection of
  * its own to show.
  */
-function gatewayPages({ info, actions }: GatewaySettings): SettingsPage[] {
+function gatewayPages({ info }: GatewaySettings): SettingsPage[] {
   const group = info.name;
   return [
     ...providerPages(group),
@@ -242,17 +279,6 @@ function gatewayPages({ info, actions }: GatewaySettings): SettingsPage[] {
             keywords: ['update', 'upgrade', 'version', 'release', 'webhook', 'deploy', 'docker'],
           },
         ]),
-    ...(actions
-      ? [
-          {
-            id: 'connection',
-            label: 'Connection',
-            icon: <Link2 size={15} />,
-            group,
-            keywords: ['address', 'version', 'token', 'remove', 'gateway'],
-          },
-        ]
-      : []),
   ];
 }
 

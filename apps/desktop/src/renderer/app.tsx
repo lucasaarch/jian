@@ -25,7 +25,7 @@ import { AddGateway } from './gateways/add-gateway';
 import { GatewayPanel } from './gateways/gateway-panel';
 import { openIn, openNewChat } from './gateways/navigation';
 import { useGateways, useSelectedGateway } from './gateways/use-gateways';
-import { appHost, updatesHost } from './settings/hosts';
+import { appHost, gatewaySettings, updatesHost } from './settings/hosts';
 
 /**
  * The window: the chats of the gateway and agent in use, and every setting in overlays above. It
@@ -163,7 +163,7 @@ function Window() {
       style={
         {
           '--window-controls': mac ? '0px' : '6rem',
-          '--chrome-collapsed-width': mac && fullScreen ? '3rem' : mac ? '7.25rem' : '3.75rem',
+          '--chrome-collapsed-width': mac && fullScreen ? '3rem' : mac ? '8rem' : '3.75rem',
           '--rail-top': mac && !fullScreen ? 'var(--title-bar)' : '0px',
           '--rail-inset':
             mac && fullScreen ? '0.5rem' : mac ? 'var(--title-bar)' : 'var(--title-bar)',
@@ -184,12 +184,22 @@ function Window() {
               gateways={gateways}
               openThread={openThread}
               settings={settings}
+              selectGateway={select}
+              addGateway={connect}
             />
           ) : null}
         </div>
       </BrowserInspector>
       {/* With a gateway in use, its panel draws the settings, where that gateway can be read. */}
-      {!current && <AppSettings {...settings} host={appHost} />}
+      {!current && (
+        <AppSettings
+          {...settings}
+          host={appHost}
+          connectedGateways={gateways.map(gatewaySettings)}
+          onAddGateway={connect}
+          onSelectGateway={select}
+        />
+      )}
       <AddGateway
         open={connecting}
         onOpenChange={setConnecting}

@@ -52,7 +52,6 @@ function Asked({ row, env }: { row: Asking; env: RowEnv }) {
   ) : (
     <QuestionCard
       question={row.question}
-      chat={env.chat}
       busy={busy}
       onAnswer={(choice) => env.answer(row.runId, choice)}
     />

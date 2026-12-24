@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createGateway } from './gateway.js';
 import { LocalExecutor, runConcurrencySchema } from './runs/executors.js';
 import { SecretBox } from './security/crypto.js';
+import { setLocalMachineId } from './sessions/local-machine.js';
 import { startupFailure } from './startup.js';
 import { PGliteStore } from './storage/pglite.js';
 import { nativeBrowser } from './web/native.js';
@@ -35,6 +36,8 @@ const config = z
     JIAN_API_TOKEN: z.string().min(32),
     /** One 32-byte key, base64: the app keeps it in the system's keychain. */
     JIAN_MASTER_KEY: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
+    /** Historical id used to normalize sessions created before local execution was fixed. */
+    JIAN_LOCAL_MACHINE_ID: z.uuid().optional(),
     /** 0 lets the system choose a free port, which the line on stdout names. */
     PORT: z.coerce.number().int().min(0).max(65535).default(0),
     JIAN_ALLOW_PRIVATE_ORIGINS: z.string().default(''),
@@ -57,6 +60,7 @@ if (!config.success) {
 }
 
 const dir = config.data.JIAN_LOCAL_DIR;
+setLocalMachineId(config.data.JIAN_LOCAL_MACHINE_ID);
 await mkdir(join(dir, 'database'), { recursive: true });
 
 const parentPort = (process as { parentPort?: ParentPort }).parentPort;
@@ -89,7 +93,11 @@ process.once('SIGTERM', stop);
 // Run by the desktop app as an Electron utility process, it is asked to stop by a message:
 // Windows has no SIGTERM, and a hard kill could cut the database mid-write.
 parentPort?.on('message', ({ data }) => {
-  if ((data as { stop?: unknown } | null)?.stop === true) stop();
+  const message = data as { stop?: unknown; type?: unknown; machineId?: unknown } | null;
+  if (message?.stop === true) stop();
+  if (message?.type === 'local-machine-id') {
+    setLocalMachineId(typeof message.machineId === 'string' ? message.machineId : undefined);
+  }
 });
 
 try {

@@ -139,21 +139,13 @@ export function ApprovalCard({
   );
 }
 
-/**
- * A question the agent asked the owner, as a list of its choices, the one it recommends marked.
- * Pending, a choice answers it here, in a channel's chat too: the question is the owner's, not
- * the contact's, and a chat has no composer to reply in, so the agent always gives choices
- * there. Answered, it stays: the chosen row is checked and the rest step back, or the answer is
- * quoted when it was written rather than picked.
- */
+/** A question stays visually consistent; only its answerable or selected choice state changes. */
 export function QuestionCard({
   question,
-  chat,
   busy = false,
   onAnswer,
 }: {
   question: RunQuestion;
-  chat?: string;
   busy?: boolean;
   onAnswer?: (choice: string) => void;
 }) {
@@ -215,16 +207,6 @@ export function QuestionCard({
             );
           })}
         </ul>
-      )}
-      {answered && !picked && <p className="decision-answer">{question.answer}</p>}
-      {!answered && (
-        <p className="decision-state">
-          {chat
-            ? `Choose an option to answer. The agent carries on in ${chat}.`
-            : choices.length
-              ? 'Choose an option or reply below.'
-              : 'Answer below to continue.'}
-        </p>
       )}
     </Card>
   );

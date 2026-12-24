@@ -332,7 +332,8 @@ export function buildRows(input: RowsInput): Row[] {
     const pause =
       message.purpose === 'resume' ||
       message.purpose === 'compact' ||
-      (message.purpose === 'answer' && Boolean(asked?.question || asked?.approval));
+      (message.purpose === 'answer' &&
+        (Boolean(asked?.approval) || Boolean(asked?.question?.choices?.includes(message.content))));
     // A finished agent's report is the agent's mail; its card already says it ended.
     const hidden = pause || Boolean(reportOf(message, input.subagents));
 

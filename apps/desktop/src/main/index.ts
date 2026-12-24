@@ -100,15 +100,15 @@ function readShowing(): void {
   const place = { gatewayId: showing.gatewayId, ...chat };
   if (looksAt(windowView(), showing, place)) notifier.dismiss(place);
 }
-// This computer as a machine on every server gateway the app knows, while it answers. Read
-// once the app is ready, beside the rest of its start rather than before it: the window and the
-// local gateway never wait on the vault for a machine's token.
+// This computer as a worker on the server gateways the app knows. The local gateway runs here
+// already, so it never waits on or registers a worker. Read entries after the app is ready.
 const machineFile = new MachineFile();
 const machinesLoaded = app.whenReady().then(() =>
   machineFile.load().catch((error: unknown) => {
     logMachines(`The saved machines could not be read: ${String(error)}`);
   }),
 );
+let local: LocalGateway | undefined;
 /** What agents are doing on this computer now, by gateway: the window shows it while it lasts. */
 const using = new Map<string, MachineUse['kind']>();
 const usingNow = (): MachineUse[] => [...using].map(([gatewayId, kind]) => ({ gatewayId, kind }));
@@ -145,6 +145,7 @@ const machines: ComputerSharing = new ComputerSharing({
       return [{ gateway: access, online: summary.status === 'online' }];
     }),
   changed: () => {
+    local?.setLocalMachineId(machines.state(LOCAL_GATEWAY_ID).machineId);
     bridge.machinesChanged();
     tray?.update();
   },
@@ -207,7 +208,6 @@ app.on('open-url', (event, link) => {
 claimLinks();
 // Closing the window keeps the app in the tray; only Quit ends it.
 app.on('window-all-closed', () => {});
-let local: LocalGateway | undefined;
 let stopped = false;
 /** How long the app gets to close its windows and end once all it runs has stopped, in ms. */
 const QUIT_WITHIN_MS = 3_000;
@@ -250,6 +250,9 @@ void app.whenReady().then(async () => {
     },
     (reason) => monitor.failed(LOCAL_GATEWAY_ID, reason),
     browser,
+  );
+  void machinesLoaded.then(() =>
+    local?.setLocalMachineId(machines.state(LOCAL_GATEWAY_ID).machineId),
   );
   void local.start();
   handleScheme(store, {

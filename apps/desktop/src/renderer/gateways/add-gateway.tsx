@@ -37,7 +37,7 @@ export function AddGateway({
 
   return (
     <Overlay open={open} onOpenChange={onOpenChange} title="Connect a gateway" size="form">
-      <form onSubmit={submit} className="grid w-full gap-5 p-7">
+      <form onSubmit={submit} className="grid w-full gap-5 overlay-body">
         <OverlayHeading>
           <div className="grid gap-1">
             <h2 className="text-xl font-semibold tracking-tight">Connect a gateway</h2>

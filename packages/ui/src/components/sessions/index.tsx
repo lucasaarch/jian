@@ -42,7 +42,7 @@ import { useFiles } from './files/store';
 import { GitHubDrawer, GitHubLinks } from './github';
 import { History } from './history';
 import { InspectorLayout } from './inspector-host';
-import { InspectorOpener } from './inspector-opener';
+import { InspectorPageTools } from './inspector-opener';
 import { SessionModel } from './model-picker';
 import { SessionObjective } from './objective';
 import { SessionProtection } from './protection-menu';
@@ -269,7 +269,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
               <>
                 {project && (
                   <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-                    <Folder size={14} className="shrink-0" aria-hidden="true" />
+                    <Folder size={15} className="shrink-0" aria-hidden="true" />
                     <span className="truncate" title={project}>
                       <span className="sr-only">Project: </span>
                       {project}
@@ -279,7 +279,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                 {badges()}
               </>
             }
-            trailing={<InspectorOpener />}
+            trailing={<InspectorPageTools />}
             className="page-content-toolbar"
           />
         )}
@@ -449,7 +449,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                       : undefined
                   }
                 />
-                <TerminalDrawer api={api} profileId={profile.id} />
+                <TerminalDrawer api={api} profileId={profile.id} sessionId={active.id} />
                 <ProcessDrawer api={api} profileId={profile.id} />
                 {/* Any conversation can have its agent settle a pull request's conflicts, and the
                   owner merges from it whichever channel it came on. */}

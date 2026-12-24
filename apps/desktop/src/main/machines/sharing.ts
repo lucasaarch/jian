@@ -18,9 +18,8 @@ export type GatewayStanding = { gateway: GatewayAccess; online: boolean };
 const RETRY_MS = 60_000;
 
 /**
- * This computer as a machine on every gateway the app knows: registered and its worker
- * running while the gateway answers; stopped when the gateway goes away or leaves the app. The
- * records stay on the gateways.
+ * This computer as a worker on server gateways the app knows. Its local gateway runs on the same
+ * filesystem and executes local tools itself, so the computer is never registered there.
  */
 export class ComputerSharing {
   /** Each gateway with a worker starting or running; the object itself tells one start apart. */
@@ -29,6 +28,10 @@ export class ComputerSharing {
   private readonly setbacks = new Map<string, number>();
   /** When each gateway last refused its worker's token. */
   private readonly refusals = new Map<string, number>();
+  /** Local self-machine removals already completed this launch. */
+  private readonly cleanedLocal = new Set<string>();
+  /** A local self-machine removal currently in flight. */
+  private readonly cleaningLocal = new Set<string>();
   private retry?: ReturnType<typeof setTimeout>;
   /** Nothing runs before the saved machines are read. */
   private ready = false;
@@ -62,7 +65,11 @@ export class ComputerSharing {
     if (!this.ready) return;
     const wanted = new Map<string, GatewayAccess>();
     for (const { gateway, online } of this.deps.gateways()) {
-      if (online && gateway.url) wanted.set(gateway.id, gateway);
+      if (gateway.local) {
+        if (online && gateway.url) this.unregisterLocal(gateway);
+      } else if (online && gateway.url) {
+        wanted.set(gateway.id, gateway);
+      }
     }
     for (const id of [...this.runs.keys()]) {
       if (!wanted.has(id)) this.halt(id);
@@ -138,6 +145,32 @@ export class ComputerSharing {
     if (!run) return;
     this.runs.delete(gatewayId);
     if (run.entry) this.deps.host.stop(gatewayId);
+  }
+
+  private unregisterLocal(gateway: GatewayAccess): void {
+    const id = gateway.id;
+    if (
+      this.cleanedLocal.has(id) ||
+      this.cleaningLocal.has(id) ||
+      this.waiting(id) ||
+      !this.deps.registry.machineId(id)
+    )
+      return;
+    this.cleaningLocal.add(id);
+    void this.deps.registry
+      .unregisterLocal(gateway)
+      .then(() => {
+        this.cleanedLocal.add(id);
+        this.setbacks.delete(id);
+        this.deps.changed();
+      })
+      .catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        this.deps.log(`This computer could not unregister from its local gateway: ${reason}`);
+        this.setbacks.set(id, this.now());
+        this.later();
+      })
+      .finally(() => this.cleaningLocal.delete(id));
   }
 
   private waiting(gatewayId: string): boolean {

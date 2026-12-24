@@ -46,7 +46,12 @@ export { settingsOf } from './app/web-addresses';
 export { WebApp } from './app/web-app';
 export { type WindowActions, WindowControls } from './app/window-controls';
 export { WorkspaceRail } from './app/workspace-rail';
-export { BrowserStart, BrowserToolbar } from './components/sessions/browser-toolbar';
+export {
+  BrowserNavigationControls,
+  BrowserStart,
+  BrowserToolbar,
+  BrowserToolbarActions,
+} from './components/sessions/browser-toolbar';
 export {
   browserPageOfInspector,
   conversationOfInspector,
@@ -58,7 +63,6 @@ export {
   syncBrowserInspector,
   useInspectorShowing,
 } from './components/sessions/inspector-host';
-export { InspectorOpener } from './components/sessions/inspector-opener';
 export { Notifications } from './components/shell/notice';
 export { QueryProvider } from './components/shell/query';
 export { ThemeSync, useThemeChoice } from './components/shell/theme';

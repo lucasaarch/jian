@@ -35,6 +35,7 @@ export class LocalGateway {
   private readonly log = new LocalLog();
   private logOpen?: Promise<void>;
   private readonly inspections = new Map<string, AbortController>();
+  private localMachineId?: string;
 
   constructor(
     private readonly credentials: LocalCredentials,
@@ -52,7 +53,19 @@ export class LocalGateway {
         signal: AbortSignal,
       ): Promise<BrowserActionResult<Buffer>>;
     },
-  ) {}
+    localMachineId?: string,
+  ) {
+    this.localMachineId = localMachineId;
+  }
+
+  /** Keeps legacy This computer session ids aligned when the app has finished loading them. */
+  setLocalMachineId(machineId: string | null): void {
+    this.localMachineId = machineId ?? undefined;
+    this.child?.postMessage({
+      type: 'local-machine-id',
+      machineId: this.localMachineId ?? null,
+    });
+  }
 
   async start(): Promise<void> {
     this.stopping = false;
@@ -75,6 +88,7 @@ export class LocalGateway {
         JIAN_APP_DATA: app.getPath('userData'),
         JIAN_API_TOKEN: this.credentials.token,
         JIAN_MASTER_KEY: this.credentials.masterKey,
+        ...(this.localMachineId ? { JIAN_LOCAL_MACHINE_ID: this.localMachineId } : {}),
         PORT: String(port),
         // Where the owner's browser comes back to after a GitHub or MCP sign-in.
         JIAN_PUBLIC_URL: `http://127.0.0.1:${port}`,

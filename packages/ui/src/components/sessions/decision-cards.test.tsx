@@ -261,7 +261,7 @@ it('keeps an answered question with its answer marked, and hides the turns aroun
   expect(element.textContent).toContain('Wiring Gemini Live now.');
 });
 
-it('quotes an answer that was written rather than picked', async () => {
+it('keeps a written answer in the chat instead of repeating it in the question card', async () => {
   await conversation(
     [
       {
@@ -269,13 +269,20 @@ it('quotes an answer that was written rather than picked', async () => {
         question: { ...asked, answer: 'Neither, wait for Monday', answeredBy: 'owner' },
       },
     ],
-    [{ runId: 'run', role: 'assistant', content: 'Which provider should I wire first?' }],
+    [
+      { runId: 'run', role: 'assistant', content: 'Which provider should I wire first?' },
+      { runId: 'run', role: 'user', content: 'Neither, wait for Monday', purpose: 'answer' },
+    ],
   );
 
   expect(element.querySelector('[data-chosen]')).toBeNull();
-  expect(element.querySelector('.decision-answer')?.textContent).toContain(
+  expect(element.querySelector('.decision-answer')).toBeNull();
+  expect(element.querySelector('.decision-card')?.textContent).not.toContain(
     'Neither, wait for Monday',
   );
+  expect(
+    [...element.querySelectorAll('.chat-line.mine')].map((line) => line.textContent),
+  ).toContain('Neither, wait for Monday');
 });
 
 it('leaves the note after an approval out of the conversation', async () => {

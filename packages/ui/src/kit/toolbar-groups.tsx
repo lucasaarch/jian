@@ -5,12 +5,14 @@ export function ToolbarGroups({
   leading,
   center,
   trailing,
+  trailingClassName,
   className = '',
   ariaLabel,
 }: {
   leading?: ReactNode;
   center?: ReactNode;
   trailing?: ReactNode;
+  trailingClassName?: string;
   className?: string;
   ariaLabel?: string;
 }) {
@@ -23,7 +25,9 @@ export function ToolbarGroups({
     >
       <div className={`${group} ${center ? '' : 'shrink-0'}`}>{leading}</div>
       {center && <div className={`${group} justify-center`}>{center}</div>}
-      <div className={`${group} ${center ? 'justify-end' : 'ml-auto flex-1 justify-end'}`}>
+      <div
+        className={`${group} ${center ? 'justify-end' : (trailingClassName ?? 'ml-auto flex-1 justify-end')}`}
+      >
         {trailing}
       </div>
     </div>

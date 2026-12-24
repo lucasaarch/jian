@@ -11,6 +11,7 @@ import {
 import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Queryable } from '../storage/database.js';
 import { messages, type SessionWorkspace, sessions } from '../storage/schema.js';
+import { sessionMachineId } from './local-machine.js';
 import { sanitizeObjectiveText } from './objective.js';
 
 type SessionRow = typeof sessions.$inferSelect;
@@ -25,6 +26,7 @@ function readObjective(objective: SessionObjective): SessionObjective {
 }
 
 function toSession(row: SessionRow): Session {
+  const remoteMachineId = sessionMachineId(row.remoteMachineId);
   return {
     id: row.id,
     profileId: row.profileId,
@@ -32,7 +34,7 @@ function toSession(row: SessionRow): Session {
     pinned: row.pinned,
     channel: row.channel,
     ...(row.projectId ? { projectId: row.projectId } : {}),
-    ...(row.remoteMachineId ? { remoteMachineId: row.remoteMachineId } : {}),
+    ...(remoteMachineId ? { remoteMachineId } : {}),
     ...(row.workspace?.projectIds?.length ? { projectIds: row.workspace.projectIds } : {}),
     ...(row.workspace?.folders?.length ? { folders: row.workspace.folders } : {}),
     ...(row.workspace?.cloneInto ? { cloneInto: row.workspace.cloneInto } : {}),

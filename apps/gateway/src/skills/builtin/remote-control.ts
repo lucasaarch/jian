@@ -74,11 +74,10 @@ function forwardTools(forwards: boolean): string {
 function body(machine?: { files: boolean }, forwards = false): string {
   return `# Machines
 
-Jian Desktop connects this computer automatically to its local gateway and to server gateways it
-uses. Find it under **Machines** or through \`list_remote_machines\` while the app is open. The
-local gateway's worker connects over loopback. Each connected machine can handle shell and
-Computer Use for the agent under the conversation's protection mode. Commands and GUI actions run
-as the logged-in local user.
+Jian Desktop runs the local gateway on this computer, so its shell and file tools already act here.
+The app also connects this computer to server gateways; there it appears under **Machines** and
+\`list_remote_machines\`. Other connected machines are remote targets. Their shell and Computer Use
+run as the logged-in user under the conversation's protection mode.
 
 Load the \`remote\` tool group with \`load_tools\` before calling these tools.
 

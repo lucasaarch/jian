@@ -129,6 +129,7 @@ export function SidebarBar({
           {trailing}
         </>
       }
+      trailingClassName={desktopLayout && collapsed ? 'shrink-0 justify-end' : undefined}
       className={`shrink-0 phone:w-full! ${
         desktopLayout
           ? 'h-8 pr-3 w-[var(--chrome-collapsed-width,6.5rem)] over-sidebar:w-(--sidebar-width) over-sidebar:pl-3'
