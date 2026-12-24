@@ -235,8 +235,8 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
   );
   // The subagents at work, the pull requests the agent created and where the objective stands,
   // beside where it runs.
-  const badges = () => (
-    <span className="session-badges">
+  const badges = (className = '') => (
+    <span className={`session-badges ${className}`}>
       <SessionAgents sessionId={active.id} />
       {/* Discard waits for the turn to end; the rest steer into it, as the composer does. */}
       <SessionWorktrees
@@ -276,7 +276,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                     </span>
                   </span>
                 )}
-                {badges()}
+                {badges(project ? 'ml-2' : '')}
               </>
             }
             trailing={<InspectorPageTools />}

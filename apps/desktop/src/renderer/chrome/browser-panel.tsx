@@ -56,7 +56,11 @@ export function BrowserInspector({
   hidden?: boolean;
 }) {
   const seen = useRef(new Map<string, number>());
+  const refreshPlaces = useRef<() => void>(() => {});
   const [browserState, setBrowserState] = useState(initial);
+  const registerPlacesRefresh = useCallback((refresh: () => void) => {
+    refreshPlaces.current = refresh;
+  }, []);
   useEffect(() => {
     const follow = (state: BrowserState) => {
       setBrowserState(state);
@@ -104,14 +108,32 @@ export function BrowserInspector({
   }, []);
   return (
     <InspectorHost
-      browser={<BrowserPanel hidden={hidden} />}
+      browser={<BrowserPanel hidden={hidden} onRefreshPlaces={registerPlacesRefresh} />}
       browserLeading={
-        <BrowserNavigationControls
-          canBack={browserState.canBack}
-          canForward={browserState.canForward}
-          loading={browserState.loading}
-          onCommand={(command) => void desktop().browser.command(command)}
-        />
+        <>
+          <BrowserNavigationControls
+            canBack={browserState.canBack}
+            canForward={browserState.canForward}
+            loading={browserState.loading}
+            onCommand={(command) => void desktop().browser.command(command)}
+          />
+          <BrowserToolbarActions
+            url={browserState.url === 'about:blank' ? '' : browserState.url}
+            favorite={browserState.favorite}
+            onCommand={(command) => desktop().browser.command(command)}
+            onFavorite={(on) =>
+              void desktop().browser.setFavorite(on, browserState.url, browserState.title)
+            }
+            onScreenshot={() => desktop().browser.screenshot()}
+            onClear={async (what) => {
+              await desktop().browser.clear(what);
+              refreshPlaces.current();
+            }}
+            onOpenExternal={() => desktop().browser.openExternal()}
+            cookieSources={() => desktop().browser.cookieSources()}
+            onImportCookies={(source, scope) => desktop().browser.importCookies(source, scope)}
+          />
+        </>
       }
       wholePanel
       openBrowser={openNativeBrowser}
@@ -126,7 +148,13 @@ export function BrowserInspector({
 const AWAY = { x: 0, y: 0, width: 0, height: 0 };
 
 /** The browser's viewport and its bridge; the toolbar is the panel's, and the tabs the Inspector's. */
-export function BrowserPanel({ hidden = false }: { hidden?: boolean }) {
+export function BrowserPanel({
+  hidden = false,
+  onRefreshPlaces,
+}: {
+  hidden?: boolean;
+  onRefreshPlaces?: (refresh: () => void) => void;
+}) {
   const [state, setState] = useState(initial);
   const [error, setError] = useState('');
   const [picture, setPicture] = useState<PagePicture>();
@@ -136,6 +164,10 @@ export function BrowserPanel({ hidden = false }: { hidden?: boolean }) {
   useEffect(() => () => clearTimeout(revealing.current), []);
   const blank = !state.url || state.url === 'about:blank';
   const readPlaces = useCallback(() => void desktop().browser.places().then(setPlaces), []);
+  useEffect(() => {
+    onRefreshPlaces?.(readPlaces);
+    return () => onRefreshPlaces?.(() => {});
+  }, [onRefreshPlaces, readPlaces]);
   // Offered only while a page is in front: this panel is not there behind another tab.
   const { url, title, favorite } = state;
   const pageOpen = state.open && !blank;
@@ -291,17 +323,6 @@ export function BrowserPanel({ hidden = false }: { hidden?: boolean }) {
         url={state.url === 'about:blank' ? '' : state.url}
         enabled={state.open}
         onNavigate={navigate}
-      />
-      <BrowserToolbarActions
-        url={state.url === 'about:blank' ? '' : state.url}
-        favorite={state.favorite}
-        onCommand={(command) => desktop().browser.command(command)}
-        onFavorite={(on) => void desktop().browser.setFavorite(on, state.url, state.title)}
-        onScreenshot={() => desktop().browser.screenshot()}
-        onClear={(what) => desktop().browser.clear(what).then(readPlaces)}
-        onOpenExternal={() => desktop().browser.openExternal()}
-        cookieSources={() => desktop().browser.cookieSources()}
-        onImportCookies={(source, scope) => desktop().browser.importCookies(source, scope)}
       />
       {(error || state.error) && (
         <p

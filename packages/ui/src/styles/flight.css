@@ -25,10 +25,9 @@
 .message-list > .history-row[data-fresh] {
   animation: history-enter 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-/* A long conversation is laid out and painted only near the view. Containment clips what
-   overflows a row, so the row reaches into the gutter, where bubbles and cards draw, while its
-   content keeps to the column; the clip margin leaves room for their shadows. A row out of
-   view keeps the size it last had, or 120px before it was ever drawn. Only where the clip
+/* A long conversation is laid out and painted only near the view. Rows extend into the gutter so
+   their content can use it; the clip margin leaves room for shadows. A row out of view keeps the
+   size it last had, or 120px before it was ever drawn. Only where the clip
    margin exists: without it (Safari) shadows are cut at the row and rows jump as their real
    size replaces the estimate, so those browsers paint the whole conversation as before. */
 @supports (overflow-clip-margin: 1px) {
@@ -36,7 +35,6 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 120px;
     margin-inline: calc(-1 * var(--chat-gutter, 0px));
-    padding-inline: var(--chat-gutter, 0px);
     overflow-clip-margin: 3rem;
   }
 }

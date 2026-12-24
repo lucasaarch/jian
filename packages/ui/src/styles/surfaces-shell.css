@@ -65,7 +65,7 @@
   }
 
   .session-history {
-    @apply flex min-h-0 min-w-0 flex-1 flex-col px-6 pb-4 pt-3;
+    @apply flex min-h-0 min-w-0 flex-1 flex-col pb-4 pt-[calc(var(--chrome-top,0px)+2rem)];
   }
   /* The history keeps the reader's place itself (follow-bottom.ts); the browser's own anchoring,
      where it exists, would correct the same shift a second time. */
@@ -106,14 +106,7 @@
     @apply mx-auto w-full min-w-0;
     max-width: calc(var(--chat-column) + 2 * var(--chat-gutter));
   }
-  /* Cards share the user bubble's outer edges; prose keeps its aligned text column. */
-  .message-list .chat-line.theirs > :is(.decision-card, .code-changes, .crew, .run-change-summary),
-  .message-list .chat-line.theirs > .markdown > .code-block {
-    width: calc(100% + 2 * var(--chat-gutter));
-    margin-inline: calc(-1 * var(--chat-gutter));
-  }
-  /* The crew's cards reach the bubble's edges; its heading is a line of text, and reads with the
-     agent's name and words above and below it. */
+  /* A card heading follows the prose inset while the card itself fills the message row. */
   .message-list .chat-line.theirs > .crew > .crew-head {
     padding-inline: var(--chat-gutter);
   }

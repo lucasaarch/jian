@@ -20,7 +20,6 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import {
   Action,
@@ -35,7 +34,6 @@ import {
   OverlayHeading,
   RowInput,
 } from '../../kit';
-import { useInspectorToolbarLeading } from './inspector-host';
 
 type CookieSource = { id: string; name: string };
 
@@ -194,7 +192,6 @@ export function BrowserToolbarActions({
     scope: 'site' | 'all',
   ) => Promise<{ imported: number; skipped: number }>;
 }) {
-  const target = useInspectorToolbarLeading();
   const [sources, setSources] = useState<CookieSource[]>([]);
   const [importing, setImporting] = useState<CookieSource>();
   const [clearing, setClearing] = useState<Clearing>();
@@ -217,134 +214,115 @@ export function BrowserToolbarActions({
       return undefined;
     }
   })();
-  return target
-    ? createPortal(
-        <>
-          <button
-            type="button"
-            className={iconButton}
-            aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-            aria-pressed={favorite}
-            disabled={!url}
-            onClick={() => onFavorite(!favorite)}
-          >
-            <Star size={15} className={favorite ? 'fill-current text-ink' : ''} />
-          </button>
-          <Menu.Root
-            onOpenChange={(open) => {
-              if (open) void cookieSources().then(setSources);
-            }}
-          >
-            <Menu.Trigger aria-label="Browser options" className={iconButton}>
-              <Ellipsis size={15} />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-                <Menu.Popup className={`${menuPopup} min-w-56`}>
-                  <MenuEntry
-                    icon={<Camera size={14} />}
-                    disabled={!url}
-                    onClick={() =>
-                      void onScreenshot().then((taken) =>
-                        taken
-                          ? toast.success('Screenshot copied to the clipboard')
-                          : toast.error('The page could not be captured'),
-                      )
-                    }
-                  >
-                    Take screenshot
-                  </MenuEntry>
-                  <MenuDivider />
-                  <MenuEntry
-                    icon={<RefreshCcw size={14} />}
-                    disabled={!url}
-                    onClick={() => onCommand('hard-reload')}
-                  >
-                    Hard reload
-                  </MenuEntry>
-                  <MenuEntry
-                    icon={<Copy size={14} />}
-                    disabled={!url}
-                    onClick={() => void navigator.clipboard.writeText(url)}
-                  >
-                    Copy current URL
-                  </MenuEntry>
-                  <MenuEntry
-                    icon={<ExternalLink size={14} />}
-                    disabled={!url}
-                    onClick={onOpenExternal}
-                  >
-                    Open in default browser
-                  </MenuEntry>
-                  <MenuDivider />
-                  <MenuEntry
-                    icon={<History size={14} />}
-                    onClick={() => setClearing('history')}
-                    danger
-                  >
-                    Clear browsing history
-                  </MenuEntry>
-                  <MenuEntry
-                    icon={<Trash2 size={14} />}
-                    onClick={() => setClearing('cookies')}
-                    danger
-                  >
-                    Clear cookies
-                  </MenuEntry>
-                  <MenuEntry
-                    icon={<Database size={14} />}
-                    onClick={() => setClearing('cache')}
-                    danger
-                  >
-                    Clear cache
-                  </MenuEntry>
-                  {sources.length > 0 && <MenuDivider />}
-                  {sources.map((source) => (
-                    <MenuEntry
-                      key={source.id}
-                      icon={<Cookie size={14} />}
-                      onClick={() => setImporting(source)}
-                    >
-                      Import cookies from {source.name}
-                    </MenuEntry>
-                  ))}
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
-          <ConfirmDialog
-            open={clearing !== undefined}
-            onOpenChange={(open) => !open && setClearing(undefined)}
-            title={shownClearing.title}
-            phrase={clearing ?? ''}
-            action={shownClearing.title}
-            run={() => {
-              if (clearing) void clear(clearing, CLEARING[clearing].done);
-              setClearing(undefined);
-            }}
-          >
-            {shownClearing.detail}
-          </ConfirmDialog>
-          <ImportCookies
-            source={importing}
-            host={host}
-            close={() => setImporting(undefined)}
-            run={async (scope) => {
-              if (!importing) return;
-              try {
-                const { imported, skipped } = await onImportCookies(importing.id, scope);
-                toast.success(
-                  `Imported ${imported} cookies from ${importing.name}${skipped ? `; ${skipped} refused` : ''}`,
-                );
-              } catch (failure) {
-                toast.error(failure instanceof Error ? failure.message : 'The import failed');
-              }
-            }}
-          />
-        </>,
-        target,
-      )
-    : null;
+  return (
+    <>
+      <button
+        type="button"
+        className={iconButton}
+        aria-label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+        aria-pressed={favorite}
+        disabled={!url}
+        onClick={() => onFavorite(!favorite)}
+      >
+        <Star size={15} className={favorite ? 'fill-current text-ink' : ''} />
+      </button>
+      <Menu.Root
+        onOpenChange={(open) => {
+          if (open) void cookieSources().then(setSources);
+        }}
+      >
+        <Menu.Trigger aria-label="Browser options" className={iconButton}>
+          <Ellipsis size={15} />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
+            <Menu.Popup className={`${menuPopup} min-w-56`}>
+              <MenuEntry
+                icon={<Camera size={14} />}
+                disabled={!url}
+                onClick={() =>
+                  void onScreenshot().then((taken) =>
+                    taken
+                      ? toast.success('Screenshot copied to the clipboard')
+                      : toast.error('The page could not be captured'),
+                  )
+                }
+              >
+                Take screenshot
+              </MenuEntry>
+              <MenuDivider />
+              <MenuEntry
+                icon={<RefreshCcw size={14} />}
+                disabled={!url}
+                onClick={() => onCommand('hard-reload')}
+              >
+                Hard reload
+              </MenuEntry>
+              <MenuEntry
+                icon={<Copy size={14} />}
+                disabled={!url}
+                onClick={() => void navigator.clipboard.writeText(url)}
+              >
+                Copy current URL
+              </MenuEntry>
+              <MenuEntry icon={<ExternalLink size={14} />} disabled={!url} onClick={onOpenExternal}>
+                Open in default browser
+              </MenuEntry>
+              <MenuDivider />
+              <MenuEntry icon={<History size={14} />} onClick={() => setClearing('history')} danger>
+                Clear browsing history
+              </MenuEntry>
+              <MenuEntry icon={<Trash2 size={14} />} onClick={() => setClearing('cookies')} danger>
+                Clear cookies
+              </MenuEntry>
+              <MenuEntry icon={<Database size={14} />} onClick={() => setClearing('cache')} danger>
+                Clear cache
+              </MenuEntry>
+              {sources.length > 0 && <MenuDivider />}
+              {sources.map((source) => (
+                <MenuEntry
+                  key={source.id}
+                  icon={<Cookie size={14} />}
+                  onClick={() => setImporting(source)}
+                >
+                  Import cookies from {source.name}
+                </MenuEntry>
+              ))}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+      <ConfirmDialog
+        open={clearing !== undefined}
+        onOpenChange={(open) => !open && setClearing(undefined)}
+        title={shownClearing.title}
+        phrase={clearing ?? ''}
+        action={shownClearing.title}
+        run={() => {
+          if (clearing) void clear(clearing, CLEARING[clearing].done);
+          setClearing(undefined);
+        }}
+      >
+        {shownClearing.detail}
+      </ConfirmDialog>
+      <ImportCookies
+        source={importing}
+        host={host}
+        close={() => setImporting(undefined)}
+        run={async (scope) => {
+          if (!importing) return;
+          try {
+            const { imported, skipped } = await onImportCookies(importing.id, scope);
+            toast.success(
+              `Imported ${imported} cookies from ${importing.name}${skipped ? `; ${skipped} refused` : ''}`,
+            );
+          } catch (failure) {
+            toast.error(failure instanceof Error ? failure.message : 'The import failed');
+          }
+        }}
+      />
+    </>
+  );
 }
 
 /** The address row follows the Inspector toolbar and shares the terminal tabs' compact height. */

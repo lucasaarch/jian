@@ -32,7 +32,7 @@ export function TerminalSessionTabs({
           return (
             <div
               key={tab.key}
-              className="flex shrink-0 items-center rounded-lg transition-colors hover:bg-glass-hover data-[active=true]:bg-glass-press"
+              className="flex shrink-0 items-center rounded-md transition-colors hover:bg-glass-hover data-[active=true]:bg-glass-press"
               data-active={selected}
             >
               <button
@@ -41,7 +41,7 @@ export function TerminalSessionTabs({
                 aria-label={name}
                 aria-selected={selected}
                 tabIndex={selected ? 0 : -1}
-                className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs text-muted transition-colors hover:text-ink aria-selected:text-ink"
+                className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted transition-colors hover:text-ink aria-selected:text-ink"
                 onClick={() => useCrew.getState().select(tab.key)}
               >
                 <SquareTerminal size={13} aria-hidden="true" />

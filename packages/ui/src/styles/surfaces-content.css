@@ -247,9 +247,9 @@
   .learning-turn {
     @apply pb-4;
   }
-  /* The action row itself separates answers, including when its buttons are hidden. */
+  /* Leave room after the action row before the next item in the same turn. */
   .chat-line.theirs:has(> .message-tools) {
-    @apply mb-0;
+    @apply mb-2;
   }
   /* Only the last bubble in a run needs room for its receipt. */
   .history-row:has(+ .history-row > [data-sent-message]:first-child)
@@ -381,7 +381,7 @@
     @apply text-left;
   }
   .chat-line.mine:not(.member) {
-    @apply relative isolate mb-6 ml-auto min-w-16 w-fit max-w-[85%] self-end px-3.5 py-2;
+    @apply relative isolate mb-6 ml-auto w-fit max-w-[85%] self-end px-3.5 py-2;
   }
   .chat-speaker + .message-media {
     @apply mt-0;
@@ -508,6 +508,9 @@
      and no corner control takes room at the top, so the history starts right under the bar. */
   .conversation-pane .message-history {
     @apply px-3 pt-3;
+  }
+  .session-history {
+    @apply pt-3;
   }
   .conversation-glass-top {
     display: none;

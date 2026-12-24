@@ -58,11 +58,6 @@
     color 140ms ease,
     background 140ms ease;
 }
-/* Tool and approval rows after a message do not change which message is the latest. */
-.history-row:not(:has(~ .history-row > [data-message-id]))
-  > .chat-line[data-message-id]
-  .message-tool,
-.message-tool[data-persistent],
 .chat-line:is(:hover, :focus-within) .message-tool,
 .message-tools[data-open] .message-tool {
   opacity: 1;
