@@ -10,6 +10,7 @@ const input = (key: string, modifiers: Partial<Electron.Input> = {}) =>
 it.each([
   [input('r', { meta: true }), 'darwin', 'restart-gateway'],
   [input('r', { control: true }), 'win32', 'restart-gateway'],
+  [input('r', { control: true }), 'linux', 'restart-gateway'],
   [input('R', { meta: true, shift: true }), 'darwin', 'restart-gateway'],
   [input('r', { meta: true, alt: true }), 'darwin', undefined],
   [input('r', { control: true }), 'darwin', undefined],
@@ -45,11 +46,12 @@ it('runs the gateway restart callback for the reload shortcut and clamps zoom', 
   } as never;
   handleAppShortcuts(window, restartLocal);
 
-  beforeInput?.({ preventDefault }, input('r', { meta: true }));
-  beforeInput?.({ preventDefault }, input('+', { meta: true }));
+  const modifier = process.platform === 'darwin' ? { meta: true } : { control: true };
+  beforeInput?.({ preventDefault }, input('r', modifier));
+  beforeInput?.({ preventDefault }, input('+', modifier));
   expect(restartLocal).toHaveBeenCalledOnce();
   expect(preventDefault).toHaveBeenCalledTimes(2);
   expect(setZoomLevel).toHaveBeenCalledWith(5);
-  beforeInput?.({ preventDefault }, input('-', { meta: true }));
+  beforeInput?.({ preventDefault }, input('-', modifier));
   expect(setZoomLevel).toHaveBeenLastCalledWith(4);
 });
