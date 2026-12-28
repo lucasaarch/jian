@@ -2,7 +2,6 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RenameDialog, type Renaming } from '../kit';
-import { enterConfirmation } from '../test/confirmation';
 import { ChatRow } from './chat-row';
 
 const chat = (rename: Renaming['rename']): Renaming => ({ what: 'chat', maxLength: 160, rename });
@@ -126,19 +125,17 @@ it('asks before deleting, and offers no rename where the name is not the chat’
   expect(items.map((item) => item.textContent)).toEqual(['Delete']);
   await act(async () => items[0]?.click());
 
-  // The chat name must be entered before deletion.
   expect(view.remove).not.toHaveBeenCalled();
   const button = (name: string) =>
     [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
       (item) => item.textContent === name,
     );
-  expect(document.querySelector('[role="dialog"] input')).not.toBeNull();
-  expect(button('Delete chat')?.disabled).toBe(true);
+  expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Delete Old title?');
+  expect(button('Delete chat')?.disabled).toBe(false);
   await act(async () => button('Cancel')?.click());
   expect(view.remove).not.toHaveBeenCalled();
 
   await act(async () => (await view.menu())[0]?.click());
-  await enterConfirmation();
   await act(async () => button('Delete chat')?.click());
   expect(view.remove).toHaveBeenCalledOnce();
 });

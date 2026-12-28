@@ -9,7 +9,7 @@ import {
 } from 'three';
 
 /** From the side away from the light to the side in it: soft, and with no highlight anywhere. */
-export const ramp = (() => {
+const ramp = (() => {
   const steps = 128;
   const shade = Uint8Array.from({ length: steps }, (_, i) => {
     const t = i / (steps - 1);

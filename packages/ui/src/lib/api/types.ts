@@ -85,7 +85,6 @@ export type NewChannel = RequestBody<'createChannel'>;
 export type ChannelPatch = RequestBody<'updateChannel'>;
 export type NewProvider = RequestBody<'createProvider'>;
 export type ModelDefaultsInput = RequestBody<'setModelDefaults'>;
-export type DecisionsStatus = JsonResponse<'getDecisions', 200>;
 export type DecisionsSettingsPatch = RequestBody<'updateDecisionsSettings'>;
 export type SshKey = JsonResponse<'listSshKeys', 200>[number];
 

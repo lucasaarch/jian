@@ -8,12 +8,12 @@ import { useAgent } from '../../lib/query/agent';
 import { keys } from '../../lib/query/keys';
 import { useActions } from '../../lib/workspace';
 
-export const labels = (values: readonly string[]) =>
+const labels = (values: readonly string[]) =>
   values.map((value) => ({
     value,
     label: value.charAt(0).toUpperCase() + value.slice(1).replaceAll('_', ' '),
   }));
-export const kinds = labels(memoryKindSchema.options);
+const kinds = labels(memoryKindSchema.options);
 export type Editor = { mode: 'create' } | { mode: 'edit' | 'connect' | 'merge'; memory: Memory };
 
 export function MemoryEditor({

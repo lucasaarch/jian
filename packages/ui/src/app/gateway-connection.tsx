@@ -81,7 +81,7 @@ export function GatewaysPage({
  * How the app reaches the gateway in use, a line each: where it answers, and its release with
  * how it stands. For one elsewhere, its token and its removal from the app are behind Configure.
  */
-export function GatewayConnection({
+function GatewayConnection({
   gateway,
   host,
   active,

@@ -1,4 +1,3 @@
-import { optionalModelRoles } from '@jian/contracts';
 import type { ModelCatalog, ProviderModel, ReasoningEffort } from '../../lib/api';
 
 /** The vendors the panel offers, each with what it is and the host variable it falls back to. */
@@ -98,7 +97,6 @@ export const roles = [
 ] as const;
 
 export type Role = (typeof roles)[number]['key'];
-export const optionalRoles = optionalModelRoles;
 
 export const efforts: Array<{ value: ReasoningEffort; label: string }> = [
   { value: 'minimal', label: 'Minimal' },

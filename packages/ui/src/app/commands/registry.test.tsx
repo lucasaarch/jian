@@ -10,6 +10,16 @@ afterEach(async () => {
   localStorage.clear();
 });
 
+async function searchCommands(query: string) {
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Search commands"]');
+  if (!input) throw new Error('The palette has no search field.');
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(input, query);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
 /** A host with one command bound to N, in a browser or in the app; happy-dom is not a Mac. */
 async function host(browser: boolean) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -55,6 +65,7 @@ it('opens with Ctrl+Shift+P and runs a command from its keys', async () => {
   expect(app.ran).toEqual(['new']);
 
   await app.press('P', true);
+  await searchCommands('chat');
   expect(app.listed()).toEqual(['New chatCtrl+N']);
 });
 
@@ -64,6 +75,7 @@ it('leaves the browser the keys it keeps, and still lists their commands', async
   expect(web.ran).toEqual([]);
 
   await web.press('P', true);
+  await searchCommands('chat');
   expect(web.listed()).toEqual(['New chat']);
 });
 
@@ -96,6 +108,7 @@ it('lists commands by their group, whichever part of the app offered them', asyn
     );
   });
 
+  await searchCommands('ch');
   expect(
     [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent),
   ).toEqual(['New chat', 'Switch theme', 'Check for updates']);

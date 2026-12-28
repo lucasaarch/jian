@@ -6,8 +6,8 @@ import {
   voicesForGroq,
   xaiVoices,
 } from '@jian/contracts';
+import type { FieldOption } from '../../kit';
 import type { ModelCatalog, ModelSelection, Provider } from '../../lib/api';
-import type { SelectOption } from '../ui/select';
 import { efforts, modelLabel, type Role } from './catalog';
 
 export type RoleValue = {
@@ -37,7 +37,7 @@ export function modelChoices(
   role: Role,
   catalog: ModelCatalog,
   configured: Provider[],
-): SelectOption[] {
+): FieldOption[] {
   return configured
     .filter((provider) => supportsProviderRole(provider, role))
     .flatMap((provider) =>
@@ -96,7 +96,7 @@ export function preferredModelSelection(
     openaiChoices[0],
     otherChoices[0],
   ];
-  const choice = ordered.find((model): model is SelectOption => Boolean(model));
+  const choice = ordered.find((model): model is FieldOption => Boolean(model));
   if (!choice) return undefined;
   const separator = choice.value.indexOf(':');
   return withDefaultEffort(
@@ -118,7 +118,7 @@ export function describeRole(value: RoleValue, catalog: ModelCatalog, configured
   return { provider, list, selected, allowed };
 }
 
-export function voiceOptions(provider: string, modelId: string, listed?: string[]): SelectOption[] {
+export function voiceOptions(provider: string, modelId: string, listed?: string[]): FieldOption[] {
   if (provider === 'google')
     return geminiVoices.map(([value, detail]) => ({ value, label: value, detail }));
   const names =

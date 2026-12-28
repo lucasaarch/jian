@@ -1,7 +1,7 @@
 import type { Channel, Contact, GatewayApi, Group, Mutation } from '../../lib/api';
 
 /** How a contact is called: the name their app gives, or the address they write from. */
-export const contactName = (contact: Contact) => contact.displayName ?? contact.actorId;
+const contactName = (contact: Contact) => contact.displayName ?? contact.actorId;
 
 /** Whether the agent would stay quiet there even once approved. */
 const silenced = (channel: Channel, contact: Contact) =>

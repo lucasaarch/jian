@@ -1,15 +1,13 @@
 import type { Run, ToolStep } from '../../lib/api';
 import { toolLabel } from './tool-labels';
 
-type ActivitySource = { url: string; title: string };
-
-export function isWebSearch(name: string): boolean {
+function isWebSearch(name: string): boolean {
   return /^(?:(?:\w+[-_])?web[-_]?search(?:[-_].*)?|(?:brave|tavily)[-_]search|search[-_]web)$/i.test(
     name,
   );
 }
 
-export function toolCaption(name: string): { active: string; complete: string } {
+function toolCaption(name: string): { active: string; complete: string } {
   if (isWebSearch(name)) return { active: 'Searching the web', complete: 'Searched the web' };
   switch (name) {
     case 'browser_open':
@@ -105,7 +103,7 @@ export function toolCaption(name: string): { active: string; complete: string } 
   }
 }
 
-export function toolSubject(name: string, input?: string, truncated = false): string | undefined {
+function toolSubject(name: string, input?: string, truncated = false): string | undefined {
   if (!input) return;
   let args: Record<string, unknown> | undefined;
   try {
@@ -152,7 +150,7 @@ export function toolSubject(name: string, input?: string, truncated = false): st
     : undefined;
 }
 
-export function activityCaption(
+function activityCaption(
   name: string,
   mcp: ToolStep['mcp'],
   subject: string | undefined,
@@ -202,48 +200,6 @@ export function agentActivity(
   if (steps.some((step) => step.status === 'done')) return 'Reviewing results';
   if (progress?.phase === 'tool') return 'Using a tool';
   return 'Thinking';
-}
-
-export function activitySources(output: unknown): ActivitySource[] {
-  const sources = new Map<string, ActivitySource>();
-  function visit(value: unknown, depth: number) {
-    if (depth > 6 || sources.size >= 30) return;
-    if (typeof value === 'string' && value.length <= 100_000 && /^[\s]*[[{]/.test(value)) {
-      try {
-        visit(JSON.parse(value), depth + 1);
-      } catch {
-        // MCP text results can contain prose instead of JSON.
-      }
-      return;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value.slice(0, 60)) visit(item, depth + 1);
-      return;
-    }
-    const data = record(value);
-    if (!data) return;
-    const href = data.url ?? data.link ?? data.uri;
-    const url = typeof href === 'string' && href.length <= 4096 ? URL.parse(href) : null;
-    if (url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) {
-      const title = typeof data.title === 'string' ? data.title.trim().slice(0, 180) : '';
-      sources.set(url.href, { url: url.href, title: title || url.hostname });
-    }
-    for (const key of [
-      'results',
-      'sources',
-      'citations',
-      'items',
-      'structuredContent',
-      'content',
-      'data',
-      'web',
-    ]) {
-      visit(data[key], depth + 1);
-    }
-    if (data.type === 'text') visit(data.text, depth + 1);
-  }
-  visit(output, 0);
-  return [...sources.values()];
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

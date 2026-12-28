@@ -236,7 +236,7 @@ function sharingWith(gateways: { gateway: GatewayAccess; online: boolean }[]) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 describe('this computer’s workers', () => {
-  it('runs this computer’s worker on the local gateway and on a connected server', async () => {
+  it('runs a worker only on the connected server while the local gateway executes directly', async () => {
     const { computer, host } = sharingWith([
       { gateway: local, online: true },
       { gateway: server, online: true },
@@ -244,10 +244,10 @@ describe('this computer’s workers', () => {
     computer.sync();
 
     await vi.waitFor(() => {
-      expect(host.running.size).toBe(2);
-      expect(host.running.get(local.id)).toMatchObject({ gateway: local.url });
+      expect(host.running.size).toBe(1);
+      expect(host.running.has(local.id)).toBe(false);
       expect(host.running.get(server.id)).toMatchObject({ gateway: server.url });
-      expect(computer.state(local.id).machineId).toBe(host.running.get(local.id)?.machineId);
+      expect(computer.state(local.id).machineId).toBeNull();
       expect(computer.state(server.id).machineId).toBe(host.running.get(server.id)?.machineId);
     });
   });
@@ -261,20 +261,20 @@ describe('this computer’s workers', () => {
     expect(gateway.requests).toEqual([]);
   });
 
-  it('reconnects the same local machine when its gateway restarts', async () => {
-    const standing = { gateway: local, online: true };
+  it('reconnects the same remote machine when its gateway restarts', async () => {
+    const standing = { gateway: server, online: true };
     const { computer, host, gateway } = sharingWith([standing]);
-    await vi.waitFor(() => expect(host.running.has(local.id)).toBe(true));
-    const machineId = computer.state(local.id).machineId;
+    await vi.waitFor(() => expect(host.running.has(server.id)).toBe(true));
+    const machineId = computer.state(server.id).machineId;
 
     standing.online = false;
     computer.sync();
-    expect(host.running.has(local.id)).toBe(false);
+    expect(host.running.has(server.id)).toBe(false);
 
     standing.online = true;
     computer.sync();
     await vi.waitFor(() =>
-      expect(host.running.get(local.id)).toMatchObject({ gateway: local.url, machineId }),
+      expect(host.running.get(server.id)).toMatchObject({ gateway: server.url, machineId }),
     );
     expect(gateway.made()).toBe(1);
   });

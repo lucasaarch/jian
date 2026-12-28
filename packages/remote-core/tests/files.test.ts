@@ -96,17 +96,24 @@ test('a binary file is not read as text', async () => {
   assert.equal(bytes.bytes, 4);
 });
 
-test('text over the result budget answers too-large with its size', async () => {
+test('limits text by characters and binary reads by their base64 size', async () => {
   const file = join(folder(), 'big.txt');
-  // 3-byte characters: under the 400,000 character limit, far over the byte budget.
-  writeFileSync(file, '€'.repeat(300_000));
-  const answer = await ask({ op: 'read', path: file, maxBytes: 5_000_000 });
+  const text = '€'.repeat(REMOTE_FILES_MAX_TEXT);
+  writeFileSync(file, text);
+  const read = (path: string) => ask({ op: 'read', path, maxBytes: 5_000_000 });
+  assert.equal(ok(await read(file), 'read').text, text);
+  writeFileSync(file, `${text}x`);
+  const answer = await read(file);
   problem(answer, 'too-large');
   assert.match((answer as { message: string }).message, /\d+ bytes/);
-  // And a file that fits as characters but not as raw bytes for read-bytes.
+
   const raw = join(folder(), 'raw.bin');
-  writeFileSync(raw, Buffer.alloc(400_000, 1));
-  problem(await ask({ op: 'read-bytes', path: raw, maxBytes: 5_000_000 }), 'too-large');
+  const rawLimit = Math.floor(REMOTE_FILES_MAX_TEXT / 4) * 3;
+  const bytes = () => ask({ op: 'read-bytes', path: raw, maxBytes: 5_000_000 });
+  writeFileSync(raw, Buffer.alloc(rawLimit, 1));
+  assert.equal(ok(await bytes(), 'read-bytes').bytes, rawLimit);
+  writeFileSync(raw, Buffer.alloc(rawLimit + 1, 1));
+  problem(await bytes(), 'too-large');
 });
 
 test('write creates with null, refuses an existing file, and swaps only the expected mtime', async () => {

@@ -47,7 +47,7 @@ type MenuSide = 'top' | 'bottom';
 /**
  * A popup that opens above its trigger, aligned to the viewport edge nearest the trigger.
  */
-export function Menu({
+function Menu({
   label,
   trigger,
   disabled,

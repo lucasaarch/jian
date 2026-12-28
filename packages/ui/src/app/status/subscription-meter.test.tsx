@@ -37,7 +37,9 @@ it('shows the window closest to running out, and each of them when opened', asyn
     { provider: 'codex', status: 'available', fiveHour: null, weekly: window(84) },
   ]);
 
-  expect(host.textContent).toBe('40%84%');
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe(
+    'Subscription limits: Claude 40% used, Codex 84% used',
+  );
   expect(host.querySelectorAll('svg circle')).toHaveLength(4);
   await act(async () => host.querySelector('button')?.click());
 
@@ -56,7 +58,9 @@ it('leaves out a subscription that has not said anything yet', async () => {
     { provider: 'codex', status: 'available', fiveHour: null, weekly: window(84) },
   ]);
 
-  expect(host.textContent).toBe('84%');
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe(
+    'Subscription limits: Codex 84% used',
+  );
   await act(async () => host.querySelector('button')?.click());
   expect(document.body.textContent).toContain('Codex');
   expect(document.body.textContent).not.toContain('Claude');
