@@ -32,6 +32,7 @@ import { type BrowserPageTab, type InspectorTab, useCrew } from '../../lib/store
 import { MIN_CHAT_WIDTH, useLayout } from '../../lib/stores/layout';
 import { useInspectorAway } from '../../lib/stores/screen';
 import { watchSize } from '../../lib/watch-size';
+import { FileFilter } from './diff-controls';
 import { InspectorTabs } from './inspector-tabs';
 import { TerminalSessionTabs } from './terminal/session-tabs';
 import { inTerminal, openTerminalTab, terminalLabel } from './terminal/tabs';
@@ -203,6 +204,9 @@ export function InspectorHost({
   const opened = useCrew((state) => state.opened) && !away;
   const following = useCrew((state) => state.following);
   const tabs = useCrew((state) => state.tabs);
+  const changesFilter = useCrew((state) => state.changesFilter);
+  const setChangesFilter = useCrew((state) => state.setChangesFilter);
+  const changesToolbarLeading = useCrew((state) => state.changesToolbarLeading);
   const agents = useCrew((state) => state.agents);
   const projectId = useCrew((state) => state.projectId);
   const worktrees = useCrew((state) => state.worktrees);
@@ -489,6 +493,15 @@ export function InspectorHost({
                     <div className="flex items-center gap-1">
                       {shown?.kind === 'browser' ? (
                         browserLeading
+                      ) : shown?.kind === 'changes' ? (
+                        <>
+                          {changesToolbarLeading}
+                          <FileFilter
+                            value={changesFilter}
+                            onChange={setChangesFilter}
+                            className="w-[min(16rem,calc(100vw-8rem))]"
+                          />
+                        </>
                       ) : shown?.kind === 'terminal' ? (
                         <HoverTip tip="New terminal" side="bottom" align="center">
                           <button
@@ -540,7 +553,7 @@ export function InspectorHost({
                       </HoverTip>
                     </>
                   }
-                  className={`relative z-40 h-(--chrome-top) shrink-0 pr-[calc(var(--window-controls,0px)+var(--inspector-inset))] ${full && wholePanel && !navigation ? 'pl-52' : 'pl-(--inspector-inset)'} [-webkit-app-region:no-drag]`}
+                  className={`relative z-40 h-(--chrome-top) shrink-0 pr-[calc(var(--window-controls,0px)+var(--inspector-inset))] ${full && wholePanel && !navigation ? 'pl-52' : 'pl-(--inspector-inset)'} ${shown?.kind === 'changes' ? 'border-b border-glass-edge' : ''} [-webkit-app-region:no-drag]`}
                 />
                 {shown?.kind === 'terminal' && (
                   <TerminalSessionTabs tabs={tabs} following={following} />

@@ -5,6 +5,7 @@ import { Bot } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { pillClass } from '../../kit';
+import { ShinyText } from '../../kit/shiny-text';
 import type { Subagent } from '../../lib/api';
 import { useCrew } from '../../lib/stores/crew';
 import { active, Elapsed, nowOf } from './crew';
@@ -66,7 +67,9 @@ export function SessionAgents({ sessionId }: { sessionId: string }) {
                     <WorkMark working orb={statusOf(agent).state} />
                     <span className="session-agent-text">
                       <span className="session-agent-name">{agent.name}</span>
-                      <span className="session-agent-now">{nowOf(agent)}</span>
+                      <span className="session-agent-now">
+                        <ShinyText className="max-w-full align-bottom">{nowOf(agent)}</ShinyText>
+                      </span>
                     </span>
                     <Elapsed agent={agent} className="session-agent-time" />
                   </button>

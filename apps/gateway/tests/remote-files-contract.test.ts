@@ -168,7 +168,7 @@ describe('files tasks contract', () => {
   });
 
   it('keeps every ok answer inside the worker result budget', () => {
-    expect(REMOTE_FILES_RESULT_BYTES).toBe(480_000);
+    expect(REMOTE_FILES_RESULT_BYTES).toBe(12_000_000);
     const lines = Array.from({ length: 2000 }, () => 'x'.repeat(60));
     expect(
       remoteFilesAnswerSchema.safeParse({ ok: true, op: 'search', matches: lines, truncated: true })

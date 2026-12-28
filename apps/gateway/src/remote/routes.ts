@@ -2,11 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Forwards } from '../forwards/service.js';
 import type { Remote } from './service.js';
 
-/**
- * Contract allows ~400 KiB stdout + 50 KiB stderr. Default Fastify bodyLimit is 256 KiB,
- * which produced HTTP 413 and left workers retrying forever. Match the schema with headroom. A
- * page brought back from a browser, with its picture and its export, is the largest of them.
- */
+/** A browser result or an explicitly requested large changed-file diff may carry megabytes. */
 const REMOTE_RESULT_BODY_LIMIT = 48 * 1024 * 1024;
 
 export function registerRemoteRoutes(

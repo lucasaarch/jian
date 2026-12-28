@@ -24,6 +24,7 @@ import { useStepDetails } from './use-step-details';
 
 /** No other agents to name: one list for every render, so the rows are not drawn again. */
 const NO_AGENTS: Pick<Profile, 'id' | 'name' | 'avatar'>[] = [];
+const NO_FOLDERS: string[] = [];
 
 export type HistoryProps = {
   reviewRow?: (message: Message) => React.ReactNode;
@@ -46,6 +47,8 @@ export type HistoryProps = {
   projectId?: string;
   /** The machine the conversation works on, for the Inspector's Changes. */
   machineId?: string;
+  /** Owner folders this conversation works on. */
+  folders?: string[];
   /** The conversation works on several projects, whose files the Inspector can browse. */
   severalProjects?: boolean;
   onReply?: (message: Message) => void;
@@ -85,6 +88,7 @@ export function History({
   profileId,
   projectId,
   machineId,
+  folders = NO_FOLDERS,
   severalProjects = false,
   sessionId,
   initialRun,
@@ -129,8 +133,8 @@ export function History({
 
   // The drawer beside the conversation follows these agents from outside the history.
   useEffect(() => {
-    useCrew.getState().show(sessionId, subagents, projectId, machineId, severalProjects);
-  }, [sessionId, subagents, projectId, machineId, severalProjects]);
+    useCrew.getState().show(sessionId, subagents, projectId, machineId, severalProjects, folders);
+  }, [sessionId, subagents, projectId, machineId, severalProjects, folders]);
   useEffect(() => () => useCrew.getState().leave(sessionId), [sessionId]);
   // Opening or closing the drawer narrows or widens the conversation: the card the owner acted
   // on stays where it was. The store calls back before the layout changes, so the place it

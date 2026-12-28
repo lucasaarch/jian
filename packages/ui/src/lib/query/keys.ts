@@ -58,14 +58,23 @@ export const keys = {
     ['profile', profileId, 'forwards', ...(sessionId ? [sessionId] : [])] as const,
   sessionWorktrees: (profileId: string, sessionId?: string) =>
     ['profile', profileId, 'worktrees', ...(sessionId ? [sessionId] : [])] as const,
-  sessionChanges: (profileId: string, sessionId: string, path?: string, worktree?: string) =>
+  sessionChanges: (
+    profileId: string,
+    sessionId: string,
+    path?: string,
+    worktree?: string,
+    folder?: string,
+    allowLarge = false,
+  ) =>
     [
       'profile',
       profileId,
       'changes',
       sessionId,
       ...(worktree ? [{ worktree }] : []),
+      ...(folder ? [{ folder }] : []),
       ...(path ? [path] : []),
+      ...(path && allowLarge ? ['allow-large'] : []),
     ] as const,
   /** The listing alone, or with a root and a path one file of it; the listing's key heads both. */
   sessionFiles: (profileId: string, sessionId: string, root?: string, path?: string) =>

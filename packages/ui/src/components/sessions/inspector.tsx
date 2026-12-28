@@ -95,12 +95,17 @@ export function InspectorHeader({
 export function InspectorBody({
   children,
   className = '',
+  flush = false,
 }: {
   children: ReactNode;
   className?: string;
+  /** Let full-bleed content reach every edge, with no inset or bottom reserve. */
+  flush?: boolean;
 }) {
   return (
-    <div className={`relative min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6 ${className}`}>
+    <div
+      className={`relative min-h-0 flex-1 overflow-y-auto overscroll-contain ${flush ? 'p-0' : 'pb-6'} ${className}`}
+    >
       {children}
     </div>
   );

@@ -482,8 +482,12 @@ export const sessionChangesQuerySchema = z.strictObject({
   path: z.string().min(1).max(4096).optional(),
   /** With a path: also the file as it is now, to show the lines its diff leaves out. */
   whole: z.literal('true').optional(),
+  /** Explicitly raise the per-file read limit after the owner asks to load a large diff. */
+  allowLarge: z.literal('true').optional(),
   /** Which of the conversation's worktrees to read; needed only when it has several. */
   worktree: worktreeNameSchema.optional(),
+  /** Which of the conversation's attached folders to read; must be one it was given. */
+  folder: z.string().min(1).max(4096).optional(),
 });
 
 /** A file line by line, each cut as a diff's lines are, for the lines a diff leaves out. */

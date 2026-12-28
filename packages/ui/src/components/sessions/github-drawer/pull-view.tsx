@@ -351,11 +351,6 @@ export function PullView({
             files={shownFiles}
             filter={filter.trim()}
             reviewScope={`pull:${itemId}`}
-            readLines={(path) =>
-              api
-                .githubPullFile(pull.owner, pull.repo, pull.number, path, pull.head.sha)
-                .then((file) => file.lines)
-            }
           />
         )}
         {tab === 'description' && (

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { lstat, readlink, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { SessionChange, SessionChanges } from '@jian/contracts';
-import { fileDiff, fileLines } from '../agent/diff.js';
+import { fileDiff, fileLines, MAX_LARGE_DIFF_BYTES } from '../agent/diff.js';
 import { commandEnvironment } from '../agent/shell.js';
 import { confine, confined, openToRead } from '../agent/workspace.js';
 import { workspaceHome, workspaceTemp } from '../agent/workspace-home.js';
@@ -10,6 +10,7 @@ import { GatewayError } from '../core/errors.js';
 
 const MAX_FILES = 2000;
 const MAX_FILE_BYTES = 500_000;
+const MAX_LARGE_FILE_BYTES = 2_000_000;
 const MAX_GIT_BYTES = 2_000_000;
 const TIMEOUT_MS = 10_000;
 
@@ -161,7 +162,7 @@ export type FileSides = { before?: string; after: string } | { unavailable: stri
  */
 export type CheckoutReader = {
   status(against?: string): Promise<{ status: string; diff?: string }>;
-  file(file: SessionChange, against: string): Promise<FileSides>;
+  file(file: SessionChange, against: string, allowLarge?: boolean): Promise<FileSides>;
   mergeBase(base: string): Promise<string>;
 };
 
@@ -214,7 +215,7 @@ export function checkoutReader({
         throw new GatewayError(409, 'The checkout changes could not be read.');
       return { status: status.stdout, diff: tracked.stdout };
     },
-    file: (file, against) => localSides(root, git, file, against),
+    file: (file, against, allowLarge) => localSides(root, git, file, against, allowLarge),
     async mergeBase(base) {
       const found = await git(['merge-base', `refs/heads/${base}`, 'HEAD']);
       const sha = found.stdout.trim();
@@ -277,7 +278,9 @@ async function localSides(
   git: Git,
   file: SessionChange,
   against: string,
+  allowLarge = false,
 ): Promise<FileSides> {
+  const maxBytes = allowLarge ? MAX_LARGE_FILE_BYTES : MAX_FILE_BYTES;
   const unavailable = (reason: string) => ({ unavailable: reason });
   let after = '';
   if (file.status !== 'deleted') {
@@ -285,7 +288,7 @@ async function localSides(
     const info = await lstat(target).catch(() => undefined);
     if (!info) return unavailable('The file changed while reading; refresh the changes.');
     if (!info.isFile()) return unavailable('Symlinks and submodules have no text diff.');
-    const read = await readInside(root, target, await realpath(target), MAX_FILE_BYTES);
+    const read = await readInside(root, target, await realpath(target), maxBytes);
     if ('refused' in read) {
       return unavailable(
         read.refused === 'outside'
@@ -303,14 +306,14 @@ async function localSides(
   // Reading the blob does not execute filters or follow a worktree symlink.
   const original = await git(
     ['show', `${against}:${file.previousPath ?? file.path}`],
-    MAX_FILE_BYTES + 1,
+    maxBytes + 1,
   ).catch((error: unknown) => {
     if (error instanceof GatewayError && error.statusCode === 413) return undefined;
     throw error;
   });
   if (!original) return unavailable('The committed file is too large or slow to display.');
   if (original.code !== 0) return unavailable('The committed version could not be read.');
-  if (Buffer.byteLength(original.stdout) > MAX_FILE_BYTES)
+  if (Buffer.byteLength(original.stdout) > maxBytes)
     return unavailable('The file is too large to display.');
   if (original.stdout.includes('\0')) return unavailable('Binary files have no text diff.');
   return { before: original.stdout, after };
@@ -335,8 +338,9 @@ export async function checkoutChanges(
   path?: string,
   whole = false,
   against = 'HEAD',
+  allowLarge = false,
 ): Promise<SessionChanges> {
-  return readChanges(await localReader(checkout), path, whole, against);
+  return readChanges(await localReader(checkout), path, whole, against, allowLarge);
 }
 
 /** The changed files of whatever checkout `reader` reads, or one file's diff. */
@@ -345,6 +349,7 @@ export async function readChanges(
   path?: string,
   whole = false,
   against = 'HEAD',
+  allowLarge = false,
 ): Promise<SessionChanges> {
   // `against` is a sha the gateway computed; anything else would be a revision from outside.
   if (against !== 'HEAD' && !/^[0-9a-f]{40}$/.test(against)) {
@@ -371,9 +376,14 @@ export async function readChanges(
   if (file.status === 'conflicted')
     return unavailable('Resolve the merge conflict to see a single diff.');
 
-  const sides = await reader.file(file, against);
+  const sides = await reader.file(file, against, allowLarge);
   if ('unavailable' in sides) return unavailable(sides.unavailable);
-  const diff = fileDiff(file.path, sides.before, sides.after);
+  const diff = fileDiff(
+    file.path,
+    sides.before,
+    sides.after,
+    allowLarge ? MAX_LARGE_DIFF_BYTES : undefined,
+  );
   const lines = whole && file.status !== 'deleted' ? fileLines(sides.after) : undefined;
   return diff
     ? { files: [{ ...file, diff, ...(lines ? { lines } : {}) }], truncated: false }

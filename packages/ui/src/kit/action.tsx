@@ -18,17 +18,18 @@ const tones: Record<ActionTone, string> = {
 export const OverlayForm = createContext<{ form?: string } | null>(null);
 
 /**
- * Every size shares the system's 32px height. `small` uses tighter text and padding in a settings
- * row; `field` shares the proportions of a search, filter and boxed `Segmented`. `icon` holds only
- * an icon, so it needs
- * an `aria-label` to be named. With no words to show where the keyboard is, it alone draws a
- * ring under its focus; the panel has none of its own.
+ * Regular actions share the system's 32px height. `small` uses tighter text and padding in a
+ * settings row; `field` shares the proportions of a search, filter and boxed `Segmented`. `icon`
+ * holds only an icon, so it needs an `aria-label` to be named. `compact-icon` is for stacked
+ * controls inside dense content, where two actions share one 32px row. Icon actions draw a ring
+ * under their focus; the panel has none of its own.
  */
 const sizes = {
   regular: 'h-8 gap-2 rounded-md px-3.5 text-sm',
   small: 'h-8 gap-1.5 rounded-md px-2.5 text-xs',
   field: 'h-8 gap-1.5 rounded-lg px-2.5 text-[13px]',
   icon: 'size-8 shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-ink',
+  'compact-icon': 'h-4 w-8 shrink-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ink',
 } as const;
 
 /** A button of the kit. Busy disables it and says why, so a slow action cannot fire twice. */

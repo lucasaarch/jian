@@ -110,15 +110,12 @@ export function Changes({
   files,
   filter,
   reviewScope,
-  readLines,
 }: {
   pull: GitHubPull;
   files: GitHubPull['files'];
   /** What the files were narrowed by, to say when it left none. */
   filter: string;
   reviewScope: string;
-  /** The file at the version these diffs came from. */
-  readLines: (path: string) => Promise<string[]>;
 }) {
   return (
     <div className="grid grid-cols-1">
@@ -130,7 +127,6 @@ export function Changes({
             open={pull.files.length <= OPEN_FILES}
             flat
             reviewScope={reviewScope}
-            readLines={file.status === 'removed' ? undefined : () => readLines(file.path)}
           />
         ) : (
           <p key={file.path} className="code-diff-unshown">

@@ -359,17 +359,21 @@ export const sessionCalls = (client: Client, origin = '') => ({
     path?: string,
     whole?: boolean,
     worktree?: string,
+    folder?: string,
+    allowLarge?: boolean,
   ): Promise<SessionChanges> =>
     result(
       client.GET('/v1/profiles/{profileId}/sessions/{sessionId}/changes', {
         params: {
           path: { profileId, sessionId },
-          ...(path || worktree
+          ...(path || worktree || folder
             ? {
                 query: {
                   ...(path ? { path } : {}),
                   ...(path && whole ? { whole: 'true' as const } : {}),
+                  ...(path && allowLarge ? { allowLarge: 'true' as const } : {}),
                   ...(worktree ? { worktree } : {}),
+                  ...(folder ? { folder } : {}),
                 },
               }
             : {}),

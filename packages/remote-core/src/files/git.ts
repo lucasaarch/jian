@@ -10,8 +10,10 @@ import { FilesProblem } from './text.ts';
 type Op<Name extends RemoteFilesOp['op']> = Extract<RemoteFilesOp, { op: Name }>;
 
 const TIMEOUT_MS = 10_000;
-/** Each raw output of `git-status` and each side of `git-file`: the contract's 200,000. */
+/** Raw status and config output limits: the contract's 200,000. */
 const SIDE_BYTES = 200_000;
+/** Upper bound for a file side requested after the owner chooses “Load anyway”. */
+const MAX_GIT_FILE_BYTES = 2_000_000;
 const SMALL_BYTES = 4096;
 
 /**
@@ -211,7 +213,7 @@ async function workingSide(
 
 export async function gitFile(op: Op<'git-file'>, refused?: string[]): Promise<RemoteFilesAnswer> {
   const checkout = await openRepository(op.root, refused);
-  const cap = Math.min(op.maxBytes, SIDE_BYTES);
+  const cap = Math.min(op.maxBytes, MAX_GIT_FILE_BYTES);
   await overrideFilters(checkout);
   // Absence is decided by exit code, never by git's wording. A branch with no commit yet has
   // nothing committed to compare with.

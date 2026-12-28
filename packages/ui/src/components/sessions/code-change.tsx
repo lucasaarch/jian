@@ -1,12 +1,46 @@
 'use client';
 
-import { ChevronDown, FileCode2 } from 'lucide-react';
+import { ChevronDown, FileCode2, FileJson } from 'lucide-react';
 import { Fragment, useId, useMemo, useState } from 'react';
+import {
+  type SimpleIcon,
+  siAstro,
+  siBun,
+  siC,
+  siCplusplus,
+  siCss,
+  siDart,
+  siDocker,
+  siDotnet,
+  siGnubash,
+  siGo,
+  siHtml5,
+  siJavascript,
+  siKotlin,
+  siMarkdown,
+  siMysql,
+  siNodedotjs,
+  siOpenjdk,
+  siPhp,
+  siPostgresql,
+  siPython,
+  siReact,
+  siRuby,
+  siRust,
+  siSqlite,
+  siSvelte,
+  siSwift,
+  siToml,
+  siTypescript,
+  siVuedotjs,
+  siXml,
+  siYaml,
+} from 'simple-icons';
 import { CheckBox, Fold, Skeleton, SkeletonLine, SkeletonRegion } from '../../kit';
 import type { CodeDiff, ToolStep } from '../../lib/api';
 import { useFileReview } from '../../lib/stores/reviewed';
 import { highlightLines, type Segment } from '../ui/highlight';
-import { DiffGap, DiffLine, markChanges, useUnmodified } from './diff-lines';
+import { DiffGap, DiffLine, markChanges } from './diff-lines';
 import { useFoldAll } from './fold-all';
 
 type Line = CodeDiff['hunks'][number]['lines'][number];
@@ -40,15 +74,73 @@ function Counts({ diff }: { diff: Pick<CodeDiff, 'additions' | 'deletions'> }) {
   );
 }
 
-/** What kind of file it is, by its extension, as a tag beside its name: GO, TS, YAML. */
-function languageTag(path: string): string | undefined {
-  const name = path.split('/').at(-1) ?? '';
-  const extension = name.includes('.') ? name.split('.').at(-1) : undefined;
-  return extension && extension.length <= 4 ? extension.toUpperCase() : undefined;
+const FILE_ICONS: Record<string, SimpleIcon> = {
+  'bun.lock': siBun,
+  'bun.lockb': siBun,
+  astro: siAstro,
+  bash: siGnubash,
+  c: siC,
+  cc: siCplusplus,
+  cpp: siCplusplus,
+  css: siCss,
+  dart: siDart,
+  dockerfile: siDocker,
+  go: siGo,
+  html: siHtml5,
+  cs: siDotnet,
+  java: siOpenjdk,
+  js: siJavascript,
+  jsx: siReact,
+  kt: siKotlin,
+  less: siCss,
+  md: siMarkdown,
+  mjs: siJavascript,
+  mysql: siMysql,
+  node: siNodedotjs,
+  php: siPhp,
+  rb: siRuby,
+  py: siPython,
+  rs: siRust,
+  sh: siGnubash,
+  sql: siPostgresql,
+  sqlite: siSqlite,
+  scss: siCss,
+  svelte: siSvelte,
+  swift: siSwift,
+  ts: siTypescript,
+  tsx: siReact,
+  toml: siToml,
+  vue: siVuedotjs,
+  xml: siXml,
+  yaml: siYaml,
+  yml: siYaml,
+  svg: siXml,
+};
+
+/** A recognizable language or framework mark; unfamiliar file types use the shared file glyph. */
+export function FileKindIcon({ path }: { path: string }) {
+  const name = path.split('/').at(-1)?.toLowerCase() ?? '';
+  const extension = name.split('.').at(-1) ?? '';
+  if (extension === 'json') return <FileJson size={14} className="shrink-0" aria-hidden="true" />;
+  const icon = FILE_ICONS[name] ?? FILE_ICONS[extension];
+  if (!icon) return <FileCode2 size={14} className="shrink-0" aria-hidden="true" />;
+  return (
+    <svg className="code-diff-file-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={icon.path} fill={`#${icon.hex}`} />
+    </svg>
+  );
 }
 
 /** A path that may not fit: the folders give way, never the file's name; all of it is on hover. */
-export function FilePath({ path }: { path: string }) {
+export function FilePath({ path, truncate = false }: { path: string; truncate?: boolean }) {
+  if (truncate) {
+    return (
+      <span className="min-w-0 flex-1 truncate" title={path}>
+        {path}
+      </span>
+    );
+  }
+
   return (
     <span className="code-diff-path" title={path}>
       {path.includes('/') && (
@@ -64,20 +156,17 @@ export function FilePath({ path }: { path: string }) {
  * now, or where it was for a line that is gone, so the numbers can step back at a removal. `flat`
  * lays it into the panel it is in, edge to edge, with no card around it. `reviewScope` offers to
  * mark it as reviewed, which folds it away: a place, as a pull request, to remember that in.
- * `readLines` reads the file as it is now, to bring in the lines the diff leaves out.
  */
 export function FileDiff({
   diff,
   open: initiallyOpen,
   flat = false,
   reviewScope,
-  readLines,
 }: {
   diff: CodeDiff;
   open: boolean;
   flat?: boolean;
   reviewScope?: string;
-  readLines?: () => Promise<string[]>;
 }) {
   const review = useFileReview(reviewScope, diff);
   const [open, setOpen] = useState(initiallyOpen && !review.reviewed);
@@ -87,7 +176,6 @@ export function FileDiff({
   if (open && !drawn) setDrawn(true);
   const body = useId();
   useFoldAll(setOpen);
-  const unmodified = useUnmodified(diff, readLines);
   const painted = useMemo(
     () =>
       drawn
@@ -95,8 +183,6 @@ export function FileDiff({
         : [],
     [drawn, diff.hunks, diff.language],
   );
-  const kind = languageTag(diff.path);
-
   return (
     <div className="code-diff" data-flat={flat || undefined}>
       <div className="code-diff-row">
@@ -108,12 +194,8 @@ export function FileDiff({
           onClick={() => setOpen((value) => !value)}
         >
           <ChevronDown size={14} className="code-diff-chevron" aria-hidden="true" />
-          {flat ? (
-            kind && <span className="code-diff-kind">{kind}</span>
-          ) : (
-            <FileCode2 size={14} aria-hidden="true" />
-          )}
-          <FilePath path={diff.path} />
+          <FileKindIcon path={diff.path} />
+          <FilePath path={diff.path} truncate={flat} />
           <Counts diff={diff} />
         </button>
         {reviewScope && (
@@ -133,7 +215,7 @@ export function FileDiff({
             <div className="code-diff-lines">
               {diff.hunks.map((hunk, at) => (
                 <Fragment key={`${hunk.oldStart}:${hunk.newStart}`}>
-                  <DiffGap index={at} unmodified={unmodified} />
+                  <DiffGap index={at} diff={diff} />
                   {hunk.lines.map((line, index) => (
                     <DiffLine
                       // biome-ignore lint/suspicious/noArrayIndexKey: a hunk's lines never reorder.
@@ -144,7 +226,6 @@ export function FileDiff({
                   ))}
                 </Fragment>
               ))}
-              <DiffGap index={diff.hunks.length} unmodified={unmodified} />
             </div>
             {diff.truncated && (
               <p className="code-diff-cut">The rest of this change is too long to show here.</p>
@@ -177,7 +258,7 @@ const OUTLINE: { width: string; kind: CodeDiff['hunks'][number]['lines'][number]
 export function DiffSkeleton() {
   return (
     <SkeletonRegion label="Loading diff…">
-      <div className="-mx-(--inspector-inset)">
+      <div>
         <div className="code-diff" data-flat>
           <div className="code-diff-row">
             <div className="code-diff-head">

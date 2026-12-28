@@ -204,8 +204,7 @@ it('keeps a long path’s file name, whole, with the folders giving way', () => 
 });
 
 describe('what a diff leaves out', () => {
-  const FILE = Array.from({ length: 60 }, (_, at) => `line ${at + 1}`);
-  /** A change at line `at + 3` with git's three lines of context on each side. */
+  /** A hunk with three context lines on either side of its edit. */
   const hunkAt = (at: number): CodeDiff['hunks'][number] => ({
     oldStart: at,
     oldLines: 7,
@@ -230,126 +229,20 @@ describe('what a diff leaves out', () => {
   };
   const labels = () =>
     [...container.querySelectorAll('.code-diff-gap-label')].map((label) => label.textContent);
-  const numbers = () =>
-    [...container.querySelectorAll('.code-diff-line')]
-      .filter((row) => row.getAttribute('data-kind') !== 'del')
-      .map((row) => Number(row.querySelector('.code-diff-number')?.textContent));
-  const press = async (name: string, at = 0) => {
-    const button = [
-      ...container.querySelectorAll<HTMLButtonElement>('.code-diff-gap button'),
-    ].filter((item) => item.getAttribute('aria-label') === name)[at];
-    await act(async () => button?.click());
-  };
-  const BELOW = 'Show more lines below this change';
-  const ABOVE = 'Show more lines above this change';
 
-  it('says what lies between changes in place of a hunk header, with nothing to press unread', () => {
+  it('shows the count between changes without controls or extra file reads', () => {
     act(() => root.render(<FileDiff diff={spread} open />));
 
-    // The edges say nothing they could act on, so only the gap between changes is told.
     expect(labels()).toEqual(['28 unmodified lines']);
     expect(container.querySelector('.code-diff-gap button')).toBeNull();
+    expect(container.querySelectorAll('.code-diff-line')).toHaveLength(16);
     expect(container.textContent).not.toContain('@@');
   });
 
-  it('brings hidden lines in from either side, numbered, until none is left', async () => {
-    let reads = 0;
-    const readLines = async () => {
-      reads += 1;
-      return FILE;
-    };
-    act(() => root.render(<FileDiff diff={spread} open readLines={readLines} />));
-    expect(labels()).toEqual([
-      'More unmodified lines',
-      '28 unmodified lines',
-      'More unmodified lines',
-    ]);
+  it('keeps the static count for a truncated diff and has no expandable edge rows', () => {
+    act(() => root.render(<FileDiff diff={{ ...spread, truncated: true }} open />));
 
-    // Down from the first change, by a step of twenty: 12 to 31, leaving 8.
-    await press(BELOW, 0);
-    expect(labels()).toEqual([
-      'More unmodified lines',
-      '8 unmodified lines',
-      'More unmodified lines',
-    ]);
-    expect(numbers().slice(7, 9)).toEqual([12, 13]);
-    expect(numbers()).toContain(31);
-    expect(numbers()).not.toContain(32);
-
-    // Up from the second change takes the rest, and the two changes read as one run of lines.
-    await press(ABOVE, 1);
-    expect(labels()).toEqual(['More unmodified lines', 'More unmodified lines']);
-    await press(ABOVE, 0);
-    await press(BELOW, 0);
-    expect(labels()).toEqual([]);
-    expect(numbers()).toEqual(FILE.map((_, at) => at + 1));
-    expect(
-      [...container.querySelectorAll('.code-diff-line')].at(-1)?.querySelector('code')?.textContent,
-    ).toBe('line 60');
-    expect(reads).toBe(1);
-  });
-
-  it('offers nothing past a last change that reached the end of the file', () => {
-    const last = hunkAt(40);
-    const ended = { ...last, lines: last.lines.slice(0, -1), newLines: 6, oldLines: 6 };
-    act(() =>
-      root.render(
-        <FileDiff diff={{ ...spread, hunks: [ended] }} open readLines={async () => FILE} />,
-      ),
-    );
-
-    expect(labels()).toEqual(['More unmodified lines']);
-  });
-
-  it('never shows lines from a file that no longer matches the diff, and can try again', async () => {
-    const stale = FILE.map((line) => `${line} edited`);
-    let answer = async () => stale;
-    act(() => root.render(<FileDiff diff={spread} open readLines={() => answer()} />));
-
-    await press(BELOW, 0);
-    expect(numbers()).not.toContain(12);
-    expect(labels()).toContain('Could not read these lines. Try again.');
-
-    answer = async () => {
-      throw new Error('offline');
-    };
-    await press(BELOW, 0);
-    expect(numbers()).not.toContain(12);
-    expect(labels()).toContain('Could not read these lines. Try again.');
-
-    answer = async () => FILE;
-    await press(BELOW, 0);
-    expect(numbers()).toContain(12);
-    expect(labels()).toContain('8 unmodified lines');
-  });
-
-  it('starts over when the diff itself changes', async () => {
-    const readLines = async () => FILE;
-    act(() => root.render(<FileDiff diff={spread} open readLines={readLines} />));
-    await press(BELOW, 0);
-    expect(numbers()).toContain(12);
-
-    act(() =>
-      root.render(
-        <FileDiff
-          diff={{ ...spread, hunks: [hunkAt(5), hunkAt(30)] }}
-          open
-          readLines={readLines}
-        />,
-      ),
-    );
-    expect(numbers()).not.toContain(12);
-    expect(labels()).toContain('18 unmodified lines');
-  });
-
-  it('offers no reading on a cut diff, where a gap may hide changes too', () => {
-    act(() =>
-      root.render(
-        <FileDiff diff={{ ...spread, truncated: true }} open readLines={async () => FILE} />,
-      ),
-    );
-
-    expect(labels()).toEqual(['More lines']);
+    expect(labels()).toEqual(['28 unmodified lines']);
     expect(container.querySelector('.code-diff-gap button')).toBeNull();
   });
 

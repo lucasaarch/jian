@@ -3,11 +3,8 @@ import { keepEnds } from './ends.ts';
 import { hostWording } from './host.ts';
 import type { Logger } from './log.ts';
 
-/**
- * Max JSON body for a result POST. The gateway route allows 512 KiB; leave headroom for
- * framing so a full screenshot still fits without a 413.
- */
-const RESULT_BODY_BUDGET = 480_000;
+/** Max worker JSON body; the gateway route has more room for screenshots and file diffs. */
+const RESULT_BODY_BUDGET = 12_000_000;
 /** What the result's own fields add around a files answer, in bytes. */
 const ENVELOPE_SLACK = 1_000;
 /** Permanent HTTP statuses — retrying forever leaves the task stuck and the machine offline. */

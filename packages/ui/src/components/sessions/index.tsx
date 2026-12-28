@@ -47,6 +47,7 @@ import { SessionModel } from './model-picker';
 import { SessionObjective } from './objective';
 import { SessionProtection } from './protection-menu';
 import { SessionAgents } from './session-agents';
+import { SessionChangesButton } from './session-changes-button';
 import { SessionForwards } from './session-forwards';
 import { SessionProcesses } from './session-processes';
 import { SessionPulls } from './session-pulls';
@@ -138,6 +139,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
   // A worktree where the conversation works now: one on a machine it no longer targets is not.
   const place = active?.remoteMachineId ?? 'gateway';
   const hasWorktree = Boolean(worktrees?.some((item) => item.place === place));
+  const activeWorktree = worktrees?.find((item) => item.place === place);
   useChangesFlag(active?.id, hasWorktree);
   // A project file read in the chat's place: the chat stays beneath it, out of reach meanwhile.
   const reading = useFiles((state) => Boolean(active && state.open[active.id]));
@@ -276,6 +278,16 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                     </span>
                   </span>
                 )}
+                <SessionChangesButton
+                  api={api}
+                  profileId={profile.id}
+                  sessionId={active.id}
+                  eligible={Boolean(
+                    worktrees && (active.projectId || active.folders?.length || hasWorktree),
+                  )}
+                  worktree={activeWorktree?.name}
+                  folder={active.folders?.[0]}
+                />
                 {badges(project ? 'ml-2' : '')}
               </>
             }
@@ -301,6 +313,7 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                       projectId={active.projectId ?? undefined}
                       machineId={active.remoteMachineId ?? undefined}
                       severalProjects={Boolean(active.projectIds?.length)}
+                      folders={active.folders}
                       sessionId={active.id}
                       revision={sent}
                       group={active.scope === 'group' || contact?.scope === 'group'}

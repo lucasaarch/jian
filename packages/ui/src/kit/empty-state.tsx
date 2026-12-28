@@ -7,16 +7,19 @@ export function EmptyState({
   title,
   description,
   action,
+  surface = true,
 }: {
   icon?: ReactNode;
   title: string;
   description: string;
   action?: ReactNode;
+  /** Whether the state sits on a card surface or directly on its parent. */
+  surface?: boolean;
 }) {
   return (
     <section
       aria-label={title}
-      className={`${surfaceCard} grid justify-items-center gap-3 px-6 py-8 text-center`}
+      className={`${surface ? surfaceCard : ''} grid justify-items-center gap-3 px-6 py-8 text-center`}
     >
       {icon && (
         <span className="grid size-10 place-items-center rounded-lg bg-glass-press text-muted">

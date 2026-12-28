@@ -281,7 +281,7 @@ test('output over 200,000 bytes is too-large, an in-repo link is not-file', asyn
     root,
     path: 'big.txt',
     against: 'HEAD',
-    maxBytes: 500_000,
+    maxBytes: 200_000,
   });
   assert.ok(!big.ok && big.problem === 'too-large');
   for (let i = 0; i < 4000; i++) writeFileSync(join(root, `${'n'.repeat(60)}-${i}.txt`), '');

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { create } from 'zustand';
 import type { Subagent } from '../api';
 
@@ -23,6 +24,7 @@ export type InspectorTab =
       runId?: string;
       toolCallId?: string;
       path?: string;
+      folder?: string;
     }
   | { key: string; kind: 'files'; sessionId: string }
   /** With an `artifactId` it shows that one; with none, the list of them. */
@@ -33,6 +35,11 @@ type Crew = {
   projectId?: string;
   /** The machine the conversation works on; absent when it works on the gateway. */
   machineId?: string;
+  /** The first owner folder attached to the conversation, for its Changes checkout. */
+  folder?: string;
+  /** A control shared with the Inspector toolbar while Changes is the selected panel. */
+  changesToolbarLeading?: ReactNode;
+  changesFilter: string;
   /**
    * The conversation has a worktree where it works, on the gateway or its machine: a checkout
    * Changes can read with no project.
@@ -60,13 +67,17 @@ type Crew = {
     projectId?: string,
     machineId?: string,
     projects?: boolean,
+    folders?: string[],
   ) => void;
   showChanges: (target?: {
     runId?: string;
     toolCallId?: string;
     path?: string;
+    folder?: string;
     opener?: HTMLElement | null;
   }) => void;
+  setChangesFilter: (value: string) => void;
+  setChangesToolbarLeading: (content?: ReactNode) => void;
   /** The conversation's files, to browse and read only. */
   showFiles: () => void;
   /** What the agent made in the conversation: one of them, or with no id the list. */
@@ -183,6 +194,7 @@ const EMPTY: Kept = {
 const restored = (sessionId: string): Kept => kept().get(sessionId) ?? EMPTY;
 const browserTabKey = (pageId: string) => `browser:${pageId}`;
 export const useCrew = create<Crew>()((set, get) => ({
+  changesFilter: '',
   worktrees: false,
   projects: false,
   agents: [],
@@ -196,10 +208,10 @@ export const useCrew = create<Crew>()((set, get) => ({
     keep(sessionId, state);
     state.adoptBrowser?.(sessionId);
   },
-  show: (sessionId, agents, projectId, machineId, projects = false) => {
+  show: (sessionId, agents, projectId, machineId, projects = false, folders = []) => {
     const state = get();
     if (state.sessionId === sessionId) {
-      set({ agents, projectId, machineId, projects });
+      set({ agents, projectId, machineId, projects, folder: folders[0] });
       return;
     }
     keep(state.sessionId, state);
@@ -210,9 +222,13 @@ export const useCrew = create<Crew>()((set, get) => ({
       projectId,
       machineId,
       projects,
+      folder: folders[0],
+      changesFilter: '',
       opener: undefined,
     });
   },
+  setChangesFilter: (changesFilter) => set({ changesFilter }),
+  setChangesToolbarLeading: (changesToolbarLeading) => set({ changesToolbarLeading }),
   showFiles: () =>
     set((state) => {
       if (!state.sessionId) return state;
@@ -271,6 +287,7 @@ export const useCrew = create<Crew>()((set, get) => ({
         kind: 'changes',
         sessionId: state.sessionId,
         ...(state.projectId ? { projectId: state.projectId } : {}),
+        ...((target.folder ?? state.folder) ? { folder: target.folder ?? state.folder } : {}),
         ...(target.runId ? { runId: target.runId } : {}),
         ...(target.toolCallId ? { toolCallId: target.toolCallId } : {}),
         ...(target.path ? { path: target.path } : {}),

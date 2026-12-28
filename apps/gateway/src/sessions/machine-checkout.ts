@@ -1,6 +1,7 @@
 import {
   ABSOLUTE_PATH,
   REMOTE_FILES_MAX_GIT_SIDE,
+  REMOTE_FILES_MAX_LARGE_GIT_SIDE,
   type RemoteFilesAnswer,
   type RemoteFilesOp,
   remoteFilesOpSchema,
@@ -64,12 +65,18 @@ const mismatch = () => new GatewayError(502, 'The machine answered something els
 
 /**
  * A checkout on a machine, read through its worker's git operations, which run git with the
- * settings of `openCheckout`. Each side of a file comes back whole up to the 200,000 bytes one
- * worker result can carry for both; a larger one is shown as too large to display.
+ * settings of `openCheckout`. A normal read keeps each side under 200,000 bytes; an explicit
+ * owner request can raise that cap to 2 MB per side.
  */
 export function machineReader(root: string, ask: AskMachine): CheckoutReader {
-  const side = async (path: string, against: string) => {
-    const op = { op: 'git-file', root, path, against, maxBytes: REMOTE_FILES_MAX_GIT_SIDE };
+  const side = async (path: string, against: string, allowLarge: boolean) => {
+    const op = {
+      op: 'git-file',
+      root,
+      path,
+      against,
+      maxBytes: allowLarge ? REMOTE_FILES_MAX_LARGE_GIT_SIDE : REMOTE_FILES_MAX_GIT_SIDE,
+    };
     // A changed path the contract refuses (one starting with `-`) is not sent at all.
     const checked = remoteFilesOpSchema.safeParse(op);
     if (!checked.success) return { unavailable: 'This file cannot be read on the machine.' };
@@ -89,15 +96,17 @@ export function machineReader(root: string, ask: AskMachine): CheckoutReader {
       return { status: answer.status, ...(against ? { diff: answer.diff } : {}) };
     },
 
-    async file(file: SessionChange, against: string): Promise<FileSides> {
+    async file(file: SessionChange, against: string, allowLarge = false): Promise<FileSides> {
       const wantsAfter = file.status !== 'deleted';
       const wantsBefore = file.status !== 'untracked' && file.status !== 'added';
       // A renamed or copied file's committed side is under its old path, its current one under
       // the new: the two are separate reads, as `git show` of the old path is locally.
-      const current = await side(file.path, against);
+      const current = await side(file.path, against, allowLarge);
       if ('unavailable' in current) return current;
       const original =
-        wantsBefore && file.previousPath ? await side(file.previousPath, against) : current;
+        wantsBefore && file.previousPath
+          ? await side(file.previousPath, against, allowLarge)
+          : current;
       if ('unavailable' in original) return original;
       // The worker sniffs only a file's start for binary; a NUL anywhere has no text diff here,
       // as on the gateway's own disk.

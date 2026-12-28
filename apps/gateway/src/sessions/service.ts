@@ -810,14 +810,40 @@ export class Sessions {
           : undefined;
       if (!chosen) throw new GatewayError(409, 'Choose a worktree to read its changes.');
       if (chosen.place !== 'gateway') {
-        return this.machineChanges(profileId, session, chosen.path, query.path, whole, chosen.base);
+        return this.machineChanges(
+          profileId,
+          session,
+          chosen.path,
+          query.path,
+          whole,
+          chosen.base,
+          query.allowLarge === 'true',
+        );
       }
       return checkoutChanges(
         chosen.path,
         query.path,
         whole,
         await worktreeMergeBase(chosen.path, chosen.base),
+        query.allowLarge === 'true',
       );
+    }
+    const folder = query.folder ?? session.folders?.[0];
+    if (query.folder && !session.folders?.includes(query.folder)) {
+      throw new GatewayError(404, 'That folder is not part of this conversation.');
+    }
+    if (folder) {
+      return session.remoteMachineId
+        ? this.machineChanges(
+            profileId,
+            session,
+            folder,
+            query.path,
+            whole,
+            undefined,
+            query.allowLarge === 'true',
+          )
+        : checkoutChanges(folder, query.path, whole, 'HEAD', query.allowLarge === 'true');
     }
     if (session.remoteMachineId && (session.projectId || session.projectIds?.length)) {
       const clone = await cloneOnMachine(this.store.db, profileId, session);
@@ -827,7 +853,15 @@ export class Sessions {
           "Jian does not know a checkout of this project on the conversation's machine yet: ask the agent to clone it there with github_git, or to work in a worktree.",
         );
       }
-      return this.machineChanges(profileId, session, clone, query.path, whole);
+      return this.machineChanges(
+        profileId,
+        session,
+        clone,
+        query.path,
+        whole,
+        undefined,
+        query.allowLarge === 'true',
+      );
     }
     if (!session.projectId || session.projectIds?.length) {
       throw new GatewayError(409, 'Choose a conversation with one project to read its changes.');
@@ -842,6 +876,8 @@ export class Sessions {
       await projectCheckout(profileId, session.projectId, sessionId),
       query.path,
       whole,
+      'HEAD',
+      query.allowLarge === 'true',
     );
   }
 
@@ -882,6 +918,7 @@ export class Sessions {
     path: string | undefined,
     whole: boolean,
     base?: string,
+    allowLarge = false,
   ) {
     const machineId = session.remoteMachineId ?? '';
     const [found] = await this.store.db
@@ -908,7 +945,7 @@ export class Sessions {
       this.machineAnswers.answer(scope, op, () => files(profileId, machineId, op)),
     );
     const against = base ? await reader.mergeBase(base) : 'HEAD';
-    return readChanges(reader, path, whole, against);
+    return readChanges(reader, path, whole, against, allowLarge);
   }
 
   /** How full this conversation's context is and what its turns have cost, for the owner. */

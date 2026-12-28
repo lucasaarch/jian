@@ -1,9 +1,12 @@
 'use client';
 
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { ChevronDown } from 'lucide-react';
+import { useState } from 'react';
+import { Action } from '../../kit';
 import type { GatewayApi, SessionChange } from '../../lib/api';
 import { keys } from '../../lib/query/keys';
-import { FileDiff, FilePath } from './code-change';
+import { FileDiff, FileKindIcon, FilePath } from './code-change';
 
 /** Diffs open at once when this few files changed, as a pull request's do. */
 const OPEN_FILES = 3;
@@ -16,7 +19,7 @@ const MAX_DIFFS = 100;
 /** A row of the list: where it was saved too, when it is a run's diff and not the checkout's. */
 export type ListedFile = SessionChange & { runId?: string; toolCallId?: string };
 
-type Read = { change?: SessionChange; failed?: string };
+type Read = { change?: SessionChange; failed?: string; loading?: boolean };
 
 /**
  * Each listed file's diff, read from the checkout as it is now; a saved one already has its own.
@@ -28,21 +31,42 @@ export function useFileDiffs({
   profileId,
   sessionId,
   worktree,
+  folder,
   files,
   live,
+  allowLargeFiles,
 }: {
   api: Pick<GatewayApi, 'sessionChanges'>;
   profileId: string;
   sessionId: string;
   worktree: string | undefined;
+  folder: string | undefined;
   files: ListedFile[];
   live: boolean;
+  allowLargeFiles: Set<string>;
 }) {
+  const client = useQueryClient();
   const read = files.slice(0, MAX_DIFFS);
   const results = useQueries({
     queries: read.map((file) => ({
-      queryKey: keys.sessionChanges(profileId, sessionId, file.path, worktree),
-      queryFn: () => api.sessionChanges(profileId, sessionId, file.path, undefined, worktree),
+      queryKey: keys.sessionChanges(
+        profileId,
+        sessionId,
+        file.path,
+        worktree,
+        folder,
+        allowLargeFiles.has(file.path),
+      ),
+      queryFn: () =>
+        api.sessionChanges(
+          profileId,
+          sessionId,
+          file.path,
+          undefined,
+          worktree,
+          folder,
+          allowLargeFiles.has(file.path),
+        ),
       enabled: live && !file.diff,
       refetchOnWindowFocus: true,
     })),
@@ -56,6 +80,7 @@ export function useFileDiffs({
     }
     diffs.set(file.path, {
       change: result?.data?.files[0],
+      loading: result?.isFetching && !result.data,
       ...(result?.isError && !result.data
         ? {
             failed:
@@ -78,30 +103,38 @@ export function useFileDiffs({
       )
     : undefined;
 
-  return { diffs, totals };
+  const retryLarge = (path: string) =>
+    client.invalidateQueries({
+      queryKey: keys.sessionChanges(profileId, sessionId, path, worktree, folder, true),
+    });
+  return { diffs, totals, retryLarge };
 }
 
 /**
  * What changed, as a pull request's Changes shows it: each file's diff laid into the panel, folded
- * or open, with a mark to say it has been looked at. A file with no diff to show says why on its
- * own line. `readLines` reads a file as it is now, to bring in the lines its diff leaves out.
+ * or open, with a mark to say it has been looked at. Large files disclose a load action when
+ * expanded.
  */
 export function ChangedFiles({
   files,
   total,
   diffs,
   reviewScope,
-  readLines,
+  allowLargeFiles,
+  onLoadLarge,
+  onRetryLarge,
 }: {
   files: ListedFile[];
   /** How many files changed in all, filtered or not: few enough, and every diff starts open. */
   total: number;
   diffs: Map<string, Read>;
-  reviewScope: string;
-  readLines?: ((path: string) => Promise<string[]>) | undefined;
+  reviewScope?: string;
+  allowLargeFiles: Set<string>;
+  onLoadLarge: (path: string) => void;
+  onRetryLarge: (path: string) => void;
 }) {
   return (
-    <div className="-mx-(--inspector-inset) grid grid-cols-1">
+    <div className="grid grid-cols-1">
       {files.map((file) => {
         const read = diffs.get(file.path);
         const diff = read?.change?.diff;
@@ -110,18 +143,37 @@ export function ChangedFiles({
             <FileDiff
               key={file.path}
               diff={diff}
-              open={total <= OPEN_FILES}
+              open={total <= OPEN_FILES || allowLargeFiles.has(file.path)}
               flat
               reviewScope={reviewScope}
-              readLines={
-                readLines && file.status !== 'deleted' ? () => readLines(file.path) : undefined
+            />
+          );
+        }
+        const tooLarge =
+          read?.change?.unavailable === 'The file is too large to display.' ||
+          (allowLargeFiles.has(file.path) && (read?.loading || read?.failed));
+        if (tooLarge) {
+          return (
+            <LargeFileRow
+              key={file.path}
+              path={file.path}
+              loading={Boolean(read?.loading)}
+              error={
+                read?.failed ??
+                (allowLargeFiles.has(file.path) && read?.change?.unavailable
+                  ? 'This file still exceeds the 2 MB per-side limit.'
+                  : undefined)
               }
+              loaded={allowLargeFiles.has(file.path)}
+              retryable={Boolean(read?.failed)}
+              onLoad={() => onLoadLarge(file.path)}
+              onRetry={() => onRetryLarge(file.path)}
             />
           );
         }
         return (
           <p key={file.path} className="code-diff-unshown">
-            <FilePath path={file.path} />
+            <FilePath path={file.path} truncate />
             <span className="ml-auto shrink-0 font-sans text-xs text-muted">
               {!read
                 ? `Not shown: more than ${MAX_DIFFS} files changed`
@@ -132,6 +184,59 @@ export function ChangedFiles({
           </p>
         );
       })}
+    </div>
+  );
+}
+
+function LargeFileRow({
+  path,
+  loading,
+  error,
+  loaded,
+  retryable,
+  onLoad,
+  onRetry,
+}: {
+  path: string;
+  loading: boolean;
+  error?: string;
+  loaded: boolean;
+  retryable: boolean;
+  onLoad: () => void;
+  onRetry: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="code-diff-unshown code-diff-large" data-expanded={open || undefined}>
+      <button
+        type="button"
+        className="code-diff-large-head"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <ChevronDown size={14} className="code-diff-chevron" aria-hidden="true" />
+        <FileKindIcon path={path} />
+        <FilePath path={path} truncate />
+      </button>
+      {open && (
+        <div className="code-diff-large-detail">
+          <p>
+            {error ??
+              'This file is too large to display. Load it anyway to compare up to 2 MB per side.'}
+          </p>
+          {(!loaded || retryable) && (
+            <Action
+              tone="quiet"
+              size="small"
+              busy={loading}
+              disabled={loading}
+              onClick={loaded ? onRetry : onLoad}
+            >
+              {retryable ? 'Retry' : 'Load anyway'}
+            </Action>
+          )}
+        </div>
+      )}
     </div>
   );
 }

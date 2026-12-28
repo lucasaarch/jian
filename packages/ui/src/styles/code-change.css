@@ -104,31 +104,13 @@
   .code-diff-lines {
     @apply min-w-max font-mono text-[12.5px] leading-[1.65];
   }
-  /* What a diff leaves out: a bar between changes, with arrows to bring its lines in. */
+  /* The count of unchanged lines between two changed hunks. */
   .code-diff-gap {
-    @apply mx-2 my-1.5 flex min-w-0 items-stretch gap-0.5 font-sans text-xs;
+    @apply mx-2 my-1.5 flex min-w-0 items-center gap-1 font-sans text-xs;
     color: var(--diff-dim);
   }
-  .code-diff-gap-arrows {
-    @apply grid shrink-0 auto-rows-fr gap-0.5;
-  }
-  .code-diff-gap-arrows button {
-    @apply flex min-h-6 w-7 items-center justify-center transition-colors first:rounded-tl-lg last:rounded-bl-lg focus-visible:outline focus-visible:outline-1 focus-visible:outline-ink/30;
-    background: color-mix(in srgb, var(--ink) 6%, transparent);
-  }
-  .code-diff-gap-arrows button:hover {
-    background: color-mix(in srgb, var(--ink) 12%, transparent);
-    color: var(--diff-ink);
-  }
   .code-diff-gap-label {
-    @apply flex min-w-0 flex-1 items-center rounded-lg px-3 py-1.5;
-    background: color-mix(in srgb, var(--ink) 6%, transparent);
-  }
-  .code-diff-gap-arrows + .code-diff-gap-label {
-    @apply rounded-l-none;
-  }
-  .code-diff-gap[aria-busy="true"] {
-    @apply opacity-60;
+    @apply flex min-h-8 min-w-0 flex-1 items-center rounded-md bg-glass-hover px-2;
   }
   /* What changed inside a line replaced by another, a step stronger than the line's own band. */
   .code-diff-line[data-kind="add"] .code-diff-changed {
@@ -140,6 +122,9 @@
   .code-diff-kind {
     @apply shrink-0 text-[10px] font-semibold tracking-wide;
     color: var(--diff-dim);
+  }
+  .code-diff-file-icon {
+    @apply h-4 w-4 shrink-0;
   }
   /* A line's band and the mark at its edge are set as `--diff-band` and `--diff-mark`, not
      painted on the line alone, because its number draws them again over its own solid ground. */
@@ -197,16 +182,17 @@
     @apply gap-2;
     padding-right: var(--inspector-inset);
   }
+  .changes-state .code-diff[data-flat] .code-diff-row {
+    padding-right: 0;
+  }
   .code-diff[data-flat] .code-diff-head {
     @apply min-w-0 flex-1 border-0;
     padding-left: var(--inspector-inset);
+    padding-right: var(--inspector-inset);
   }
   .code-diff[data-flat] .code-diff-body {
     @apply border-t;
     border-color: var(--diff-rule);
-  }
-  .code-diff[data-flat] .code-change-counts {
-    @apply ml-0;
   }
   .code-diff[data-flat] .code-diff-line[data-kind="add"] {
     --diff-band: color-mix(in srgb, var(--good) 13%, transparent);
@@ -223,6 +209,30 @@
   .code-diff-unshown {
     @apply m-0 flex min-w-0 items-center gap-2 border-b border-glass-edge py-2 font-mono text-[12.5px];
     padding-inline: var(--inspector-inset);
+  }
+  .code-diff-large {
+    @apply grid grid-cols-1 gap-0 p-0;
+  }
+  .code-diff-large-head {
+    @apply flex min-h-10 w-full min-w-0 items-center gap-2 text-left font-mono text-[12.5px];
+    padding-inline: var(--inspector-inset);
+    color: var(--ink);
+  }
+  .code-diff-large-head:hover {
+    background: var(--glass-hover);
+  }
+  .code-diff-large[data-expanded] .code-diff-chevron {
+    @apply rotate-0;
+  }
+  .code-diff-large:not([data-expanded]) .code-diff-chevron {
+    @apply -rotate-90;
+  }
+  .code-diff-large-detail {
+    @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-glass-edge px-3 py-2.5 text-xs text-muted;
+    padding-inline: calc(var(--inspector-inset) + 1.5rem);
+  }
+  .code-diff-large-detail p {
+    @apply m-0 min-w-0 flex-1;
   }
   /* Added lines sit on a lighter band; removed ones fade, so the new code reads first. */
   .code-diff-line[data-kind="add"] {

@@ -31126,7 +31126,9 @@ export interface operations {
             query?: {
                 path?: string;
                 whole?: "true";
+                allowLarge?: "true";
                 worktree?: string;
+                folder?: string;
             };
             header?: never;
             path: {

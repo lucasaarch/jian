@@ -25,6 +25,7 @@ const MAX_FILE_LINES = 100_000;
 const MAX_DIFF_BYTES = 200_000;
 /** A file larger than this is not diffed at all: the comparison would cost more than it shows. */
 const MAX_COMPARED_BYTES = 1_000_000;
+export const MAX_LARGE_DIFF_BYTES = 4_000_000;
 
 const languages: Record<string, string> = {
   ts: 'typescript',
@@ -102,12 +103,13 @@ export function fileDiff(
   path: string,
   before: string | undefined,
   after: string,
+  maxComparedBytes = MAX_COMPARED_BYTES,
 ): CodeDiff | undefined {
   const old = (before ?? '').replace(/\r\n/g, '\n');
   const next = after.replace(/\r\n/g, '\n');
 
   if (old === next) return undefined;
-  if (Buffer.byteLength(old) + Buffer.byteLength(next) > MAX_COMPARED_BYTES) return undefined;
+  if (Buffer.byteLength(old) + Buffer.byteLength(next) > maxComparedBytes) return undefined;
 
   const patch = structuredPatch(path, path, old, next, '', '', {
     context: CONTEXT,

@@ -224,7 +224,7 @@ const remoteFilesShaSchema = z.string().regex(/^[0-9a-f]{40}$/);
 /** The largest file a read may ask for, as the local file tools allow. */
 export const REMOTE_FILES_MAX_READ_BYTES = 20 * 1024 * 1024;
 /** The largest git file kept, in bytes. */
-export const REMOTE_FILES_MAX_GIT_BYTES = 500_000;
+export const REMOTE_FILES_MAX_GIT_BYTES = 2_000_000;
 /** Longest text a write carries, in characters. */
 export const REMOTE_FILES_MAX_TEXT = 400_000;
 /**
@@ -232,9 +232,11 @@ export const REMOTE_FILES_MAX_TEXT = 400_000;
  * answer would not fit answers `too-large` itself. Characters are not bytes: multibyte text and
  * JSON escapes grow, so a byte check on the whole answer backs the per-field caps below.
  */
-export const REMOTE_FILES_RESULT_BYTES = 480_000;
-/** Each side of a `git-file` answer; lower than the gateway's 500,000 because both share one result. */
+export const REMOTE_FILES_RESULT_BYTES = 12_000_000;
+/** Default per-side cap for a `git-file` answer, leaving room in the worker result for both sides. */
 export const REMOTE_FILES_MAX_GIT_SIDE = 200_000;
+/** Opt-in cap per side for a file the owner explicitly asked to load. */
+export const REMOTE_FILES_MAX_LARGE_GIT_SIDE = 2_000_000;
 /** Each raw `git-status` output. */
 export const REMOTE_FILES_MAX_GIT_STATUS = 200_000;
 /** Total characters of `find` paths and of `search` lines in one answer. */
@@ -414,8 +416,8 @@ export const remoteFilesAnswerSchema = z
       z.strictObject({
         ok: z.literal(true),
         op: z.literal('git-file'),
-        before: z.string().max(REMOTE_FILES_MAX_GIT_SIDE).nullable(),
-        after: z.string().max(REMOTE_FILES_MAX_GIT_SIDE).nullable(),
+        before: z.string().max(REMOTE_FILES_MAX_LARGE_GIT_SIDE).nullable(),
+        after: z.string().max(REMOTE_FILES_MAX_LARGE_GIT_SIDE).nullable(),
         binary: z.boolean().optional(),
       }),
       z.strictObject({

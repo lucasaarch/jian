@@ -1,9 +1,17 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { GitBranch } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { Action, Picker, PickerRow, Skeleton, SkeletonLine, SkeletonRegion } from '../../kit';
+import { GitBranch, SearchX } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Action,
+  EmptyState,
+  Picker,
+  PickerRow,
+  Skeleton,
+  SkeletonLine,
+  SkeletonRegion,
+} from '../../kit';
 import type { GatewayApi, SessionChange } from '../../lib/api';
 import { GatewayAnswer } from '../../lib/api/result';
 import { subscribe } from '../../lib/events';
@@ -14,8 +22,7 @@ import { useReading } from '../../lib/stores/reading';
 import { ChangedFiles, type ListedFile, useFileDiffs } from './changes-list';
 import { DiffSkeleton, FileDiff } from './code-change';
 import { useDrawerFocus } from './crew';
-import { FileFilter, WrapSwitch } from './diff-controls';
-import { InspectorBar, InspectorBody } from './inspector';
+import { InspectorBody } from './inspector';
 import { InspectorContent } from './inspector-host';
 
 type DrawerApi = Pick<GatewayApi, 'sessionChanges' | 'timeline'> &
@@ -28,8 +35,9 @@ type DrawerApi = Pick<GatewayApi, 'sessionChanges' | 'timeline'> &
 const READ_AGAIN_MS = 10_000;
 /** How long a burst of events is gathered into one read, in ms. */
 const GATHER_MS = 500;
+const NO_LARGE_FILES = new Set<string>();
 /**
- * The files a conversation with no project changed, from the diffs its turns saved: each file
+ * The files a conversation without a readable checkout changed, from its saved diffs: each file
  * once, with its latest change, the latest first. Only what went through has a diff to show.
  */
 function savedFiles(timeline: Awaited<ReturnType<DrawerApi['timeline']>>): ListedFile[] {
@@ -108,8 +116,8 @@ function ListSkeleton() {
 
 /**
  * The Inspector's Changes tab, laid out as a pull request's Changes: every changed file's diff in
- * one list, with the figures, a filter and wrapping above it. A project reads its current
- * checkout; without one, the diffs are those the conversation's turns saved. One file opened from
+ * one list, filtered from the Inspector toolbar. A project reads its current checkout; without
+ * one, the diffs are those the conversation's turns saved. One file opened from
  * a run summary, or one deleted, shows alone, the way its link asked for it.
  */
 export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: string }) {
@@ -118,17 +126,32 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
   const machineId = useCrew((state) => state.machineId);
   const closer = useRef<HTMLButtonElement>(null);
   const wrap = useReading((state) => state.wrap);
-  const setWrap = useReading((state) => state.setWrap);
-  const [filter, setFilter] = useState('');
+  const filter = useCrew((state) => state.changesFilter);
+  const setToolbarLeading = useCrew((state) => state.setChangesToolbarLeading);
+  const lastFilter = useRef(filter);
   const [picked, setPicked] = useState<string>();
   const [picking, setPicking] = useState(false);
+  const [allowLargeFiles, setAllowLargeFiles] = useState<Set<string>>(() => new Set());
   const client = useQueryClient();
   const tab = tabs.find((item) => item.kind === 'changes' && item.key === following);
   const sessionId = tab?.kind === 'changes' ? tab.sessionId : undefined;
+  const resetLargeFor = useRef(sessionId);
   const projectId = tab?.kind === 'changes' ? tab.projectId : undefined;
   const runId = tab?.kind === 'changes' ? tab.runId : undefined;
   const toolCallId = tab?.kind === 'changes' ? tab.toolCallId : undefined;
   const path = tab?.kind === 'changes' ? tab.path : undefined;
+  const folder = tab?.kind === 'changes' ? tab.folder : undefined;
+  const choose = useCallback(
+    (file?: ListedFile, opener?: HTMLElement | null) =>
+      useCrew.getState().showChanges({
+        path: file?.path,
+        runId: file?.runId,
+        toolCallId: file?.toolCallId,
+        folder,
+        opener,
+      }),
+    [folder],
+  );
 
   // A worktree is read like a project's checkout, on the gateway's disk or through the machine it
   // is on. Only those where the conversation works are read unasked, as the gateway picks them;
@@ -141,9 +164,16 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
     enabled: Boolean(sessionId),
   });
   const place = machineId ?? 'gateway';
-  const atPlace = (worktrees.data ?? []).filter((item) => item.place === place);
-  const left = machineId ? (worktrees.data ?? []).filter((item) => item.place === 'gateway') : [];
-  const here = [...atPlace, ...left];
+  const allWorktrees = worktrees.data ?? [];
+  const atPlace = useMemo(
+    () => allWorktrees.filter((item) => item.place === place),
+    [allWorktrees, place],
+  );
+  const left = useMemo(
+    () => (machineId ? allWorktrees.filter((item) => item.place === 'gateway') : []),
+    [allWorktrees, machineId],
+  );
+  const here = useMemo(() => [...atPlace, ...left], [atPlace, left]);
   // The one chosen; until then the first where the conversation works, so the list never waits
   // on an answer. With none there, nothing is named and the gateway reads the machine's clone.
   const worktree = here.find((item) => item.name === picked)?.name ?? atPlace[0]?.name;
@@ -154,20 +184,63 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
         ? "The project's checkout on the machine"
         : 'What this conversation saved'
       : undefined;
+  const toolbarPicker = useMemo(() => {
+    if (here.length <= 1 && !unnamed) return undefined;
+    return (
+      <Picker
+        label="Worktree"
+        open={picking}
+        onOpenChange={setPicking}
+        trigger={
+          <>
+            <GitBranch size={12} aria-hidden="true" />
+            <span className="truncate">{worktree ?? unnamed}</span>
+          </>
+        }
+      >
+        {unnamed && (
+          <PickerRow
+            label={unnamed}
+            selected={!worktree}
+            onPick={() => {
+              setPicked(undefined);
+              setPicking(false);
+              if (path) choose();
+            }}
+          />
+        )}
+        {here.map((item) => (
+          <PickerRow
+            key={item.name}
+            label={item.name}
+            detail={`${item.branch} → ${item.base}`}
+            selected={item.name === worktree}
+            onPick={() => {
+              setPicked(item.name);
+              setPicking(false);
+              if (path) choose();
+            }}
+          />
+        ))}
+      </Picker>
+    );
+  }, [here, unnamed, picking, worktree, path, choose]);
   // Asking before the worktrees are known would be refused when there are several.
   const known = !worktrees.isPending;
-  const readable = Boolean(projectId || worktree);
+  const readable = Boolean(projectId || worktree || folder);
 
   const listing = useQuery({
-    queryKey: keys.sessionChanges(profileId, sessionId ?? '', undefined, worktree),
-    queryFn: () => api.sessionChanges(profileId, sessionId ?? '', undefined, undefined, worktree),
+    queryKey: keys.sessionChanges(profileId, sessionId ?? '', undefined, worktree, folder),
+    queryFn: () =>
+      api.sessionChanges(profileId, sessionId ?? '', undefined, undefined, worktree, folder),
     enabled: Boolean(sessionId && readable && known),
     refetchInterval: READ_AGAIN_MS,
     refetchOnWindowFocus: true,
   });
   const selected = useQuery({
-    queryKey: keys.sessionChanges(profileId, sessionId ?? '', path, worktree),
-    queryFn: () => api.sessionChanges(profileId, sessionId ?? '', path, undefined, worktree),
+    queryKey: keys.sessionChanges(profileId, sessionId ?? '', path, worktree, folder),
+    queryFn: () =>
+      api.sessionChanges(profileId, sessionId ?? '', path, undefined, worktree, folder),
     enabled: Boolean(
       sessionId && readable && path && listing.data?.files.some((file) => file.path === path),
     ),
@@ -188,7 +261,7 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
     queryFn: () => api.timeline(profileId, sessionId ?? '', runId ? [runId] : undefined),
     enabled: needsHistory,
   });
-  // A conversation with no project has no checkout to list: what its turns saved is its list.
+  // A conversation with no readable checkout has only its saved turn diffs to list.
   const saved = useQuery({
     queryKey: keys.sessionTimeline(profileId, sessionId ?? ''),
     queryFn: () => api.timeline(profileId, sessionId ?? ''),
@@ -211,6 +284,12 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
   const current = pathIsCurrent ? selected.data?.files[0] : undefined;
   const file = current?.diff || current?.unavailable ? current : recorded;
   const opened = Boolean(sessionId);
+  useEffect(() => {
+    if (resetLargeFor.current === sessionId) return;
+    resetLargeFor.current = sessionId;
+    setAllowLargeFiles(new Set());
+  }, [sessionId]);
+  const activeLargeFiles = resetLargeFor.current === sessionId ? allowLargeFiles : NO_LARGE_FILES;
   const listed = live ? listing : saved;
   // Reads wait while the gateway is away, with nothing on the way: an outline would never end.
   const held = [worktrees, listed, selected, history].some(
@@ -220,15 +299,28 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
   const files: ListedFile[] = live ? (listing.data?.files ?? []) : savedFiles(saved.data ?? []);
   const words = filter.trim().toLowerCase();
   const shown = words ? files.filter((item) => matches(item, words)) : files;
-  const { diffs, totals } = useFileDiffs({
+  const { diffs, retryLarge } = useFileDiffs({
     api,
     profileId,
     sessionId: sessionId ?? '',
     worktree,
+    folder,
     files,
+    allowLargeFiles: activeLargeFiles,
     // A file opened alone reads only its own diff, as before the list was asked for.
     live: live && !path,
   });
+
+  useEffect(() => {
+    if (tab?.kind !== 'changes') return;
+    setToolbarLeading(toolbarPicker);
+    return () => setToolbarLeading(undefined);
+  }, [tab?.kind, toolbarPicker, setToolbarLeading]);
+
+  useEffect(() => {
+    if (lastFilter.current !== filter && path && filter) choose();
+    lastFilter.current = filter;
+  }, [filter, path, choose]);
 
   useDrawerFocus(opened ? following : undefined, closer);
 
@@ -255,13 +347,6 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
   }, [client, profileId, sessionId]);
 
   if (tab?.kind !== 'changes' || !sessionId) return null;
-  const choose = (file?: ListedFile, opener?: HTMLElement | null) =>
-    useCrew.getState().showChanges({
-      path: file?.path,
-      runId: file?.runId,
-      toolCallId: file?.toolCallId,
-      opener,
-    });
   const list = listed.isPending ? (
     <ListSkeleton />
   ) : listed.isError && !listed.data ? (
@@ -269,107 +354,35 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
   ) : files.length === 0 ? (
     <p className="pt-3 text-sm text-muted">
       {live
-        ? 'No uncommitted changes in this project.'
+        ? 'No uncommitted changes in this checkout.'
         : 'No file changes were saved in this conversation.'}
     </p>
+  ) : shown.length ? (
+    <ChangedFiles
+      files={shown}
+      total={files.length}
+      diffs={diffs}
+      allowLargeFiles={activeLargeFiles}
+      onLoadLarge={(file) => setAllowLargeFiles((current) => new Set(current).add(file))}
+      onRetryLarge={retryLarge}
+    />
   ) : (
-    <div className="grid gap-2">
-      <ChangedFiles
-        files={shown}
-        total={files.length}
-        diffs={diffs}
-        reviewScope={`session:${sessionId}`}
-        readLines={
-          live
-            ? (file) =>
-                api
-                  .sessionChanges(profileId, sessionId, file, true, worktree)
-                  .then((read) => read.files[0]?.lines ?? [])
-            : undefined
-        }
-      />
-      {!shown.length && (
-        <p className="pt-3 text-sm text-muted">
-          No changed file matches “{filter.trim()}”.
-          {truncated ? ' It may be beyond what is listed, since this list is cut short.' : ''}
-        </p>
-      )}
+    <div className="grid min-h-full place-items-center px-(--inspector-inset)">
+      <div className="w-full max-w-md">
+        <EmptyState
+          icon={<SearchX size={18} aria-hidden="true" />}
+          title="No files found"
+          description={`No changed files match “${filter.trim()}”.${truncated ? ' It may be beyond what is listed, since this list is cut short.' : ''}`}
+          surface={false}
+        />
+      </div>
     </div>
   );
 
   return (
     <InspectorContent>
       <aside className="crew-drawer" aria-label="Changes" data-wrap={wrap || undefined}>
-        {/* The tab says this is Changes, and the file's own heading says which file. */}
-        <InspectorBar closer={closer} spread>
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            {!path && listed.data && (
-              <span className="changes-fade flex shrink-0 gap-1.5 text-xs whitespace-nowrap text-muted">
-                {words ? `${shown.length} of ` : ''}
-                {files.length} {files.length === 1 ? 'file' : 'files'}
-                {totals && (
-                  <>
-                    <span className="font-mono text-good">+{totals.additions}</span>
-                    <span className="font-mono text-bad">−{totals.deletions}</span>
-                  </>
-                )}
-                {truncated ? ' · list truncated' : ''}
-              </span>
-            )}
-            {/* One place in the line, so the field stays the same element from a file to the list
-              and the keyboard stays in it. */}
-            {(here.length > 1 || unnamed) && (
-              <Picker
-                label="Worktree"
-                open={picking}
-                onOpenChange={setPicking}
-                trigger={
-                  <>
-                    <GitBranch size={12} aria-hidden="true" />
-                    <span className="truncate">{worktree ?? unnamed}</span>
-                  </>
-                }
-              >
-                {unnamed && (
-                  <PickerRow
-                    label={unnamed}
-                    selected={!worktree}
-                    onPick={() => {
-                      setPicked(undefined);
-                      setPicking(false);
-                      if (path) choose();
-                    }}
-                  />
-                )}
-                {here.map((item) => (
-                  <PickerRow
-                    key={item.name}
-                    label={item.name}
-                    detail={`${item.branch} → ${item.base}`}
-                    selected={item.name === worktree}
-                    onPick={() => {
-                      setPicked(item.name);
-                      setPicking(false);
-                      // Another checkout has other files: the one open may not be among them.
-                      if (path) choose();
-                    }}
-                  />
-                ))}
-              </Picker>
-            )}
-            <FileFilter
-              value={filter}
-              onChange={(next) => {
-                setFilter(next);
-                // What is typed is looked for in the list, so a file open gives way to it.
-                if (path && next) choose();
-              }}
-            />
-            <WrapSwitch wrap={wrap} setWrap={setWrap} />
-          </div>
-        </InspectorBar>
-
-        <InspectorBody className="changes-state px-(--inspector-inset)">
+        <InspectorBody flush className="changes-state">
           {unreadable && (
             <p className="pt-2 text-xs text-muted">
               Showing what this conversation saved. {messageOf(listing.error)}
@@ -393,23 +406,8 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
                 ) : file?.unavailable ? (
                   <p className="text-sm text-muted">{file.unavailable}</p>
                 ) : file?.diff ? (
-                  <div className="-mx-(--inspector-inset)">
-                    <FileDiff
-                      key={path}
-                      diff={file.diff}
-                      open
-                      flat
-                      reviewScope={`session:${sessionId}`}
-                      readLines={
-                        // A saved diff is of a file that may be long gone from the checkout.
-                        file === current && file.status !== 'deleted' && sessionId && path
-                          ? () =>
-                              api
-                                .sessionChanges(profileId, sessionId, path, true, worktree)
-                                .then((read) => read.files[0]?.lines ?? [])
-                          : undefined
-                      }
-                    />
+                  <div>
+                    <FileDiff key={path} diff={file.diff} open flat />
                   </div>
                 ) : needsHistory && history.isSuccess ? (
                   <p className="text-sm text-muted">
@@ -434,14 +432,8 @@ export function ChangesDrawer({ api, profileId }: { api: DrawerApi; profileId: s
               ) : history.isError ? (
                 <Trouble query={history} />
               ) : recorded?.diff ? (
-                <div className="-mx-(--inspector-inset)">
-                  <FileDiff
-                    key={path}
-                    diff={recorded.diff}
-                    open
-                    flat
-                    reviewScope={`session:${sessionId}`}
-                  />
+                <div>
+                  <FileDiff key={path} diff={recorded.diff} open flat />
                 </div>
               ) : (
                 <p className="text-sm text-muted">The saved diff for this file is unavailable.</p>
