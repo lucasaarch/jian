@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { actionKind } from '../src/agent/guard.js';
 import { profileTools } from '../src/agent/tools.js';
 import { createApp } from '../src/app.js';
 import { SessionArtifacts } from '../src/artifacts/service.js';
@@ -32,7 +31,6 @@ async function setup(mode: 'server' | 'local' = 'server') {
   apps.push(app);
   const owner = await services.profiles.createProfile({
     name: 'Owner',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const session = await services.sessions.createSession(owner.id, { channel: 'api' });
@@ -201,7 +199,6 @@ describe('edit_artifact', () => {
     const elsewhere = await services.sessions.createSession(owner.id, { channel: 'api' });
     const other = await services.profiles.createProfile({
       name: 'Other',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const otherSession = await services.sessions.createSession(other.id, { channel: 'api' });
@@ -250,15 +247,6 @@ describe('share_artifact', () => {
     expect(second.link).not.toBe(link);
     expect((await app.inject({ url: path })).statusCode).toBe(404);
     expect((await app.inject({ url: new URL(String(second.link)).pathname })).statusCode).toBe(200);
-
-    // Making one public hands it to anyone with the link, so it is an action that may ask first;
-    // taking it back is not.
-    expect(actionKind('share_artifact', { artifactId: made.id, visibility: 'public' })).toBe(
-      'message',
-    );
-    expect(
-      actionKind('share_artifact', { artifactId: made.id, visibility: 'private' }),
-    ).toBeUndefined();
   });
 
   it('says it has only the path when the gateway does not know its own address', async () => {
@@ -370,7 +358,6 @@ describe('send_artifact', () => {
     const made = await make({ title: 'Page', type: 'html', content: page('Mine') });
     const other = await services.profiles.createProfile({
       name: 'Other',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const theirs = await services.sessions.createSession(other.id, { channel: 'api' });

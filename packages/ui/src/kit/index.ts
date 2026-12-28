@@ -1,5 +1,6 @@
 /** The glass kit: the pieces the app is drawn with, and the web as it moves to them. */
-export { Action, type ActionTone } from './action';
+export { Action, type ActionTone, actionClass } from './action';
+export { AgentLabel } from './agent-label';
 export { Breadcrumbs } from './breadcrumbs';
 export { CheckBox } from './checkbox';
 export { ColorField } from './color-field';
@@ -19,6 +20,7 @@ export {
   MenuSubmenu,
   MenuSwitch,
   menuPopup,
+  searchableMenuPopup,
 } from './menu';
 export { Overlay, OverlayActions, OverlayHeading } from './overlay';
 export { Page } from './page';
@@ -32,6 +34,7 @@ export {
 } from './page-layout';
 export { PaletteDialog } from './palette-dialog';
 export { Picker, PickerAction, PickerRow } from './picker';
+export { PopupSearch } from './popup-search';
 export { Progress } from './progress';
 export { RenameDialog, type Renaming } from './rename-dialog';
 export { RowInput, RowTextArea } from './row-field';

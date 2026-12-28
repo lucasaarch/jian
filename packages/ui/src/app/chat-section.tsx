@@ -1,6 +1,6 @@
 'use client';
 
-import { Folder, FolderOpen, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { Fold, FoldChevron } from '../kit';
 import { useLayout } from '../lib/stores/layout';
@@ -71,54 +71,6 @@ export function ChatSection({
   );
 }
 
-/**
- * A folder of Recent, opening onto its chats beneath it. Folded or not, the choice is kept. Its
- * way to start a chat shows only under the pointer: a folder just clicked keeps the focus.
- */
-export function WorkspaceFolder({
-  id,
-  name,
-  rows,
-  newChat,
-}: {
-  id: string;
-  name: string;
-  rows: ReactNode[];
-  newChat: { label: string; start: () => void };
-}) {
-  const [closed, toggle] = useFolded(`project:${id}`);
-  const list = useId();
-
-  return (
-    <li className="flex min-w-0 flex-col">
-      <div className="group flex h-8 items-center rounded-lg pr-1 transition-colors hover:bg-glass-hover">
-        <button
-          type="button"
-          onClick={toggle}
-          aria-expanded={!closed}
-          aria-controls={list}
-          className="flex h-full min-w-0 flex-1 items-center gap-2 px-2.5 text-left text-[13px] text-ink"
-        >
-          <span className="grid size-4 shrink-0 place-items-center text-muted" aria-hidden="true">
-            {closed ? <Folder size={14} /> : <FolderOpen size={14} />}
-          </span>
-          <span className="truncate">{name}</span>
-          <FoldChevron
-            open={!closed}
-            className="text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-          />
-        </button>
-        <NewChatButton {...newChat} />
-      </div>
-      <Fold open={!closed} id={list}>
-        <ul className="flex min-w-0 flex-col gap-px pt-px">
-          <Rows rows={rows} nested />
-        </ul>
-      </Fold>
-    </li>
-  );
-}
-
 function NewChatButton({ label, start }: { label: string; start: () => void }) {
   return (
     <button
@@ -134,7 +86,7 @@ function NewChatButton({ label, start }: { label: string; start: () => void }) {
 }
 
 /** The first few rows, and a way to the rest. */
-function Rows({ rows, nested = false }: { rows: ReactNode[]; nested?: boolean }) {
+function Rows({ rows }: { rows: ReactNode[] }) {
   const [all, setAll] = useState(false);
   return (
     <>
@@ -144,7 +96,7 @@ function Rows({ rows, nested = false }: { rows: ReactNode[]; nested?: boolean })
           <button
             type="button"
             onClick={() => setAll(!all)}
-            className={`h-8 w-full rounded-lg pr-2.5 ${nested ? 'pl-8.5' : 'pl-2.5'} text-left text-xs text-muted hover:bg-glass-hover hover:text-ink`}
+            className={`h-8 w-full rounded-lg pr-2.5 pl-2.5 text-left text-xs text-muted hover:bg-glass-hover hover:text-ink`}
           >
             {all ? 'Show less' : `Show ${rows.length - FIRST} more`}
           </button>

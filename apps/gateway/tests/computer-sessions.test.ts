@@ -64,7 +64,7 @@ async function queued(services: Services, count: number) {
 describe('what a worker is sent, by what it says it knows', () => {
   it('sends a session and asks for failure details only to a worker that knows them', async () => {
     const services = await testServices();
-    const mia = await services.profiles.createProfile({ name: '  Mia  ', instructions: 'Help.' });
+    const mia = await services.profiles.createProfile({ name: '  Mia  ' });
     const machine = await services.remote.create({ name: 'Studio' });
 
     // A worker from before either: the action as it always was, or it would refuse the task.
@@ -188,8 +188,8 @@ describe('whose turn it is at a shared screen', () => {
 
   it('serves a conversation its next step before another one that asked first', async () => {
     const services = await testServices();
-    const mia = await services.profiles.createProfile({ name: 'Mia', instructions: 'Help.' });
-    const rex = await services.profiles.createProfile({ name: 'Rex', instructions: 'Help.' });
+    const mia = await services.profiles.createProfile({ name: 'Mia' });
+    const rex = await services.profiles.createProfile({ name: 'Rex' });
     const machine = await services.remote.create({ name: 'Studio' });
     await poll(services, machine);
     const act = (profileId: string, session: string, key: string) =>

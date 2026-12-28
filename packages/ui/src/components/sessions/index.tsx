@@ -4,7 +4,7 @@ import { AGENT_SESSION_CHANNEL, GATEWAY_SESSION_CHANNEL } from '@jian/contracts'
 import { onlineManager, useQuery } from '@tanstack/react-query';
 import { Folder } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { ToolbarGroups } from '../../kit/toolbar-groups';
+import { AgentLabel, ToolbarGroups } from '../../kit';
 import type { MediaUpload, Message, Run, Session } from '../../lib/api';
 import { GatewayAnswer } from '../../lib/api/result';
 import { conversationName, workspaceName } from '../../lib/conversation-name';
@@ -30,7 +30,7 @@ import type { SectionActions } from '../props';
 import { AgentToolbar } from './agent-toolbar';
 import { ArtifactsDrawer } from './artifacts/artifacts-drawer';
 import { ChangesDrawer } from './changes-drawer';
-import { Composer } from './composer';
+import { ChatComposer } from './chat-composer';
 import { ContextRing } from './context-ring';
 import { ModelNames, prettyModel } from './crew';
 import { CrewDrawer } from './crew-drawer';
@@ -43,17 +43,14 @@ import { GitHubDrawer, GitHubLinks } from './github';
 import { History } from './history';
 import { InspectorLayout } from './inspector-host';
 import { InspectorPageTools } from './inspector-opener';
-import { SessionModel } from './model-picker';
 import { SessionObjective } from './objective';
-import { SessionProtection } from './protection-menu';
+import { ProcessDrawer } from './process-drawer';
 import { SessionAgents } from './session-agents';
 import { SessionChangesButton } from './session-changes-button';
 import { SessionForwards } from './session-forwards';
 import { SessionProcesses } from './session-processes';
 import { SessionPulls } from './session-pulls';
 import { SessionWorktrees, useChangesFlag } from './session-worktrees';
-import { TerminalDrawer } from './terminal/drawer';
-import { ProcessDrawer } from './terminal/process-drawer';
 
 const isGateway = (session: Session) => session.channel === GATEWAY_SESSION_CHANNEL;
 /**
@@ -179,7 +176,6 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
   }, [onScreen, active?.lastMessage?.at]);
 
   if (draft) {
-    const project = search.get('project');
     return (
       <div className="messenger">
         <DraftPane
@@ -187,7 +183,6 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
           key={asked ? search.toString() : 'idle'}
           api={api}
           profile={profile}
-          project={projects.find((item) => item.id === project) ?? null}
           // The draft became this conversation; going back should not return to the draft.
           opened={(id) =>
             router.replace(agentPath(profile.id, `sessions/${encodeURIComponent(id)}`))
@@ -195,8 +190,6 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
           sent={answered}
           refresh={() => void refresh()}
         />
-        {/* A new chat has an Inspector too where the host wraps the whole panel. */}
-        <TerminalDrawer api={api} profileId={profile.id} />
       </div>
     );
   }
@@ -291,7 +284,8 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                 {badges(project ? 'ml-2' : '')}
               </>
             }
-            trailing={<InspectorPageTools />}
+            center={<AgentLabel name={profile.name} avatar={profile.avatar} />}
+            trailing={<InspectorPageTools sessionId={active.id} />}
             className="page-content-toolbar"
           />
         )}
@@ -338,51 +332,39 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                     {docked(active) && (
                       <ConversationDock key={`dock-${active.id}`}>
                         {isGateway(active) ? (
-                          <Composer
+                          <ChatComposer
+                            settings={{
+                              api,
+                              profileId: profile.id,
+                              session: active,
+                              saved: () => void refresh(),
+                            }}
                             key={`composer-${active.id}`}
                             draftKey={draftKey(profile.id, active.id)}
                             focusOnMount
                             name={profile.name}
+                            avatar={profile.avatar}
                             replyTo={replyTo}
                             onCancelReply={() => setReplyTo(undefined)}
                             modelControl={
-                              <>
-                                <ContextRing
-                                  key={`composer-context-${active.id}`}
-                                  profileId={profile.id}
-                                  sessionId={active.id}
-                                  // Through the outbox like a message, so the agent shows as
-                                  // starting at once: sent straight, nothing moved until the
-                                  // next read, and a click that seemed lost was made again.
-                                  compact={async () =>
-                                    sendNow({
-                                      sessionId: active.id,
-                                      text: COMPACT_COMMAND,
-                                      mediaIds: [],
-                                      deliver: (key) =>
-                                        api.send(profile.id, active.id, COMPACT_COMMAND, [], key),
-                                      delivered: answered,
-                                    })
-                                  }
-                                />
-                                <SessionProtection
-                                  remembers
-                                  key={`composer-protection-${active.id}`}
-                                  api={api}
-                                  profileId={profile.id}
-                                  session={active}
-                                  saved={() => void refresh()}
-                                />
-                                <SessionModel
-                                  key={`composer-model-${active.id}`}
-                                  api={api}
-                                  profileId={profile.id}
-                                  session={active}
-                                  className="composer-model-control"
-                                  remembers
-                                  saved={() => void refresh()}
-                                />
-                              </>
+                              <ContextRing
+                                key={`composer-context-${active.id}`}
+                                profileId={profile.id}
+                                sessionId={active.id}
+                                // Through the outbox like a message, so the agent shows as
+                                // starting at once: sent straight, nothing moved until the
+                                // next read, and a click that seemed lost was made again.
+                                compact={async () =>
+                                  sendNow({
+                                    sessionId: active.id,
+                                    text: COMPACT_COMMAND,
+                                    mediaIds: [],
+                                    deliver: (key) =>
+                                      api.send(profile.id, active.id, COMPACT_COMMAND, [], key),
+                                    delivered: answered,
+                                  })
+                                }
+                              />
                             }
                             status={phone ? badges() : undefined}
                             // Writing instead of deciding declines, and the words reach the agent.
@@ -404,10 +386,24 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                                 mediaIds: [],
                                 attached: { files, upload },
                                 ...(replyTo
-                                  ? { replyTo: { id: replyTo.id, content: replyTo.content } }
+                                  ? {
+                                      replyTo: {
+                                        id: replyTo.id,
+                                        content: replyTo.content,
+                                        role: replyTo.role,
+                                      },
+                                    }
                                   : {}),
                                 deliver: (key, mediaIds) =>
-                                  api.send(profile.id, active.id, text, mediaIds, key, replyToId),
+                                  api.send(
+                                    profile.id,
+                                    active.id,
+                                    text,
+                                    mediaIds,
+                                    key,
+                                    replyToId,
+                                    replyTo?.content.replace(/\s+/g, ' ').trim().slice(0, 300),
+                                  ),
                                 delivered: answered,
                               })
                             }
@@ -462,7 +458,6 @@ export function Sessions({ api, mutate, busy }: SectionActions) {
                       : undefined
                   }
                 />
-                <TerminalDrawer api={api} profileId={profile.id} sessionId={active.id} />
                 <ProcessDrawer api={api} profileId={profile.id} />
                 {/* Any conversation can have its agent settle a pull request's conflicts, and the
                   owner merges from it whichever channel it came on. */}

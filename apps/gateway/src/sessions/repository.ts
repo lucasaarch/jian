@@ -3,7 +3,6 @@ import {
   GATEWAY_SESSION_CHANNEL,
   type Message,
   type ModelSelection,
-  type ProtectionMode,
   type Session,
   type SessionObjective,
   TASK_SESSION_CHANNEL,
@@ -45,7 +44,6 @@ function toSession(row: SessionRow): Session {
     ...(row.summarizedThroughId ? { summarizedThroughId: row.summarizedThroughId } : {}),
     ...(row.model ? { model: row.model } : {}),
     ...(row.objective ? { objective: readObjective(row.objective) } : {}),
-    protection: row.protection,
     ...(row.readAt ? { readAt: row.readAt.toISOString() } : {}),
     createdAt: row.createdAt.toISOString(),
   };
@@ -173,71 +171,7 @@ export async function deleteSession(
   return row ? toSession(row) : null;
 }
 
-export type PonytailMode = 'lite' | 'full' | 'ultra' | 'off';
-export type CavemanMode = PonytailMode;
-
-/** Caveman is opt-in and only an exact standalone owner command changes its mode. */
-export function parseCavemanMode(text: string): CavemanMode | undefined {
-  const command = text.trim().toLowerCase();
-  if (command === '/caveman' || command === '/caveman full') return 'full';
-  if (command === '/caveman lite') return 'lite';
-  if (command === '/caveman ultra') return 'ultra';
-  if (command === '/caveman off' || command === 'stop caveman') return 'off';
-  return undefined;
-}
-
-export async function cavemanMode(
-  db: Queryable,
-  profileId: string,
-  sessionId: string,
-): Promise<CavemanMode> {
-  const [row] = await db
-    .select({ mode: sessions.cavemanMode })
-    .from(sessions)
-    .where(and(eq(sessions.id, sessionId), eq(sessions.profileId, profileId)))
-    .limit(1);
-
-  return row?.mode ?? 'off';
-}
-
-export async function setCavemanMode(
-  db: Queryable,
-  profileId: string,
-  sessionId: string,
-  mode: CavemanMode,
-): Promise<void> {
-  await db
-    .update(sessions)
-    .set({ cavemanMode: mode })
-    .where(and(eq(sessions.id, sessionId), eq(sessions.profileId, profileId)));
-}
-
-/** Only a standalone owner message changes the conversation's coding mode. */
-export function parsePonytailMode(text: string): PonytailMode | undefined {
-  const command = text.trim().toLowerCase();
-  if (command === '/ponytail lite') return 'lite';
-  if (command === '/ponytail ultra') return 'ultra';
-  if (command === '/ponytail off' || command === 'stop ponytail' || command === 'normal mode')
-    return 'off';
-  if (command === '/ponytail' || command === '/ponytail full') return 'full';
-  return undefined;
-}
-
-export async function ponytailMode(
-  db: Queryable,
-  profileId: string,
-  sessionId: string,
-): Promise<PonytailMode> {
-  const [row] = await db
-    .select({ mode: sessions.ponytailMode })
-    .from(sessions)
-    .where(and(eq(sessions.id, sessionId), eq(sessions.profileId, profileId)))
-    .limit(1);
-
-  return row?.mode ?? 'full';
-}
-
-/** Which app the owner last wrote from in this conversation; null for all but the desktop one. */
+/** Which app the owner last wrote from in this conversation; null when unknown. */
 export async function setLastClient(
   db: Queryable,
   profileId: string,
@@ -261,18 +195,6 @@ export async function readLastClient(
     .where(and(eq(sessions.id, sessionId), eq(sessions.profileId, profileId)))
     .limit(1);
   return row?.lastClient ?? null;
-}
-
-export async function setPonytailMode(
-  db: Queryable,
-  profileId: string,
-  sessionId: string,
-  mode: PonytailMode,
-): Promise<void> {
-  await db
-    .update(sessions)
-    .set({ ponytailMode: mode })
-    .where(and(eq(sessions.id, sessionId), eq(sessions.profileId, profileId)));
 }
 
 /** Every conversation of the profile, newest first: the panel lists them all, in every channel. */
@@ -724,21 +646,6 @@ export async function setSessionModel(
   const [row] = await db
     .update(sessions)
     .set({ model })
-    .where(and(eq(sessions.id, sessionId), eq(sessions.profileId, profileId)))
-    .returning();
-
-  return row ? toSession(row) : null;
-}
-
-export async function setSessionProtection(
-  db: Queryable,
-  profileId: string,
-  sessionId: string,
-  protection: ProtectionMode,
-): Promise<Session | null> {
-  const [row] = await db
-    .update(sessions)
-    .set({ protection })
     .where(and(eq(sessions.id, sessionId), eq(sessions.profileId, profileId)))
     .returning();
 

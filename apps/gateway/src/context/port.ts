@@ -1,4 +1,4 @@
-import type { McpServer, Run, Skill } from '@jian/contracts';
+import type { McpServer, RemoteMachine, Run, Skill } from '@jian/contracts';
 import type { Said } from './survivors.js';
 
 export interface ContextSource {
@@ -12,24 +12,20 @@ export interface ContextSource {
       skills: Skill[];
       knowledge?: { names: string[]; technologies: string[] };
       /**
-       * The run has worktree tools; `create` when it can also make one, `signals` when its turns
-       * say who else works in its folders.
-       */
-      /**
        * The conversation targets a machine; `files` when this run's file tools work on it. A
        * worker's are the gateway's, so it is told apart by `files: false` and its own run.
        */
-      machine?: { files: boolean };
+      machine?: { files: boolean; target?: RemoteMachine | undefined };
       worktrees?: { create: boolean; machine: boolean; signals: boolean; files?: boolean };
       /** The gateway's estimate of the tool definitions the turn sends, unscaled. */
       toolTokens?: number;
-      /** The run has spawn_subagent, so it is told when delegating is worth it. */
-      delegates?: boolean;
     },
   ): Promise<{
     system: string;
     messages: Array<{ role: 'user' | 'assistant'; content: string }>;
     currentStartIndex?: number;
+    /** Only original user messages can identify a source for post-compaction review. */
+    reviewSources?: { runId: string; text: string }[];
     historyCursor?: { id: string; createdAt: string };
     /** The turn was judged plainly light, so it may be answered with less reasoning. */
     light?: true;

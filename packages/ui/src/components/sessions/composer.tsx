@@ -1,20 +1,24 @@
 'use client';
 
-import { ArrowUp, FileText, LoaderCircle, Paperclip, Square, Trash2, X } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ArrowUp, FileText, LoaderCircle, Paperclip, Reply, Square, Trash2, X } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { iconButton } from '../../kit/icon-button';
 import { HoverTip } from '../../kit/info-tip';
 import type { MediaUpload } from '../../lib/api';
 import { classify, MAX_MESSAGE_MEDIA, PASTE_AS_FILE_CHARS } from '../../lib/attachments';
 import { useRecorder } from '../../lib/recorder';
 import { type Attachment, useAttached, useDrafts } from '../../lib/stores/drafts';
-import { releaseFiles, uploadOnce } from '../../lib/stores/outbox';
+import { isCompactCommand, releaseFiles, uploadOnce } from '../../lib/stores/outbox';
 import { countUsage } from '../../lib/usage';
 import { AudioPlayer } from '../ui';
 import { revealCaret } from './caret';
+import { chatColors } from './chat-colors';
+import { type ComposerCommands, useComposerPalette } from './composer-palette';
 import { listBreak } from './list-break';
 import { size } from './media';
 import { ComposerNotice } from './trouble';
+import { VoicePill } from './voice-pill';
 
 /** The files of a composer that keeps no draft, which go with it. */
 const NONE: Attachment[] = [];
@@ -28,12 +32,14 @@ const NONE: Attachment[] = [];
 export function Composer({
   draftKey,
   name,
+  avatar,
   upload,
   send,
   onSent,
   placeholder,
   draft = false,
   locked = false,
+  commands,
   modelControl,
   above,
   status,
@@ -43,17 +49,19 @@ export function Composer({
   focusOnMount = false,
 }: {
   name: string;
+  avatar?: string | null;
   upload: (file: MediaUpload) => Promise<{ id: string }>;
   /** Where what is being written is kept until it is sent, across pages and restarts. */
   draftKey?: string;
   /** Takes the files as they are, still uploading or not yet uploaded, and owns them from then. */
   send: (text: string, files: Attachment[], replyToId?: string) => Promise<unknown>;
-  replyTo?: { id: string; content: string };
+  replyTo?: { id: string; content: string; role?: string };
   onCancelReply?: () => void;
   onSent: () => void;
   placeholder?: string;
   draft?: boolean;
   locked?: boolean;
+  commands?: ComposerCommands;
   modelControl?: ReactNode;
   /** Lined up with the box, directly over it: what a new chat chooses before it starts. */
   above?: ReactNode;
@@ -88,7 +96,6 @@ export function Composer({
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const still = useReducedMotion();
   useEffect(() => {
     if (replyTo) editor.current?.focus();
   }, [replyTo]);
@@ -109,16 +116,24 @@ export function Composer({
       revealCaret(field);
     });
   }, [begun]);
-  const recorder = useRecorder();
+  const recorder = useRecorder(
+    draftKey,
+    (file) => attach([file], true),
+    (detail) => setError({ title: 'Could not record a voice note', detail }),
+  );
+  const recording = recorder.phase !== 'idle';
+  useEffect(() => {
+    if (locked) recorder.cancel();
+  }, [locked, recorder.cancel]);
   const focusedOnEntry = useRef(false);
   useEffect(() => {
-    if (!focusOnMount || recorder.recording || focusedOnEntry.current) return;
+    if (!focusOnMount || recording || focusedOnEntry.current) return;
     const frame = requestAnimationFrame(() => {
       focusedOnEntry.current = true;
       editor.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [focusOnMount, recorder.recording]);
+  }, [focusOnMount, recording]);
   const pastes = useRef(0);
   // Local previews hold memory until released. Without a draft the last ones go with the
   // composer; a draft's stay with its files, which the draft releases.
@@ -194,8 +209,21 @@ export function Composer({
 
   // Every file goes, the uploading and the failed too: the upload ends, or is tried again,
   // behind the message's bubble, where a failure can be seen and retried.
+  const palette = useComposerPalette(
+    locked || sending || recording ? undefined : commands,
+    editor,
+    text,
+    write,
+    !draft && !stop,
+  );
+  const compactFiles = commands && isCompactCommand(text) && attachments.length > 0;
   const canSend =
-    !locked && !sending && !recorder.recording && Boolean(text.trim() || attachments.length);
+    !palette.menu &&
+    !compactFiles &&
+    !locked &&
+    !sending &&
+    !recording &&
+    Boolean(text.trim() || attachments.length);
 
   const submit = async () => {
     if (!canSend) return;
@@ -229,7 +257,7 @@ export function Composer({
         void submit();
       }}
       onDragOver={(event) => {
-        if (locked || !event.dataTransfer.types.includes('Files')) return;
+        if (locked || recording || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         setDragging(true);
       }}
@@ -238,42 +266,56 @@ export function Composer({
         if (locked || !event.dataTransfer.files.length) return;
         event.preventDefault();
         setDragging(false);
-        attach([...event.dataTransfer.files]);
+        if (!recording) attach([...event.dataTransfer.files]);
       }}
     >
       <div className="composer-overlays">
         {error && <ComposerNotice {...error} onClose={() => setError(undefined)} />}
         {above}
         {status && <div className="composer-context">{status}</div>}
-        <AnimatePresence initial={false}>
-          {replyTo && (
-            <motion.div
-              key="reply"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: still ? 0 : 0.18, ease: 'easeOut' }}
-            >
-              <ComposerNotice
-                kind="reply"
-                title={`Replying to ${name}`}
-                detail={
-                  replyTo.content.replace(/\[Attached media: [0-9a-f-]{36}\]/g, '').slice(0, 300) ||
-                  'Attachment'
-                }
-                onClose={onCancelReply}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <AnimatePresence initial={false}>{palette.popup}</AnimatePresence>
+        {compactFiles && (
+          <div role="status" className="text-sm text-muted">
+            Remove attachments before compacting this conversation.
+          </div>
+        )}
       </div>
-      <div
-        inert={locked}
-        className="composer-box glass-surface grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg p-2.5 data-[dragging=true]:border-dashed data-[dragging=true]:border-accent"
-        data-dragging={dragging}
-      >
-        {attachments.length > 0 && (
+      <div inert={locked} className="composer-box" data-dragging={dragging}>
+        {(replyTo || attachments.length > 0) && (
           <ul className="composer-attachments" aria-label="Attachments">
+            {replyTo && (
+              <li className="attachment min-w-0 max-w-full">
+                <span className="attachment-file reply-file">
+                  <span className="file-icon" aria-hidden="true">
+                    <Reply size={16} />
+                  </span>
+                  <span className="file-text">
+                    <strong>
+                      {replyTo.role === 'user' ? 'Replying to yourself' : `Replying to ${name}`}
+                    </strong>
+                    <small>
+                      {replyTo.content
+                        .replace(/\[Attached media: [0-9a-f-]{36}\]/g, '')
+                        .trim()
+                        .slice(0, 300) || 'Attachment'}
+                    </small>
+                  </span>
+                </span>
+                {onCancelReply && (
+                  <button
+                    type="button"
+                    className="attachment-remove"
+                    aria-label="Cancel reply"
+                    onClick={() => {
+                      onCancelReply();
+                      editor.current?.focus();
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </li>
+            )}
             {attachments.map((item) => (
               <li key={item.key} className={`attachment ${item.kind}`} data-state={item.state}>
                 {item.kind === 'image' && item.preview ? (
@@ -314,87 +356,99 @@ export function Composer({
             ))}
           </ul>
         )}
-        {recorder.recording ? (
+        {recording ? (
           <div className="composer-recording" role="status">
             <span className="recording-dot" aria-hidden="true" />
-            Recording a voice note
+            {recorder.phase === 'requesting'
+              ? 'Waiting for microphone access…'
+              : recorder.phase === 'finishing'
+                ? 'Preparing voice note…'
+                : 'Recording a voice note'}
           </div>
         ) : (
-          <textarea
-            ref={editor}
-            aria-label={`Message to ${name}`}
-            placeholder={placeholder ?? 'Ask anything'}
-            rows={1}
-            maxLength={8000}
-            value={text}
-            onChange={(event) => write(event.target.value)}
-            onPaste={(event) => {
-              const files = [...event.clipboardData.files];
+          <div className="relative grid min-w-0">
+            {palette.highlight}
+            <textarea
+              ref={editor}
+              {...palette.field}
+              aria-label={`Message to ${name}`}
+              placeholder={placeholder ?? 'Ask anything'}
+              rows={1}
+              maxLength={8000}
+              value={text}
+              onChange={(event) => {
+                write(event.target.value);
+                palette.position(event.target);
+              }}
+              onPaste={(event) => {
+                const files = [...event.clipboardData.files];
 
-              if (files.length) {
-                event.preventDefault();
-                attach(files);
-                return;
-              }
-
-              const pasted = event.clipboardData.getData('text/plain');
-
-              if (pasted.length > PASTE_AS_FILE_CHARS) {
-                event.preventDefault();
-                pastes.current += 1;
-                attach([
-                  new File(
-                    [pasted],
-                    pastes.current === 1
-                      ? 'Pasted Content.txt'
-                      : `Pasted Content ${pastes.current}.txt`,
-                    { type: 'text/plain' },
-                  ),
-                ]);
-              }
-            }}
-            onKeyDown={(event) => {
-              if (
-                event.key === 'Enter' &&
-                event.shiftKey &&
-                !event.nativeEvent.isComposing &&
-                !event.ctrlKey &&
-                !event.metaKey &&
-                !event.altKey
-              ) {
-                const field = event.currentTarget;
-                const next = listBreak(text, field.selectionStart, field.selectionEnd);
-                if (next && next.text.length <= field.maxLength) {
+                if (files.length) {
                   event.preventDefault();
-                  write(next.text);
-                  // After the render has grown the field, and the caret moved by code is not
-                  // scrolled to by the browser.
-                  requestAnimationFrame(() => {
-                    field.setSelectionRange(next.caret, next.caret);
-                    revealCaret(field);
-                  });
+                  attach(files);
+                  return;
                 }
-                return;
-              }
-              // A touch keyboard has no Shift to hold, so there Return breaks the line and the
-              // button sends.
-              if (
-                event.key === 'Enter' &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing &&
-                !window.matchMedia?.('(pointer: coarse)').matches
-              ) {
-                event.preventDefault();
-                void submit();
-              }
-            }}
-          />
+
+                const pasted = event.clipboardData.getData('text/plain');
+
+                if (pasted.length > PASTE_AS_FILE_CHARS) {
+                  event.preventDefault();
+                  pastes.current += 1;
+                  attach([
+                    new File(
+                      [pasted],
+                      pastes.current === 1
+                        ? 'Pasted Content.txt'
+                        : `Pasted Content ${pastes.current}.txt`,
+                      { type: 'text/plain' },
+                    ),
+                  ]);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (palette.keyDown(event)) return;
+                if (
+                  event.key === 'Enter' &&
+                  event.shiftKey &&
+                  !event.nativeEvent.isComposing &&
+                  !event.ctrlKey &&
+                  !event.metaKey &&
+                  !event.altKey
+                ) {
+                  const field = event.currentTarget;
+                  const next = listBreak(text, field.selectionStart, field.selectionEnd);
+                  if (next && next.text.length <= field.maxLength) {
+                    event.preventDefault();
+                    write(next.text);
+                    // After the render has grown the field, and the caret moved by code is not
+                    // scrolled to by the browser.
+                    requestAnimationFrame(() => {
+                      field.setSelectionRange(next.caret, next.caret);
+                      revealCaret(field);
+                    });
+                  }
+                  return;
+                }
+                // A touch keyboard has no Shift to hold, so there Return breaks the line and the
+                // button sends.
+                if (
+                  event.key === 'Enter' &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing &&
+                  !window.matchMedia?.('(pointer: coarse)').matches
+                ) {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
+            />
+          </div>
         )}
-        <div className="flex min-w-0 items-center gap-1.5">
-          {recorder.recording ? (
+        <div className="composer-actions">
+          {recording ? (
             <button
               type="button"
-              className="grid size-8 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className={`${iconButton} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
               aria-label="Discard the recording"
               onClick={recorder.cancel}
             >
@@ -404,7 +458,7 @@ export function Composer({
             <>
               <button
                 type="button"
-                className="grid size-8 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className={`${iconButton} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
                 aria-label="Attach files"
                 onClick={() => picker.current?.click()}
               >
@@ -422,14 +476,28 @@ export function Composer({
               />
             </>
           )}
-          {/* Beside the other way to add to a message; recording, it grows to its left. */}
-          <span className="min-w-0 grow" aria-hidden="true" />
-          {modelControl}
-          {stop && !sending && !text.trim() && attachments.length === 0 && !recorder.recording ? (
+          {!recording && <span className="min-w-0 grow" aria-hidden="true" />}
+          {!recording && modelControl}
+          <VoicePill
+            listening={recorder.phase === 'recording'}
+            pending={recorder.phase === 'requesting'}
+            finishing={recorder.phase === 'finishing'}
+            stream={recorder.stream}
+            disabled={locked || sending || (!recording && attachments.length >= MAX_MESSAGE_MEDIA)}
+            onStart={() => {
+              setError(undefined);
+              void recorder.start();
+            }}
+            onStop={(reason) => {
+              if (reason === 'cancel' || reason === 'escape') recorder.cancel();
+              else recorder.stop();
+            }}
+          />
+          {recording ? null : stop && !sending && !text.trim() && attachments.length === 0 ? (
             <HoverTip tip="Stop the agent">
               <button
                 type="button"
-                className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-on-accent transition-colors enabled:hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-glass-hover disabled:text-muted"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition-colors enabled:hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-glass-hover disabled:text-muted"
                 aria-label="Stop the agent"
                 disabled={stopping}
                 onClick={async () => {
@@ -453,7 +521,8 @@ export function Composer({
           ) : (
             <button
               type="submit"
-              className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-on-accent transition-colors enabled:hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:bg-glass-hover disabled:text-muted"
+              style={chatColors(avatar)}
+              className="composer-send grid size-8 shrink-0 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               aria-label="Send"
               disabled={!canSend}
             >

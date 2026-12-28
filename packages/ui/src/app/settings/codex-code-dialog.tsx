@@ -3,7 +3,7 @@
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { Spinner } from '../../components/ui';
-import { Action, Overlay, OverlayActions, OverlayHeading } from '../../kit';
+import { Action, Overlay, OverlayActions, OverlayHeading, surfaceCard } from '../../kit';
 
 /**
  * The code the owner types on the OpenAI page, while the gateway waits for them to. It closes
@@ -50,7 +50,7 @@ export function CodexCodeDialog({
         <p className="text-sm leading-relaxed text-muted">
           Enter this code on the OpenAI page. This closes once ChatGPT connects.
         </p>
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-glass-edge bg-glass-hover py-2 pr-2 pl-4">
+        <div className={`${surfaceCard} flex items-center justify-between gap-3 py-2 pr-2 pl-4`}>
           <output
             aria-label="Login code"
             className="font-mono text-xl font-semibold tracking-[0.2em] select-all"

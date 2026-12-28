@@ -12,7 +12,6 @@ const base64 = (text: string) => Buffer.from(text).toString('base64');
 async function setup() {
   const services = await testServices();
   const input = {
-    instructions: 'Help.',
     model: { provider: 'openai' as const, modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   };
   const profile = await services.profiles.createProfile({ ...input, name: 'Owner' });

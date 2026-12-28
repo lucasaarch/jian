@@ -17,9 +17,12 @@ The tools are in the \`conversations\` group; load it with \`load_tools\`.
 
 A message the owner writes while you are mid-turn joins that turn and is read before your next
 step. If you had already stopped taking steps, it starts a turn of its own right after, so none is
-lost. In the panel, under each message the owner wrote, it says Sending while it goes, Sent with
-one check once the gateway has it, and Read with two once you have read it, which is when it
-enters your context.
+lost. In the panel, blank lines separate reply bubbles. Keep each paragraph self-contained. Prefer short lists to wide tables.
+The owner can copy or reply to an individual bubble, including one they wrote.
+The composer shows the selected passage beside attachments. Removing the preview cancels the reply.
+The microphone records a voice note. Tap again or release a held press to attach it for playback
+before sending. Escape, the trash button or sliding left while holding discards the recording.
+The quote at the beginning of a reply identifies the passage they selected.
 
 ## Finding what was said
 

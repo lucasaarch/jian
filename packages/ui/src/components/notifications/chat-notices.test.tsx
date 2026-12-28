@@ -23,7 +23,6 @@ const chat = (
     profileId: 'profile',
     channel,
     title,
-    protection: 'ask',
     readAt: '2026-10-30T09:00:00.000Z',
     createdAt: '2026-10-30T08:00:00.000Z',
     lastMessage: { role, text: `**${title}** is ready.`, at },

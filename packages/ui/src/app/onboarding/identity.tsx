@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { BotAvatar } from '../../components/avatar/BotAvatar';
 import { BotStudio } from '../../components/avatar/studio/BotStudio';
 import { Action } from '../../kit';
-import { agentPhoto } from '../../lib/agents/photo';
 import { botOf } from '../../lib/bot/descriptor';
 import { AgentNameInput } from './AgentNameInput';
 
@@ -28,7 +27,6 @@ export function OnboardingIdentity({
 }) {
   const [studio, setStudio] = useState(false);
   const bot = botOf({ ...draft, name: draft.name || 'Your agent' });
-  const photo = agentPhoto(draft.avatar);
 
   return (
     <form
@@ -40,11 +38,7 @@ export function OnboardingIdentity({
     >
       <section aria-label="Agent preview" className="grid justify-items-center gap-4">
         <div className="size-32">
-          {photo ? (
-            <img src={photo} alt="" className="size-full rounded-full object-cover" />
-          ) : (
-            <BotAvatar bot={bot} live pettable />
-          )}
+          <BotAvatar bot={bot} live />
         </div>
         <Action type="button" tone="quiet" disabled={busy} onClick={() => setStudio(true)}>
           <Palette size={15} aria-hidden="true" /> Customize avatar
@@ -73,7 +67,6 @@ export function OnboardingIdentity({
       <BotStudio
         open={studio}
         bot={bot}
-        avatar={draft.avatar}
         onOpenChange={setStudio}
         onDone={(avatar) => {
           change({ ...draft, avatar });

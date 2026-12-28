@@ -46,13 +46,8 @@ export type ConversationState = {
   people: Map<string, Person>;
   /** Turns whose tools were read after they ended, here and the other agent's: final. */
   ended: { runs: Set<string>; calls: Set<string> };
-  /**
-   * The row key a stored message inherited instead of its id: the outbox key it was sent with,
-   * or the live row's key when it is the answer that row was writing. Its element stays.
-   */
+  /** A sent message keeps its outbox key when it lands. */
   keys: Map<string, string>;
-  /** The live row's key is `live:${liveSerial}`; it moves on when an answer takes the key. */
-  liveSerial: number;
   /**
    * Turns sent from here that no read has brought back yet, with when the gateway was seen to
    * take each, as an ISO time.
@@ -183,7 +178,6 @@ export function createConversationStore(kept?: HistorySnapshot): ConversationSto
     people: new Map(kept?.people.map((person) => [person.id, person])),
     ended: { runs: new Set(), calls: new Set() },
     keys: new Map(),
-    liveSerial: 0,
     awaited: new Map(),
     loading: !kept,
     error: '',
@@ -205,7 +199,11 @@ export function createConversationStore(kept?: HistorySnapshot): ConversationSto
             }
           : {};
 
-        return { ...read, ...restart, ...handed(state, messages) };
+        return {
+          ...read,
+          ...restart,
+          live: handover(state.live, state.messages, messages) ?? state.live,
+        };
       }),
 
     earlierRead: (page) =>
@@ -297,26 +295,11 @@ export function createConversationStore(kept?: HistorySnapshot): ConversationSto
         callTools: on(callTools, calls),
         subagents,
         people: [...people.values()],
-        // The text under way goes with its run, so a conversation reopened mid-answer shows it.
+        // The text under way goes with its run, so a reopened conversation resumes its activity indicator.
         ...(run ? { run: live?.runId === run.id ? { ...run, progress: live.progress } : run } : {}),
       };
     },
   }));
-}
-
-/**
- * The answer a read brought for the text the live row showed takes that row's key, and the live
- * row starts over under a new one. Nothing shown became it, nothing is handed over: it is new.
- */
-function handed(state: ConversationState, messages: Message[]): Partial<ConversationState> {
-  const given = handover(state.live, state.messages, messages);
-  if (!given) return {};
-
-  return {
-    live: given.live,
-    keys: new Map(state.keys).set(given.taker.id, `live:${state.liveSerial}`),
-    liveSerial: state.liveSerial + 1,
-  };
 }
 
 export const ConversationContext = createContext<ConversationStore | null>(null);

@@ -83,7 +83,6 @@ async function setup(jev?: (state: { message: string }) => number) {
   const join = async (name: string, address: string) => {
     const profile = await services.profiles.createProfile({
       name,
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
 

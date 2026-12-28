@@ -107,9 +107,8 @@ export function followConversation(options: {
         want((into) => into.runs.add(runId));
         return;
       }
-      // At once, and with no read: the text is all that changed, and the stream carries it. Text
-      // that stops going on from what was shown went out as a message; a gateway that does not
-      // tell of that message by itself is read for it.
+      // Progress updates activity. A draft reset can signal delivery even when
+      // the gateway sends no separate message event.
       if (store.getState().progress(runId, progress)) {
         want((into) => {
           into.latest = true;

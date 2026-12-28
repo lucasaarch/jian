@@ -136,7 +136,6 @@ async function conversation(runOnMachine?: ConstructorParameters<typeof Workspac
   const services = await testServices(() => now);
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const workspaces = new Workspaces(services.store, runOnMachine, () => now);
@@ -267,7 +266,6 @@ it('never tells one profile what another profile’s snapshot holds', async () =
   const { services, workspaces, run, at } = await conversation();
   const other = await services.profiles.createProfile({
     name: 'Other',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   await services.store.db.insert(workspaceSnapshots).values({
@@ -288,7 +286,7 @@ it('never tells one profile what another profile’s snapshot holds', async () =
   expect(project.sections.join('\n')).not.toContain('Secret rules.');
 });
 
-it('offers a folder’s skill to a run, loads it, and keeps it with the folder’s instructions', async () => {
+it('consults only the requested workspace, without preloading skills or retaining its rules', async () => {
   const root = await folder({
     'AGENTS.md': 'Run make check before a commit.',
     '.agents/skills/release/SKILL.md': skill('release'),
@@ -296,7 +294,6 @@ it('offers a folder’s skill to a run, loads it, and keeps it with the folder�
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     contextPolicy: { inputTokens: 64_000 },
   });
@@ -307,48 +304,57 @@ it('offers a folder’s skill to a run, loads it, and keeps it with the folder�
     .set({ workspace: { folders: [root] } })
     .where(eq(sessions.id, chat.id));
   const systems: string[] = [];
-  const turn = async (text: string, first: unknown) => {
-    let step = 0;
+  const prompts: string[] = [];
+  const turn = async (text: string, actions: [string, unknown][]) => {
     const model = mockModel({
       doGenerate: async (options) => {
         if (!options.tools) return answer('Work');
         systems.push(
           options.prompt.flatMap((m) => (m.role === 'system' ? [m.content] : [])).join('\n'),
         );
-        return (step++ === 0 ? first : answer('Done.')) as ReturnType<typeof answer>;
+        prompts.push(JSON.stringify(options.prompt));
+        const next = actions.shift();
+        if (!next) return answer('Done.');
+        const [toolName, input] = next;
+        return {
+          content: [
+            {
+              type: 'tool-call' as const,
+              toolCallId: toolName,
+              toolName,
+              input: JSON.stringify(input),
+            },
+          ],
+          finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' },
+          usage,
+          warnings: [],
+        };
       },
     });
     const run = await services.runs.submit(profile.id, chat.id, { text, requestKey: text });
     await new AgentRuntime(services, () => model).execute(profile.id, run.id);
   };
 
-  await turn('Release it', {
-    content: [
-      {
-        type: 'tool-call' as const,
-        toolCallId: 'skill',
-        toolName: 'load_skill',
-        input: JSON.stringify({ name: 'release' }),
-      },
-    ],
-    finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' },
-    usage,
-    warnings: [],
-  });
-  await turn('And again', answer('Done.'));
-
-  expect(systems[0]).toContain('Run make check before a commit.');
-  expect(systems[0]).toContain('"name":"release"');
-  expect(systems.at(-1)).toContain('## Skill: release');
-  expect(systems.at(-1)).toContain('How to release.');
+  await turn('Release it', [
+    ['load_tools', { groups: ['files'] }],
+    ['use_workspace', { path: root }],
+    ['read_file', { path: join(root, '.agents/skills/release/SKILL.md') }],
+  ]);
+  expect(systems[0]).not.toContain('Run make check before a commit.');
+  expect(prompts[2]).toContain('Run make check before a commit.');
+  expect(prompts[2]).toContain('release/SKILL.md');
+  expect(prompts[2]).not.toContain('How to release.');
+  expect(prompts[3]).toContain('How to release.');
+  await turn('Unrelated task', []);
+  expect(systems.at(-1)).not.toContain('How to release.');
+  expect(systems.at(-1)).not.toContain('Run make check before a commit.');
 });
 
-it('gives a subagent the instructions of the folders its conversation works on', async () => {
+it('keeps unrelated parent workspace instructions out of a subagent prompt', async () => {
   const root = await folder({ 'AGENTS.md': 'Never touch the migrations folder.' });
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     contextPolicy: { inputTokens: 64_000 },
   });
@@ -389,5 +395,5 @@ it('gives a subagent the instructions of the folders its conversation works on',
 
   await new AgentRuntime(services, () => model).execute(profile.id, child.id);
 
-  expect(system).toContain('Never touch the migrations folder.');
+  expect(system).not.toContain('Never touch the migrations folder.');
 });

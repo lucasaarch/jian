@@ -206,7 +206,6 @@ describe('spawning a subagent', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Coordinator',
-      instructions: 'Help the owner.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const claude = await services.providers.createProvider({

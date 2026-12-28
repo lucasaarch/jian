@@ -81,8 +81,7 @@ export function lightEffort(config: ModelConfig): ModelConfig {
 }
 
 /**
- * The least thinking the run's model takes, for side work that only writes: an approval card,
- * a guardrail verdict, a compaction summary. A model that thinks by default and cannot be told
+ * The least thinking the run's model takes, for short tasks such as compaction. A model that thinks by default and cannot be told
  * not to (Claude Opus 5.5 among them) otherwise spends the small output allowance of that work
  * on thinking and is cut off before it writes the answer.
  */

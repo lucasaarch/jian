@@ -32,7 +32,6 @@ async function conversation(
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { ...model, apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     ...(contextPolicy ? { contextPolicy } : {}),
   });
@@ -669,7 +668,7 @@ describe('the context estimate on Claude', () => {
 
   it('lets go of loaded tools under window pressure, references and all', async () => {
     // Two loaded tools whose definitions alone overflow the window beside the instructions.
-    const { url, outbound } = await catalogServer(3, 30_000);
+    const { url, outbound } = await catalogServer(3, 50_000);
     const { services, profile, ask } = await conversation(
       { provider: 'anthropic', modelId: 'claude-opus-5-5' },
       { inputTokens: 40_000, outputTokens: 4096 },

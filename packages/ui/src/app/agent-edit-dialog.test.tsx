@@ -57,7 +57,9 @@ async function render() {
   };
   const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
   const button = (name: string) =>
-    [...document.querySelectorAll('button')].find((item) => item.textContent?.trim() === name);
+    [...document.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === name || item.getAttribute('aria-label') === name,
+    );
   const press = (name: string) => act(async () => button(name)?.click());
   return { saves, type, wait, button, press };
 }
@@ -66,7 +68,7 @@ it('saves identity in one update from the footer', async () => {
   const { saves, type, wait, press, button } = await render();
 
   await type('Name', 'Zero Two!');
-  await type('Instructions', 'Help the owner.');
+  expect(document.querySelector('textarea')).toBeNull();
   await wait(1200);
 
   expect(saves).toEqual([]);
@@ -75,7 +77,6 @@ it('saves identity in one update from the footer', async () => {
   expect(saves).toEqual([
     {
       name: 'Zero Two!',
-      instructions: 'Help the owner.',
       expectedVersion: profile.version,
     },
   ]);
@@ -84,7 +85,7 @@ it('saves identity in one update from the footer', async () => {
 
 it('discards a draft when canceled and starts with saved values next time', async () => {
   const { saves, type, press, button } = await render();
-  expect(document.querySelector('header button[aria-label="Close"]')).toBeNull();
+  expect(document.querySelector('button[aria-label="Close"]')).not.toBeNull();
   expect(button('Cancel')?.closest('footer')).not.toBeNull();
 
   await type('Name', '');
@@ -98,19 +99,12 @@ it('discards a draft when canceled and starts with saved values next time', asyn
   expect(document.querySelector('input')?.value).toBe(profile.name);
 });
 
-it('opens Customize beside the avatar and saves the chosen avatar only from Edit agent', async () => {
-  const { saves, press, button } = await render();
-  const editor = document.querySelector('[role="dialog"]');
-  expect(editor?.textContent).not.toContain('Identity');
-  const customize = button('Customize');
-  expect(customize?.previousElementSibling?.getAttribute('aria-hidden')).toBe('true');
-  expect(customize?.parentElement?.textContent).not.toContain(profile.name);
-
-  await press('Customize');
-  expect(document.body.textContent).toContain('Customize avatar');
-  await press('Done');
+it('edits the avatar in the same dialog as the name', async () => {
+  const { saves, press } = await render();
+  await press('House');
+  await press('Mint body');
   expect(saves).toEqual([]);
   await press('Save');
   expect(saves).toEqual([{ expectedVersion: profile.version, avatar: expect.any(String) }]);
-  expect(decodeBot(saves[0]?.avatar as string)).not.toBeNull();
+  expect(decodeBot(saves[0]?.avatar as string)).toMatchObject({ shape: 'house', color: 'mint' });
 });

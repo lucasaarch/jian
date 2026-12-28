@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut, Star } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { GitHubLogo } from '../components/ui';
-import { Action, SettingsGroup, SettingsRow, Toggle } from '../kit';
+import { Action, actionClass, SettingsGroup, SettingsRow, Toggle } from '../kit';
 import { panelApi } from '../lib/query/client';
 import { keys } from '../lib/query/keys';
 import { queries } from '../lib/query/profile';
@@ -95,7 +95,7 @@ export function GeneralSettings({
             href={REPOSITORY}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-glass-edge bg-glass-hover px-2.5 text-xs font-medium text-ink transition-colors hover:bg-glass-press"
+            className={actionClass('outline', 'small')}
           >
             <GitHubLogo size={13} />
             GitHub

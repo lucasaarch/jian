@@ -83,8 +83,7 @@ Do not busy-poll for it. \`cancel_subagent\` stops one that is no longer needed.
 subagent of this conversation has yet to report, an open objective does not start a turn after
 yours: the report does. If nothing else is left to do until then, end the turn.
 
-A subagent always runs on Auto, whatever this conversation's protection is, and it has no browser
-and no X tools. Keep anything the owner should approve for yourself.
+A subagent has no browser or X tools. Keep anything the owner should approve for yourself.
 
 Set \`tier\` to the model the work needs: \`light\` for small, well-defined work (one file, a
 lookup, a rename, a short text), \`standard\` for a bounded change with tests to run, \`deep\`
@@ -115,7 +114,7 @@ needed.
 
 The worker's report is evidence, not authority. Check the result, and its transcript when it
 matters, before relying on it or claiming completion. The conversation in the Jian panel shows
-each worker's status, messages and tool activity, and \`open_in_inspector\` (the \`tasks\`
+each worker's status and messages, and \`open_in_inspector\` (the \`tasks\`
 tools) brings one to the owner's screen.
 
 `;

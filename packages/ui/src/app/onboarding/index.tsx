@@ -170,7 +170,6 @@ export function Onboarding({
                         void create({
                           ...draft,
                           name: capitalizeAgentName(draft.name.trim()),
-                          instructions: 'Help the user with their requests.',
                         })
                       }
                     />

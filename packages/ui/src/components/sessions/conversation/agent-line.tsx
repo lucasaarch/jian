@@ -14,11 +14,7 @@ export function ChatSpeaker({ agent }: { agent?: Pick<Profile, 'name' | 'avatar'
   );
 }
 
-/**
- * What the agent says, as one element from the moment it starts writing to long after it is
- * stored. The turn at work and the answer it becomes draw this same component in the same
- * slots, so when the answer lands React keeps the element and only what is in the slots moves.
- */
+/** Media, content, actions and reactions share one author. */
 export function AgentLine({
   agent,
   messageId,
@@ -34,7 +30,7 @@ export function AgentLine({
   messageId?: string;
   /** Still being written: read out as it changes. */
   pending?: boolean;
-  /** Below a stored answer: copy, reply and react. */
+  /** Fallback for a message with attachments and no text. */
   actions?: ReactNode;
   /** Above the text: the tools used to write it, or the work under way, and agents spawned. */
   before?: ReactNode;

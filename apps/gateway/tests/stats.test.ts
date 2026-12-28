@@ -11,7 +11,6 @@ it('adds up tokens, list-price cost, days, models, channels and tools', async ()
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const api = await services.sessions.createSession(profile.id, { title: 'Report' });
@@ -171,7 +170,6 @@ it('lets an agent read its own full activity without exposing another profile', 
   const create = (name: string) =>
     services.profiles.createProfile({
       name,
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
   const mine = await create('Mine');

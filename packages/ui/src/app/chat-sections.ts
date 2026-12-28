@@ -1,19 +1,11 @@
 import { AGENT_SESSION_CHANNEL, GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
-import type { Channel, Project, Session } from '../lib/api';
-import { workspaceName } from '../lib/conversation-name';
+import type { Channel, Session } from '../lib/api';
 
-/** Where a conversation came from, for the sections that are not the app's own chats. */
 type ChannelKind = 'whatsapp' | 'telegram' | 'email' | 'api' | 'agents';
-
-/** A folder of Recent: the chats on one project, or those on none. */
-type RecentFolder = { id: string; name: string; sessions: Session[] };
-
-/** The folder of the chats on no project, which a project's own name cannot be mistaken for. */
-export const NO_PROJECT = 'no-project:';
 
 export type ChatSection =
   | { id: 'pinned'; kind: 'pinned'; name: string; sessions: Session[] }
-  | { id: 'recent'; kind: 'recent'; name: string; folders: RecentFolder[] }
+  | { id: 'recent'; kind: 'recent'; name: string; sessions: Session[] }
   | { id: ChannelKind; kind: 'channel'; channel: ChannelKind; name: string; sessions: Session[] };
 
 const channelSections: { channel: ChannelKind; name: string }[] = [
@@ -36,40 +28,18 @@ export function channelKind(channel: string): ChannelKind {
 export const lastAt = (session: Session) => session.lastMessage?.at ?? session.createdAt;
 const newestFirst = (a: Session, b: Session) => lastAt(b).localeCompare(lastAt(a));
 
-/**
- * The sidebar's sections: Recent, a folder for each project that has chats and one for the chats
- * on none, each by when it was last spoken in, a folder's chats likewise; then each channel that
- * is connected or has conversations, in a fixed order, so a channel never moves while it is read.
- */
+/** The caller selects the agent. Keep its chats together in activity order. */
 export function chatSections({
   sessions,
-  projects,
   channels,
 }: {
   sessions: Session[];
-  projects: Project[];
   channels: Channel[];
 }): ChatSection[] {
   const pinned = sessions.filter((session) => session.pinned).sort(newestFirst);
   const sorted = sessions.filter((session) => !session.pinned).sort(newestFirst);
   const chats = sorted.filter((session) => session.channel === GATEWAY_SESSION_CHANNEL);
   const others = sorted.filter((session) => session.channel !== GATEWAY_SESSION_CHANNEL);
-  // By name, so a folder and a repository of that name are one; newest first already, as `chats`.
-  const byName = new Map<string, Session[]>();
-  const folders: RecentFolder[] = [];
-  for (const session of chats) {
-    // A chat whose project is gone stays reachable among those on none.
-    const name = workspaceName(session, projects);
-    const id = name ?? NO_PROJECT;
-    const folder = byName.get(id);
-    if (folder) folder.push(session);
-    else {
-      const sessions = [session];
-      byName.set(id, sessions);
-      folders.push({ id, name: name ?? 'No project', sessions });
-    }
-  }
-
   const connected = new Set(
     channels.filter((channel) => !channel.revokedAt).map((channel) => channelKind(channel.type)),
   );
@@ -87,7 +57,7 @@ export function chatSections({
     ...(pinned.length
       ? [{ id: 'pinned' as const, kind: 'pinned' as const, name: 'Pinned', sessions: pinned }]
       : []),
-    { id: 'recent' as const, kind: 'recent' as const, name: 'Recent', folders },
+    { id: 'recent' as const, kind: 'recent' as const, name: 'Recent', sessions: chats },
     ...byChannel,
   ];
 }

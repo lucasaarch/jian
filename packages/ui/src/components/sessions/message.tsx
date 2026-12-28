@@ -6,10 +6,10 @@ import type { Message, Person, Profile } from '../../lib/api';
 import type { Outgoing } from '../../lib/stores/outbox';
 import { Face } from '../ui';
 import { MarkdownLink } from '../ui/markdown';
+import { chatColors } from './chat-colors';
 import { AgentLine, ChatSpeaker } from './conversation/agent-line';
 import { AnswerMarkdown } from './conversation/answer-markdown';
-import { MessageActions, MessageReactions } from './message-actions';
-import { MessageReceipt, type Receipt } from './outgoing';
+import { bubbleActions, MessageActions, MessageReactions } from './message-actions';
 
 const GITHUB_LINK =
   /https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/(?:pull|issues)\/\d+(?:[^\s<>()]*[^\s<>().,;:!?'"])?/g;
@@ -166,8 +166,9 @@ export function PersonLine({
   children,
   agent,
   outgoing,
-  receipt,
+  onReply,
 }: {
+  onReply?: (message: Message) => void;
   message: Message;
   group: boolean;
   people: Map<string, Person>;
@@ -177,8 +178,6 @@ export function PersonLine({
   agent?: Pick<Profile, 'name' | 'avatar'>;
   /** Still in the outbox: how its sending goes. */
   outgoing?: Outgoing['state'];
-  /** How far the message has got, drawn small under the bubble. Kept out of a group's lines. */
-  receipt?: Receipt;
 }) {
   // Written by a schedule at its time, not by anyone in the conversation: shown as what it is.
   const scheduled =
@@ -214,39 +213,53 @@ export function PersonLine({
     );
   }
 
-  if (!group) {
-    const text = cleanText(message.content);
+  const bubble =
+    message.role === 'user' && outgoing !== 'failed' ? chatColors(agent?.avatar) : undefined;
+  const author = group ? authored(message) : undefined;
+  const text = cleanText(author?.text ?? message.content);
+  const body = quoted(text).body || text;
+  const target = body && message.content.includes(body) ? { ...message, content: body } : message;
+  const actions = !message.call && (
+    <MessageActions
+      message={message}
+      copyText={body}
+      onReply={!outgoing && onReply ? () => onReply(target) : undefined}
+    />
+  );
+  if (!author) {
     return (
       <article
-        className="chat-line mine"
+        className="chat-line mine bubble-row"
         data-message-id={message.id}
         data-sent-message={(message.role === 'user' && !message.call) || undefined}
         data-outgoing={outgoing}
+        style={bubble}
       >
-        {message.call && (
-          <div className="chat-author-row">
-            <ChatSpeaker agent={agent} />
-          </div>
-        )}
-        {before}
-        {text && <PersonText text={text} />}
-        {children}
-        <MessageReactions message={message} agentName={agent?.name} />
-        <div className="message-foot">{receipt && <MessageReceipt receipt={receipt} />}</div>
+        <div className="person-bubble">
+          {message.call && (
+            <div className="chat-author-row">
+              <ChatSpeaker agent={agent} />
+            </div>
+          )}
+          {before}
+          {text && <PersonText text={text} />}
+          {children}
+          <MessageReactions message={message} agentName={agent?.name} />
+        </div>
+        {actions}
       </article>
     );
   }
 
-  const author = authored(message);
   const person = author.id ? people.get(author.id) : undefined;
   const name = person?.name ?? author.name ?? (author.id ? handleOf(author.id) : 'Someone');
-  const text = cleanText(author.text);
 
   return (
     <article
       className={`chat-line mine member ${opensRun ? 'opens' : ''}`}
       data-message-id={message.id}
       data-outgoing={outgoing}
+      style={bubble}
     >
       {opensRun ? (
         <Face name={name} picture={person?.avatar} className="chat-face" />
@@ -255,7 +268,10 @@ export function PersonLine({
       )}
       <div className="chat-body">
         {opensRun && <strong className="chat-author">{name}</strong>}
-        {text && <PersonText text={text} />}
+        <div className="bubble-row flex-row-reverse">
+          {text && <PersonText text={text} />}
+          {actions}
+        </div>
         {children}
       </div>
       <MessageReactions message={message} agentName={agent?.name} />
@@ -295,6 +311,7 @@ export function ChatMessage({
         people={people}
         opensRun={opensRun}
         before={before}
+        onReply={onReply ? () => onReply() : undefined}
         agent={agent}
       >
         {children}
@@ -302,21 +319,19 @@ export function ChatMessage({
     );
   }
   const text = cleanText(message.content);
+  const actions = bubbleActions(message, onReply);
 
   return (
     <AgentLine
       agent={agent}
       messageId={message.id}
-      actions={
-        message.role === 'assistant' &&
-        !message.call && <MessageActions message={message} onReply={onReply} />
-      }
+      actions={!text && actions?.('', 0)}
       before={before}
       // The agent writes Markdown; what people send is shown as they typed it.
       text={
         text ? (
           <div className="chat-text answer-text">
-            <AnswerMarkdown text={text} />
+            <AnswerMarkdown text={text} actions={actions} />
           </div>
         ) : null
       }

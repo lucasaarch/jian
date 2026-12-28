@@ -1,4 +1,4 @@
-import { type Skill, TERMINALS_MAX } from '@jian/contracts';
+import type { Skill } from '@jian/contracts';
 
 export const jianConfiguration: Skill = {
   name: 'jian-configuration',
@@ -11,55 +11,39 @@ The palette (Cmd+Shift+P, Ctrl+Shift+P outside macOS) finds most pages.
 
 ## Settings
 
-Shared by the whole installation.
-
-- **General, Appearance**: the app itself. General also holds Privacy: the gateway's
-  anonymous daily report, on by default: counts under a random id (version, system, agents, runs,
-  Artifacts, models, tools, apps, panel screens and features used, why runs failed), never a
-  message, name, address, file or credential. The owner turns it off there; a host with
-  \`DO_NOT_TRACK=1\` or \`JIAN_TELEMETRY=off\` has it off for good.
-- **Providers**: choose the gateway in the header on desktop when there are several. Manage AI
-  accounts, Tavily and Brave for search, and TypeSafe AI (Jev) for decisions.
-  Configure lists accounts. Runs use the active one. Model pickers show the same curated models
-  for every account of a provider, including API-key and subscription accounts. Jian does not
-  query provider model-list APIs. Syncing models.dev refreshes metadata for selected IDs only;
-  adding another ID requires an explicit change to apps/gateway/src/providers/catalog/models.json.
-  ChatGPT Codex accounts use the approved OpenAI conversation models, have a maximum 258,000-token
-  context window, and are not offered for image, audio, transcription or speech capabilities.
-- **Defaults**: the same gateway selection carries over. Choose the shared conversation model for
-  new chats and channel replies, plus search provider, image generation, transcription, voice replies
-  preferences.
-  Switch web search, image generation, transcription and voice replies on or off on their cards;
-  choose a provider, account or model in the select below.
-  Transcription account accepts xAI, GroqCloud, and audio-capable Gemini models. Voice reply
-  account has its own spoken language and voice.
-  Choosing a model in a chat only changes that chat. Its model handles compaction.
-- **SSH keys**: the keys every agent uses for Git.
-- **Machines**: the computers connected to this gateway and how to add their workers. Jian
-  Desktop connects its own computer to server gateways it uses; the local gateway already runs on
-  that computer. This computer appears under Machines only on server gateways.
-- **Mobile**: on a server gateway, pairs a phone with the Jian app by QR code (it needs the
-  public address), lists paired phones and when each was last seen, sets notification previews
-  per phone, and revokes one.
-- **Updates**: on a server gateway, installs a newer release through the compose \`updater\`
-  service or a redeploy webhook per component (\`{version}\` filled in). Owner-only.
-- **Gateways**: in the desktop app's **App** group, lists saved gateways, shows which one is in
-  use, switches between them, connects another server gateway by address and host token, and lets
-  the owner replace a saved token or remove a gateway from this computer. Removing it does not
-  delete the gateway or its data.
+- **General, Appearance**: app settings. General → Privacy disables anonymous daily telemetry
+  (random ID, version, system, usage and failure counts, no messages, names, files, addresses
+  or credentials). DO_NOT_TRACK=1 or JIAN_TELEMETRY=off disables it on the host.
+- **Providers**: select a gateway in the desktop header. Configure AI accounts, Tavily and
+  Brave search, or TypeSafe AI (Jev). Runs use the active account. All accounts share the
+  provider's curated catalog (apps/gateway/src/providers/catalog/models.json). models.dev
+  sync only refreshes metadata. ChatGPT Codex supports approved OpenAI conversation models
+  up to 258,000 tokens, without media capabilities.
+- **Defaults**: on that gateway, choose Conversation model for chats and channel replies.
+  Learning model follows it for targeted reviews unless set here or in the agent's Defaults.
+  Each chat can pick its own model, also used for compaction. Toggle search, image generation,
+  transcription (xAI, GroqCloud, audio-capable Gemini) or voice replies on their cards.
+  Choose provider, account or model there, plus language and voice for replies.
+- **SSH keys**: shared Git keys. Load the ssh group with load_tools. Use list_ssh_keys before create_ssh_key or delete_ssh_key.
+- **Machines**: connected computers and worker setup. Desktop connects this computer to
+  server gateways. The local gateway already runs here and omits it.
+- **Mobile** (server): pair by QR code with a public gateway address, see last activity,
+  configure notification previews or revoke a phone.
+- **Updates** (server): install via compose updater or component redeploy webhooks ({version}).
+- **App → Gateways** (desktop): switch gateways, connect by address and host token, replace
+  a token or forget a gateway locally. Its data stays on the server.
 
 ## Plugins
 
-Open Plugins from the workspace rail on wide layouts or from the chat list on a phone. The catalog groups accounts by gateway. Choose the gateway to configure a connection. Credentials and tool execution stay on that gateway. Custom MCP servers have separate entries per gateway.
+Open Plugins from the workspace rail or phone chat list. Choose the gateway that holds
+credentials and runs tools. Each gateway lists its own custom MCP servers.
 
-- **Connectors**: the apps and MCP servers every agent reaches, each on its own page, where it
-  is connected and changed. Jian's catalog ones are marked verified. GitHub and X are Jian's
-  own, with accounts to connect; one this gateway cannot offer, as one with no
-  \`JIAN_PUBLIC_URL\`, is not listed. Linear, ClickUp, Notion, ElevenLabs, HeyGen and Higgsfield
-  each use the service's own MCP server: Connect saves it and opens its sign-in. Its page lists its
-  accounts, each an MCP server named after the account that signed in ("linear_octo"), or
-  numbered ("linear_2") when the service cannot say who, with Sign in, Rename, Remove and Add
-  account.
+- **Connectors**: shared apps and MCP servers. Verified entries come from Jian's catalog.
+  Native GitHub and X appear when available (check JIAN_PUBLIC_URL). Linear, ClickUp,
+  Notion, ElevenLabs, HeyGen and Higgsfield use their own MCP servers. Connect saves and
+  opens sign-in. Each account gets a named or numbered server (linear_octo, linear_2).
+  Its page offers Sign in, Rename, Remove and Add account.
+
 ## Skills
 
 Open Skills from the agent menu. Built-ins are verified. Add creates or imports a skill.
@@ -74,7 +58,8 @@ Open Skills from the agent menu. Built-ins are verified. Add creates or imports 
 
 Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or the agent’s chats.
 
-- **Edit agent** changes name and instructions. Use Customize beside the avatar, then Save.
+- **Edit agent** uses the creation dialog. Change the name, shape or color and choose Save.
+  New bots start as a white orb. Set standing instructions in Memories with the Preference kind.
 - **Reset** clears chats, memories and activity. **Delete** removes the agent.
   Both require its name. Copy puts it on the clipboard.
 - **Memories**: drag to orbit the selection or cluster, middle-drag to pan. Scroll to zoom at the
@@ -83,11 +68,13 @@ Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or 
   + by Connections links, More merges or forgets. Search by project, source or date. + adds a memory.
   Memories on a reply explains recall.
 - **Skills** opens this agent’s library.
-- **Learning** shows automatic reviews and what the agent kept.
+- **Learning** shows reviews triggered by compaction or requested by the owner, and what the agent kept.
 
 - **Contacts**: approve or block, toggle AI replies. Crown one approved direct chat as Owner.
 - **Channels**: Configure changes access. WhatsApp Disconnect keeps contacts, Owner and chats.
-  Use Connect to pair again. Local Telegram needs a public HTTPS URL forwarding to Jian.
+  Use Connect to pair again. WhatsApp and Telegram use a fixed face in the bot's color for
+  the account photo. Changing only the shape leaves the photo unchanged.
+  Local Telegram needs a public HTTPS URL forwarding to Jian.
   Servers also offer API Server and Email. Set JIAN_PUBLIC_URL for email.
   Resend needs a full-access API key and an address on a verified domain with receiving enabled
   and its MX record. Jian registers the webhook. Cloudflare needs an API token, account ID and
@@ -95,8 +82,7 @@ Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or 
   Jian deploys a Worker to forward mail and adds its routing
   rule. The token needs Account › Email Sending: Edit, Account › Workers Scripts: Edit, Zone ›
   Email Routing Rules: Edit, Zone › Zone Settings: Read and Zone › Zone: Read. Disconnecting
-  removes the webhook, or the rule and the Worker. Its senders, actions and questions are
-  approved in the panel, never by email.
+  removes the webhook, or the rule and the Worker. The owner approves incoming contacts and answers agent questions in the panel.
 
 ## In the conversation
 
@@ -117,32 +103,35 @@ Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or 
 - **Renaming**: right-click a conversation in the sidebar, or use the palette, to rename a chat
   or a person on WhatsApp or Telegram. A chat is named by you from its first message until the
   owner renames it; a group keeps the name its members gave it.
-- **A new chat** chooses above its composer what it works on: from scratch, folders, or GitHub
-  repositories, and where it runs. Once the chat starts, the chooser is gone and the selected
-  project is shown as a read-only label on the left of the content toolbar, with thread badges to its right.
-- **Model, effort and protection** are chosen in the composer, for that chat. New chats start with
-  the last one picked.
-- **Agent activity** shows what the agent is doing and the target when the gateway knows it.
-  The owner can expand it to see completed tool results and sources.
-- **Message actions**: the owner can react, reply, or copy below an agent response. The read
-  receipt appears below the owner's message.
+- The center of the chat toolbar shows the agent's avatar and name. Artifacts opens the current
+  conversation's work in the Inspector. Browser opens the web beside it on supported hosts.
+- **A new chat** starts under the current agent. Choose the machine on a server gateway.
+  The agent finds the files and repositories it needs as the conversation progresses.
+- In the composer, type / to filter commands. Choose /new with Tab to open a new chat
+  with the same agent immediately. Use /model or /effort to choose a setting,
+  /fast to toggle fast mode on supported models, and /compact in an existing idle chat
+  to summarize earlier messages. Add a topic after /compact to prioritize it. Remove
+  attachments first. Type $ to mention an enabled skill or one discovered in the
+  current workspace. Use arrows to navigate, Tab to choose and Escape to dismiss.
+- Search an agent's actions by name or group in its three-dot or right-click menu.
+  Search the effort menu to narrow the available levels. Fast stays below the results
+  on supported models and can be toggled independently.
+- **Model and effort** are chosen in the composer, for that chat. New chats start with
+  the last choices.
+- **Chat** shows your avatar and current action below the latest message while you work. Each message appears in full when delivered. The owner can reply to or copy messages, answer questions and open subagent details directly from their bubbles.
 - **Stopping you**: while you work, the send button becomes Stop when the box is empty; what the
   owner writes meanwhile still reaches you this turn.
 - **Back to the latest message**: scrolled up, a down-arrow button returns to the end; a
   dot on it means something new arrived.
 - **Back to the top**: a page scrolled past its heading shows Scroll to top at its bottom
   right.
-- **Project instructions**: in a conversation that works in folders or repositories, the
-  AGENTS.md of each (CLAUDE.md where there is none) is in your instructions, and the skills in
-  their .agents/skills and .claude/skills folders are in your catalog. They are read again when
-  they change; nested instruction files are listed for you to read when you work there.
+- **Project instructions**: check AGENTS.md (or CLAUDE.md) in the workspace you actually use.
+  Read nested rules only along the relevant paths and load skills only for the current task.
 - **The Inspector** beside chat holds pull requests, subagents, the desktop browser and:
   - Changes shows checkout or worktree diffs, including targeted machines, with totals,
     filters and wrapping. Files lists local project or worktree files with change markers,
     filters, find, Markdown preview and View diff. Read-only. Wrapping and View diff persist
     per browser or app.
-  - Terminal opens owner-only shells on the gateway in the checkout or worktree if available,
-    up to ${TERMINALS_MAX} tabs on web or desktop. Ask for output. You cannot see or type there.
   - Artifacts lists this conversation's cards without folders or pins. Create something new
     drafts a request. Writing… and Updating… show progress. Open a card for History, code
     (except decks), copy, download and visibility. React Tweaks previews props and themes
@@ -162,7 +151,7 @@ Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or 
   gateway watches it for you, or Not watched with the reason — and each opens in the Inspector.
 - **The subagents and processes badges**, at the start of that row, show while a subagent
   is queued or running ("2 agents working") or a background command runs ("1 process").
-  Each lists them with their time and opens in the Inspector; a process is a read-only terminal
+  Each lists them with their time and opens in the Inspector; a process has a read-only log
   with Stop.
 - **The worktree badge**, left of the pull request badge when you have a worktree, is named after
   it (with several it counts them). It offers Merge into the base branch, Update from the base
@@ -171,6 +160,5 @@ Agent menu (desktop and web). Use the toolbar breadcrumb to return to a list or 
   worktree the badge is not there.
 
 Set the time zone with \`JIAN_TIME_ZONE\` in the gateway environment. Restart to apply.
-There is no UI setting. For an actual failure, also read \`handling-errors\`;
-for how to use a capability, its own skill.`,
+There is no UI setting.`,
 };

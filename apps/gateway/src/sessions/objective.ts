@@ -14,7 +14,7 @@ export type ObjectiveCommand =
   { action: 'set'; text: string } | { action: 'done' } | { action: 'cancel' };
 
 /**
- * Standalone owner commands, same shape as `/ponytail` and `/caveman`.
+ * Standalone owner commands.
  * `/objective <text>` sets work; `/objective done` and `/done` finish it;
  * `/objective cancel` and `/cancel objective` drop it.
  */

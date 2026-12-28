@@ -12,7 +12,6 @@ it('turns every version of a picture into a page and drops whiteboards with thei
   const db = services.store.db;
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model,
   });
   const session = await services.sessions.createSession(profile.id, {

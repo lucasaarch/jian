@@ -28,8 +28,6 @@
     "@jian/sdk": "workspace:*",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-query-persist-client": "^5.108.9",
-    "@xterm/addon-fit": "0.11.0",
-    "@xterm/xterm": "6.0.0",
     "canvas-confetti": "1.9.4",
     "entities": "7.0.1",
     "lowlight": "^3.3.0",

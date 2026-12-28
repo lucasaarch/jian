@@ -66,7 +66,7 @@ const fullName = (owner: string, repo: string) => `${owner}/${repo}`.toLowerCase
 /**
  * The pull requests of the connected GitHub accounts, and the reviews agents are asked for on
  * them: by the owner from the panel, or by GitHub's webhook when one is opened. Each review is a
- * chat of the reviewing agent, started on Auto, since nobody may be there to approve its steps.
+ * chat of the reviewing agent.
  */
 export class PullReviews {
   constructor(

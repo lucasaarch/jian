@@ -53,8 +53,8 @@ async function render(api: Record<string, unknown>, accounts = [work, home, key]
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   actions.api = {
     codexLogin: async () => ({ status: 'disconnected' }),
-    webSearch: async () => ({ configured: false }),
-    decisions: async () => ({ configured: false, uses: {} }),
+    webSearch: async () => ({ configured: false, accounts: [] }),
+    decisions: async () => ({ configured: false, accounts: [], uses: {} }),
     subscriptionUsage: async () => [],
     ...api,
   } as unknown as GatewayApi;
@@ -112,11 +112,11 @@ async function choose(view: Awaited<ReturnType<typeof render>>, label: string, e
   );
 }
 
-it('says which account each provider uses and how many it holds', async () => {
+it('distinguishes connected providers from inactive credentials', async () => {
   await render({});
   const rows = document.body.textContent ?? '';
 
-  expect(rows).toContain('Work · 2 accounts');
+  expect(rows).toContain('Claude CodeConnected');
   // The key is kept, but the Claude Code token is what runs use.
   expect(rows).toContain('Not in use');
 });
@@ -238,42 +238,21 @@ it('shows a key from the host without a way to remove it here', async () => {
   expect(lastDialog()?.querySelector('[aria-label^="Actions for"]')).toBeNull();
 });
 
-it('moves a Jev switch at once, and puts it back when the gateway refuses', async () => {
-  let refuse!: (reason: Error) => void;
-  const uses = {
-    outside: true,
-    turn: true,
-    memories: true,
-    learning: true,
-    groups: true,
-    delegation: true,
-    replies: true,
-    guardrail: true,
-  };
-  const updateDecisions = vi.fn(
-    () =>
-      new Promise((_resolve, reject) => {
-        refuse = reject;
-      }),
-  );
-  await render({
-    decisions: async () => ({ provider: 'jev', configured: true, uses, usage: [] }),
-    updateDecisions,
+it('shows the active TypeSafe AI account without a conversation guardrail setting', async () => {
+  const view = await render({
+    decisions: async () => ({
+      provider: 'jev',
+      configured: true,
+      accounts: [{ id: 'test', name: 'Research', active: true, updatedAt: '2026-10-01T00:00:00Z' }],
+      uses: {},
+      usage: [],
+    }),
   });
-  const learning = () =>
-    [...document.querySelectorAll<HTMLElement>('[role="switch"]')].find((item) =>
-      document
-        .getElementById(item.getAttribute('aria-labelledby') ?? '')
-        ?.textContent?.includes('Learning'),
-    );
-
-  await act(async () => learning()?.click());
-  // Pressed, not yet answered: it already shows what was asked.
-  expect(learning()?.getAttribute('aria-checked')).toBe('false');
-  expect(updateDecisions).toHaveBeenCalledWith({ uses: { learning: false } });
-
-  await act(async () => refuse(new Error('Jev did not answer.')));
-  expect(learning()?.getAttribute('aria-checked')).toBe('true');
+  await act(async () => view.button('Configure TypeSafe AI')?.click());
+  const dialog = lastDialog();
+  expect(dialog?.textContent).toContain('Research');
+  expect(dialog?.textContent).toContain('Active');
+  expect(dialog?.textContent).not.toContain('Guardrail');
 });
 
 it('opens ChatGPT device sign-in when the clipboard is unavailable', async () => {

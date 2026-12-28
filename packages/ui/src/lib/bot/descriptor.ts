@@ -1,8 +1,7 @@
-import { botDescriptor, embedBotDescriptor } from './avatar-image';
+import { botDescriptor, embedBotDescriptor } from '@jian/contracts';
 
 /**
- * What a bot can be made of. The ids are stored with the agent: rename a label, never an id. The
- * defaults also stand in for a part this build does not know.
+ * Only shape and color can be customized. The other slots keep older avatar descriptors readable.
  */
 const botParts = {
   shape: {
@@ -13,6 +12,12 @@ const botParts = {
     drop: 'Drop',
     cloud: 'Cloud',
     flower: 'Flower',
+    triangle: 'Cone',
+    cylinder: 'Horizontal cylinder',
+    hexagon: 'Hexagon',
+    heart: 'Heart',
+    pentagon: 'Pentagon',
+    house: 'House',
   },
   color: {
     pearl: 'White',
@@ -82,20 +87,12 @@ export type Bot = { [Slot in BotSlot]: keyof (typeof botParts)[Slot] };
 
 const botSlots = Object.keys(botParts) as BotSlot[];
 
-/** The eyes whose iris has a colour of its own. The others are one colour, the bot's ink. */
-export const hasIris = (eyes: Bot['eyes']) =>
-  eyes === 'wide' || eyes === 'sleepy' || eyes === 'cyclops';
-
-/** Some bots would rather have a banana than a heart. */
-export const lovesBananas = ({ color, eyes, glasses }: Bot) =>
-  color === 'lemon' && (eyes === 'wide' || eyes === 'cyclops') && glasses === 'goggles';
-
 export const optionsOf = <Slot extends BotSlot>(slot: Slot) =>
   Object.entries(botParts[slot]) as [Bot[Slot], string][];
 
 const PREFIX = 'bot:';
 
-/** A white orb with pill eyes, and nothing on. */
+/** The default bot has the fixed face and no accessories. */
 export const defaultBot: Bot = {
   shape: 'orb',
   color: 'pearl',
@@ -107,7 +104,16 @@ export const defaultBot: Bot = {
 
 /** A bot as an agent's avatar: `bot:shape=cat&color=mint&…`. */
 export const encodeBot = (bot: Bot): string =>
-  embedBotDescriptor(`${PREFIX}${new URLSearchParams(bot)}`);
+  embedBotDescriptor(
+    `${PREFIX}${new URLSearchParams({
+      shape: bot.shape,
+      color: bot.color,
+      eyes: 'pill',
+      iris: 'black',
+      hat: 'none',
+      glasses: 'none',
+    })}`,
+  );
 
 /**
  * The bot in an avatar, or null when it is none. A part this build does not know
@@ -121,7 +127,13 @@ export function decodeBot(avatar: string | null | undefined): Bot | null {
     const id = stored.get(slot);
     return id !== null && Object.hasOwn(botParts[slot], id) ? id : defaultBot[slot];
   };
-  return Object.fromEntries(botSlots.map((slot) => [slot, part(slot)])) as Bot;
+  return {
+    ...Object.fromEntries(botSlots.map((slot) => [slot, part(slot)])),
+    eyes: 'pill',
+    iris: 'black',
+    hat: 'none',
+    glasses: 'none',
+  } as Bot;
 }
 
 /** The bot of an agent that has none of its own: one picked by its name, the same every time. */
@@ -136,7 +148,10 @@ export function botOf({ avatar, name }: { avatar: string | null; name: string })
   };
   return {
     ...defaultBot,
-    shape: pick('shape', 1),
+    // Only replace the retired Kitty slot so other name-based avatars stay stable.
+    shape:
+      (['orb', 'squircle', 'triangle', 'ghost', 'drop', 'cloud', 'flower'] as const)[hash % 7] ??
+      'orb',
     color: pick('color', 7),
     eyes: pick('eyes', 101),
   };

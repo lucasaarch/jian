@@ -41,7 +41,6 @@ function repo(name = 'site') {
 async function setup(clock: () => number = Date.now) {
   const services = await testServices(clock);
   const input = {
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   };
   const profile = await services.profiles.createProfile({ name: 'Atlas', ...input });

@@ -3,7 +3,7 @@
 @reference "./themes.css";
 @reference "./kit.css";
 
-/* The agents a turn handed work to: cards inside the turn and a drawer beside the
+/* The agents a turn handed work to: bubbles inside the turn and a drawer beside the
    conversation to follow one. Colors are the runtime tokens. */
 @layer components {
   /* A tier's colour, on its chip: green for light work, the ink for the
@@ -23,7 +23,11 @@
   }
 
   .crew {
-    @apply mb-3 grid w-full gap-2.5;
+    @apply grid w-full grid-cols-1 gap-1.5;
+    container-type: inline-size;
+  }
+  .crew:not(:last-child) {
+    @apply mb-1.5;
   }
   .crew-head {
     @apply flex items-baseline gap-2.5 text-[13px];
@@ -34,20 +38,19 @@
     color: var(--ink);
   }
   .crew-cards {
-    @apply grid min-w-0 gap-2;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    @apply grid min-w-0 grid-cols-1 gap-1.5;
   }
-  .crew-card {
-    @apply glass grid min-w-0 grid-cols-1 gap-1.5 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent;
+  .answer-bubble.crew-card {
+    @apply gap-1 text-left transition-colors hover:bg-glass-press focus-visible:outline-2 focus-visible:outline-accent;
   }
   .crew-card[aria-pressed="true"] {
     @apply border-control bg-glass-press;
   }
   .crew-card-top {
-    @apply flex min-w-0 items-center gap-1.5;
+    @apply flex min-w-0 items-center gap-2;
   }
   .crew-card-top strong {
-    @apply min-w-0 flex-1 truncate text-[13px] font-medium text-ink;
+    @apply min-w-0 flex-1 text-[15px] leading-(--bubble-line) font-medium text-ink;
   }
   .crew-card[data-state="done"] .work-mark {
     @apply text-good;
@@ -68,7 +71,18 @@
     @apply shrink-0 text-xs tabular-nums text-muted;
   }
   .crew-card .tier-chip {
-    @apply gap-1 rounded-sm border-0 bg-glass-hover px-1.5 text-[11px] text-muted;
+    @apply gap-1 border-0 bg-glass-hover px-1.5 text-[11px] text-muted;
+  }
+  @container (max-width: 26rem) {
+    .crew-foot {
+      @apply flex-wrap gap-y-1;
+    }
+    .crew-now {
+      @apply basis-[calc(100%-2rem)];
+    }
+    .crew-model {
+      @apply max-w-full flex-1;
+    }
   }
   .tier-chip {
     @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-px text-[11.5px];
@@ -230,7 +244,7 @@
 }
 
 /* One line under the Inspector's whole head, whatever the tab, so what it holds starts below a
-   rule: under the row of tabs when the tab has nothing more (a terminal), under the tab's own bar
+   rule: under the row of tabs when the tab has nothing more, under the tab's own bar
    when it has one (data-inspector-head="bar"), or under what heads the tab below that bar, which
    draws its own (data-inspector-head="header": a subagent's or an issue's heading, a pull
    request's sections, the browser's address). Never two: each one under the last hides the line

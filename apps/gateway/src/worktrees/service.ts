@@ -135,6 +135,7 @@ export class Worktrees {
           },
         ])
       ).get(sessionId) ?? [];
+    for (const { source } of ours) if (!folders.includes(source)) folders.push(source);
     const found: { folder: string; source: string; uncommitted?: number }[] = [];
 
     for (const folder of folders) {

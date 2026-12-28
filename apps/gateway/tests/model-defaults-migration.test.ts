@@ -37,6 +37,13 @@ it('makes the newest choice the owner saved for each role the installation defau
     await db.execute(sql.raw(statement));
   }
 
+  // Bring the reconstructed table up to the schema read by the current repository.
+  const language = await readFile(
+    new URL('../migrations/0133_spoken_language.sql', import.meta.url),
+    'utf8',
+  );
+  await db.execute(sql.raw(language));
+
   const defaults = await services.providers.modelDefaults();
 
   expect(defaults.conversation).toEqual({ providerId: openai, modelId: 'gpt-5' });

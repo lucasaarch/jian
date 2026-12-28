@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft, SquarePen } from 'lucide-react';
-import { conversationName } from '../lib/conversation-name';
+import { AgentLabel } from '../kit';
 import {
   agentItemsAt,
   agentPath,
@@ -10,10 +10,9 @@ import {
   onPlugins,
   onPulls,
 } from '../lib/navigation';
-import { useAgents, useContacts, useProjects, useSessions } from '../lib/query/agent';
-import { useParams, usePathname, useRouter } from '../platform/navigation';
+import { useAgents } from '../lib/query/agent';
+import { usePathname, useRouter } from '../platform/navigation';
 import { AgentBreadcrumbs } from './agent-breadcrumbs';
-import { ThreadProject } from './thread-project';
 
 const button =
   'grid size-10 shrink-0 place-items-center rounded-full text-ink transition-colors active:bg-glass-press';
@@ -24,23 +23,16 @@ const button =
  */
 export function PhoneBar({ profileId }: { profileId: string }) {
   const router = useRouter();
-  const sessions = useSessions();
-  const projects = useProjects();
-  const contacts = useContacts();
-  const profiles = useAgents();
-  const { sessionId } = useParams<{ sessionId?: string }>();
-  const session = sessionId ? sessions.find((item) => item.id === sessionId) : undefined;
+  const profile = useAgents().find((item) => item.id === profileId);
   const pathname = usePathname();
   const items = agentItemsAt(pathname);
-  const title = session
-    ? conversationName(session, { projects, contacts, profiles })
-    : onPulls(pathname)
-      ? 'Pull requests'
-      : onArtifacts(pathname)
-        ? 'Artifacts'
-        : onPlugins(pathname)
-          ? 'Plugins'
-          : 'New chat';
+  const title = onPulls(pathname)
+    ? 'Pull requests'
+    : onArtifacts(pathname)
+      ? 'Artifacts'
+      : onPlugins(pathname)
+        ? 'Plugins'
+        : undefined;
 
   return (
     <header className="glass-bar flex shrink-0 items-center gap-1 border-b border-line px-1.5 pt-[env(safe-area-inset-top)]">
@@ -53,12 +45,15 @@ export function PhoneBar({ profileId }: { profileId: string }) {
         >
           <ChevronLeft size={22} />
         </button>
-        <ThreadProject />
         {items ? (
           <AgentBreadcrumbs page={items} />
+        ) : profile && !title ? (
+          <span className="flex min-w-0 flex-1 justify-center">
+            <AgentLabel name={profile.name} avatar={profile.avatar} />
+          </span>
         ) : (
           <span className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold">
-            {title}
+            {title ?? 'New chat'}
           </span>
         )}
         <button

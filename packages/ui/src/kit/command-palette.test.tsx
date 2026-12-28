@@ -48,45 +48,24 @@ it('narrows to what is typed and runs the one chosen with Enter', async () => {
 
 it('moves through the list with the arrows', async () => {
   const view = await palette();
+  await view.type('ch');
   await view.press('ArrowDown');
   await view.press('Enter');
   expect(view.ran).toEqual(['Check for updates']);
   await view.done();
 });
 
-it('names the parts of the list until something is typed', async () => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  const run = () => {};
-  const host = document.createElement('div');
-  document.body.append(host);
-  const root = createRoot(host);
-  await act(async () =>
-    root.render(
-      <CommandPalette
-        open
-        onOpenChange={() => {}}
-        commands={[
-          { id: 'one', title: 'New chat', group: 'Chats', run },
-          { id: 'two', title: 'Search chats', group: 'Chats', run },
-          { id: 'three', title: 'Open browser', group: 'Inspector', run },
-        ]}
-      />,
-    ),
+it('waits for a query and clears the selection when the search is emptied', async () => {
+  const view = await palette();
+  expect(view.options()).toEqual([]);
+  await view.type('theme');
+  expect(view.options()).toEqual(['Switch to light theme']);
+  await view.type('');
+  await view.press('Enter');
+  expect(view.ran).toEqual([]);
+  expect(view.options()).toEqual([]);
+  expect(document.querySelector('[role="listbox"]')?.textContent).toContain(
+    'Type to search commands.',
   );
-  const parts = () =>
-    [...document.querySelectorAll('[role="listbox"] [role="presentation"]')].map(
-      (part) => part.textContent,
-    );
-
-  expect(parts()).toEqual(['Chats', 'Inspector']);
-
-  const input = document.querySelector<HTMLInputElement>('input[aria-label="Search commands"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'open');
-    input?.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  expect(parts()).toEqual([]);
-
-  await act(async () => root.unmount());
-  host.remove();
+  await view.done();
 });

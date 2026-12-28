@@ -42,7 +42,6 @@ async function setup(mode: 'server' | 'local' = 'server') {
   apps.push(app);
   const owner = await services.profiles.createProfile({
     name: 'Owner',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const session = await services.sessions.createSession(owner.id, { channel: 'api' });
@@ -253,7 +252,7 @@ describe('who reads an Artifact', () => {
     const { services, app, owner, at, make, setVisibility } = await setup();
     const artifact = await make();
     const elsewhere = await services.sessions.createSession(owner.id, { channel: 'api' });
-    const other = await services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+    const other = await services.profiles.createProfile({ name: 'Other' });
     const theirs = await services.sessions.createSession(other.id, { channel: 'api' });
 
     for (const [sessionId, profileId] of [
@@ -975,7 +974,7 @@ describe('what the owner edits by hand', () => {
 
     // Nor through another conversation or another profile, with the credential.
     const elsewhere = await services.sessions.createSession(owner.id, { channel: 'api' });
-    const other = await services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+    const other = await services.profiles.createProfile({ name: 'Other' });
     const theirs = await services.sessions.createSession(other.id, { channel: 'api' });
     for (const [sessionId, profileId] of [
       [elsewhere.id, owner.id],
@@ -1222,7 +1221,7 @@ describe('what the owner builds of a deck by hand', () => {
 
     // Another conversation of the same agent, or another agent, finds no such deck.
     const elsewhere = await services.sessions.createSession(owner.id, { channel: 'api' });
-    const other = await services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+    const other = await services.profiles.createProfile({ name: 'Other' });
     const theirs = await services.sessions.createSession(other.id, { channel: 'api' });
     for (const [sessionId, profileId] of [
       [elsewhere.id, owner.id],

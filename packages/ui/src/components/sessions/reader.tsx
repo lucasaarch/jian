@@ -2,6 +2,7 @@
 
 import { Download } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
+import { actionClass } from '../../kit/action';
 import { AudioPlayer } from '../ui';
 import { kindNames, type LoadedMedia, nameOf, readsAsText, size } from './media';
 import { Code, HtmlPage, languageOf, MarkdownPage, textOf } from './preview';
@@ -95,11 +96,7 @@ export function MediaReader({
         {kindNames[media.mimeType] ?? media.mimeType} · {size(media.bytes)}
       </span>
       <p>No preview for this format.</p>
-      <a
-        className="inline-flex h-8 items-center gap-2 rounded-md bg-accent px-3.5 text-sm font-medium text-on-accent shadow-sm transition-colors hover:bg-accent-hover"
-        href={media.url}
-        download={nameOf(media)}
-      >
+      <a className={actionClass('primary')} href={media.url} download={nameOf(media)}>
         <Download size={16} />
         Download
       </a>

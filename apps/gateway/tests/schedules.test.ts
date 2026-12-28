@@ -65,12 +65,10 @@ async function setup() {
   const services = await testServices(() => now);
   const profile = await services.profiles.createProfile({
     name: 'Owner',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const other = await services.profiles.createProfile({
     name: 'Other',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   await services.settings.update({ timeZone: zone });
@@ -167,7 +165,7 @@ describe('schedules', () => {
     expect(after).toMatchObject({ nextRunAt: '2026-09-25T11:00:00.000Z', lastRunId: run?.id });
   });
 
-  it('opens its new chat on the model, effort and speed it was given, always on Auto', async () => {
+  it('opens its new chat on the model, effort and speed it was given', async () => {
     const f = await setup();
     const provider = await f.services.providers.createProvider({
       name: 'OpenAI',
@@ -202,7 +200,6 @@ describe('schedules', () => {
     if (!run) throw new Error('No run started');
     const chat = await f.services.sessions.session(f.profile.id, run.sessionId);
     expect(chat.model).toEqual(model);
-    expect(chat.protection).toBe('auto');
   });
 
   it('inherits everything from a conversation that exists, and takes no model of its own', async () => {
@@ -247,7 +244,6 @@ describe('schedules', () => {
     const after = await f.services.sessions.session(f.profile.id, session.id);
     expect(after.model).toEqual(chatModel);
     // The chat keeps asking first: a schedule does not change how a conversation is protected.
-    expect(after.protection).toBe('ask');
 
     // A schedule moved into a conversation leaves its own model behind.
     const own = await f.services.schedules.create(
@@ -293,8 +289,6 @@ describe('schedules', () => {
     expect(runs).toHaveLength(2);
     expect(new Set(chats.map((chat) => chat.id)).size).toBe(2);
     expect(chats.every((chat) => chat.channel === 'gateway')).toBe(true);
-    // Nobody is there to approve at that hour: the guardrail stands in for them.
-    expect(chats.every((chat) => chat.protection === 'auto')).toBe(true);
     expect(chats.map((chat) => chat.title)).toEqual(['Morning summary', 'Morning summary']);
     // Read in the panel, never sent out on a channel.
     const deliveries = await listDeliveries(f.services.store.db, f.profile.id);

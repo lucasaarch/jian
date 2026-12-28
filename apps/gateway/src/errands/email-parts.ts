@@ -8,13 +8,10 @@ import { findMedia } from '../media/repository.js';
 import type { Queryable } from '../storage/database.js';
 import { mediaAssets } from '../storage/schema.js';
 
-/** As many addresses as one email copies, each one a recipient the owner sees on the card. */
+/** As many addresses as one email copies. */
 export const MAX_EMAIL_CC = 10;
 
-/**
- * The copied addresses together, as the card lists them: with the files, they come before the
- * text, and the card holds 600 characters.
- */
+/** Maximum combined length of copied addresses. */
 export const MAX_EMAIL_CC_CHARS = 300;
 
 /** As many files as one email carries. */
@@ -47,16 +44,14 @@ const fileName = (value: string) =>
 
 /**
  * One file, read as the send tools read it: a media id of this conversation only, and a path the
- * file tools could read, held to the same size as any file sent. `read: false` stops at its size,
- * for the owner's card, so nothing large is read only to be shown.
+ * file tools could read, held to the same size as any file sent.
  */
 async function emailFile(
   db: Queryable,
   profileId: string,
   sessionId: string,
   file: EmailFileRequest,
-  read: boolean,
-): Promise<Omit<EmailFile, 'data'> & { data?: string }> {
+): Promise<EmailFile> {
   if (Boolean(file.mediaId) === Boolean(file.path))
     throw new GatewayError(400, 'Give each attachment a mediaId or a path, not both');
 
@@ -68,7 +63,7 @@ async function emailFile(
       name: fileName(file.name ?? fileNameOf(asset.mimeType, asset.name)),
       mimeType: asset.mimeType as MediaMime,
       bytes: asset.bytes,
-      ...(read ? { data: asset.data } : {}),
+      data: asset.data,
     };
   }
 
@@ -81,13 +76,13 @@ async function emailFile(
     if (info.size > MAX_MEDIA_BYTES)
       throw new GatewayError(413, `Files over ${megabytes(MAX_MEDIA_BYTES)} cannot be sent`);
     const name = fileName(file.name ?? basename(path));
-    const data = read ? await handle.readFile() : undefined;
-    if (data && !data.length) throw new GatewayError(400, `${path} is empty`);
+    const data = await handle.readFile();
+    if (!data.length) throw new GatewayError(400, `${path} is empty`);
     return {
       name,
       mimeType: mediaMimeOf(undefined, name),
-      bytes: data?.length ?? info.size,
-      ...(data ? { data: data.toString('base64') } : {}),
+      bytes: data.length,
+      data: data.toString('base64'),
     };
   } finally {
     await handle.close();
@@ -149,7 +144,7 @@ export async function emailFiles(
   const read: EmailFile[] = [];
   let total = 0;
   for (const file of files) {
-    const one = (await emailFile(db, profileId, sessionId, file, true)) as EmailFile;
+    const one = await emailFile(db, profileId, sessionId, file);
     total += one.bytes;
     if (total > MAX_EMAIL_FILES_BYTES)
       throw new GatewayError(
@@ -159,24 +154,6 @@ export async function emailFiles(
     read.push(one);
   }
   return read;
-}
-
-/** The files as the owner's card names them: name and size, or why one cannot be sent. */
-export async function emailFileLines(
-  db: Queryable,
-  profileId: string,
-  sessionId: string,
-  files: readonly EmailFileRequest[],
-): Promise<string[]> {
-  const lines: string[] = [];
-  for (const file of files.slice(0, MAX_EMAIL_FILES)) {
-    const shown = await emailFile(db, profileId, sessionId, file, false).then(
-      (found) => `${found.name.slice(0, 40)} (${size(found.bytes)})`,
-      () => `${(file.path ?? file.mediaId ?? '').slice(-40)} (cannot be read)`,
-    );
-    lines.push(shown);
-  }
-  return lines;
 }
 
 /** A size as a person reads it: bytes, kilobytes or megabytes, to one decimal past a kilobyte. */

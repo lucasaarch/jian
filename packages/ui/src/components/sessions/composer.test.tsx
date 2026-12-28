@@ -2,11 +2,6 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const { startRecording } = vi.hoisted(() => ({ startRecording: vi.fn() }));
-
-vi.mock('../../lib/recorder', () => ({
-  useRecorder: () => ({ recording: false, start: startRecording, cancel: vi.fn() }),
-}));
 vi.mock('../ui', () => ({ AudioPlayer: () => null }));
 
 import { Composer } from './composer';
@@ -19,33 +14,11 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  startRecording.mockReset();
 });
 
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-});
-
-it('keeps voice-note recording and removes live call controls', async () => {
-  await act(async () => {
-    root.render(
-      createElement(Composer, {
-        name: 'Mia',
-        upload: vi.fn(),
-        send: vi.fn(),
-        onSent: vi.fn(),
-      }),
-    );
-  });
-
-  const record = container.querySelector<HTMLButtonElement>('[aria-label="Record a voice note"]');
-  expect(record).not.toBeNull();
-  expect(container.querySelector('[aria-label="Start voice call"]')).toBeNull();
-  expect(container.querySelector('[aria-label="End voice call"]')).toBeNull();
-
-  await act(async () => record?.click());
-  expect(startRecording).toHaveBeenCalledOnce();
 });
 
 it('Return sends from a keyboard, and breaks the line on a touch screen', async () => {
@@ -99,6 +72,12 @@ it('sends a selected reply reference with the text and clears it only after subm
       />,
     ),
   );
+  expect(container.querySelector('.composer-box .composer-attachments')?.textContent).toContain(
+    'The proposal is ready.',
+  );
+  expect(container.querySelector('.composer-overlays')?.textContent).not.toContain(
+    'The proposal is ready.',
+  );
   const field = container.querySelector('textarea');
   if (!field) throw new Error('Composer missing');
   const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
@@ -109,7 +88,7 @@ it('sends a selected reply reference with the text and clears it only after subm
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Send"]')?.click());
   expect(send).toHaveBeenCalledWith('Please explain.', [], 'quoted-message');
   expect(cancel).toHaveBeenCalledOnce();
-  expect(container.querySelector('.composer-send .spin')).toBeNull();
+  expect(container.querySelector('button[aria-label="Send"] .animate-spin')).toBeNull();
 });
 
 it('stops the turn at work when there is nothing to send, and sends to it when there is', async () => {
@@ -120,7 +99,10 @@ it('stops the turn at work when there is nothing to send, and sends to it when t
       createElement(Composer, { name: 'Mia', upload: vi.fn(), send, onSent: vi.fn(), stop }),
     );
   });
-  const button = () => container.querySelector<HTMLButtonElement>('.composer-send');
+  const button = () =>
+    container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Stop the agent"], button[aria-label="Send"]',
+    );
 
   expect(button()?.getAttribute('aria-label')).toBe('Stop the agent');
   await act(async () => button()?.click());
@@ -165,7 +147,9 @@ it('sends at once with a file still uploading, and the upload ends behind the me
   });
 
   // Never stop over words that are waiting to go out.
-  const button = container.querySelector<HTMLButtonElement>('.composer-send');
+  const button = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Stop the agent"], button[aria-label="Send"]',
+  );
   expect(button?.getAttribute('aria-label')).toBe('Send');
   expect(button?.disabled).toBe(false);
   await act(async () => {

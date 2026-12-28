@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { inlineMediaSchema } from './media.js';
 import { channelMessageSchema, reactionDeliverySchema } from './message-actions.js';
-import { protectionModeSchema } from './profile.js';
 import { reasoningEffortSchema } from './providers.js';
 import { credentialSchema } from './security.js';
 
@@ -172,10 +171,7 @@ export const ingressSchema = z.strictObject({
   // The protocol's id of the message a reaction or a reply points to.
   target: z.string().min(1).max(200).optional(),
   // API channels only. Kept by the conversation from this message on, until one asks otherwise.
-  // Absent, a new conversation runs on Auto and on the gateway's Model defaults.
-  protection: protectionModeSchema
-    .optional()
-    .describe('`ask` or `auto`; `full` is refused on an API channel.'),
+  // Absent, a new conversation runs on the gateway's Model defaults.
   model: apiModelIdSchema
     .optional()
     .describe('A model id the providers list, or `default` for the gateway Model defaults.'),

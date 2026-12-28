@@ -224,11 +224,8 @@ export const resourceCalls = (client: Client) => ({
       }),
     ),
   settings: () => result(client.GET('/v1/settings')),
-  updateSettings: (body: {
-    timeZone?: string | null;
-    newChatProtection?: 'ask' | 'auto' | 'full';
-    telemetry?: boolean;
-  }) => result(client.PUT('/v1/settings', { body })),
+  updateSettings: (body: { timeZone?: string | null; telemetry?: boolean }) =>
+    result(client.PUT('/v1/settings', { body })),
   /**
    * The panel's counts of its own use, through this client like any other call, so with the
    * owner's credential. `leaving` asks for `keepalive`, so a report sent as the page closes still

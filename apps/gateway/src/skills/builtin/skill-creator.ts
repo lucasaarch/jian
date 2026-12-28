@@ -43,7 +43,7 @@ Once is not a routine. A one-line rule belongs in a memory or in your identity.
 
 ## Looking back on your own
 
-The gateway reviews routine turns in batches and prioritizes explicit corrections and learning requests. Jev is optional. That
+Save explicit preferences with \`remember\` during the conversation. Compaction can flag specific turns for review, and the owner can request a history review. That
 review happens in your Learning conversation, with only the memory and skill tools. Most of
 the time the right answer there is "Nothing to keep."
 

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { Run } from '@jian/contracts';
+import { modelDefaultsInputSchema, type Run } from '@jian/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
+import { writeModelDefaults } from '../src/providers/repository.js';
 import { updateRun } from '../src/runs/repository.js';
 import { testServices } from './helpers/services.js';
 
 const profileInput = {
   name: 'Atlas',
-  instructions: 'Help with engineering.',
   model: { provider: 'openai' as const, modelId: 'test-model', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 
@@ -26,7 +26,7 @@ async function setup() {
 it('runs on a host provider credential without registering a provider by hand', async () => {
   vi.stubEnv('ANTHROPIC_API_TOKEN', 'synthetic-anthropic-token');
   const services = await testServices();
-  const profile = await services.profiles.createProfile({ name: 'Host', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Host' });
   const providers = await services.providers.providers();
   const anthropic = providers.find((provider) => provider.kind === 'anthropic');
 
@@ -43,7 +43,7 @@ it('runs on a host provider credential without registering a provider by hand', 
   await services.providers.setModelDefaults({
     conversation: {
       providerId: anthropic?.id ?? '',
-      modelId: 'claude-sonnet-4-5',
+      modelId: 'claude-sonnet-5-6',
       reasoningEffort: 'low',
     },
   });
@@ -62,7 +62,7 @@ it('runs on a host provider credential without registering a provider by hand', 
 
 it('moves the model default to an account added after it, keeping the first', async () => {
   const services = await testServices();
-  const profile = await services.profiles.createProfile({ name: 'Replace', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Replace' });
   const add = (name: string) =>
     services.providers.createProvider({
       name,
@@ -71,7 +71,7 @@ it('moves the model default to an account added after it, keeping the first', as
     });
   const old = await add('old');
   await services.providers.setModelDefaults({
-    conversation: { providerId: old.id, modelId: 'gpt-4.1' },
+    conversation: { providerId: old.id, modelId: 'gpt-6.2-sol' },
   });
   const current = await add('current');
   const session = await services.sessions.createSession(profile.id, { title: 'Test' });
@@ -122,12 +122,15 @@ it('freezes the chosen model and its context budget per run', async () => {
     kind: 'openai',
     secret: 'synthetic-api-key',
   });
-  // Catalogued on the left, absent from the capability table on the right: the uncatalogued
-  // model stays selectable and is simply held to the conservative floor.
+  // Existing installations may retain defaults that are no longer in the picker.
   const large = { providerId: provider.id, modelId: 'gpt-4.1-mini' };
   const small = { providerId: provider.id, modelId: 'internal-preview' };
 
-  await services.providers.setModelDefaults({ conversation: small, channel: large });
+  await writeModelDefaults(
+    services.store.db,
+    modelDefaultsInputSchema.parse({ conversation: small, channel: large }),
+    new Date(),
+  );
 
   const chosen = await services.runs.submit(profile.id, session.id, {
     text: 'First',
@@ -159,9 +162,9 @@ it('freezes the chosen model and its context budget per run', async () => {
   ).rejects.toMatchObject({ statusCode: 409 });
 
   // A credential and the models chosen with it belong to the installation, not one agent.
-  await expect(services.providers.setModelDefaults({ conversation: large })).resolves.toMatchObject(
-    { conversation: large },
-  );
+  await expect(
+    services.providers.setModelDefaults({ conversation: { ...large, modelId: 'gpt-6.1-terra' } }),
+  ).resolves.toMatchObject({ conversation: { ...large, modelId: 'gpt-6.1-terra' } });
 
   await services.providers.revokeProvider(provider.id);
 
@@ -184,10 +187,14 @@ it('runs one conversation on its own model and leaves the others on the defaults
     kind: 'openai',
     secret: 'synthetic-api-key',
   });
-  const own = { providerId: provider.id, modelId: 'gpt-4.1-mini', reasoningEffort: 'low' as const };
+  const own = {
+    providerId: provider.id,
+    modelId: 'gpt-6.1-terra',
+    reasoningEffort: 'low' as const,
+  };
 
   await services.providers.setModelDefaults({
-    conversation: { providerId: provider.id, modelId: 'gpt-4.1' },
+    conversation: { providerId: provider.id, modelId: 'gpt-6.2-sol' },
   });
   await services.sessions.setModel(profile.id, session.id, { model: own });
   const other = await services.sessions.createSession(profile.id, { title: 'Other' });
@@ -196,7 +203,7 @@ it('runs one conversation on its own model and leaves the others on the defaults
   const theirs = await services.runs.submit(profile.id, other.id, { text: 'B', requestKey: 'b' });
 
   expect(mine.modelSelection).toEqual(own);
-  expect(theirs.model?.modelId).toBe('gpt-4.1');
+  expect(theirs.model?.modelId).toBe('gpt-6.2-sol');
 
   const after = await services.sessions.createSession(profile.id, { title: 'Reset' });
 
@@ -205,7 +212,7 @@ it('runs one conversation on its own model and leaves the others on the defaults
 
   const reset = await services.runs.submit(profile.id, after.id, { text: 'C', requestKey: 'c' });
 
-  expect(reset.model?.modelId).toBe('gpt-4.1');
+  expect(reset.model?.modelId).toBe('gpt-6.2-sol');
   expect((await services.sessions.session(profile.id, after.id)).model).toBeUndefined();
 });
 

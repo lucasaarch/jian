@@ -14,7 +14,7 @@ export function CopyCommand({ value, label }: { value: string; label: string }) 
 
   return (
     <div className="grid gap-1.5">
-      <div className="flex items-start gap-2 rounded-lg bg-ink/5 py-1.5 pr-1.5 pl-3">
+      <div className="flex items-start gap-2 rounded-inset bg-ink/5 py-1.5 pr-1.5 pl-3">
         <code className="min-w-0 flex-1 py-1 font-mono text-[12px] leading-relaxed break-all text-ink select-all">
           {value}
         </code>

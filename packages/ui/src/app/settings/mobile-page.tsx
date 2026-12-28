@@ -16,6 +16,7 @@ import {
   SettingsRow,
   SettingsRowsSkeleton,
   StatusPill,
+  surfaceCard,
   Toggle,
 } from '../../kit';
 import { date } from '../../lib/format';
@@ -263,7 +264,7 @@ function PairPhone({
           <li>Open Jian on your phone and scan this code.</li>
           <li>The phone appears here once it is paired.</li>
         </ol>
-        <div className="grid min-h-64 place-items-center gap-3 rounded-xl border border-glass-edge bg-glass-hover p-5 text-center">
+        <div className={`${surfaceCard} grid min-h-64 place-items-center gap-3 p-5 text-center`}>
           {problem ? (
             <p role="alert" className="text-sm text-bad">
               {problem}
@@ -277,7 +278,7 @@ function PairPhone({
                 level="M"
                 marginSize={2}
                 title="QR code to pair a phone"
-                className="rounded-lg"
+                className="rounded-inset"
               />
               <span className="text-xs text-muted">
                 Valid for {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. A new code

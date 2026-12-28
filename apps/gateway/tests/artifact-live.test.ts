@@ -67,7 +67,6 @@ async function setup() {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     contextPolicy: { inputTokens: 64000 },
   });
@@ -212,7 +211,6 @@ describe('an Artifact written live', () => {
     const { services, profile, run } = await setup();
     const other = await services.profiles.createProfile({
       name: 'Other',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
 

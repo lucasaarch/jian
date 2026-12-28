@@ -148,7 +148,7 @@ export function CommandPalette({
               onMouseMove={() => setActive(index)}
               onClick={() => run(command)}
               onKeyDown={(event) => event.key === 'Enter' && run(command)}
-              className="flex h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] aria-selected:bg-glass-press"
+              className="flex h-8 cursor-pointer items-center gap-2.5 rounded-option-spaced px-2.5 text-[13px] aria-selected:bg-glass-press"
             >
               <span
                 className={`grid size-4 shrink-0 place-items-center ${command.danger ? 'text-bad' : 'text-muted'}`}

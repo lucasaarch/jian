@@ -1,32 +1,17 @@
-import {
-  API_DEFAULT_MODEL,
-  type ModelSelection,
-  type ProtectionMode,
-  type ReasoningEffort,
-} from '@jian/contracts';
+import { API_DEFAULT_MODEL, type ModelSelection, type ReasoningEffort } from '@jian/contracts';
 import { type Clock, nowIso } from '../core/clock.js';
 import { GatewayError } from '../core/errors.js';
 import { readModelDefaults } from '../providers/repository.js';
-import type { SessionStart, SessionWriter } from '../sessions/port.js';
+import type { SessionWriter } from '../sessions/port.js';
 import type { Store } from '../storage/database.js';
 import { ApiModels } from './api-models.js';
 import type { IncomingMessage } from './channel.js';
-
-/**
- * How every conversation of an API channel starts, and the most its caller may ask for. Nobody
- * is there to approve what an outside system's conversation does, so it starts on Auto; Full
- * would let a caller switch off the guardrail, which only the owner, in Jian, may do.
- */
-export const API_SESSION_START: SessionStart = { protection: 'auto' };
-
-const PROTECTION_RANK: Record<ProtectionMode, number> = { ask: 0, auto: 1, full: 2 };
 
 /**
  * What one message asks of its conversation, resolved before the message is taken in so that a
  * refusal leaves nothing behind. Absent fields leave the conversation as it is.
  */
 export type ConversationChange = {
-  protection?: ProtectionMode;
   /** Null goes back to the gateway's Defaults. */
   model?: ModelSelection | null;
   /** Asked for without a model: it applies to whichever model the conversation runs on. */
@@ -55,7 +40,7 @@ export class ApiConversations {
   constructor(
     private readonly services: {
       store: Store;
-      sessions: Pick<SessionWriter, 'session' | 'setModel' | 'setProtection'>;
+      sessions: Pick<SessionWriter, 'session' | 'setModel'>;
     },
     private readonly clock: Clock = Date.now,
   ) {}
@@ -89,23 +74,17 @@ export class ApiConversations {
   }
 
   /**
-   * Refuses a protection above Auto, a model outside the curated catalog, or an unsupported effort.
+   * Refuses a model outside the curated catalog, or an unsupported effort.
    */
   async change(
-    request: Pick<IncomingMessage, 'protection' | 'model' | 'effort'>,
+    request: Pick<IncomingMessage, 'model' | 'effort'>,
     profileId?: string,
   ): Promise<ConversationChange | undefined> {
-    const { protection, model, effort } = request;
+    const { model, effort } = request;
 
-    if (!protection && !model && !effort) return undefined;
+    if (!model && !effort) return undefined;
 
-    const ceiling = API_SESSION_START.protection;
-
-    if (protection && PROTECTION_RANK[protection] > PROTECTION_RANK[ceiling]) {
-      throw new GatewayError(403, `API channels allow protection up to ${ceiling}.`);
-    }
-
-    const change: ConversationChange = protection ? { protection } : {};
+    const change: ConversationChange = {};
 
     if (model === API_DEFAULT_MODEL) {
       change.model = effort
@@ -130,12 +109,6 @@ export class ApiConversations {
    */
   async apply(profileId: string, sessionId: string, change: ConversationChange): Promise<void> {
     const session = await this.services.sessions.session(profileId, sessionId);
-
-    if (change.protection && change.protection !== session.protection) {
-      await this.services.sessions.setProtection(profileId, sessionId, {
-        protection: change.protection,
-      });
-    }
 
     let model = change.model;
 

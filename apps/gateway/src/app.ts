@@ -29,6 +29,8 @@ import { registerMcpRoutes } from './mcp/routes.js';
 import { registerMediaRoutes } from './media/routes.js';
 import { registerMemoryRoutes } from './memories/routes.js';
 import { registerPushRoutes } from './notifications/routes.js';
+import { registerProcessRoutes } from './processes/routes.js';
+import { AgentProcesses } from './processes/service.js';
 import { registerProfileRoutes } from './profiles/routes.js';
 import { registerProjectRoutes } from './projects/routes.js';
 import type { CodexLogin } from './providers/codex/login.js';
@@ -52,9 +54,6 @@ import { registerStatsRoutes } from './stats/routes.js';
 import type { Store } from './storage/database.js';
 import { registerWorkRoutes } from './tasks/routes.js';
 import { registerTelemetryRoutes } from './telemetry/routes.js';
-import type { SpawnPty } from './terminals/pty.js';
-import { registerTerminalRoutes } from './terminals/routes.js';
-import { Terminals } from './terminals/service.js';
 import { registerUpdateRoutes } from './updates/routes.js';
 import { registerWebRoutes } from './web/routes.js';
 import { registerWorktreeRoutes } from './worktrees/routes.js';
@@ -86,13 +85,7 @@ export function createApp(
     drainMs?: number;
     /** How long an ended stream may take to finish sending, in ms; tests shorten it. */
     lingerMs?: number;
-    /** What starts a terminal's shell; tests pass one that starts no process. */
-    spawnTerminal?: SpawnPty;
-    /**
-     * The terminals this gateway keeps, when its runs are in this process too: the agent's
-     * background commands live in them, so the runs and these routes must hold the same ones.
-     */
-    terminals?: Terminals;
+    commands?: AgentProcesses;
     /**
      * Who may set X-Forwarded-For and -Proto. The rate limits key on the address they name, and
      * the panel cookie is marked Secure from the scheme; trusting anyone else would let a client
@@ -112,7 +105,7 @@ export function createApp(
   }
 
   const coordination = new Coordination(options);
-  const terminals = options.terminals ?? new Terminals(options.spawnTerminal);
+  const commands = options.commands ?? new AgentProcesses();
 
   const app = Fastify({
     logger:
@@ -174,12 +167,10 @@ export function createApp(
 
   configureSecurity(app, options);
 
-  // A shell belongs to the gateway that shows it: none is left running behind a closed one.
-  // Before the server stops taking requests, not after: a terminal's open stream is a request
-  // in flight, and ending the shells is what ends it.
+  // Stop background commands before waiting for open process streams to close.
   app.addHook('preClose', async () => {
     options.forwards?.stop();
-    await terminals.closeAll();
+    await commands.closeAll();
   });
 
   // The limiter attaches itself to each route as the route is added, and a plugin only loads
@@ -222,11 +213,11 @@ export function createApp(
     registerMcpRoutes(routes, options);
     registerProfileRoutes(routes, options);
     registerProjectRoutes(routes, options.projects);
-    registerSessionRoutes(routes, { ...options, coordination, terminals });
+    registerSessionRoutes(routes, { ...options, coordination, commands });
     registerArtifactRoutes(routes, options);
     registerFileLinkRoutes(routes, options);
     registerWorktreeRoutes(routes, options);
-    registerTerminalRoutes(routes, { ...options, terminals });
+    registerProcessRoutes(routes, { ...options, commands });
     registerMemoryRoutes(routes, options);
     registerStatsRoutes(routes, options);
     registerScheduleRoutes(routes, options);

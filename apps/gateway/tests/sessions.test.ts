@@ -6,7 +6,6 @@ import { turnOf } from './helpers/turn.js';
 
 const profileInput = {
   name: 'Atlas',
-  instructions: 'Help with engineering.',
   model: { provider: 'openai' as const, modelId: 'test-model', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 
@@ -81,7 +80,7 @@ it('allows parallel sessions and exposes their actual activity', async () => {
 describe('naming a conversation', () => {
   it('opens without a name, takes the one the agent writes, and keeps a rename', async () => {
     const services = await testServices();
-    const profile = await services.profiles.createProfile({ name: 'Atlas', instructions: 'Help.' });
+    const profile = await services.profiles.createProfile({ name: 'Atlas' });
 
     const session = await services.sessions.createSession(profile.id, { channel: 'web' });
 
@@ -105,8 +104,8 @@ describe('naming a conversation', () => {
 
   it('refuses to rename a session of another profile', async () => {
     const services = await testServices();
-    const mine = await services.profiles.createProfile({ name: 'Mine', instructions: 'Help.' });
-    const other = await services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+    const mine = await services.profiles.createProfile({ name: 'Mine' });
+    const other = await services.profiles.createProfile({ name: 'Other' });
     const session = await services.sessions.createSession(mine.id, { channel: 'web' });
 
     await expect(
@@ -165,7 +164,6 @@ describe('the conversation list', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Zero Two',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const older = await services.sessions.createSession(profile.id, { title: 'Older' });

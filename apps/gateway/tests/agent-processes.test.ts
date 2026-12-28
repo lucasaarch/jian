@@ -6,15 +6,14 @@ import {
   AGENT_PROCESSES_ENDED_KEPT,
   AGENT_PROCESSES_RUNNING_MAX,
   agentProcessSchema,
-  TERMINALS_MAX,
 } from '@jian/contracts';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { shellTools } from '../src/agent/shell.js';
 import { createApp } from '../src/app.js';
-import { streamMask } from '../src/terminals/mask.js';
-import { type PtyProcess, ptyModule, type SpawnPty } from '../src/terminals/pty.js';
-import { Terminals } from '../src/terminals/service.js';
+import { streamMask } from '../src/processes/mask.js';
+import { type PtyProcess, ptyModule, type SpawnPty } from '../src/processes/pty.js';
+import { AgentProcesses } from '../src/processes/service.js';
 import { testServices } from './helpers/services.js';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'jian-processes-')));
@@ -45,8 +44,6 @@ function fakeShells() {
     const shell: FakeShell = {
       pid: 0,
       signals: [],
-      write: () => {},
-      resize: () => {},
       kill: (signal) => {
         shell.signals.push(signal);
         queueMicrotask(() => shell.exit(0, 15));
@@ -113,34 +110,34 @@ describe('masking a stream that arrives in pieces', () => {
 describe('the agent’s background commands', () => {
   it('keeps them to the profile and the conversation that started them', async () => {
     const { spawn } = fakeShells();
-    const terminals = new Terminals(spawn);
+    const commands = new AgentProcesses(spawn);
     const [owner, other] = [randomUUID(), randomUUID()];
     const [here, elsewhere] = [randomUUID(), randomUUID()];
-    const started = await terminals.startProcess(owner, here, start());
+    const started = await commands.startProcess(owner, here, start());
 
     expect(agentProcessSchema.parse(started)).toMatchObject({ status: 'running', sessionId: here });
-    expect(terminals.processes(owner, here)).toHaveLength(1);
-    expect(terminals.processes(owner, elsewhere)).toEqual([]);
-    expect(terminals.processes(other)).toEqual([]);
-    expect(() => terminals.processOutput(other, started.id)).toThrow('Process not found');
-    expect(() => terminals.watch(other, started.id, () => {})).toThrow('Terminal not found');
-    await expect(terminals.stopProcess(other, started.id)).rejects.toThrow('Process not found');
+    expect(commands.processes(owner, here)).toHaveLength(1);
+    expect(commands.processes(owner, elsewhere)).toEqual([]);
+    expect(commands.processes(other)).toEqual([]);
+    expect(() => commands.processOutput(other, started.id)).toThrow('Process not found');
+    expect(() => commands.watch(other, started.id, () => {})).toThrow('Process not found');
+    await expect(commands.stopProcess(other, started.id)).rejects.toThrow('Process not found');
     // Another conversation's id is not found either, where the conversation is named.
-    await expect(terminals.stopProcess(owner, started.id, elsewhere)).rejects.toThrow(
+    await expect(commands.stopProcess(owner, started.id, elsewhere)).rejects.toThrow(
       'Process not found',
     );
-    expect(terminals.processes(owner, here)[0]?.status).toBe('running');
+    expect(commands.processes(owner, here)[0]?.status).toBe('running');
   });
 
   it('refuses a ninth running command, counted across commands started together', async () => {
     const { spawn } = fakeShells();
-    const terminals = new Terminals(spawn);
+    const commands = new AgentProcesses(spawn);
     const profile = randomUUID();
     const session = randomUUID();
 
     const together = await Promise.allSettled(
       Array.from({ length: AGENT_PROCESSES_RUNNING_MAX + 2 }, () =>
-        terminals.startProcess(profile, session, start()),
+        commands.startProcess(profile, session, start()),
       ),
     );
 
@@ -148,84 +145,84 @@ describe('the agent’s background commands', () => {
       AGENT_PROCESSES_RUNNING_MAX,
     );
     expect(together.filter((item) => item.status === 'rejected')).toHaveLength(2);
-    await expect(terminals.startProcess(profile, session, start())).rejects.toThrow(
+    await expect(commands.startProcess(profile, session, start())).rejects.toThrow(
       /already running/,
     );
 
-    // Another profile has its own eight, and the owner's terminals are not touched by them.
-    await terminals.startProcess(randomUUID(), session, start());
-    expect(terminals.list(profile)).toEqual([]);
+    // Another profile has its own eight.
+    await commands.startProcess(randomUUID(), session, start());
+    expect(commands.processes(profile)).toHaveLength(AGENT_PROCESSES_RUNNING_MAX);
   });
 
   it('keeps the record of an ended command, and the twenty most recent of a profile', async () => {
     const { shells, spawn } = fakeShells();
-    const terminals = new Terminals(spawn);
+    const commands = new AgentProcesses(spawn);
     const profile = randomUUID();
     const session = randomUUID();
     const ids: string[] = [];
 
     for (let index = 0; index < AGENT_PROCESSES_ENDED_KEPT + 3; index += 1) {
-      const one = await terminals.startProcess(profile, session, start(`job ${index}`));
+      const one = await commands.startProcess(profile, session, start(`job ${index}`));
       ids.push(one.id);
       shells.at(-1)?.print(`out ${index}\n`);
       shells.at(-1)?.exit(index % 2);
     }
 
-    const kept = terminals.processes(profile);
+    const kept = commands.processes(profile);
     expect(kept.map((item) => item.id)).toEqual(ids.slice(3));
     expect(kept.at(-1)).toMatchObject({ status: 'exited', exitCode: 0 });
-    expect(terminals.processOutput(profile, ids.at(-1) ?? '').output).toContain('out 22');
-    expect(() => terminals.processOutput(profile, ids[0] ?? '')).toThrow('Process not found');
+    expect(commands.processOutput(profile, ids.at(-1) ?? '').output).toContain('out 22');
+    expect(() => commands.processOutput(profile, ids[0] ?? '')).toThrow('Process not found');
   });
 
   it('tells a command asked to stop from one that ended on its own, and ends them all with the gateway', async () => {
     const { shells, spawn } = fakeShells();
-    const terminals = new Terminals(spawn);
+    const commands = new AgentProcesses(spawn);
     const profile = randomUUID();
     const session = randomUUID();
     const [one, two] = [
-      await terminals.startProcess(profile, session, start()),
-      await terminals.startProcess(profile, session, start()),
+      await commands.startProcess(profile, session, start()),
+      await commands.startProcess(profile, session, start()),
     ];
 
     shells[1]?.exit(4);
-    expect(await terminals.stopProcess(profile, one.id)).toMatchObject({
+    expect(await commands.stopProcess(profile, one.id)).toMatchObject({
       status: 'stopped',
       exitCode: 143,
     });
-    expect(terminals.processes(profile).find((item) => item.id === two.id)).toMatchObject({
+    expect(commands.processes(profile).find((item) => item.id === two.id)).toMatchObject({
       status: 'exited',
       exitCode: 4,
     });
 
-    const third = await terminals.startProcess(profile, session, start());
-    await terminals.closeAll();
+    const third = await commands.startProcess(profile, session, start());
+    await commands.closeAll();
     expect(shells[2]?.signals.length).toBeGreaterThan(0);
-    expect(terminals.processes(profile)).toEqual([]);
-    expect(() => terminals.processOutput(profile, third.id)).toThrow('Process not found');
+    expect(commands.processes(profile)).toEqual([]);
+    expect(() => commands.processOutput(profile, third.id)).toThrow('Process not found');
   });
 
   it('ends a conversation’s commands with the conversation, and leaves the others', async () => {
     const { shells, spawn } = fakeShells();
-    const terminals = new Terminals(spawn);
+    const commands = new AgentProcesses(spawn);
     const profile = randomUUID();
     const [gone, kept] = [randomUUID(), randomUUID()];
 
-    await terminals.startProcess(profile, gone, start());
-    await terminals.startProcess(profile, kept, start());
-    await terminals.forgetSession(profile, gone);
+    await commands.startProcess(profile, gone, start());
+    await commands.startProcess(profile, kept, start());
+    await commands.forgetSession(profile, gone);
 
     expect(shells[0]?.signals.length).toBeGreaterThan(0);
     expect(shells[1]?.signals).toEqual([]);
-    expect(terminals.processes(profile).map((item) => item.sessionId)).toEqual([kept]);
+    expect(commands.processes(profile).map((item) => item.sessionId)).toEqual([kept]);
   });
 
   it('tells the panel when one starts and ends', async () => {
     const { shells, spawn } = fakeShells();
     const told: string[] = [];
-    const terminals = new Terminals(spawn, Date.now, (_profile, news) => told.push(news.type));
+    const commands = new AgentProcesses(spawn, Date.now, (_profile, news) => told.push(news.type));
 
-    await terminals.startProcess(randomUUID(), randomUUID(), start());
+    await commands.startProcess(randomUUID(), randomUUID(), start());
     shells[0]?.exit(0);
 
     expect(told).toEqual(['process.started', 'process.ended']);
@@ -242,7 +239,7 @@ describe('what the agent is offered', () => {
     expect(none.description).not.toContain('background');
 
     const offered = shellTools(undefined, {
-      processes: new Terminals(fakeShells().spawn),
+      processes: new AgentProcesses(fakeShells().spawn),
       profileId: randomUUID(),
       sessionId: randomUUID(),
     });
@@ -261,23 +258,23 @@ describe('the routes of the agent’s commands', () => {
 
   async function setup() {
     const { shells, spawn } = fakeShells();
-    const terminals = new Terminals(spawn);
+    const commands = new AgentProcesses(spawn);
     const services = await testServices();
-    const app = createApp({ ...services, token, logger: false, terminals });
+    const app = createApp({ ...services, token, logger: false, commands });
     apps.push(app);
-    const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
-    const other = await services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+    const owner = await services.profiles.createProfile({ name: 'Owner' });
+    const other = await services.profiles.createProfile({ name: 'Other' });
     const session = await services.sessions.createSession(owner.id, { title: 'Work' });
     const base = (profileId: string) => `/v1/profiles/${profileId}`;
     const call = (method: 'GET' | 'POST', url: string, payload?: object) =>
       app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
 
-    return { app, shells, terminals, services, owner, other, session, base, call };
+    return { app, shells, commands, services, owner, other, session, base, call };
   }
 
   it('lists a conversation’s commands and stops one; another profile finds nothing', async () => {
-    const { terminals, owner, other, session, base, call } = await setup();
-    const one = await terminals.startProcess(owner.id, session.id, start('npm run dev'));
+    const { commands, owner, other, session, base, call } = await setup();
+    const one = await commands.startProcess(owner.id, session.id, start('npm run dev'));
     const at = `${base(owner.id)}/sessions/${session.id}/processes`;
 
     expect((await call('GET', at)).json()).toEqual([expect.objectContaining({ id: one.id })]);
@@ -286,10 +283,8 @@ describe('the routes of the agent’s commands', () => {
     const foreign = `${base(other.id)}/sessions/${session.id}/processes`;
     expect((await call('GET', foreign)).statusCode).toBe(404);
     expect((await call('POST', `${foreign}/${one.id}/stop`)).statusCode).toBe(404);
-    expect((await call('GET', `${base(other.id)}/terminals/${one.id}/stream`)).statusCode).toBe(
-      404,
-    );
-    expect(terminals.processes(owner.id)[0]?.status).toBe('running');
+    expect((await call('GET', `${foreign}/${one.id}/stream`)).statusCode).toBe(404);
+    expect(commands.processes(owner.id)[0]?.status).toBe('running');
 
     const stopped = await call('POST', `${at}/${one.id}/stop`);
     expect(stopped.statusCode).toBe(200);
@@ -306,33 +301,36 @@ describe('the routes of the agent’s commands', () => {
     ).toBe(404);
   });
 
-  it('shows the owner’s terminal list none of them, and takes no input or close for one', async () => {
-    const { app, terminals, owner, session, base, call } = await setup();
-    const one = await terminals.startProcess(owner.id, session.id, start());
-    const at = `${base(owner.id)}/terminals`;
-
-    expect((await call('GET', at)).json()).toEqual([]);
-    expect((await call('POST', `${at}/${one.id}/input`, { data: 'x' })).statusCode).toBe(409);
-    expect((await call('POST', `${at}/${one.id}/resize`, { cols: 80, rows: 24 })).statusCode).toBe(
-      409,
+  it('streams plain text logs with masked secrets for the owning conversation', async () => {
+    const { commands, shells, owner, session, base, call } = await setup();
+    const process = await commands.startProcess(
+      owner.id,
+      session.id,
+      start('build', new Set(['synthetic-test-secret'])),
     );
-    expect(
-      (await app.inject({ method: 'DELETE', url: `${at}/${one.id}`, headers })).statusCode,
-    ).toBe(409);
-    expect(terminals.processes(owner.id)[0]?.status).toBe('running');
+    shells[0]?.print('\u001b[32mBuilt\u001b[0m synthetic-test-secret');
+    shells[0]?.exit(0);
+    const response = await call(
+      'GET',
+      `${base(owner.id)}/sessions/${session.id}/processes/${process.id}/stream`,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('Built');
+    expect(response.body).not.toContain('[32m');
+    expect(response.body).not.toContain('synthetic-test-secret');
+    expect(response.body).toContain('event: exit');
   });
 
-  it('does not let the commands take the places of the owner’s terminals', async () => {
-    const { terminals, owner, session, base, call } = await setup();
-
-    for (let index = 0; index < AGENT_PROCESSES_RUNNING_MAX; index += 1) {
-      await terminals.startProcess(owner.id, session.id, start());
-    }
-    for (let index = 0; index < TERMINALS_MAX; index += 1) {
-      expect(
-        (await call('POST', `${base(owner.id)}/terminals`, { cols: 80, rows: 24 })).statusCode,
-      ).toBe(201);
-    }
+  it('exposes no interactive shell routes and scopes output to its session', async () => {
+    const { commands, services, owner, session, base, call } = await setup();
+    const one = await commands.startProcess(owner.id, session.id, start());
+    const other = await services.sessions.createSession(owner.id, { title: 'Other' });
+    const at = base(owner.id);
+    expect(
+      (await call('GET', `${at}/sessions/${other.id}/processes/${one.id}/stream`)).statusCode,
+    ).toBe(404);
+    expect((await call('GET', `${at}/terminals`)).statusCode).toBe(404);
+    expect((await call('POST', `${at}/terminals`, { cols: 80, rows: 24 })).statusCode).toBe(404);
   });
 });
 
@@ -369,14 +367,14 @@ describe.skipIf(!loads)('a real command in the background', () => {
     ).execute(input, { toolCallId: 'test', messages: [], context: {} });
 
   function agent() {
-    const terminals = new Terminals();
-    const access = { processes: terminals, profileId: randomUUID(), sessionId: randomUUID() };
+    const commands = new AgentProcesses();
+    const access = { processes: commands, profileId: randomUUID(), sessionId: randomUUID() };
 
-    return { terminals, access, tools: shellTools(undefined, access) };
+    return { commands, access, tools: shellTools(undefined, access) };
   }
 
   it('answers at once with what it printed, and is read and stopped by id', async () => {
-    const { terminals, access, tools } = agent();
+    const { commands, access, tools } = agent();
     const started = await run(tools, 'run_command', {
       command: "printf '\\033[32mready\\033[0m\\n'; sleep 60",
       background: true,
@@ -397,23 +395,23 @@ describe.skipIf(!loads)('a real command in the background', () => {
       process: { status: 'stopped' },
       output: 'ready\n',
     });
-    await terminals.closeAll();
+    await commands.closeAll();
     expect(access.sessionId).toBeTruthy();
   }, 20_000);
 
   it('answers with how it ended when it ends at once', async () => {
-    const { terminals, tools } = agent();
+    const { commands, tools } = agent();
     const started = await run(tools, 'run_command', {
       command: 'echo nope; exit 3',
       background: true,
     });
 
     expect(started).toMatchObject({ status: 'exited', exitCode: 3, output: 'nope\n' });
-    await terminals.closeAll();
+    await commands.closeAll();
   }, 20_000);
 
   it('leaves nothing behind when it is stopped: what it started dies with it', async () => {
-    const { terminals, tools } = agent();
+    const { commands, tools } = agent();
     const started = await run(tools, 'run_command', {
       command: 'sleep 1000 & echo child=$!; sleep 1000',
       background: true,
@@ -424,7 +422,7 @@ describe.skipIf(!loads)('a real command in the background', () => {
     expect(alive(child)).toBe(true);
     await run(tools, 'stop_process', { processId: started.processId });
     await expect.poll(() => alive(child), { timeout: 8000 }).toBe(false);
-    await terminals.closeAll();
+    await commands.closeAll();
   }, 20_000);
 
   it('refuses ssh-keygen as a command that waits does', async () => {

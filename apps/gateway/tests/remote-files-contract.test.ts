@@ -105,7 +105,7 @@ const answers: Record<string, [unknown, unknown]> = {
   ],
   'git-file': [
     { ok: true, op: 'git-file', before: null, after: 'x', binary: false },
-    { ok: true, op: 'git-file', before: 'x'.repeat(500_001), after: null },
+    { ok: true, op: 'git-file', before: 'x'.repeat(2_000_001), after: null },
   ],
   'merge-base': [
     { ok: true, op: 'merge-base', sha },
@@ -189,14 +189,16 @@ describe('files tasks contract', () => {
         status: big,
       }).success,
     ).toBe(false);
+    // Both sides can reach the large-file limit, but the JSON envelope must also fit.
+    const side = 'x'.repeat(2_000_000);
     expect(
-      remoteFilesAnswerSchema.safeParse({ ok: true, op: 'git-file', before: big, after: null })
+      remoteFilesAnswerSchema.safeParse({ ok: true, op: 'git-file', before: side, after: side })
         .success,
-    ).toBe(false);
-    // 400,000 characters of 3-byte text is 1.2 MB: the character cap alone would let it through.
-    const wide = '\u20ac'.repeat(399_000);
+    ).toBe(true);
+    // Each control character takes six bytes when escaped. The envelope pushes it past 12 MB.
+    const escaped = '\u0001'.repeat(2_000_000);
     expect(
-      remoteFilesAnswerSchema.safeParse({ ok: true, op: 'read', text: wide, mtimeMs: 1, bytes: 1 })
+      remoteFilesAnswerSchema.safeParse({ ok: true, op: 'git-file', before: escaped, after: null })
         .success,
     ).toBe(false);
     const fits = 'x'.repeat(399_000);

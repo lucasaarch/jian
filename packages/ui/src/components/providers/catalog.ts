@@ -68,6 +68,13 @@ export const roles = [
     tools: true,
   },
   {
+    key: 'learning',
+    label: 'Learning',
+    hint: 'Reviews past conversations for durable lessons.',
+    runtime: true,
+    tools: true,
+  },
+  {
     key: 'image',
     label: 'Image generation',
     hint: 'Generates images with a supported provider.',

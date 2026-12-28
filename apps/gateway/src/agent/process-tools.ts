@@ -1,18 +1,18 @@
 import { stripVTControlCharacters } from 'node:util';
 import { type ToolSet, tool } from 'ai';
 import { z } from 'zod';
-import type { ProcessStart, Terminals } from '../terminals/service.js';
+import type { AgentProcesses, ProcessStart } from '../processes/service.js';
 import { clip, MAX_OUTPUT } from './clip.js';
 
 /**
  * The agent's commands in the background, on the machine the gateway runs on. They run in the
- * gateway's terminals (see terminals/service.ts), where the owner watches them from the panel and
+ * gateway's process manager (see processes/service.ts), where the owner watches them from the panel and
  * stops them too; the agent reads their output and stops them here. A process belongs to the
  * conversation that started it and ends when the gateway does.
  */
 export type ProcessAccess = {
   processes: Pick<
-    Terminals,
+    AgentProcesses,
     'startProcess' | 'processes' | 'processOutput' | 'stopProcess' | 'watch'
   >;
   profileId: string;

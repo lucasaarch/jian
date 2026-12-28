@@ -108,7 +108,6 @@ export function caller(toolName: string, input: unknown) {
   return mockModel({
     doGenerate: async (options) => {
       const prompt = JSON.stringify(options.prompt);
-      if (prompt.includes('You are the guardrail')) return stop('ALLOW');
       if (prompt.includes('approved the action') || prompt.includes('"mail-1"'))
         return stop('Sent.');
       if (!prompt.includes('"load_tools"'))
@@ -120,12 +119,11 @@ export function caller(toolName: string, input: unknown) {
 
 export const mailer = (email: unknown) => caller('send_email', email);
 
-/** Mia with an email channel at mia@agents.test, her owner's conversation on Auto, and a webhook. */
+/** Mia with an email channel at mia@agents.test, her owner's conversation, and a webhook. */
 export async function emailSetup() {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Mia',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     contextPolicy: { inputTokens: 64000 },
   });
@@ -138,7 +136,6 @@ export async function emailSetup() {
   });
   const app = createApp({ ...services, channels, token, logger: false });
   const owner = await services.sessions.createSession(profile.id, { title: 'Owner' });
-  await services.sessions.setProtection(profile.id, owner.id, { protection: 'auto' });
 
   /** Mail for this address arriving at that channel's webhook, as Resend would announce it. */
   const arriveAt = (channelId: string, to: string, received: Received) => {
@@ -210,7 +207,6 @@ export async function emailSetup() {
   const another = async (name: string, address: string) => {
     const other = await services.profiles.createProfile({
       name,
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       contextPolicy: { inputTokens: 64000 },
     });

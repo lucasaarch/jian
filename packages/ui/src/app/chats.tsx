@@ -34,6 +34,7 @@ import { ChatSidebar } from './chat-sidebar';
 import { ChatsLoading } from './chats-loading';
 import { useAgentCommands } from './commands/agent-commands';
 import { ChatCommands } from './commands/chat-commands';
+import { CreateAgentDialog } from './create-agent-dialog';
 import { ChannelsPage } from './customize/channels-page';
 import { ContactsPage } from './customize/contacts-page';
 import { ReadFailed } from './failed';
@@ -128,8 +129,7 @@ export function ChatsApp({
   const onboardingUp =
     !global &&
     profiles !== undefined &&
-    (creating ||
-      onboarding.requested ||
+    (onboarding.requested ||
       Boolean(onboardingAgent) ||
       (!onboarding.completed && profiles.length === 0));
   // Not known yet, with nothing kept from before. A failed read leaves it to the app, which says
@@ -170,8 +170,6 @@ export function ChatsApp({
               saved={onboardingAgent}
               onCreated={setOnboardingAgent}
               finish={finishOnboarding}
-              creating={creating}
-              cancel={onboarding.cancelCreating}
             />
           ) : null
         }
@@ -231,6 +229,11 @@ export function ChatsApp({
           </ReadFailed>
         </div>
       </StageHandoff>
+      <CreateAgentDialog
+        open={creating}
+        cancel={onboarding.cancelCreating}
+        created={finishOnboarding}
+      />
     </ThisMachineProvider>
   );
 }

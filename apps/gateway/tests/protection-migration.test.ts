@@ -6,12 +6,11 @@ import { testServices } from './helpers/services.js';
 
 const model = { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' } as const;
 
-it('makes every conversation that existed before it ask first', async () => {
+it('preserves conversations and owner identity when removing modes', async () => {
   const services = await testServices();
   const db = services.store.db;
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model,
   });
   const session = await services.sessions.createSession(profile.id, {
@@ -20,7 +19,6 @@ it('makes every conversation that existed before it ask first', async () => {
   });
 
   // The tables as they were: no protection, no approval, nobody allowed to approve.
-  await db.execute(sql`ALTER TABLE sessions DROP COLUMN protection`);
   await db.execute(sql`ALTER TABLE runs DROP COLUMN approval`);
   await db.execute(sql`ALTER TABLE runs DROP COLUMN action`);
   await db.execute(sql`ALTER TABLE contacts DROP COLUMN is_owner`);
@@ -59,10 +57,23 @@ it('makes every conversation that existed before it ask first', async () => {
     .from(contacts)
     .where(eq(contacts.profileId, profile.id));
   expect(migrated).toEqual(Array(2).fill({ isOwner: false, status: 'approved' }));
-  expect((await services.sessions.session(profile.id, session.id)).protection).toBe('ask');
-  await expect(
-    db.execute(sql`UPDATE sessions SET protection = 'none' WHERE id = ${session.id}`),
-  ).rejects.toThrow();
+  await db.execute(
+    sql`INSERT INTO gateway_settings (key, value) VALUES ('newChatProtection','"ask"'::jsonb)`,
+  );
+  const remove = await readFile(
+    new URL('../migrations/0138_remove_conversation_modes.sql', import.meta.url),
+    'utf8',
+  );
+  for (const statement of remove.split('--> statement-breakpoint'))
+    await db.execute(sql.raw(statement));
+  expect(await services.sessions.session(profile.id, session.id)).toMatchObject({
+    id: session.id,
+    title: 'Old',
+  });
+  expect(
+    await db.execute(sql`SELECT key FROM gateway_settings WHERE key='newChatProtection'`),
+  ).toMatchObject({ rows: [] });
+  await expect(db.execute(sql`SELECT protection FROM sessions`)).rejects.toThrow();
 });
 
 it('still reads the usage and settings Jev kept while it checked actions', async () => {

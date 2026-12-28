@@ -4,7 +4,7 @@ import { Popover } from '@base-ui/react/popover';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Action } from '../../kit';
+import { Action, iconButton } from '../../kit';
 import type { SessionContext } from '../../lib/api';
 import { ago } from '../../lib/format';
 import { queries } from '../../lib/query/profile';
@@ -74,7 +74,7 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /**
- * How full this conversation's context is, beside its protection: a ring that fills and turns
+ * How full this conversation's context is: a ring that fills and turns
  * amber, then red where the gateway compacts on its own. Opened, it tells the last call's input
  * against the room, what the conversation's turns have cost, the last compaction, and offers to
  * compact now — `compact`, where the conversation can be written in from here. A conversation
@@ -104,11 +104,7 @@ export function ContextRing({
     <Popover.Root open={open} onOpenChange={setOpen}>
       {/* As wide as it is tall, 32 pixels at most like the controls beside it, the ring inset
           in it and the same hover behind it as theirs. */}
-      <Popover.Trigger
-        className="model-trigger size-8 justify-center p-1.5"
-        aria-label={said}
-        title={said}
-      >
+      <Popover.Trigger className={iconButton} aria-label={said} title={said}>
         <Ring {...tone} size={18} />
       </Popover.Trigger>
       <Popover.Portal>

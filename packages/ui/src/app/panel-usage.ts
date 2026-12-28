@@ -17,8 +17,7 @@ const INSPECTOR_TABS: Record<InspectorTab['kind'], PanelFeature> = {
   files: 'inspector_files',
   changes: 'inspector_changes',
   artifacts: 'inspector_artifacts',
-  terminal: 'inspector_terminal',
-  process: 'inspector_terminal',
+  process: 'inspector_process',
   github: 'inspector_github',
   agent: 'inspector_subagent',
 };

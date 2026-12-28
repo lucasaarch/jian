@@ -61,7 +61,7 @@ describe('the conversation store', () => {
     expect(tools.get('run-2')?.map((item) => item.toolCallId)).toEqual(['b', 'c']);
   });
 
-  it('hands the live key to the answer that lands, and moves the live line on', () => {
+  it('clears a confirmed draft without reusing the activity key', () => {
     const store = createConversationStore();
     store.getState().pageRead([said('1', { runId: 'run-1' })], false);
     store.getState().runRead(turn('run-1'));
@@ -70,8 +70,7 @@ describe('the conversation store', () => {
     store.getState().pageRead([said('1', { runId: 'run-1' }), answer('2', 'run-1')], false);
 
     const state = store.getState();
-    expect(state.keys.get('2')).toBe('live:0');
-    expect(state.liveSerial).toBe(1);
+    expect(state.keys.has('2')).toBe(false);
     expect(state.live?.progress.text).toBe('');
   });
 
@@ -85,7 +84,6 @@ describe('the conversation store', () => {
 
     const state = store.getState();
     expect(state.keys.has('2')).toBe(false);
-    expect(state.liveSerial).toBe(0);
   });
 
   it('hands nothing over to an answer that was already there', () => {
@@ -100,7 +98,7 @@ describe('the conversation store', () => {
     expect(store.getState().live?.progress.text).toBe('Still going');
   });
 
-  it('hands the live key only to the answer the text shown became', () => {
+  it('clears the matching draft when several messages land', () => {
     const store = createConversationStore();
     store.getState().pageRead([said('1', { runId: 'run-1' })], false);
     store.getState().runRead(turn('run-1'));
@@ -112,8 +110,7 @@ describe('the conversation store', () => {
 
     const state = store.getState();
     expect(state.keys.has('2')).toBe(false);
-    expect(state.keys.get('3')).toBe('live:0');
-    expect(state.liveSerial).toBe(1);
+    expect(state.live?.progress.text).toBe('');
   });
 
   it('a progress event told again after a handover does not bring the text back', () => {
@@ -147,8 +144,7 @@ describe('the conversation store', () => {
     store.getState().pageRead([said('1', { runId: 'run-1' }), answer('2', 'run-1')], false);
 
     const state = store.getState();
-    expect(state.keys.get('2')).toBe('live:0');
-    expect(state.liveSerial).toBe(1);
+    expect(state.keys.has('2')).toBe(false);
     expect(state.live?.held).toBeUndefined();
     // The line goes on, empty, for the next paragraph: nothing it showed was under way.
     expect(state.live?.handed).toBeUndefined();
@@ -171,7 +167,7 @@ describe('the conversation store', () => {
     });
   });
 
-  it('hands every paragraph that lands in one read to its message, the first taking the key', () => {
+  it('hands every paragraph that lands in one read to its message', () => {
     const store = createConversationStore();
     store.getState().pageRead([said('1', { runId: 'run-1' })], false);
     store.getState().runRead(turn('run-1'));
@@ -193,8 +189,7 @@ describe('the conversation store', () => {
       );
 
     const state = store.getState();
-    expect(state.keys.get('2')).toBe('live:0');
-    expect([...state.keys.keys()]).toEqual(['2']);
+    expect(state.keys.has('2')).toBe(false);
     expect(state.live).toMatchObject({ progress: { text: '' }, handed: true });
     expect(state.live?.held).toBeUndefined();
   });

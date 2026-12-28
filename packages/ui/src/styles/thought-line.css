@@ -3,15 +3,13 @@
 @reference "./themes.css";
 @reference "./kit.css";
 
-/* The Thought Line: what the agent is doing, in one line that breathes while it works and
-   settles into how long it took, with the steps folded beneath it. Colors are the runtime
-   tokens; the Tailwind `--color-*` names do not exist at runtime. */
 @layer components {
-  .thought-line {
-    @apply grid min-w-0 text-[13px] text-muted;
+  .agent-activity {
+    @apply flex w-full min-w-0 items-center gap-1.5 px-1.5 text-[15px] text-muted;
+    height: calc(var(--bubble-line) + 2 * var(--bubble-padding) + 2px);
   }
-  .chat-line .thought-line {
-    @apply mb-2;
+  .answer-text + .agent-activity {
+    @apply mt-1.5;
   }
   /* Settled work's mark, in the 20px the orb took. */
   .work-mark {
@@ -33,25 +31,7 @@
   .work-mark[data-failed] {
     color: var(--bad);
   }
-  .thought-head:disabled {
-    @apply cursor-default opacity-100;
-  }
-  .thought-label {
-    @apply min-w-0 whitespace-normal wrap-anywhere;
-  }
   .thought-retry {
     @apply min-w-0 truncate font-normal tabular-nums text-muted;
-  }
-  .thought-trace > ol {
-    @apply m-0 list-none p-0;
-  }
-  .thought-tool-body {
-    @apply mt-1 grid min-w-0 gap-2;
-  }
-  .thought-tool-body .code-diff {
-    @apply w-full;
-  }
-  .thought-error {
-    @apply glass mb-1 flex w-fit min-w-0 max-w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-xs leading-[1.125rem] text-ink transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-accent;
   }
 }

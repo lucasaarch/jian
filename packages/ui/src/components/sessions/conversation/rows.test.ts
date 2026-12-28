@@ -52,12 +52,10 @@ const input = (change: Partial<RowsInput> = {}): RowsInput => ({
   callTools: new Map(),
   subagents: [],
   keys: new Map(),
-  liveSerial: 0,
   awaited: new Map(),
   outgoing: [],
   sessionId: 'session',
   seen: new Set(),
-  writing: false,
   ...change,
 });
 
@@ -71,7 +69,6 @@ const fromStore = (
   outgoing,
   sessionId: 'session',
   seen,
-  writing: Boolean(state.live?.progress.text),
 });
 
 /** What the rows draw, in order, as short labels a reader can check against the old layout. */
@@ -79,9 +76,7 @@ const layout = (rows: Row[]) =>
   rows.map((row) => {
     switch (row.kind) {
       case 'message':
-        return `message ${row.message.id}${row.head?.length ? ` after ${ids(row.head)}` : ''}`;
-      case 'work':
-      case 'changes':
+        return `message ${row.message.id}`;
       case 'live':
         return `${row.kind} ${ids(row.steps)}`;
       case 'crew':
@@ -150,18 +145,14 @@ describe('the conversation rows', () => {
     expect(layout(rows)).toEqual([
       'message request',
       'message said',
-      'work edit-1',
       'message next',
       'live command-1',
     ]);
-    const [work] = only(rows, 'work');
-    expect(work?.startedAt).toBe('2026-09-29T17:58:18Z');
     const [live] = only(rows, 'live');
     expect(live).toMatchObject({ side: 'self', runId: working.id, status: 'running' });
-    expect(live?.startedAt).toBe('2026-09-29T17:58:21Z');
   });
 
-  it('keeps the files a finished run changed once the next run starts', () => {
+  it('omits a finished run’s file summary once the next run starts', () => {
     const next = turn('next-run', 'running', '2026-09-29T18:00:00Z');
     const edit = tool('edit-1', '2026-09-29T17:58:10Z', {
       toolName: 'edit_file',
@@ -179,17 +170,10 @@ describe('the conversation rows', () => {
       }),
     );
 
-    expect(layout(rows)).toEqual([
-      'message ask',
-      'message fixed after edit-1',
-      'changes edit-1',
-      'message again',
-      'live ',
-    ]);
-    expect(only(rows, 'changes')[0]?.runId).toBe('done-run');
+    expect(layout(rows)).toEqual(['message ask', 'message fixed', 'message again', 'live ']);
   });
 
-  it('keeps the work done before a message sent mid-turn above it, live and once it ends', () => {
+  it('keeps a mid-turn message in order, live and once it ends', () => {
     const working = turn('steered-run', 'running', '2026-09-29T18:00:00Z');
     const state = (run: Run) =>
       input({
@@ -218,20 +202,12 @@ describe('the conversation rows', () => {
     expect(layout(live)).toEqual([
       'message request',
       'message said',
-      'work before',
       'message steer',
       'live after',
     ]);
-    expect(only(live, 'message').map((row) => row.steered)).toEqual([false, false, true]);
 
     const ended = buildRows(state({ ...working, status: 'completed' }));
-    expect(layout(ended)).toEqual([
-      'message request',
-      'message said',
-      'work before',
-      'message steer',
-      'work after',
-    ]);
+    expect(layout(ended)).toEqual(['message request', 'message said', 'message steer']);
   });
 
   it('keeps spawned agents before text written later when the streamed answer lands', () => {
@@ -304,7 +280,7 @@ describe('the conversation rows', () => {
     expect(layout(rows)).toEqual(['message request', 'crew Verifier']);
   });
 
-  it('keeps tool history for a failed run that never wrote an answer', () => {
+  it('shows only the request for a failed run that never wrote an answer', () => {
     const failed = turn('failed-run', 'failed', '2026-09-29T17:58:17Z');
     const rows = buildRows(
       input({
@@ -314,11 +290,7 @@ describe('the conversation rows', () => {
       }),
     );
 
-    expect(layout(rows)).toEqual(['message request', 'work tool-1']);
-    expect(only(rows, 'work')[0]).toMatchObject({
-      startedAt: '2026-09-29T17:58:17Z',
-      finishedAt: '2026-09-29T17:58:17Z',
-    });
+    expect(layout(rows)).toEqual(['message request']);
   });
 
   it('does not duplicate a delivered answer while the writing snapshot is in flight', () => {
@@ -339,12 +311,12 @@ describe('the conversation rows', () => {
 
     const answers = only(rows, 'message').filter((row) => row.message.content === content);
     expect(answers).toHaveLength(1);
-    expect(answers[0]?.key).toBe('live:0');
+    expect(answers[0]?.key).toBe('delivered');
     // The live row goes on under a key of its own, with nothing left of the answer to say.
-    expect(only(rows, 'live').map((row) => row.key)).toEqual(['live:1']);
+    expect(only(rows, 'live').map((row) => row.key)).toEqual(['live:self']);
   });
 
-  it('draws the card in place of the line a turn asked with, its work above it', () => {
+  it('draws the card in place of the line a turn asked with, without extra work rows', () => {
     const question: RunQuestion = {
       id: '00000000-0000-4000-8000-000000000001',
       prompt: 'Which branch?',
@@ -364,11 +336,11 @@ describe('the conversation rows', () => {
       }),
     );
 
-    expect(layout(rows)).toEqual(['message request', 'message early', 'work look', 'question']);
+    // The free-text answer stays visible because it is not a choice shown on the card.
+    expect(layout(rows)).toEqual(['message request', 'message early', 'question', 'message reply']);
     const [card] = only(rows, 'question');
     expect(card).toMatchObject({ runId: 'asking', question });
     // Waiting is not settled: the turn has not had its last word yet.
-    expect(only(rows, 'changes')).toHaveLength(0);
   });
 
   it('leaves out what the gateway wrote around a pause and the reports of finished agents', () => {
@@ -468,13 +440,13 @@ describe('the conversation rows', () => {
     );
 
     expect(only(starting, 'live')).toEqual([
-      expect.objectContaining({ key: 'live:0', side: 'self', status: 'queued', steps: [] }),
+      expect.objectContaining({ key: 'live:self', side: 'self', status: 'queued', steps: [] }),
     ]);
     expect(only(working, 'live')).toEqual([
-      expect.objectContaining({ key: 'live:0', runId: 'new-run' }),
+      expect.objectContaining({ key: 'live:self', runId: 'new-run' }),
     ]);
     expect(only(sending, 'live')).toEqual([
-      expect.objectContaining({ key: 'live:0', startedAt: '2026-10-30T00:00:00Z' }),
+      expect.objectContaining({ key: 'live:self', createdAt: '2026-10-30T00:00:00Z' }),
     ]);
     // Neither awaited nor at work: nothing is drawn starting.
     expect(only(buildRows(input()), 'live')).toHaveLength(0);
@@ -520,7 +492,7 @@ describe('the conversation rows', () => {
     store.getState().sent('hello', 'outbox-1');
 
     const landed = rows();
-    expect(landed.map((row) => row.key)).toEqual(['old', 'outbox-1', 'refused', 'live:0']);
+    expect(landed.map((row) => row.key)).toEqual(['old', 'outbox-1', 'refused', 'live:self']);
     expect(landed[1]?.kind).toBe('message');
   });
 
@@ -546,7 +518,7 @@ describe('the conversation rows', () => {
     ]);
   });
 
-  it('a message that inherited the live key keeps it, and does not enter again', () => {
+  it('a completed message enters independently from its activity', () => {
     const store = createConversationStore();
     const request = said('request', 'run-1', 'user', 'Hi', '2026-10-01T10:00:00Z');
     store.getState().pageRead([request], false);
@@ -559,7 +531,7 @@ describe('the conversation rows', () => {
     });
     const before = buildRows(fromStore(store.getState()));
     const seen = new Set(before.map((row) => row.key));
-    expect(seen.has('live:0')).toBe(true);
+    expect(seen.has('live:self')).toBe(true);
 
     store
       .getState()
@@ -572,23 +544,7 @@ describe('the conversation rows', () => {
 
     expect(only(rows, 'message').map((row) => [row.key, row.fresh])).toEqual([
       ['request', false],
-      ['live:0', false],
-    ]);
-  });
-
-  it('a joined answer takes the live key a later line holds when its first was never drawn', () => {
-    const at = '2026-10-01T10:00:00Z';
-    const messages = [
-      said('request', 'run-1', 'user', 'Hi', at),
-      said('alpha', 'run-1', 'assistant', 'Alpha.', at),
-      said('beta', 'run-1', 'assistant', 'Beta.', at),
-    ];
-    const keys = new Map([['beta', 'live:0']]);
-    const rows = buildRows(input({ messages, keys, seen: new Set(['request', 'live:0']) }));
-
-    expect(only(rows, 'message').map((row) => [row.key, row.fresh])).toEqual([
-      ['request', false],
-      ['live:0', false],
+      ['answer', true],
     ]);
   });
 
@@ -599,8 +555,7 @@ describe('the conversation rows', () => {
       said('alpha', 'run-1', 'assistant', 'Alpha.', at),
       said('beta', 'run-1', 'assistant', 'Beta.', at),
     ];
-    const keys = new Map([['beta', 'live:1']]);
-    const rows = buildRows(input({ messages, keys, seen: new Set(['request', 'alpha']) }));
+    const rows = buildRows(input({ messages, seen: new Set(['request', 'alpha']) }));
 
     expect(only(rows, 'message').map((row) => row.key)).toEqual(['request', 'alpha']);
   });
@@ -682,13 +637,10 @@ describe('the conversation rows', () => {
 
     expect(layout(before)).toEqual([
       'message ask-1',
-      'message one-a after head',
-      'work mid',
+      'message one-a',
       'message one-c',
-      'changes head,mid',
       'message ask-2',
       'message two-a',
-      'work two-1',
     ]);
     const byKey = new Map(after.map((row) => [row.key, row]));
     const same = before.map((row) => {
@@ -698,15 +650,12 @@ describe('the conversation rows', () => {
     expect(same).toEqual([
       ['ask-1', true],
       ['one-a', true],
-      [expect.stringContaining('one-b'), true],
       ['one-c', true],
-      [expect.stringContaining('run-1'), true],
       ['ask-2', true],
       ['two-a', true],
-      [expect.stringContaining('two-a'), false],
     ]);
   });
-  it('hosts writing that will join the last answer in that answer’s row', () => {
+  it('keeps activity separate until the next paragraph joins the stored answer', () => {
     const store = createConversationStore();
     const request = said('request', 'run-1', 'user', 'Go', '2026-10-01T10:00:00Z');
     const first = said('first', 'run-1', 'assistant', 'One paragraph.', '2026-10-01T10:00:01Z');
@@ -720,11 +669,7 @@ describe('the conversation rows', () => {
     });
 
     const writing = buildRows(fromStore(store.getState()));
-    expect(layout(writing)).toEqual(['message request', 'message first']);
-    expect(only(writing, 'message').map((row) => [row.key, row.liveTail])).toEqual([
-      ['request', false],
-      ['first', true],
-    ]);
+    expect(layout(writing)).toEqual(['message request', 'message first', 'live ']);
 
     store
       .getState()
@@ -739,7 +684,7 @@ describe('the conversation rows', () => {
     const landed = buildRows(fromStore(store.getState(), new Set(writing.map((row) => row.key))));
     const [, answer] = only(landed, 'message');
     // The same row, now holding the line that was being written.
-    expect(answer).toMatchObject({ key: 'first', fresh: false, liveTail: false });
+    expect(answer).toMatchObject({ key: 'first', fresh: false });
     expect(answer?.lastMessage.id).toBe('next');
   });
 
@@ -766,10 +711,9 @@ describe('the conversation rows', () => {
     const rows = buildRows(fromStore(store.getState()));
 
     expect(layout(rows)).toEqual(['message request', 'message first', 'live look']);
-    expect(only(rows, 'message').some((row) => row.liveTail)).toBe(false);
   });
 
-  it('draws a message sent into a running turn after the tools already done, as it will land', () => {
+  it('preserves the position of a mid-turn message when it lands', () => {
     const store = createConversationStore();
     store
       .getState()
@@ -804,13 +748,8 @@ describe('the conversation rows', () => {
     ];
     const rows = () => buildRows(fromStore(store.getState(), new Set(), outgoing));
 
-    // The tools that began before the message sit above it; the later one stays with the agent.
-    expect(layout(rows())).toEqual([
-      'message request',
-      'work one,two',
-      'outgoing outbox-2',
-      'live three',
-    ]);
+    // Only steps after the new message affect the current progress indicator.
+    expect(layout(rows())).toEqual(['message request', 'outgoing outbox-2', 'live three']);
     const pendingKeys = rows().map((row) => row.key);
 
     store
@@ -825,11 +764,7 @@ describe('the conversation rows', () => {
     store.getState().sent('steer', 'outbox-2');
 
     // Stored, the same message stands in the same place and the live row keeps its key.
-    expect(layout(rows())).toEqual([
-      'message request',
-      'message steer after one,two',
-      'live three',
-    ]);
-    expect(rows().map((row) => row.key)).toEqual([pendingKeys[0], 'outbox-2', pendingKeys[3]]);
+    expect(layout(rows())).toEqual(['message request', 'message steer', 'live three']);
+    expect(rows().map((row) => row.key)).toEqual([pendingKeys[0], 'outbox-2', pendingKeys[2]]);
   });
 });

@@ -240,9 +240,11 @@
     font-size: 0.75rem;
   }
 
-  /* The conversation uses the full reading column for answers and right-aligns the user bubbles. */
+  /* Message content hugs the text. Work and rich blocks can use the reading column. */
   .chat-line {
-    @apply mb-5 flex w-full flex-col;
+    --bubble-line: 1.375rem;
+    --bubble-padding: 0.625rem;
+    @apply mb-4 flex w-full flex-col;
   }
   .learning-turn {
     @apply pb-4;
@@ -251,33 +253,17 @@
   .chat-line.theirs:has(> .message-tools) {
     @apply mb-2;
   }
-  /* Only the last bubble in a run needs room for its receipt. */
+  /* Keep consecutive messages from the same side close together. */
+  .history-row:has(+ .history-row > .current-activity) > .chat-line.theirs:last-child,
+  .history-row:has(
+      + .history-row > .chat-line.theirs:first-child > :is(.answer-text, .crew, .question-bubble)
+    )
+    > .chat-line.theirs:last-child:has(> :is(.answer-text, .crew, .question-bubble)):not(
+      :has(> .message-tools)
+    ),
   .history-row:has(+ .history-row > [data-sent-message]:first-child)
     > [data-sent-message]:last-child {
     @apply mb-1.5;
-  }
-  /* Work alone on its line belongs to the turn around it: close to what the agent said before
-     it, and as close to what it says next as the first stretch sits inside its message. Before
-     a message of the owner's, a new turn, it keeps the space between turns. */
-  .chat-line.work .thought-line {
-    @apply mb-0;
-  }
-  .chat-line.theirs:not(:has(> .message-tools)) + .chat-line.work {
-    @apply -mt-2;
-  }
-  .chat-line.work:has(+ .chat-line.theirs) {
-    @apply mb-2;
-  }
-  /* The same, where each line is a row of its own. A row contains its margins, so the pull up
-     goes on the row itself: inside it, the line would be clipped. */
-  .history-row:has(> .chat-line.theirs:last-child):not(
-      :has(> .chat-line:last-child > .message-tools)
-    )
-    + .history-row:has(> .chat-line.work:first-child) {
-    @apply -mt-2;
-  }
-  .history-row:has(+ .history-row > .chat-line.theirs:first-child) > .chat-line.work:last-child {
-    @apply mb-2;
   }
   .chat-text {
     @apply whitespace-pre-wrap break-words text-[15px] leading-7 text-ink;
@@ -307,7 +293,21 @@
   }
   /* The agent's answer, as Markdown: blocks spaced like paragraphs of a chat, not a page. */
   .chat-text.answer-text {
-    @apply whitespace-normal leading-relaxed;
+    @apply min-w-0 whitespace-normal;
+    line-height: var(--bubble-line);
+  }
+  .bubble-row {
+    @apply flex min-w-0 items-end gap-1;
+  }
+  .answer-bubble {
+    @apply grid min-w-0 max-w-[85%] grid-cols-1 justify-self-start gap-2 rounded-composer border border-glass-edge bg-glass-hover px-4 py-(--bubble-padding) text-ink;
+    overflow-wrap: anywhere;
+  }
+  .answer-bubble[data-wide] {
+    @apply max-w-full;
+  }
+  .chat-line.mine .chat-text {
+    line-height: var(--bubble-line);
   }
   .chat-text.markdown {
     @apply whitespace-normal;
@@ -381,26 +381,41 @@
     @apply text-left;
   }
   .chat-line.mine:not(.member) {
-    @apply relative isolate mb-6 ml-auto w-fit max-w-[85%] self-end px-3.5 py-2;
+    @apply flex-row-reverse;
+  }
+  .person-bubble {
+    @apply relative isolate min-w-0 max-w-[85%] px-4 py-(--bubble-padding);
   }
   .chat-speaker + .message-media {
     @apply mt-0;
   }
   .chat-line.mine.member .chat-text {
-    @apply px-3.5 py-2;
+    @apply px-4 py-(--bubble-padding);
   }
-  .chat-line.mine:not(.member),
+  .person-bubble,
   .chat-line.mine.member .chat-text,
   .chat-line.mine.member .message-media .audio-player {
-    @apply rounded-lg border border-glass-edge;
-    background: var(--glass);
+    @apply rounded-composer border border-glass-edge;
+    background: var(--chat-fill, var(--glass));
+    color: var(--chat-ink, var(--ink));
   }
-  /* A message on its way: its bubble as it will be, a quiet word under it; one that did not go
-     takes the bad ink, with why, and the way to send it again or let it go. */
-  .chat-line.mine[data-outgoing="sending"] {
-    @apply opacity-80;
+  .chat-line.mine .chat-text,
+  .chat-line.mine .chat-quote,
+  .chat-line.mine .chat-quote strong,
+  .chat-line.mine:not(.member) .chat-reaction,
+  .chat-line.mine .audio-time {
+    color: var(--chat-ink, var(--ink));
   }
-  .chat-line.mine[data-outgoing="failed"]:not(.member),
+  .chat-line.mine .audio-player {
+    --accent: var(--chat-ink, var(--ink));
+    --on-accent: var(--chat-fill, var(--canvas));
+    --muted: var(--chat-ink, var(--ink));
+  }
+  .chat-line.mine .chat-text .text-link {
+    color: inherit;
+    text-decoration: underline;
+  }
+  .chat-line.mine[data-outgoing="failed"] .person-bubble,
   .chat-line.mine.member[data-outgoing="failed"] .chat-text {
     background: color-mix(in srgb, var(--bad) 14%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent);
@@ -409,38 +424,12 @@
     @apply mt-1.5 flex max-w-full items-center justify-end gap-2 self-end text-xs;
     color: var(--muted);
   }
-  .chat-line.mine:not(.member) > .message-reactions {
+  .person-bubble > .message-reactions {
     @apply absolute -right-1 -bottom-0.5 m-0;
   }
-  .chat-line.mine:not(.member) > .message-reactions .reaction-badge {
+  .person-bubble > .message-reactions .reaction-badge {
     @apply size-6 min-w-6 p-0;
     background: var(--surface);
-  }
-  .message-foot {
-    @apply absolute top-full right-1 flex h-6 items-center;
-  }
-  .message-foot:empty {
-    @apply hidden;
-  }
-  .message-receipt {
-    @apply inline-flex cursor-default items-center gap-1 text-xs;
-    color: var(--muted);
-  }
-  .history-row:has(~ .history-row > [data-sent-message]) > [data-sent-message] .message-receipt {
-    opacity: 0;
-    visibility: hidden;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .message-receipt {
-      transition:
-        opacity 160ms ease-out,
-        visibility 160ms;
-    }
-    @starting-style {
-      .message-receipt {
-        opacity: 0;
-      }
-    }
   }
   .chat-line[data-outgoing="failed"] .outgoing-state {
     color: var(--bad);
@@ -458,9 +447,9 @@
   /* A voice note someone sent is their message too: it takes the bubble's ground and corners,
      as wide as the player, and stands alone when it came without words. */
   .chat-line.mine.member .message-media .audio-player {
-    @apply py-2;
+    @apply py-1.5;
   }
-  .chat-line.mine > .message-media:first-child {
+  .person-bubble > .message-media:first-child {
     @apply mt-0;
   }
   /* In a group each person's run of messages opens with their face and name; the rest of the
@@ -479,10 +468,10 @@
     @apply flex-row-reverse items-start gap-3;
   }
   .chat-line.member .chat-body {
-    @apply flex flex-col items-end;
+    @apply flex min-w-0 flex-col items-end;
   }
   .chat-line.member:not(.opens) {
-    @apply -mt-4;
+    @apply -mt-2.5;
   }
   .chat-face,
   .face.chat-face {
@@ -550,6 +539,7 @@
 @media (max-width: 760px) {
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
   textarea,
+  .composer-highlight,
   select {
     font-size: 16px;
   }

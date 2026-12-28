@@ -10,7 +10,6 @@ import type {
   ModelSelection,
   ProfileArtifact,
   ProjectChoice,
-  ProtectionMode,
   RequestBody,
   SessionArtifact,
   SessionArtifactVersion,
@@ -41,17 +40,6 @@ export const sessionCalls = (client: Client, origin = '') => ({
     result(
       client.GET('/v1/profiles/{profileId}/media/{mediaId}', {
         params: { path: { profileId, mediaId } },
-      }),
-    ),
-  learningSettings: (profileId: string) =>
-    result(
-      client.GET('/v1/profiles/{profileId}/learning/settings', { params: profile(profileId) }),
-    ),
-  setLearningSettings: (profileId: string, body: RequestBody<'setLearningSettings'>) =>
-    result(
-      client.PUT('/v1/profiles/{profileId}/learning/settings', {
-        params: profile(profileId),
-        body,
       }),
     ),
   learningReviews: (profileId: string, before?: string) =>
@@ -172,6 +160,7 @@ export const sessionCalls = (client: Client, origin = '') => ({
     // a message sent again after a failure keeps its own.
     requestKey: string = crypto.randomUUID(),
     replyToId?: string,
+    replyQuote?: string,
   ) =>
     result(
       client.POST('/v1/profiles/{profileId}/sessions/{sessionId}/messages', {
@@ -179,7 +168,7 @@ export const sessionCalls = (client: Client, origin = '') => ({
         body: {
           text,
           requestKey,
-          ...(replyToId ? { replyToId } : {}),
+          ...(replyToId ? { replyToId, ...(replyQuote ? { replyQuote } : {}) } : {}),
           ...(mediaIds.length ? { mediaIds } : {}),
         },
       }),
@@ -198,13 +187,6 @@ export const sessionCalls = (client: Client, origin = '') => ({
       client.PUT('/v1/profiles/{profileId}/sessions/{sessionId}/model', {
         params: { path: { profileId, sessionId } },
         body: { model },
-      }),
-    ),
-  setSessionProtection: (profileId: string, sessionId: string, protection: ProtectionMode) =>
-    result(
-      client.PUT('/v1/profiles/{profileId}/sessions/{sessionId}/protection', {
-        params: { path: { profileId, sessionId } },
-        body: { protection },
       }),
     ),
   setGatewaySessionTarget: (

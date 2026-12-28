@@ -11,9 +11,6 @@
   .trouble-card {
     @apply glass mx-auto flex items-center gap-2 rounded-xl py-2 pl-3 pr-2 text-[13px];
   }
-  .trouble-card[data-kind="reply"] .trouble-text p {
-    @apply line-clamp-1;
-  }
   .trouble-text {
     @apply grid min-w-0 flex-1 gap-0.5;
   }
@@ -43,13 +40,18 @@
   }
   /* Its column never grows past the screen for something wide inside it. */
   .composer-box {
-    @apply glass-surface grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg p-2.5;
+    @apply glass grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-composer p-2.5;
     container: composer / inline-size;
   }
   .composer-box[data-dragging="true"] {
     @apply border-dashed border-accent;
   }
   /* Keep the frame unchanged while typing; the caret marks the focused editor. */
+  .composer-highlight {
+    @apply pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap text-transparent;
+    overflow-wrap: break-word;
+  }
+  .composer-highlight,
   .composer-box textarea,
   .composer-box textarea:focus {
     @apply max-h-48 min-h-9 resize-none border-0 bg-transparent px-2 py-1.5 text-[15px] leading-relaxed outline-hidden placeholder:text-muted;
@@ -58,6 +60,20 @@
   }
   .composer-actions {
     @apply flex min-w-0 items-center gap-1.5;
+  }
+  .composer-send {
+    background-color: var(--chat-fill, var(--accent));
+    color: var(--chat-ink, var(--on-accent));
+  }
+  .composer-send:enabled:hover {
+    background-color: color-mix(
+      in srgb,
+      var(--chat-fill, var(--accent)) 90%,
+      var(--chat-ink, var(--on-accent))
+    );
+  }
+  .composer-send:disabled {
+    opacity: 0.4;
   }
   /* Conversation status stays above the input surface. */
   .composer-context {
@@ -85,19 +101,25 @@
   }
   /* Every attachment is one tile tall, whatever it carries, so the row reads as one row. */
   .attachment.image img {
-    @apply h-14 w-14 rounded-xl border border-glass-edge bg-glass-hover object-cover;
+    @apply h-14 w-14 rounded-attachment border border-glass-edge bg-glass-hover object-cover;
+  }
+  .attachment.audio {
+    @apply min-w-0 max-w-full;
   }
   .attachment.audio .audio-player {
-    @apply h-14 w-72 bg-glass-hover py-0;
+    @apply h-14 w-72 max-w-full rounded-attachment border border-glass-edge bg-glass-hover px-2 py-0;
   }
   .attachment[data-state="failed"] {
-    @apply rounded-xl ring-1 ring-bad;
+    @apply rounded-attachment ring-1 ring-bad;
   }
   .attachment-file {
-    @apply flex h-14 w-56 items-center gap-3 rounded-xl border border-glass-edge bg-glass-hover px-3;
+    @apply flex h-14 w-56 items-center gap-3 rounded-attachment border border-glass-edge bg-glass-hover px-3;
+  }
+  .attachment-file.reply-file {
+    @apply w-80 max-w-full;
   }
   .attachment-busy {
-    @apply absolute inset-0 grid place-items-center rounded-xl bg-surface/70 text-accent;
+    @apply absolute inset-0 grid place-items-center rounded-attachment bg-surface/70 text-accent;
   }
   .attachment-remove {
     @apply absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-ink text-surface shadow;

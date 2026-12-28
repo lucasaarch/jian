@@ -4,9 +4,10 @@ import { sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import { AgentRuntime } from '../src/agent/runtime.js';
 import { createApp } from '../src/app.js';
+import { splitReview } from '../src/context/compaction.js';
 import { rows } from '../src/memories/graph.js';
 import { insertMessage } from '../src/sessions/repository.js';
-import { mockModel } from './helpers/model.js';
+import { isSummary, mockModel } from './helpers/model.js';
 import { testServices } from './helpers/services.js';
 
 const usage = {
@@ -30,7 +31,6 @@ async function profileWith() {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     // Use a known tokenizer so this fixture exercises learning, without incidental compaction.
     model: { provider: 'openai', modelId: 'gpt-4o-mini', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     allowShell: true,
@@ -85,30 +85,71 @@ it('does not trigger a paid review for simple acknowledgements', async () => {
   expect(await looks(f)).toEqual([]);
 });
 
-it('waits for four routine turns before starting an automatic review', async () => {
+it('does not start reviews based on the number or age of routine turns', async () => {
   const f = await profileWith();
-  const first = await turn(f, 0, 'batch-1');
-  await turn(f, 0, 'batch-2');
-  await turn(f, 0, 'batch-3');
-  await f.services.learning.tick();
-  expect(await looks(f)).toEqual([]);
-
-  const fourth = await turn(f, 0, 'batch-4');
-  await f.services.learning.tick();
-  const [review] = await looks(f);
-  expect(review?.input).toContain(`run:${first.id} (preview first)`);
-  expect(review?.input).toContain(`run:${fourth.id} (preview first)`);
-  expect(review?.input.match(/run:[a-f0-9-]+/g)).toHaveLength(4);
-});
-
-it('reviews an old routine turn even when the batch never fills', async () => {
-  const f = await profileWith();
-  const source = await turn(f, 0, 'old');
+  for (let index = 0; index < 4; index++) await turn(f, 0, `batch-${index}`);
   await f.services.store.db.execute(
-    sql`update learning_experiences set created_at=now()-interval '31 minutes' where id=${source.id}`,
+    sql`update learning_experiences set created_at=now()-interval '31 minutes' where profile_id=${f.profile.id}`,
   );
   await f.services.learning.tick();
-  expect((await looks(f))[0]?.input).toContain(source.id);
+  expect(await looks(f)).toEqual([]);
+});
+
+it.each([true, false])(
+  'saves the checkpoint and reviews only grounded hints (match: %s)',
+  async (matched) => {
+    const f = await profileWith();
+    const p = f.profile.id;
+    const send = async (text: string, key: string) => {
+      const run = await f.services.runs.submit(
+        p,
+        f.session.id,
+        { text, requestKey: key },
+        { ownerMessage: true },
+      );
+      const model = mockModel({
+        doGenerate: async (options) =>
+          isSummary(options)
+            ? answer(
+                'Keep the report format.\nJIAN_REVIEW ' +
+                  JSON.stringify([
+                    matched ? 'Always group reports by region' : 'Unsupported fabricated text',
+                  ]),
+              )
+            : answer('Done.'),
+      });
+      await new AgentRuntime(f.services, () => model).execute(p, run.id);
+      return run.id;
+    };
+    const first = await send(
+      `Always group reports by region. ${'Report data. '.repeat(250)}`,
+      'source',
+    );
+    const second = await send(`Show the preview. ${'Preview data. '.repeat(200)}`, 'other');
+    await send('/compact', 'compact');
+    expect((await f.services.sessions.session(p, f.session.id)).summary).toBe(
+      'Keep the report format.',
+    );
+    await f.services.learning.tick();
+    const reviews = await looks(f);
+    expect(reviews).toHaveLength(matched ? 1 : 0);
+    if (matched) {
+      expect(reviews[0]?.input).toContain(first);
+      expect(reviews[0]?.input).not.toContain(second);
+    }
+  },
+);
+
+it('discards ambiguous or invalid review hints without losing the summary', () => {
+  const sources = [
+    { runId: 'first', text: 'Keep the standard format for invoices.' },
+    { runId: 'second', text: 'Keep the standard format for reports.' },
+  ];
+  for (const hint of ['["Keep the standard format"]', '[invalid]', '{}']) {
+    const result = splitReview(`Keep this checkpoint.\nJIAN_REVIEW ${hint}`, sources);
+    expect(result.summary).toBe('Keep this checkpoint.');
+    expect(result.ids.size).toBe(0);
+  }
 });
 
 it('promotes a queued routine turn when the owner asks to review its history', async () => {
@@ -315,7 +356,7 @@ it('writes a typed connection from the conversation after searching existing mem
 
 it('only lets the owner look up an existing learning thread for the requested agent', async () => {
   const { services, profile } = await profileWith();
-  const other = await services.profiles.createProfile({ name: 'Morgan', instructions: 'Help.' });
+  const other = await services.profiles.createProfile({ name: 'Morgan' });
   const token = 'synthetic-test-token-at-least-32-characters';
   const app = createApp({ ...services, token, logger: false });
   const url = (id: string) => `/v1/profiles/${id}/learning-session`;
@@ -358,7 +399,7 @@ it('recovers unacknowledged nodes after a completed review, without any new conv
     content: 'Navigation project',
     expectedVersion: 0,
   });
-  await f.services.learning.tick();
+  await f.services.learning.schedule(p);
   const [look] = await looks(f);
   expect(look?.input).toContain('memory:atlas');
   if (!look) throw new Error('No review');
@@ -378,6 +419,19 @@ it('recovers unacknowledged nodes after a completed review, without any new conv
   expect(
     await reviewCall(f, retry, 'read_experience', { item: 'memory:atlas', offset: 0 }),
   ).toMatchObject({ nextOffset: null });
+  await expect(
+    f.services.memories.remember(
+      p,
+      {
+        key: 'atlas',
+        content: 'Navigation project',
+        expectedVersion: 1,
+        kind: 'preference',
+      },
+      retry.sessionId,
+      retry.id,
+    ),
+  ).rejects.toMatchObject({ statusCode: 403 });
   await reviewCall(f, retry, 'finish_review', { item: 'memory:atlas', outcome: 'analyzed' });
   expect(await rows(f.services.store.db, sql`select key from memory_jobs`)).toHaveLength(0);
 });
@@ -425,8 +479,7 @@ it('paginates large original evidence, authorizes reports and restores a skill a
     await new AgentRuntime(f.services, () =>
       mockModel({ doGenerate: async () => answer('OK') }),
     ).execute(p, source.id);
-    await f.services.learning.tick();
-    const [review] = await looks(f);
+    const review = await f.services.learning.schedule(p, source.id);
     if (!review) throw new Error('Missing priority review');
     const item = `run:${source.id}`;
     let input = '',
@@ -499,7 +552,7 @@ it('only exposes the results of reviewed steps from the assigned experience', as
   await expect(step()).rejects.toThrow();
 });
 
-it('requires owner evidence for a learned skill and pauses only between reviews at the daily budget', async () => {
+it('requires owner evidence for a learned skill and continues reviewing', async () => {
   const f = await profileWith(),
     p = f.profile.id,
     library = f.services.skillLibrary(p);
@@ -533,14 +586,7 @@ it('requires owner evidence for a learned skill and pauses only between reviews 
   expect((await library.read()).skills).toMatchObject([{ name: 'report-date', version: 1 }]);
   await reviewCall(f, review, 'finish_review', { item, outcome: 'applied', appliedSkills: [] });
   await runtime.execute(p, review.id);
-  await f.services.store.db.execute(
-    sql`insert into learning_settings(profile_id,daily_tokens) values(${p},1) on conflict(profile_id) do update set daily_tokens=1`,
-  );
-  const next = await turn(f, 0, 'after-budget');
-  expect(await f.services.learning.schedule(p, next.id)).toBeUndefined();
-  await f.services.store.db.execute(
-    sql`update learning_settings set daily_tokens=null where profile_id=${p}`,
-  );
+  const next = await turn(f, 0, 'another-review');
   expect((await f.services.learning.schedule(p, next.id))?.input).toContain(next.id);
 });
 
@@ -561,8 +607,7 @@ it('reviews installed skills gradually without replaying conversations or archiv
     'utf8',
   );
   await db.execute(sql.raw(migration.split('--> statement-breakpoint').at(-1) as string));
-  await f.services.learning.tick();
-  const [review] = await looks(f);
+  const review = await f.services.learning.schedule(p);
   if (!review) throw new Error('Missing library review');
   expect(review.input).toContain('skill:alpha');
   expect(review.input).not.toContain('skill:omega');

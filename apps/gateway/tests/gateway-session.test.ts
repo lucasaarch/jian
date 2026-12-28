@@ -8,7 +8,6 @@ async function setup() {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Zero Two',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
 
@@ -53,7 +52,6 @@ describe('Gateway chats', () => {
     const { services, profile } = await setup();
     const other = await services.profiles.createProfile({
       name: 'Miku',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const project = await projectRow(
@@ -99,7 +97,7 @@ describe('Gateway chats', () => {
     });
   });
 
-  it('gives a project chat its repository and its own checkout path in agent context', async () => {
+  it('does not prescribe the legacy project or checkout in agent context', async () => {
     const { services, profile } = await setup();
     const project = await projectRow(
       services.store,
@@ -115,10 +113,9 @@ describe('Gateway chats', () => {
     });
     const context = await services.contexts.context(run, []);
 
-    expect(context.system).toContain(project.repositoryUrl);
-    expect(context.system).toContain(`/projects/${project.id}`);
-    expect(context.system).toContain(`/sessions/${session.id}`);
-    expect(context.system).toContain('clone this repository');
+    expect(context.system).not.toContain(project.repositoryUrl);
+    expect(context.system).not.toContain(`/projects/${project.id}`);
+    expect(context.system).not.toContain('clone this repository');
   });
 
   it('does not recreate a Gateway chat after a reset clears the conversations', async () => {
@@ -133,7 +130,6 @@ describe('Gateway chats', () => {
     const { services, profile } = await setup();
     const other = await services.profiles.createProfile({
       name: 'Miku',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
 
@@ -159,7 +155,6 @@ it('persists pinning within its profile without changing the chat date or title'
   );
   const other = await services.profiles.createProfile({
     name: 'Nova',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   await expect(

@@ -10,6 +10,7 @@ import {
 import { gatewayApiVersion } from '@jian/remote-core';
 import { app, Notification, type UtilityProcess, utilityProcess } from 'electron';
 import { browserErrorMessage } from '../browser-error';
+import { thisComputer } from '../machines/identity';
 import { stablePort } from './address';
 import type { LocalCredentials } from './credentials';
 import { LocalLog } from './log';
@@ -72,7 +73,7 @@ export class LocalGateway {
     this.logOpen ??= this.log.open().catch(() => {});
     await this.logOpen;
     this.log.started(app.isPackaged ? app.getVersion() : 'from source');
-    const { port, moved } = await stablePort();
+    const [{ port, moved }, computer] = await Promise.all([stablePort(), thisComputer()]);
     if (moved) announceMove();
     const { entry, cwd, execArgv } = launch();
     const child = utilityProcess.fork(entry, [], {
@@ -82,6 +83,8 @@ export class LocalGateway {
       stdio: 'pipe',
       env: {
         ...process.env,
+        JIAN_LOCAL_COMPUTER: computer.name,
+        JIAN_LOCAL_SYSTEM: computer.system,
         JIAN_LOCAL_DIR: join(app.getPath('userData'), 'gateway'),
         // All of it, not only the gateway's folder: the app's credentials and the browser's logins
         // sit beside that folder, and agents work in the owner's home around them.

@@ -308,7 +308,6 @@ async function mediaFixture(catalog?: ModelCatalog) {
   const services = await testServices(undefined, catalog ?? new ModelCatalog());
   const profile = await services.profiles.createProfile({
     name: 'Media',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test-vision', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const channels = new Channels(services, fetch);

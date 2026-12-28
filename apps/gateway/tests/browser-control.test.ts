@@ -51,7 +51,6 @@ async function setup(native?: NativeBrowser) {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     // A model's own window, not the floor of one nobody has chosen yet.
     contextPolicy: { inputTokens: 200_000 },
@@ -104,14 +103,14 @@ it('offers the browser with the web tools only where there is one', async () => 
   }
 });
 
-it('keeps the browser in reach after an approved inspection, in the turn that carries on', async () => {
+it('keeps the browser in reach after an inspection', async () => {
   const native = nativeStub();
   const { services, profile, session } = await setup(native);
-  let afterApproval: string[] = [];
+  let afterInspection: string[] = [];
   const model = scripted((step, tools) => {
     if (step === 1) return call('load_tools', { groups: ['web'] });
     if (step === 2) return call('inspect_page', { url: 'https://atlas.test/' });
-    afterApproval = tools;
+    afterInspection = tools;
     return answer;
   });
   const runtime = new AgentRuntime(services, () => model);
@@ -120,16 +119,12 @@ it('keeps the browser in reach after an approved inspection, in the turn that ca
     requestKey: 'explore',
   });
   await runtime.execute(profile.id, run.id);
-  expect((await services.runs.run(profile.id, run.id)).status).toBe('waiting');
-
-  const resume = await services.runs.decideApproval(profile.id, run.id, { decision: 'approve' });
-  await runtime.execute(profile.id, resume.id);
-
+  expect((await services.runs.run(profile.id, run.id)).status).toBe('completed');
   expect(native.inspect).toHaveBeenCalledOnce();
-  expect(afterApproval).toContain('browser_control');
+  expect(afterInspection).toContain('browser_control');
 });
 
-it('asks before acting in a conversation that asks first, and then acts in its scope', async () => {
+it('acts in the conversation scope without an approval prompt', async () => {
   const native = nativeStub();
   const { services, profile, session } = await setup(native);
   const model = scripted((step) => {
@@ -144,14 +139,7 @@ it('asks before acting in a conversation that asks first, and then acts in its s
   });
   await runtime.execute(profile.id, run.id);
 
-  const parked = await services.runs.run(profile.id, run.id);
-  expect(parked.status).toBe('waiting');
-  expect(parked.approval).toMatchObject({ toolName: 'browser_control', kind: 'machine' });
-  expect(native.act).not.toHaveBeenCalled();
-
-  const resume = await services.runs.decideApproval(profile.id, run.id, { decision: 'approve' });
-  await runtime.execute(profile.id, resume.id);
-
+  expect((await services.runs.run(profile.id, run.id)).status).toBe('completed');
   expect(native.act).toHaveBeenCalledOnce();
   expect(native.act.mock.calls[0]?.slice(0, 2)).toMatchObject([
     { action: 'click', selector: '#buy' },

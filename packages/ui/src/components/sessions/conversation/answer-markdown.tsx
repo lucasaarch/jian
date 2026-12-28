@@ -1,52 +1,83 @@
 import { decodeHTMLStrict } from 'entities';
 import { lexer, type MarkedToken, type Token, type Tokens } from 'marked';
-import { createContext, memo, type ReactNode, useContext, useMemo } from 'react';
+import { memo, type ReactNode, useContext, useMemo, useState } from 'react';
 import { MarkdownImages, MarkdownLinks } from '../../ui/markdown';
 import { MarkdownCodeBlock } from './answer-code-block';
-import { RevealedText } from './revealed-text';
 
-const Writing = createContext(false);
+export type BubbleEntry = 'new' | 'existing' | 'opening';
+
 const headings = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const;
 export const AnswerMarkdown = memo(function AnswerMarkdown({
   text,
-  streaming = false,
-  writing = false,
+  entry = 'existing',
+  actions,
 }: {
   text: string;
-  streaming?: boolean;
-  writing?: boolean;
+  entry?: BubbleEntry;
+  actions?: (text: string, offset: number) => ReactNode;
 }) {
-  const tokens = useMemo(
-    () => lexer(streaming ? completeInlineMarkers(text) : text, { gfm: true, breaks: true }),
-    [streaming, text],
-  );
+  const tokens = useMemo(() => lexer(text, { gfm: true, breaks: true }), [text]);
+  const parts = bubbles(tokens);
+  // Keep the initial history still. Later paragraphs can join this same answer as new bubbles.
+  const [skip, setSkip] = useState(() => (entry === 'new' ? 0 : parts.length));
+  // The first read can append to the cached answer before the conversation opens.
+  if (entry === 'opening' && skip !== parts.length) setSkip(parts.length);
   return (
-    <Writing.Provider value={writing}>
-      <div className="grid min-w-0 grid-cols-1 gap-3">{blocks(tokens)}</div>
-    </Writing.Provider>
+    <div className="grid min-w-0 grid-cols-1 gap-1.5">
+      {parts.map(({ start, content }, index) => {
+        const code =
+          content.filter((token) => token.type !== 'space').length === 1 &&
+          content[0].type === 'code';
+        const table = content.some((token) => token.type === 'table');
+        const wide = !table && content.some((token) => token.type === 'code');
+        const raw = content
+          .map((token) => token.raw)
+          .join('')
+          .trim();
+        return (
+          <div className="bubble-row" key={start} data-enter={index >= skip || undefined}>
+            <div
+              className={code ? 'min-w-0 w-full' : table ? 'answer-bubble w-full' : 'answer-bubble'}
+              data-wide={wide || undefined}
+            >
+              {blocks(content)}
+            </div>
+            {actions?.(raw, start)}
+          </div>
+        );
+      })}
+    </div>
   );
 });
 
-// Code fences are already lexed as code while open. A partial inline marker should look
-// formatted as its closing marker arrives, with the stored text kept exactly as received.
-function completeInlineMarkers(text: string): string {
-  const fences = text.match(/^ {0,3}(?:```|~~~)/gm);
-  if ((fences?.length ?? 0) % 2) return text;
-  const start = text.lastIndexOf('\n') + 1;
-  const line = text
-    .slice(start)
-    .replace(/(\*{1,2}|_{1,2}|`)$/, (marks, _, at, whole) =>
-      whole.slice(0, at).split(marks).length % 2 === 0 ? marks : '',
-    );
-  const trimmed = line.trimEnd();
-  for (const mark of ['`', '**', '__']) {
-    if (trimmed.split(mark).length % 2 === 0) return text.slice(0, start) + trimmed + mark;
+// Follow the channel's paragraph breaks, but split only after parsing. Blank lines inside
+// list items, quotes and fenced code belong to those blocks. Keep the tail in the last bubble.
+function bubbles(tokens: Token[]) {
+  const parts: { start: number; content: Token[] }[] = [];
+  let offset = 0;
+  let pause = false;
+  for (const token of tokens) {
+    const start = offset;
+    offset += token.raw.length;
+    if (token.type === 'def') continue;
+    if (token.type === 'space') {
+      parts.at(-1)?.content.push(token);
+      pause = token.raw.includes('\n\n');
+      continue;
+    }
+    const current = parts.at(-1);
+    const previous = current?.content.findLast((item) => item.type !== 'space');
+    const split =
+      pause &&
+      parts.length < 8 &&
+      previous?.type !== 'heading' &&
+      previous?.type !== 'hr' &&
+      token.type !== 'hr';
+    if (!current || split) parts.push({ start, content: [token] });
+    else current.content.push(token);
+    pause = token.raw.endsWith('\n\n');
   }
-  return text.slice(0, start) + line;
-}
-
-function Words({ text }: { text: string }) {
-  return <RevealedText text={text} writing={useContext(Writing)} />;
+  return parts;
 }
 
 function ExternalLink({
@@ -139,7 +170,7 @@ function TokenView({ token }: { token: MarkedToken }) {
     case 'escape':
       return token.text;
     case 'text':
-      return token.tokens ? blocks(token.tokens) : <Words text={decodeHTMLStrict(token.text)} />;
+      return token.tokens ? blocks(token.tokens) : decodeHTMLStrict(token.text);
     case 'paragraph':
       return <p>{blocks(token.tokens)}</p>;
     case 'code':
@@ -177,16 +208,15 @@ function TokenView({ token }: { token: MarkedToken }) {
 
 function blocks(tokens: Token[]): ReactNode {
   return tokens.map((token, position) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: Stable positions keep revealed words mounted across chunks.
+    // biome-ignore lint/suspicious/noArrayIndexKey: Stable positions keep Markdown blocks mounted across chunks.
     <TokenView key={position} token={token as MarkedToken} />
   ));
 }
 
 function Table({ token }: { token: Tokens.Table }) {
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: A horizontally scrollable table needs a keyboard scroll target.
-    <section aria-label="Table" tabIndex={0} className="min-w-0 overflow-x-auto">
-      <table className="min-w-max border-collapse text-[14px]/5">
+    <section aria-label="Table" className="min-w-0 @container/table">
+      <table className="answer-table w-full border-collapse text-[14px]/5 [overflow-wrap:anywhere]">
         <thead>
           <tr className="border-b border-line">
             {token.header.map((cell, column) => (
@@ -195,7 +225,7 @@ function Table({ token }: { token: Tokens.Table }) {
                 key={column}
                 scope="col"
                 style={{ textAlign: cell.align ?? 'left' }}
-                className="py-1.5 pr-5 font-semibold"
+                className="py-1.5 pr-4 font-semibold last:pr-0"
               >
                 {blocks(cell.tokens)}
               </th>
@@ -211,8 +241,11 @@ function Table({ token }: { token: Tokens.Table }) {
                   // biome-ignore lint/suspicious/noArrayIndexKey: Markdown table columns are positional.
                   key={column}
                   style={{ textAlign: cell.align ?? 'left' }}
-                  className="py-1.5 pr-5 align-top"
+                  className="py-1.5 pr-4 align-top last:pr-0"
                 >
+                  <span className="cell-heading text-xs font-semibold text-muted">
+                    {blocks(token.header[column]?.tokens ?? [])}
+                  </span>
                   {blocks(cell.tokens)}
                 </td>
               ))}

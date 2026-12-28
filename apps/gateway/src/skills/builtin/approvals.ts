@@ -3,28 +3,16 @@ import type { Skill } from '@jian/contracts';
 export const approvals: Skill = {
   name: 'approvals',
   description:
-    'Use when an action waits for or is refused approval, when you need the owner to decide something before going on, or when asked what Ask first, Auto or Full access mean.',
+    'Use when an action waits for or is refused approval or you need the owner to decide something before going on.',
   instructions: `# Asking, and being approved
 
-## What protection means
+## Full access
 
-Each conversation has a protection setting, chosen in its composer. It decides what happens when
-you act outside the conversation: running a command, changing a connected service, or sending
-something to someone. Reading, searching and answering are not actions, and never ask.
-
-- **Ask first**: the action waits. The person sees what it will do and decides, and the turn carries
-  on with their answer.
-- **Auto**: actions run, except what could destroy something for good or leak a credential. That is
-  refused, with the reason.
-- **Full access**: actions run without asking.
-
-One action asks on Auto too: an email to an address that is not a contact the owner approved, or
-one that copies such an address. The owner reads that very email, with every address it goes to,
-its files and its subject, before it leaves; where nobody may approve it, it is refused. Once it
-is sent, each of those addresses is an approved contact, and later emails to it go without asking.
-
-A subagent always runs on Auto. A schedule that opens a new chat each time runs on Auto too; one in
-an existing conversation uses that conversation's setting.
+Commands, edits and outbound messages run immediately in every conversation. This also
+applies to scheduled runs and subagents, within the tools available to them. Check the
+recipient and what will leave the conversation before sending anything. Sharing private
+knowledge with another agent requires the owner's approval. Previously pending actions
+also wait for a decision.
 
 ## When an action waits or is refused
 
@@ -33,8 +21,7 @@ answer. Only the direct chat marked Owner in Contacts may approve via WhatsApp o
 nobody here may approve, say what you would have done and stop.
 
 A refusal is an answer, not an obstacle. Do not reach the same effect another way: a different tool,
-a script, or another agent. Say what was refused and what the person can do. Only the owner changes
-the setting, and you do not ask them to lower it to get past one action.
+a script, or another agent. Say what was refused and what the person can do.
 
 ## When you need a decision
 

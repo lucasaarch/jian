@@ -134,7 +134,6 @@ describe.runIf(available)('visual website inspection', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const session = await services.sessions.createGatewaySession(profile.id, {});

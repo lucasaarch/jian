@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { workspaceTool } from '../src/workspaces/tool.js';
 import { projectRow } from './helpers/rows.js';
 import { testServices } from './helpers/services.js';
 import { turnOf } from './helpers/turn.js';
@@ -16,7 +17,6 @@ async function setup() {
   const services = await testServices();
   const app = createApp({ ...services, token, logger: false });
   const input = {
-    instructions: 'Help.',
     model: { provider: 'openai' as const, modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   };
   const profile = await services.profiles.createProfile({ ...input, name: 'Owner' });
@@ -90,7 +90,7 @@ describe('memories pinned to projects', () => {
     expect(cleared.json().projectIds).toEqual([]);
   });
 
-  it('recalls what is pinned to the chat project first, and changes nothing outside one', async () => {
+  it('recalls the repository in the current request independently of legacy selections', async () => {
     const f = await setup();
     const project = await projectRow(
       f.services.store,
@@ -130,11 +130,52 @@ describe('memories pinned to projects', () => {
       return turnOf(await f.services.contexts.context(run, []));
     };
 
-    const context = await recall(project.id, 'a', 'How do we tag releases?');
+    const context = await recall(elsewhere.id, 'a', 'How do we tag releases in example/jian?');
     expect(context).toContain('Tag releases from main only.');
     expect(context).not.toContain('Site staging branch');
-    expect(await recall(elsewhere.id, 'b')).not.toContain('Tag releases from main only.');
+    expect(await recall(project.id, 'b', 'How do we tag releases?')).not.toContain(
+      'Tag releases from main only.',
+    );
     expect(await recall(undefined, 'c')).not.toContain('Tag releases');
+  });
+
+  it('changes project preferences within one conversation and refuses ambiguous short names', async () => {
+    const { services, profile, other } = await setup();
+    for (const owner of ['north', 'south']) {
+      const project = await projectRow(
+        services.store,
+        profile.id,
+        `git@github.com:${owner}/atlas.git`,
+      );
+      await services.memories.remember(profile.id, {
+        key: owner,
+        kind: 'preference',
+        content: `Use ${owner} conventions.`,
+        expectedVersion: 0,
+      });
+      await services.memories.setProjects(profile.id, owner, { projectIds: [project.id] });
+    }
+    const session = await services.sessions.createGatewaySession(profile.id, {});
+    const run = await services.runs.submit(profile.id, session.id, {
+      text: 'Inspect north/atlas',
+      requestKey: 'first',
+    });
+    const first = await services.contexts.context(run, []);
+    expect(first.system).toContain('Use north conventions.');
+    expect(first.system).not.toContain('Use south conventions.');
+    const second = await services.contexts.context({ ...run, input: 'Inspect south/atlas' }, []);
+    expect(second.system).toContain('Use south conventions.');
+    expect(second.system).not.toContain('Use north conventions.');
+    const notes = async (repository: string, id = profile.id) =>
+      workspaceTool(services.store.db, id).execute?.(
+        { repository },
+        { toolCallId: 'lookup', messages: [], context: {} },
+      );
+    expect(await notes('atlas')).not.toHaveProperty('projectPreferences');
+    expect(await notes('https://github.com/north/atlas.git')).toMatchObject({
+      projectPreferences: [{ key: 'north' }],
+    });
+    expect(await notes('north/atlas', other.id)).not.toHaveProperty('projectPreferences');
   });
 
   it('drops a pin along with its memory', async () => {

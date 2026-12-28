@@ -7,35 +7,6 @@
    off the page in either theme, with each theme's own syntax colours. Long lines scroll inside
    the card, never the page. */
 @layer components {
-  /* One column keeps even long paths from pushing the diff counts out of the card. */
-  .run-change-summary {
-    @apply glass-surface mb-3 grid w-full min-w-0 grid-cols-1 gap-2 rounded-lg p-2.5;
-  }
-  .run-change-summary-title {
-    @apply px-2 text-xs font-medium text-muted;
-  }
-  .run-change-summary ul {
-    @apply m-0 grid min-w-0 list-none grid-cols-1 gap-0.5 p-0;
-  }
-  .run-change-summary button {
-    @apply flex min-h-8 w-full min-w-0 items-center gap-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent;
-  }
-  .run-change-summary-path {
-    @apply flex min-w-0 flex-1 font-mono text-xs;
-    color: var(--ink);
-  }
-  .run-change-summary-counts {
-    @apply shrink-0 font-mono text-xs tabular-nums;
-    color: var(--muted);
-  }
-  .run-change-summary-counts i {
-    @apply not-italic text-good;
-  }
-  .run-change-summary-counts b {
-    color: var(--bad);
-    font-weight: 400;
-  }
-
   .code-changes {
     @apply mb-3 grid w-full min-w-0 gap-3;
   }
@@ -323,7 +294,7 @@
     @apply flex flex-wrap items-center justify-end gap-2;
   }
   .code-block-head button:not([role="switch"]) {
-    @apply inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-sans transition-colors;
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-sans transition-colors;
     color: var(--diff-dim);
   }
   .code-block:not([data-variant="inset"]) .code-block-head button:not([role="switch"]) {

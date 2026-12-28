@@ -18,8 +18,7 @@ const server = (name: string, url: string) =>
 async function agentsWithServers() {
   const services = await testServices();
   const db = services.store.db;
-  const create = (name: string) =>
-    services.profiles.createProfile({ name, instructions: 'Help.', model });
+  const create = (name: string) => services.profiles.createProfile({ name, model });
   const [recent, older, newest] = [
     await create('Recent'),
     await create('Older'),

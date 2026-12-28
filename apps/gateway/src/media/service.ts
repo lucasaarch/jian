@@ -498,7 +498,7 @@ export class Media {
           console.error(`jian: run ${run.id} media ${id} could not be read — ${said}`);
           content.push({
             type: 'text',
-            text: `Media ${id} could not be read: ${said}. Do not pretend to have seen or heard it. Tell the person what failed and what can fix it (see handling-errors).`,
+            text: `Media ${id} could not be read: ${said}. Do not pretend to have seen or heard it. Tell the person what failed and what can fix it.`,
           });
         }
       }

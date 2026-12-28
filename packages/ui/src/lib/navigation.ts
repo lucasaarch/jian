@@ -101,8 +101,6 @@ export const onPlugins = (pathname: string) =>
   CONNECTOR.test(pathname);
 
 /** Where an agent's new chat opens: its chats, asked to start one, in a project when given. */
-export function newChatPath(profileId: string, projectId?: string): string {
-  const project = projectId ? `&project=${encodeURIComponent(projectId)}` : '';
-
-  return agentPath(profileId, `sessions?new${project}`);
+export function newChatPath(profileId: string): string {
+  return agentPath(profileId, 'sessions?new');
 }

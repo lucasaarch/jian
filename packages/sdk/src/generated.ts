@@ -17,24 +17,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/profiles/{profileId}/learning/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Required permission: admin. */
-        get: operations["getLearningSettings"];
-        /** @description Required permission: admin. */
-        put: operations["setLearningSettings"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/profiles/{profileId}/learning/reviews": {
         parameters: {
             query?: never;
@@ -2333,23 +2315,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/profiles/{profileId}/sessions/{sessionId}/protection": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** @description Required permission: admin. */
-        put: operations["setSessionProtection"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/push/key": {
         parameters: {
             query?: never;
@@ -3124,7 +3089,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/profiles/{profileId}/terminals": {
+    "/v1/profiles/{profileId}/sessions/{sessionId}/processes/{processId}/stream": {
         parameters: {
             query?: never;
             header?: never;
@@ -3132,79 +3097,10 @@ export interface paths {
             cookie?: never;
         };
         /** @description Required permission: admin. */
-        get: operations["listTerminals"];
-        put?: never;
-        /** @description Required permission: admin. */
-        post: operations["openTerminal"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/profiles/{profileId}/terminals/{terminalId}/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Required permission: admin. */
-        get: operations["streamTerminal"];
+        get: operations["streamSessionProcess"];
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/profiles/{profileId}/terminals/{terminalId}/input": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Required permission: admin. */
-        post: operations["writeTerminal"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/profiles/{profileId}/terminals/{terminalId}/resize": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Required permission: admin. */
-        post: operations["resizeTerminal"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/profiles/{profileId}/terminals/{terminalId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** @description Required permission: admin. */
-        delete: operations["closeTerminal"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3856,252 +3752,6 @@ export interface operations {
                         createdAt: string;
                         /** Format: date-time */
                         updatedAt: string;
-                    };
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    getLearningSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        model: {
-                            /** Format: uuid */
-                            providerId: string;
-                            modelId: string;
-                            /** @enum {string} */
-                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-                            fast?: boolean;
-                            language?: string;
-                            voiceName?: string;
-                        } | null;
-                        dailyTokens: number | null;
-                    };
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    setLearningSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    model: {
-                        /** Format: uuid */
-                        providerId: string;
-                        modelId: string;
-                        /** @enum {string} */
-                        reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-                        fast?: boolean;
-                        language?: string;
-                        voiceName?: string;
-                    } | null;
-                    dailyTokens: number | null;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        model: {
-                            /** Format: uuid */
-                            providerId: string;
-                            modelId: string;
-                            /** @enum {string} */
-                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-                            fast?: boolean;
-                            language?: string;
-                            voiceName?: string;
-                        } | null;
-                        dailyTokens: number | null;
                     };
                 };
             };
@@ -12925,13 +12575,12 @@ export interface operations {
                             groups: boolean;
                             delegation: boolean;
                             replies: boolean;
-                            guardrail: boolean;
                         };
                         usage: {
                             /** Format: date */
                             day: string;
                             /** @enum {string} */
-                            use: "outside" | "turn" | "memories" | "learning" | "groups" | "delegation" | "replies" | "guardrail";
+                            use: "outside" | "turn" | "memories" | "learning" | "groups" | "delegation" | "replies";
                             requests: number;
                             cached: number;
                             inputTokens: number;
@@ -13069,13 +12718,12 @@ export interface operations {
                             groups: boolean;
                             delegation: boolean;
                             replies: boolean;
-                            guardrail: boolean;
                         };
                         usage: {
                             /** Format: date */
                             day: string;
                             /** @enum {string} */
-                            use: "outside" | "turn" | "memories" | "learning" | "groups" | "delegation" | "replies" | "guardrail";
+                            use: "outside" | "turn" | "memories" | "learning" | "groups" | "delegation" | "replies";
                             requests: number;
                             cached: number;
                             inputTokens: number;
@@ -13205,13 +12853,12 @@ export interface operations {
                             groups: boolean;
                             delegation: boolean;
                             replies: boolean;
-                            guardrail: boolean;
                         };
                         usage: {
                             /** Format: date */
                             day: string;
                             /** @enum {string} */
-                            use: "outside" | "turn" | "memories" | "learning" | "groups" | "delegation" | "replies" | "guardrail";
+                            use: "outside" | "turn" | "memories" | "learning" | "groups" | "delegation" | "replies";
                             requests: number;
                             cached: number;
                             inputTokens: number;
@@ -13330,7 +12977,6 @@ export interface operations {
                         groups?: boolean;
                         delegation?: boolean;
                         replies?: boolean;
-                        guardrail?: boolean;
                     };
                 };
             };
@@ -13356,13 +13002,12 @@ export interface operations {
                             groups: boolean;
                             delegation: boolean;
                             replies: boolean;
-                            guardrail: boolean;
                         };
                         usage: {
                             /** Format: date */
                             day: string;
                             /** @enum {string} */
-                            use: "outside" | "turn" | "memories" | "learning" | "groups" | "delegation" | "replies" | "guardrail";
+                            use: "outside" | "turn" | "memories" | "learning" | "groups" | "delegation" | "replies";
                             requests: number;
                             cached: number;
                             inputTokens: number;
@@ -14562,6 +14207,16 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         } | null;
+                        learning?: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
                         /** @description Deprecated compatibility field. Channel replies use the conversation override. */
                         channel?: {
                             /** Format: uuid */
@@ -14742,6 +14397,16 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         } | null;
+                        learning?: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
                         /** @description Deprecated compatibility field. Channel replies use the conversation override. */
                         channel?: {
                             /** Format: uuid */
@@ -14814,7 +14479,7 @@ export interface operations {
                             language?: "pt-BR" | "pt-PT" | "en-US" | "en-GB" | "es-MX" | "es-ES" | "fr-FR" | "de-DE" | "it-IT" | "ja-JP" | "ko-KR" | "hi-IN" | "cmn-CN";
                         };
                     };
-                    inherit: ("conversation" | "channel" | "image" | "audio" | "speech" | "search" | "live")[];
+                    inherit: ("conversation" | "learning" | "channel" | "image" | "audio" | "speech" | "search" | "live")[];
                 };
             };
         };
@@ -14827,6 +14492,16 @@ export interface operations {
                 content: {
                     "application/json": {
                         conversation?: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
+                        learning?: {
                             /** Format: uuid */
                             providerId: string;
                             modelId: string;
@@ -15011,6 +14686,17 @@ export interface operations {
                     "application/json": {
                         /** @default null */
                         conversation: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
+                        /** @default null */
+                        learning: {
                             /** Format: uuid */
                             providerId: string;
                             modelId: string;
@@ -15250,6 +14936,17 @@ export interface operations {
                         language?: string;
                         voiceName?: string;
                     } | null;
+                    /** @default null */
+                    learning?: {
+                        /** Format: uuid */
+                        providerId: string;
+                        modelId: string;
+                        /** @enum {string} */
+                        reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                        fast?: boolean;
+                        language?: string;
+                        voiceName?: string;
+                    } | null;
                     /**
                      * @description Deprecated compatibility field. Channel replies use the conversation model.
                      * @default null
@@ -15352,6 +15049,17 @@ export interface operations {
                     "application/json": {
                         /** @default null */
                         conversation: {
+                            /** Format: uuid */
+                            providerId: string;
+                            modelId: string;
+                            /** @enum {string} */
+                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+                            fast?: boolean;
+                            language?: string;
+                            voiceName?: string;
+                        } | null;
+                        /** @default null */
+                        learning: {
                             /** Format: uuid */
                             providerId: string;
                             modelId: string;
@@ -18484,11 +18192,6 @@ export interface operations {
                     };
                     reaction?: boolean;
                     target?: string;
-                    /**
-                     * @description `ask` or `auto`; `full` is refused on an API channel.
-                     * @enum {string}
-                     */
-                    protection?: "ask" | "auto" | "full";
                     /** @description A model id the providers list, or `default` for the gateway Model defaults. */
                     model?: string;
                     /**
@@ -18811,11 +18514,6 @@ export interface operations {
                     } & {
                         [key: string]: unknown;
                     }) | null;
-                    /**
-                     * @description Jian extension: `ask` or `auto`; `full` is refused on an API channel.
-                     * @enum {string}
-                     */
-                    protection?: "ask" | "auto" | "full";
                 } & {
                     [key: string]: unknown;
                 };
@@ -24499,7 +24197,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         name: string;
-                        instructions: string;
                         /** @default null */
                         avatar: string | null;
                         /**
@@ -24669,7 +24366,6 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    instructions: string;
                     /** @default null */
                     avatar?: string | null;
                     /**
@@ -24747,7 +24443,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         name: string;
-                        instructions: string;
                         /** @default null */
                         avatar: string | null;
                         /**
@@ -24925,7 +24620,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         name: string;
-                        instructions: string;
                         /** @default null */
                         avatar: string | null;
                         /**
@@ -25203,7 +24897,6 @@ export interface operations {
             content: {
                 "application/json": {
                     name?: string;
-                    instructions?: string;
                     avatar?: string | null;
                     model?: {
                         /** @enum {string} */
@@ -25257,7 +24950,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         name: string;
-                        instructions: string;
                         /** @default null */
                         avatar: string | null;
                         /**
@@ -25547,7 +25239,6 @@ export interface operations {
                         profileId: string;
                         profile: {
                             name: string;
-                            instructions: string;
                             /** @default null */
                             avatar: string | null;
                             /**
@@ -25867,11 +25558,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -26039,11 +25725,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -26448,11 +26129,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -26618,11 +26294,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -26782,11 +26453,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -26940,11 +26606,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -27098,11 +26759,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -27262,11 +26918,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -27435,176 +27086,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
-                        objective?: {
-                            text: string;
-                            /** @enum {string} */
-                            status: "open" | "blocked" | "done" | "cancelled";
-                            /** Format: date-time */
-                            updatedAt: string;
-                            /** @default 0 */
-                            continuations: number;
-                            note?: string;
-                        };
-                        /** Format: date-time */
-                        readAt?: string;
-                        /** Format: date-time */
-                        createdAt: string;
-                    };
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    setSessionProtection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @enum {string} */
-                    protection: "ask" | "auto" | "full";
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        title: string | null;
-                        /** @default api */
-                        channel: string;
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: uuid */
-                        profileId: string;
-                        pinned?: boolean;
-                        /** Format: uuid */
-                        projectId?: string;
-                        /** Format: uuid */
-                        remoteMachineId?: string;
-                        projectIds?: string[];
-                        folders?: string[];
-                        cloneInto?: string;
-                        /** Format: uuid */
-                        peerProfileId?: string;
-                        /** @enum {string} */
-                        scope?: "direct" | "group";
-                        summary?: string;
-                        /** Format: date-time */
-                        summarizedUpTo?: string;
-                        /** Format: uuid */
-                        summarizedThroughId?: string;
-                        model?: {
-                            /** Format: uuid */
-                            providerId: string;
-                            modelId: string;
-                            /** @enum {string} */
-                            reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-                            fast?: boolean;
-                            language?: string;
-                            voiceName?: string;
-                        };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -28087,11 +27568,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -29984,11 +29460,6 @@ export interface operations {
                             language?: string;
                             voiceName?: string;
                         };
-                        /**
-                         * @default ask
-                         * @enum {string}
-                         */
-                        protection: "ask" | "auto" | "full";
                         objective?: {
                             text: string;
                             /** @enum {string} */
@@ -30367,6 +29838,7 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     replyToId?: string;
+                    replyQuote?: string;
                     mediaIds?: string[];
                     text: string;
                     requestKey: string;
@@ -35211,248 +34683,14 @@ export interface operations {
             };
         };
     };
-    listTerminals: {
+    streamSessionProcess: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 profileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: uuid */
-                        sessionId?: string;
-                        cwd: string;
-                        shell: string;
-                        /** Format: date-time */
-                        startedAt: string;
-                        exitCode?: number;
-                    }[];
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    openTerminal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: uuid */
-                    sessionId?: string;
-                    cols: number;
-                    rows: number;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: uuid */
-                        sessionId?: string;
-                        cwd: string;
-                        shell: string;
-                        /** Format: date-time */
-                        startedAt: string;
-                        exitCode?: number;
-                    };
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    streamTerminal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-                terminalId: string;
+                sessionId: string;
+                processId: string;
             };
             cookie?: never;
         };
@@ -35465,331 +34703,6 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": string;
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    writeTerminal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-                terminalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    data: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": null;
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    resizeTerminal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-                terminalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    cols: number;
-                    rows: number;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": null;
-                };
-            };
-            /** @description Error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Error */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    closeTerminal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profileId: string;
-                terminalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": null;
                 };
             };
             /** @description Error */
@@ -36994,8 +35907,6 @@ export interface operations {
                         timeZone: string;
                         /** @enum {string} */
                         timeZoneSource: "setting" | "host";
-                        /** @enum {string} */
-                        newChatProtection?: "ask" | "auto" | "full";
                         telemetry?: {
                             enabled: boolean;
                             /** @enum {string} */
@@ -37098,8 +36009,6 @@ export interface operations {
             content: {
                 "application/json": {
                     timeZone?: string | null;
-                    /** @enum {string} */
-                    newChatProtection?: "ask" | "auto" | "full";
                     telemetry?: boolean;
                 };
             };
@@ -37115,8 +36024,6 @@ export interface operations {
                         timeZone: string;
                         /** @enum {string} */
                         timeZoneSource: "setting" | "host";
-                        /** @enum {string} */
-                        newChatProtection?: "ask" | "auto" | "full";
                         telemetry?: {
                             enabled: boolean;
                             /** @enum {string} */

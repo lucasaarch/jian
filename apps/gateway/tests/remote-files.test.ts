@@ -50,7 +50,7 @@ const row = async (services: Services, id: string) =>
 
 async function setup(capabilities = CAPABILITIES) {
   const services = await testServices();
-  const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Owner' });
   const machine = await services.remote.create({ name: 'Studio' });
   await poll(services, machine, capabilities);
   return { services, profile, machine };
@@ -134,7 +134,7 @@ it('refuses a worker on another release', async () => {
 it('fails with 503 when the machine goes silent before it claims the task', async () => {
   let now = 1_000_000;
   const services = await testServices(() => now);
-  const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Owner' });
   const machine = await services.remote.create({ name: 'Studio' });
   await poll(services, machine);
   now += 120_000;
@@ -293,7 +293,7 @@ it('keeps what a write carries out of the row when it is cancelled before the wo
 it('keeps what a write carries out of the row when the machine never claims it in time', async () => {
   let now = 1_000_000;
   const services = await testServices(() => now);
-  const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Owner' });
   const machine = await services.remote.create({ name: 'Studio' });
   await poll(services, machine);
   const pending = services.remote.executeFiles(
@@ -427,7 +427,7 @@ it('refuses an operation the contract does not accept in one sentence naming the
 it('sweeps only the files tasks whose caller has given up when another process may wait on them', async () => {
   let now = Date.parse('2026-11-05T12:00:00.000Z');
   const services = await testServices(() => now);
-  const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Owner' });
   const machine = await services.remote.create({ name: 'Studio' });
   const base = { machineId: machine.id, profileId: profile.id, command: '', timeoutMs: 60_000 };
   // Given up: past its own limit and the 30 s the caller waits beyond it.

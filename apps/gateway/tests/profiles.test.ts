@@ -5,7 +5,6 @@ import { testServices } from './helpers/services.js';
 
 const profileInput = {
   name: 'Atlas',
-  instructions: 'Help with engineering.',
   model: { provider: 'openai' as const, modelId: 'test-model', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 
@@ -20,7 +19,7 @@ it.each([
   if (name === 'ANTHROPIC_API_TOKEN') vi.stubEnv('ANTHROPIC_API_KEY', '');
   vi.stubEnv(name, `synthetic-${name}`);
   const services = await testServices();
-  const _profile = await services.profiles.createProfile({ name: 'Env', instructions: 'Help.' });
+  const _profile = await services.profiles.createProfile({ name: 'Env' });
   const providers = await services.providers.providers();
   expect(providers.find((provider) => provider.kind === kind)?.apiKeyEnv).toBe(name);
   expect(JSON.stringify(providers)).not.toContain(`synthetic-${name}`);
@@ -124,7 +123,7 @@ describe('deleting a profile', () => {
 });
 
 describe('profile configuration changes', () => {
-  it('preserves instructions and the model on a name-only edit', async () => {
+  it('preserves the model on a name-only edit', async () => {
     const services = await testServices();
 
     const profile = await services.profiles.createProfile(profileInput);
@@ -135,7 +134,13 @@ describe('profile configuration changes', () => {
     });
 
     expect(updated.model).toEqual(profile.model);
-    expect(updated.instructions).toBe(profile.instructions);
+    expect(updated).not.toHaveProperty('instructions');
+    await expect(
+      services.profiles.updateProfile(profile.id, {
+        expectedVersion: updated.version,
+        instructions: 'Retired field',
+      }),
+    ).rejects.toThrow();
   });
 
   it('keeps, replaces and clears the picture, and keeps its bytes out of the model context', async () => {

@@ -72,7 +72,6 @@ const sessions = [
     profileId: profile.id,
     title: 'Release checks',
     channel: 'gateway',
-    protection: 'ask',
     createdAt: '2026-10-20T00:00:00Z',
   },
 ];
@@ -200,7 +199,7 @@ it('keeps the address on the settings page open, and goes back to the chat on cl
 
 const editDialog = () =>
   [...document.querySelectorAll('[role="dialog"]')].find((item) =>
-    item.textContent?.includes('Edit agent'),
+    item.textContent?.includes('Edit bot'),
   );
 
 it('edits an agent in a dialog over the current chat', async () => {
@@ -208,7 +207,8 @@ it('edits an agent in a dialog over the current chat', async () => {
   await press('Agent settings');
 
   expect(memoryNavigation.current()).toBe(chat);
-  expect(editDialog()?.textContent).toContain('Instructions');
+  expect(editDialog()?.querySelector('input')?.value).toBe(profile.name);
+  expect(editDialog()?.textContent).not.toContain('Instructions');
   expect(editDialog()?.textContent).not.toContain('Summary');
   expect(editDialog()?.textContent).not.toContain('Boundaries');
   expect(editDialog()?.textContent).not.toContain('Danger zone');
@@ -226,7 +226,8 @@ it('edits an agent in a dialog over the current chat', async () => {
 it('opens the edit dialog from a legacy agent settings address', async () => {
   await render(`/agents/${profile.id}/settings`);
 
-  expect(editDialog()?.textContent).toContain('Instructions');
+  expect(editDialog()?.querySelector('input')?.value).toBe(profile.name);
+  expect(editDialog()?.textContent).not.toContain('Instructions');
   expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions`);
 });
 
@@ -551,12 +552,12 @@ it('keeps the expanded agent and the same thread rows on Artifacts and Plugins',
 
 it('switches between workspace pages and returns to the open thread from the rail', async () => {
   const host = await render(chat);
-  const rail = host.querySelector('nav[aria-label="Workspace"]');
+  let rail = host.querySelector('nav[aria-label="Workspace"]');
   expect(
     [...(rail?.querySelectorAll('button') ?? [])].map((button) =>
       button.getAttribute('aria-label'),
     ),
-  ).toEqual(['Agents', 'Artifacts', 'Plugins']);
+  ).toEqual(['Agents', 'Artifacts', 'Plugins', 'Settings']);
 
   const go = async (name: string, path: string) => {
     await act(async () =>
@@ -566,7 +567,9 @@ it('switches between workspace pages and returns to the open thread from the rai
   };
   await press('Hide the sidebar');
   expect(host.querySelector('nav[aria-label="Chats"]')).toBeNull();
-  expect(host.querySelector('nav[aria-label="Workspace"]')).toBe(rail);
+  expect(host.querySelector('nav[aria-label="Workspace"]')).toBeNull();
+  await press('Show the sidebar');
+  rail = host.querySelector('nav[aria-label="Workspace"]');
   await go('Artifacts', `/artifacts`);
   expect(host.querySelector('nav[aria-label="Chats"]')).not.toBeNull();
   await go('Plugins', `/plugins`);
@@ -579,6 +582,5 @@ it('switches between workspace pages and returns to the open thread from the rai
   expect(memoryNavigation.current()).toBe(`/plugins`);
   expect(host.querySelector('nav[aria-label="Chats"]')).not.toBeNull();
   await go('Agents', chat);
-  await press('Show the sidebar');
   expect(host.querySelector('nav[aria-label="Chats"]')).not.toBeNull();
 });

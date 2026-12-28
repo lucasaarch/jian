@@ -7,7 +7,6 @@ import {
   memoryFields,
   modelSchema,
   profileSchema,
-  protectionModeSchema,
   sessionObjectiveSchema,
   sessionSchema,
 } from './profile.js';
@@ -55,8 +54,6 @@ export const sessionRecordSchema = sessionSchema.extend({
   summarizedThroughId: uuid.optional(),
   /** Chosen for this conversation alone; absent, it runs on the profile's model defaults. */
   model: modelSelectionSchema.optional(),
-  /** Whether the agent asks before it acts here. Every conversation starts asking. */
-  protection: protectionModeSchema.default('ask'),
   /**
    * Durable work the agent should finish across turns. Absent when nothing is in progress.
    * While `open`, the gateway queues follow-up runs after a completed slice.

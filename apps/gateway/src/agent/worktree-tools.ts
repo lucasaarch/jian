@@ -4,7 +4,8 @@ import { type ToolSet, tool } from 'ai';
 import { z } from 'zod';
 import { GatewayError } from '../core/errors.js';
 import type { WorktreeRecord, Worktrees } from '../worktrees/service.js';
-import { type GuardedSource, realFolders } from './workspace.js';
+import { confine, type GuardedSource, realFolders } from './workspace.js';
+import { onOwnerComputer } from './workspace-home.js';
 
 export type WorktreeService = Pick<
   Worktrees,
@@ -150,8 +151,11 @@ export function worktreeTools({
 }): ToolSet {
   const { sessionId, conversationId, subagent } = scope;
   const fromParent = scope.parent.map(({ worktree }) => worktree);
-  const where =
-    place === 'gateway'
+  // A desktop chat can discover a repository without preselecting a folder.
+  const local = place === 'gateway' && !subagent && !folders.length && onOwnerComputer();
+  const where = local
+    ? 'Give the absolute path of the repository on this computer.'
+    : place === 'gateway'
       ? `The folder must be inside ${[
           ...(folders.length ? [`this conversation's folders: ${folders.join(', ')}`] : []),
           ...(fromParent.length ? [`the conversation's worktrees: ${fromParent.join(', ')}`] : []),
@@ -215,7 +219,8 @@ export function worktreeTools({
           const held = scope.parent.find(({ source }) => inside(real, source));
           if (held) real = join(held.worktree, relative(held.source, real));
           const allowed = [...folders, ...scope.parent.map(({ worktree }) => worktree)];
-          if (!allowed.some((root) => inside(real, root))) {
+          if (local) await confine(real, 'write');
+          else if (!allowed.some((root) => inside(real, root))) {
             // A hint keeps the agent's copy of the failure whole, folders and all.
             throw Object.assign(
               new GatewayError(403, `${folder} is not in this conversation's folders.`),
@@ -296,7 +301,7 @@ export function worktreeTools({
     }),
   };
   // On the gateway a worktree needs a folder to come from; without one the tool could only refuse.
-  if (place === 'gateway' && folders.length === 0 && fromParent.length === 0) {
+  if (!local && place === 'gateway' && folders.length === 0 && fromParent.length === 0) {
     delete tools.create_worktree;
   }
   return tools;

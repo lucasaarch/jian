@@ -167,7 +167,6 @@ export function registerOpenAiRoutes(
             ...turn,
             model: body.model,
             ...(body.reasoning_effort ? { effort: body.reasoning_effort } : {}),
-            ...(body.protection ? { protection: body.protection } : {}),
           }),
         );
 

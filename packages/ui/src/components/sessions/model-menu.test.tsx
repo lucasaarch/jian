@@ -90,6 +90,14 @@ it('offers Fast beside the efforts only on a model that takes it', async () => {
     ),
   );
   await click(container.querySelector('button'));
+  const search = document.querySelector<HTMLInputElement>('input[aria-label="Search effort"]');
+  if (!search) throw new Error('Missing effort search');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'high');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(option('Low')).toBeUndefined();
+  expect(option('High')).toBeDefined();
   await click(document.querySelector('[role="switch"]'));
   expect(onChange).toHaveBeenLastCalledWith({ ...value, modelId: opus.modelId, fast: true });
 });

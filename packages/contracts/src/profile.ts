@@ -249,10 +249,11 @@ export const contextPolicySchema = z
   });
 
 /**
- * The profile picture travels inline so every client renders it from the profile it already
- * fetched. It stays out of `identity` because identity is serialized into the system prompt
- * and is writable by a self-managing agent; base64 belongs in neither. The cap keeps a
- * profile write inside the 256 KB request body limit — roughly a 256x256 JPEG.
+ * The avatar travels inline so every client renders it from the profile it already fetched. It
+ * stays out of `identity` because identity is serialized into the system prompt and is writable
+ * by a self-managing agent; image data belongs in neither. Existing image avatars remain readable
+ * for compatibility, while new avatars store the bot descriptor in a PNG text chunk.
+ * The cap keeps a profile write inside the 256 KB request body limit.
  */
 export const avatarSchema = z
   .string()
@@ -264,7 +265,6 @@ export const avatarSchema = z
 
 export const profileSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
-  instructions: z.string().trim().min(1).max(8_000),
   avatar: avatarSchema.nullable().default(null),
   // Retained for existing installations and old runs; new profiles choose models per run.
   model: modelSchema.default({ provider: 'openai', modelId: 'unconfigured' }),
@@ -355,22 +355,6 @@ export const sessionRenameSchema = z.strictObject({
   title: z.string().trim().min(1).max(160),
 });
 
-/**
- * Whether the agent asks before it acts in this conversation. `ask` pauses every action — a
- * command or file change on a machine, a change in a connected service, something sent to
- * someone else — until a person who may approve says yes; `full` lets them run. Reading,
- * searching and answering never ask.
- */
-/**
- * Whether the agent asks before it acts in a conversation: `ask` waits for a person, `full`
- * acts, and `auto` acts unless a guardrail finds the action catastrophic — destroying data,
- * infrastructure or backups beyond repair, or putting credentials where they leak — and then
- * refuses it without waiting for anyone.
- */
-export const protectionModeSchema = z.enum(['ask', 'auto', 'full']);
-
-export const sessionProtectionSchema = z.strictObject({ protection: protectionModeSchema });
-
 /** The model this conversation runs on, over the profile's defaults. Null goes back to them. */
 export const sessionModelSchema = z.strictObject({
   model: modelSelectionSchema.nullable(),
@@ -410,11 +394,17 @@ export const sessionObjectiveInputSchema = z
 export const submitSchema = z
   .strictObject({
     replyToId: z.uuid().optional(),
+    /** The selected bubble's excerpt, verified against the target in this conversation. */
+    replyQuote: z.string().trim().min(1).max(300).optional(),
     mediaIds: z.array(z.uuid()).max(MAX_MESSAGE_MEDIA).optional(),
     // May be empty when attachments are the message, as a voice note is.
     text: z.string().trim().max(8_000),
     requestKey: z.string().min(1).max(120),
     model: modelSelectionSchema.optional(),
+  })
+  .refine((input) => !input.replyQuote || !!input.replyToId, {
+    message: 'A quote needs a reply target',
+    path: ['replyToId'],
   })
   .refine((input) => input.text.length > 0 || Boolean(input.mediaIds?.length), {
     message: 'A message needs text or an attachment',
@@ -497,5 +487,3 @@ export type SessionObjective = z.infer<typeof sessionObjectiveSchema>;
 export type McpValue = z.infer<typeof mcpValueSchema>;
 export type Identity = z.infer<typeof identitySchema>;
 export type ContextPolicy = z.infer<typeof contextPolicySchema>;
-
-export type ProtectionMode = z.infer<typeof protectionModeSchema>;

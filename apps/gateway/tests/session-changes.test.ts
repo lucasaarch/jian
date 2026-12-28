@@ -198,8 +198,8 @@ describe('current project checkout changes', () => {
 
   it('requires owner authentication and an own single-project session before reading its checkout', async () => {
     const services = await testServices();
-    const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
-    const other = await services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+    const profile = await services.profiles.createProfile({ name: 'Owner' });
+    const other = await services.profiles.createProfile({ name: 'Other' });
     const projectId = randomUUID();
     await services.store.db.insert(projects).values({
       id: projectId,
@@ -268,7 +268,7 @@ describe('current project checkout changes', () => {
 describe("a worktree's changes", () => {
   async function worktreeConversation() {
     const services = await testServices();
-    const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+    const profile = await services.profiles.createProfile({ name: 'Owner' });
     const session = await services.sessions.createGatewaySession(profile.id, {});
     const source = repository();
     git(source, 'branch', '-M', 'main');

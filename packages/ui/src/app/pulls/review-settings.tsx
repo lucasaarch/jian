@@ -71,7 +71,7 @@ function SettingsForm({ status, close }: { status: GitHubReviewsStatus; close: (
         </div>
       </OverlayHeading>
       <p className="text-sm leading-relaxed text-muted">
-        A review is a new chat of the reviewing agent, on Auto, that posts its review on GitHub.
+        The agent starts a new chat for each review and posts the result on GitHub.
       </p>
 
       <SelectField

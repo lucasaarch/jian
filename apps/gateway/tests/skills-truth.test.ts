@@ -22,8 +22,6 @@ import { machineToolsFor } from '../src/skills/builtin/machine-tools.js';
 import { managingContext } from '../src/skills/builtin/managing-context.js';
 import { mediaFor } from '../src/skills/builtin/media.js';
 import { learningGuide } from '../src/skills/builtin/skill-creator.js';
-import { sshKeysFor } from '../src/skills/builtin/ssh-keys.js';
-import { videoProductionFor } from '../src/skills/builtin/video-production.js';
 import { respondingToKnowledgeRequest } from '../src/skills/builtin/working-with-agents.js';
 import { xFor } from '../src/skills/builtin/x.js';
 
@@ -60,10 +58,6 @@ const everything = [
   respondingToKnowledgeRequest(),
   machineToolsFor(true),
   machineToolsFor(false),
-  sshKeysFor(true),
-  // As a conversation on a connected machine is told it, with and without file tools there.
-  videoProductionFor({ files: true }),
-  videoProductionFor({ files: false }),
   // As a run on a server with an https:// public address reads it.
   mediaFor(true),
 ];
@@ -86,12 +80,22 @@ const NOT_TOOLS = new Set([
   'right_click',
   'screen_changed',
   'screen_recording',
-  // An ffmpeg option the video-production skill tunes.
-  'stop_duration',
 ]);
 
 /** Plain enough from their own description, so no skill has to teach them. */
-const SELF_EVIDENT = new Set(['read_memories', 'load_skill', 'list_activities']);
+const SELF_EVIDENT = new Set([
+  'read_memories',
+  'load_skill',
+  'list_activities',
+  'read_activity_stats',
+  'read_usage_runs',
+  'read_file',
+  'write_file',
+  'edit_file',
+  'find_files',
+  'list_directory',
+  'search_files',
+]);
 
 /** Names of what the panel used to have: a skill that says one sends the owner nowhere. */
 const GONE = [
@@ -133,7 +137,7 @@ describe('what the built-in skills say', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('teaches every tool a run can have', () => {
+  it('teaches tools that need guidance beyond their own descriptions', () => {
     const untaught = [...defined].filter(
       (name) => !text.includes(name) && !xTools.has(name) && !SELF_EVIDENT.has(name),
     );

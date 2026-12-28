@@ -221,7 +221,6 @@ async function setup({
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     contextPolicy: { inputTokens },
   });
@@ -235,7 +234,6 @@ async function setup({
     'unlocked',
   );
   const chat = await services.sessions.createGatewaySession(profile.id, {});
-  await services.sessions.setProtection(profile.id, chat.id, { protection: 'full' });
   await services.store.db
     .update(sessions)
     .set({ remoteMachineId: machine.id })
@@ -584,14 +582,15 @@ it('keeps the update hint of a loaded skill on the next turn for a machine witho
 
 it('tells a machine run what it has, with files-v1 or without', async () => {
   const withFiles = await (await setup()).turn([]);
-  expect(withFiles.system).toContain(
-    'read, edit, find and search files on the machine this conversation',
-  );
+  expect(withFiles.system).toContain('remote files and shell');
+  expect(withFiles.system).toContain('Studio');
+  expect(withFiles.system).toContain('linux-x64');
+  expect(withFiles.system).not.toContain('Shared HOME');
 
   const without = await (await setup({ capabilities: 'shell-secret-env-v1' })).turn([]);
   expect(without.system).not.toContain('load the shell and files tool groups');
-  expect(without.system).toContain('You have no file tools there');
-  expect(without.system).toContain('run_remote_command');
+  expect(without.system).toContain('remote shell only');
+  expect(without.system).toContain('Do not fall back to local execution.');
 });
 
 it('tells a worker of a machine conversation it works on the gateway, even without worktrees', async () => {

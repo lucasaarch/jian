@@ -2,13 +2,13 @@
 
 import { Popover } from '@base-ui/react/popover';
 import { useQuery } from '@tanstack/react-query';
-import { Square, SquareTerminal } from 'lucide-react';
+import { Activity, Square } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { HoverTip, iconButton, pillClass } from '../../kit';
 import type { AgentProcess, GatewayApi } from '../../lib/api';
 import { keys } from '../../lib/query/keys';
 import { useCrew } from '../../lib/stores/crew';
-import { stopProcess } from './terminal/process-drawer';
+import { stopProcess } from './process-drawer';
 
 type ProcessesApi = Pick<GatewayApi, 'sessionProcesses' | 'stopSessionProcess'>;
 
@@ -104,7 +104,7 @@ export function SessionProcesses({
         className={`${pillClass()} session-badge-trigger`}
         aria-label={`${label}: show the commands the agent is running`}
       >
-        <SquareTerminal size={12} aria-hidden="true" />
+        <Activity size={12} aria-hidden="true" />
         {label}
       </Popover.Trigger>
       <Popover.Portal>

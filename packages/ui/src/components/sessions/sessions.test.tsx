@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Channel, Contact, GatewayApi, Project, Session } from '../../lib/api';
 import { GatewayAnswer } from '../../lib/api/result';
+import { draftKey, useDrafts } from '../../lib/stores/drafts';
 import { memoryNavigation } from '../../platform/navigation';
 import { AgentCache } from '../../test/agent';
 import { profile } from '../../test/fixtures';
@@ -12,7 +13,10 @@ import { Sessions } from '.';
 vi.mock('../../lib/workspace', () => ({ useRefresh: () => vi.fn() }));
 
 vi.mock('./history', () => ({ History: () => <div>History</div> }));
-vi.mock('./model-picker', () => ({ SessionModel: () => null }));
+vi.mock('./model-picker', () => ({
+  SessionModel: () => null,
+  useSessionModel: () => ({ buttons: null, entries: [], select: vi.fn() }),
+}));
 
 const roots: ReturnType<typeof createRoot>[] = [];
 afterEach(async () => {
@@ -217,17 +221,21 @@ it('offers AI replies on every messaging channel, and nowhere else', async () =>
   ).toBeNull();
 });
 
-it.each(['from scratch', 'with a project'])(
+it.each(['from scratch', 'with a legacy project link'])(
   'opens a chat %s after the first message, leaving its title to the agent',
   async (mode) => {
     const project =
-      mode === 'with a project' ? ({ id: 'project', name: 'acme/atlas' } as Project) : undefined;
+      mode === 'with a legacy project link'
+        ? ({ id: 'project', name: 'acme/atlas' } as Project)
+        : undefined;
     const result = await render({ projects: project ? [project] : [] });
     const query = project ? `?new&project=${project.id}` : '';
     await act(async () => goTo(`/agents/${profile.id}/sessions${query}`));
 
-    expect(result.element.querySelector('button[aria-label="Project"]')).not.toBeNull();
-    expect(result.element.querySelector('.page-content-toolbar')).toBeNull();
+    expect(result.element.querySelector('button[aria-label="Project"]')).toBeNull();
+    expect(result.element.querySelector('.page-content-toolbar')?.textContent).toContain(
+      profile.name,
+    );
     expect(result.createGatewaySession).not.toHaveBeenCalled();
     expect(result.element.querySelector('section[aria-label="New chat"]')).not.toBeNull();
     const input = result.element.querySelector<HTMLTextAreaElement>('textarea');
@@ -243,10 +251,7 @@ it.each(['from scratch', 'with a project'])(
     const send = result.element.querySelector<HTMLButtonElement>('[aria-label="Send"]');
     await act(async () => send?.click());
 
-    expect(result.createGatewaySession).toHaveBeenCalledWith(
-      profile.id,
-      project ? { projectIds: [project.id] } : {},
-    );
+    expect(result.createGatewaySession).toHaveBeenCalledWith(profile.id, {});
     // A chat with a name is one the gateway never titles from its first message.
     expect(result.renameSession).not.toHaveBeenCalled();
     expect(result.sendMessage).toHaveBeenCalledWith(
@@ -263,18 +268,13 @@ it.each(['from scratch', 'with a project'])(
     expect(result.element.querySelector('button[aria-label="Project"]')).toBeNull();
     expect(result.element.querySelector('.composer-context [title="atlas"]')).toBeNull();
     const toolbar = result.element.querySelector('.page-content-toolbar');
+    expect(toolbar?.textContent).toContain(profile.name);
+    expect(toolbar?.querySelector('[aria-label="Terminal"]')).toBeNull();
     const label = toolbar?.querySelector('[title="atlas"]');
     const badges = toolbar?.querySelector('.session-badges');
     expect(badges).not.toBeNull();
     expect(result.element.querySelector('.composer-context')).toBeNull();
-    if (project) {
-      expect(label?.textContent).toBe('Project: atlas');
-      expect(label?.closest('button')).toBeNull();
-      expect(label?.parentElement?.classList.contains('flex-1')).toBe(false);
-      expect(label?.parentElement?.nextElementSibling).toBe(badges);
-    } else {
-      expect(label).toBeNull();
-    }
+    expect(label).toBeNull();
   },
 );
 
@@ -310,4 +310,32 @@ it('says so when the conversation in the address is not there', async () => {
     await act(async () => {});
     expect(element.textContent).toContain('This conversation is not here');
   });
+});
+
+it('opens a new draft for the current agent on Tab without sending /new', async () => {
+  const pending = draftKey(profile.id);
+  useDrafts.getState().write(pending, 'Unsent draft');
+  const path = `/agents/${profile.id}/sessions`;
+  await act(async () => goTo(`${path}/customer-session`));
+  const view = await render({ channel: 'gateway', contacts: [] });
+  const field = view.element.querySelector('textarea');
+  if (!field) throw new Error('Missing composer');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+      field,
+      '/ne',
+    );
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+    );
+  });
+  expect(memoryNavigation.current()).toBe(`${path}?new`);
+  expect(view.element.querySelector('textarea')?.value).toBe('Unsent draft');
+  expect(useDrafts.getState().texts[draftKey(profile.id, session.id)]).toBeUndefined();
+  useDrafts.getState().write(pending, '');
+  expect(view.createGatewaySession).not.toHaveBeenCalled();
+  expect(view.sendMessage).not.toHaveBeenCalled();
 });

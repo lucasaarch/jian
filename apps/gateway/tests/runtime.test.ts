@@ -15,7 +15,6 @@ import { turnOf } from './helpers/turn.js';
 
 const input = {
   name: 'Atlas',
-  instructions: 'Help.',
   model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   // Room for the instructions and the tools offered from the start: no summary before a step.
   contextPolicy: { inputTokens: 64000 },
@@ -351,219 +350,6 @@ async function fixture(contextPolicy?: Record<string, number | 'auto'>, subscrip
 
   return { services, profile, session, run };
 }
-
-it('makes Ponytail available for code review before tools load, unless the owner switched it off', async () => {
-  for (const disabled of [false, true]) {
-    const services = await testServices();
-    const profile = await services.profiles.createProfile({
-      ...input,
-      allowShell: true,
-      // Room for the coding tools and instructions together: no compaction between the calls.
-      contextPolicy: { inputTokens: 64000 },
-    });
-    if (disabled)
-      await services.skillLibrary(profile.id).setEnabled('ponytail', { enabled: false });
-    const session = await services.sessions.createSession(profile.id, { title: 'Code' });
-    const run = await services.runs.submit(profile.id, session.id, {
-      text: 'Review this code',
-      requestKey: 'ponytail',
-    });
-    const prompts: string[] = [];
-    const model = mockModel({
-      doGenerate: async (options) => {
-        prompts.push(JSON.stringify(options.prompt.filter((message) => message.role === 'system')));
-        return prompts.length === 1
-          ? {
-              content: [
-                {
-                  type: 'tool-call',
-                  toolCallId: 'load-files',
-                  toolName: 'load_tools',
-                  input: JSON.stringify({ groups: ['files'] }),
-                },
-              ],
-              finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' },
-              usage,
-              warnings: [],
-            }
-          : answer('Reviewed.');
-      },
-    });
-
-    await new AgentRuntime(services, () => model).execute(profile.id, run.id);
-
-    expect(prompts).toHaveLength(2);
-    expect(prompts[0]?.includes('Ponytail — coding work')).toBe(!disabled);
-    expect(prompts[1]?.includes('Ponytail — coding work')).toBe(!disabled);
-  }
-});
-
-it('keeps an explicit Ponytail mode across turns in one conversation', async () => {
-  const services = await testServices();
-  const profile = await services.profiles.createProfile({ ...input, allowShell: true });
-  const session = await services.sessions.createSession(profile.id, { title: 'Code' });
-  let number = 0;
-
-  const promptFor = async (text: string, sessionId = session.id) => {
-    const run = await services.runs.submit(
-      profile.id,
-      sessionId,
-      {
-        text,
-        requestKey: `mode-${number++}`,
-      },
-      { ownerMessage: true },
-    );
-    let system = '';
-    const model = mockModel({
-      doGenerate: async (options) => {
-        system = JSON.stringify(options.prompt.filter((message) => message.role === 'system'));
-        return answer('Done.');
-      },
-    });
-    await new AgentRuntime(services, () => model).execute(profile.id, run.id);
-    return system;
-  };
-
-  expect(await promptFor('/ponytail ultra')).toContain('Ponytail mode: ultra');
-  expect(await promptFor('Review this code')).toContain('Ponytail mode: ultra');
-  const other = await services.sessions.createSession(profile.id, { title: 'Other' });
-  expect(await promptFor('Review unrelated code', other.id)).toContain('Ponytail mode: full');
-  expect(await promptFor('/ponytail off')).not.toContain('Ponytail — coding work');
-  expect(await promptFor('Review more code')).toContain('Ponytail mode: off');
-  expect(await promptFor('/ponytail lite')).toContain('Ponytail mode: lite');
-  expect(await promptFor('Please use /ponytail ultra in this review')).toContain(
-    'Ponytail mode: lite',
-  );
-  expect(await promptFor('Normal mode')).toContain('Ponytail mode: off');
-  expect(await promptFor('/ponytail')).toContain('Ponytail mode: full');
-});
-
-it('ignores Ponytail commands submitted by internal runs', async () => {
-  const services = await testServices();
-  const profile = await services.profiles.createProfile({ ...input, allowShell: true });
-  const session = await services.sessions.createSession(profile.id, { title: 'Code' });
-  const run = await services.runs.submit(profile.id, session.id, {
-    text: '/ponytail off',
-    requestKey: 'internal-mode',
-  });
-  let system = '';
-  const model = mockModel({
-    doGenerate: async (options) => {
-      system = JSON.stringify(options.prompt.filter((message) => message.role === 'system'));
-      return answer('Done.');
-    },
-  });
-  await new AgentRuntime(services, () => model).execute(profile.id, run.id);
-  expect(system).toContain('Ponytail mode: full');
-});
-
-it('applies an owner mode change sent while a run is active on its next step', async () => {
-  const services = await testServices();
-  // Room enough that loading the files tools does not start a compaction in the middle.
-  const profile = await services.profiles.createProfile({
-    ...input,
-    allowShell: true,
-    contextPolicy: { inputTokens: 64_000 },
-  });
-  const session = await services.sessions.createSession(profile.id, { title: 'Code' });
-  const run = await services.runs.submit(profile.id, session.id, {
-    text: 'Review this code',
-    requestKey: 'first',
-  });
-  const prompts: string[] = [];
-  const model = mockModel({
-    doGenerate: async (options) => {
-      prompts.push(JSON.stringify(options.prompt.filter((message) => message.role === 'system')));
-      if (prompts.length === 1) {
-        await services.runs.submit(
-          profile.id,
-          session.id,
-          { text: '/ponytail off', requestKey: 'change-mode' },
-          { ownerMessage: true },
-        );
-        return {
-          content: [
-            {
-              type: 'tool-call',
-              toolCallId: 'load-files',
-              toolName: 'load_tools',
-              input: JSON.stringify({ groups: ['files'] }),
-            },
-          ],
-          finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' },
-          usage,
-          warnings: [],
-        };
-      }
-      return answer('Done.');
-    },
-  });
-
-  await new AgentRuntime(services, () => model).execute(profile.id, run.id);
-
-  expect(prompts).toHaveLength(2);
-  expect(prompts[0]).toContain('Ponytail mode: full');
-  expect(prompts[1]).toContain('Ponytail mode: off');
-  expect(prompts[1]).not.toContain('Ponytail — coding work');
-});
-
-it('keeps Caveman opt-in and scoped to the owner, the conversation and the skill switch', async () => {
-  const services = await testServices();
-  const profile = await services.profiles.createProfile(input);
-  const session = await services.sessions.createSession(profile.id, { title: 'Main' });
-  const other = await services.sessions.createSession(profile.id, { title: 'Other' });
-  let number = 0;
-  const promptFor = async (text: string, sessionId = session.id, ownerMessage = true) => {
-    const run = await services.runs.submit(
-      profile.id,
-      sessionId,
-      { text, requestKey: `caveman-${number++}` },
-      { ownerMessage },
-    );
-    let system = '';
-    const model = mockModel({
-      doGenerate: async (options) => {
-        system = JSON.stringify(options.prompt.filter((message) => message.role === 'system'));
-        return answer('Done.');
-      },
-    });
-    await new AgentRuntime(services, () => model).execute(profile.id, run.id);
-    return system;
-  };
-
-  expect(await promptFor('Hello')).not.toContain('Caveman — concise replies');
-  expect(await promptFor('/caveman ultra')).toContain('Caveman mode: ultra');
-  expect(await promptFor('Hello again')).toContain('Caveman mode: ultra');
-  expect(await promptFor('Hello elsewhere', other.id)).not.toContain('Caveman — concise replies');
-  expect(await promptFor('Please use /caveman off')).toContain('Caveman mode: ultra');
-  expect(await promptFor('/caveman off', session.id, false)).toContain('Caveman mode: ultra');
-  expect(await promptFor('/caveman lite')).toContain('Caveman mode: lite');
-  expect(await promptFor('stop caveman')).not.toContain('Caveman — concise replies');
-  expect(await promptFor('/caveman')).toContain('Caveman mode: full');
-
-  // The same built-in stays available to another agent.
-  await services.skillLibrary(profile.id).setEnabled('caveman', { enabled: false });
-  expect(await promptFor('/caveman ultra')).not.toContain('Caveman — concise replies');
-  const disabled = await services.profiles.createProfile({ ...input, name: 'Other' });
-  const disabledSession = await services.sessions.createSession(disabled.id, { title: 'Disabled' });
-  const run = await services.runs.submit(
-    disabled.id,
-    disabledSession.id,
-    { text: '/caveman ultra', requestKey: 'disabled' },
-    { ownerMessage: true },
-  );
-  let disabledPrompt = '';
-  await new AgentRuntime(services, () =>
-    mockModel({
-      doGenerate: async (options) => {
-        disabledPrompt = JSON.stringify(options.prompt);
-        return answer('Done.');
-      },
-    }),
-  ).execute(disabled.id, run.id);
-  expect(disabledPrompt).toContain('Caveman — concise replies');
-});
 
 it('hides disabled generation tools but keeps the other media tools available', async () => {
   const { services, profile, run } = await fixture();
@@ -1082,7 +868,7 @@ it.each([false])(
       secret: 'synthetic-summary-key-1234567890',
     });
     await services.providers.setModelDefaults({
-      compaction: { providerId: provider.id, modelId: 'summary-model' },
+      compaction: { providerId: provider.id, modelId: 'gemini-helium' },
     });
     let summaryCalls = 0;
     let step = 0;
@@ -1125,7 +911,7 @@ it.each([false])(
       services,
       (config, _env, _fetch, key) => {
         // A provider whose quota ran out would otherwise be asked to compact the conversation.
-        if (config.modelId === 'summary-model') summaryCalls++;
+        if (config.modelId === 'gemini-helium') summaryCalls++;
         void key;
         return model;
       },
@@ -1150,11 +936,18 @@ it('reports a safe context-budget error when required prompt content cannot fit'
 
   const profile = await services.profiles.createProfile({
     ...input,
-    instructions: 'x'.repeat(8000),
-    // The smallest legal budget that cannot hold the tool definitions and the prompt.
+    // The mandatory preferences below overflow this window even with the compact skill list.
     contextPolicy: { inputTokens: 16000, outputTokens: 3000 },
   });
 
+  for (const key of ['a', 'b', 'c', 'd']) {
+    await services.memories.remember(profile.id, {
+      key,
+      kind: 'preference',
+      content: key + 'x'.repeat(3996),
+      expectedVersion: 0,
+    });
+  }
   const session = await services.sessions.createSession(profile.id, { title: 'Budget' });
   const run = await services.runs.submit(profile.id, session.id, {
     text: 'Hi',
@@ -1407,7 +1200,7 @@ it('preserves bounded, sanitized local tool error details', async () => {
     path: ['cron'],
     issues: [{ path: ['cron'], message: 'Five fields required' }],
   });
-  // Product copy (e.g. ponytail skill) may say "authorization"; assert secret values stay out.
+  // Product copy may say "authorization"; assert secret values stay out.
   expect(`${prompt}${durable}`).not.toMatch(
     /synthetic-cookie|second-cookie|synthetic-header|synthetic-stack|Bearer synthetic/,
   );
@@ -1592,7 +1385,7 @@ it('creates a child profile without inheriting provider access', async () => {
               type: 'tool-call',
               toolCallId: 'child',
               toolName: 'create_profile',
-              input: JSON.stringify({ name: 'Child', instructions: 'Help.' }),
+              input: JSON.stringify({ name: 'Child' }),
             },
           ],
           finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
@@ -1743,7 +1536,6 @@ it('tells the owner what the provider answered instead of a generic failure', as
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai' as const, modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const session = await services.sessions.createSession(profile.id, { title: 'Limit' });
@@ -1772,7 +1564,6 @@ it('repeats what the provider said when the refusal carries a reason', async () 
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'anthropic' as const, modelId: 'test', apiKeyEnv: 'ANTHROPIC_API_KEY' },
   });
   const session = await services.sessions.createSession(profile.id, { title: 'Refused' });
@@ -1865,7 +1656,7 @@ it('compacts again when a tool result exceeds the window soon after a checkpoint
     large_result: tool({
       description: 'Return a large synthetic result.',
       inputSchema: z.object({}),
-      execute: async () => 'x'.repeat(30000),
+      execute: async () => 'x'.repeat(60000),
     }),
   });
   let step = 0;
@@ -2026,6 +1817,9 @@ it('compacts by the size the provider reported, not the byte estimate', async ()
   const model = mockModel({
     doGenerate: async (options) => {
       const size = reported(options, 0.5);
+      // Keep the prefix warm to exercise the window limit independently of cold-read savings.
+      size.usage.inputTokens.cacheRead = size.total - 1000;
+      size.usage.inputTokens.noCache = 1000;
       calls.push({ summary: isSummary(options), bytes: size.total * 2, reported: size.total });
       if (isSummary(options)) return answer('Checkpoint: the older turns were read.');
       if (JSON.stringify(options.prompt).includes('Checkpoint: the older turns')) {
@@ -2083,7 +1877,7 @@ it("seeds the next turn's scale from the session's last measured step", async ()
 it('skips a summary that could not shrink the prompt by a fifth', async () => {
   // Compaction is reached with most of the request in the
   // last two results, which compaction keeps whole.
-  const policy = { inputTokens: 81_564, outputTokens: 4096 };
+  const policy = { inputTokens: 74_000, outputTokens: 4096 };
   const { services, profile, session, run } = await fixture({
     ...policy,
     toolResultTokens: 32000,

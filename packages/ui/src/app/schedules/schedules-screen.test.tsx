@@ -223,7 +223,7 @@ it('creates a repeating schedule from the toolbar, with the time written as its 
   await act(async () => document.querySelector<HTMLElement>('[aria-label="Hour 18"]')?.click());
   await act(async () => document.querySelector<HTMLElement>('[aria-label="Minute 30"]')?.click());
   // A new chat each time is what it runs in until told otherwise, and that says how it will run.
-  expect(document.body.textContent).toContain('Each run opens a new chat on Auto');
+  expect(document.body.textContent).toContain('Each run opens a new chat.');
   await act(async () => view.button('Create')?.click());
 
   expect(createSchedule).toHaveBeenCalledWith(profile.id, {

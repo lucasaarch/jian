@@ -2,11 +2,10 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { NO_APPROVER, protectionFor } from '../src/agent/guard.js';
 import { AgentRuntime } from '../src/agent/runtime.js';
 import { createApp } from '../src/app.js';
 import { readRunAction } from '../src/runs/repository.js';
-import { call, stop, writer } from './helpers/approval-model.js';
+import { call, pendingWrite, stop, writer } from './helpers/approval-model.js';
 import { mockModel } from './helpers/model.js';
 import { testServices } from './helpers/services.js';
 
@@ -24,7 +23,6 @@ async function setup(channel = 'api') {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     // Room for the instructions and the tools offered from the start: no summary between steps.
     contextPolicy: { inputTokens: 64000 },
@@ -39,14 +37,12 @@ async function setup(channel = 'api') {
   return { services, profile, session, file, seen, runtime, ask };
 }
 
-describe('a conversation that asks first', () => {
+describe('pending actions saved before the upgrade', () => {
   it('parks an action on an approval and runs nothing', async () => {
-    const { services, profile, session, file, runtime, ask } = await setup();
-
-    expect(session.protection).toBe('ask');
+    const { services, profile, file, ask } = await setup();
 
     const run = await ask();
-    await runtime.execute(profile.id, run.id);
+    await pendingWrite(services, profile.id, run.id, file);
 
     const parked = await services.runs.run(profile.id, run.id);
     expect(parked.status).toBe('waiting');
@@ -70,7 +66,7 @@ describe('a conversation that asks first', () => {
   it('runs exactly the approved call, once, and carries on from its result', async () => {
     const { services, profile, file, seen, runtime, ask } = await setup();
     const run = await ask();
-    await runtime.execute(profile.id, run.id);
+    await pendingWrite(services, profile.id, run.id, file);
 
     const resume = await services.runs.decideApproval(profile.id, run.id, { decision: 'approve' });
     // Deciding again is the same decision, not a second continuation.
@@ -99,9 +95,9 @@ describe('a conversation that asks first', () => {
   });
 
   it('shows the approved call as done in the conversation, with what it changed', async () => {
-    const { services, profile, session, runtime, ask } = await setup();
+    const { services, profile, session, file, runtime, ask } = await setup();
     const run = await ask();
-    await runtime.execute(profile.id, run.id);
+    await pendingWrite(services, profile.id, run.id, file);
     const resume = await services.runs.decideApproval(profile.id, run.id, { decision: 'approve' });
     await runtime.execute(profile.id, resume.id);
 
@@ -117,7 +113,7 @@ describe('a conversation that asks first', () => {
   it('never runs a rejected action', async () => {
     const { services, profile, file, seen, runtime, ask } = await setup();
     const run = await ask();
-    await runtime.execute(profile.id, run.id);
+    await pendingWrite(services, profile.id, run.id, file);
 
     const resume = await services.runs.decideApproval(profile.id, run.id, { decision: 'reject' });
     await runtime.execute(profile.id, resume.id);
@@ -128,9 +124,9 @@ describe('a conversation that asks first', () => {
   });
 
   it('takes the owner writing instead of deciding as a no, with what they wrote', async () => {
-    const { services, profile, session, runtime, ask } = await setup();
+    const { services, profile, session, file, ask } = await setup();
     const run = await ask();
-    await runtime.execute(profile.id, run.id);
+    await pendingWrite(services, profile.id, run.id, file);
 
     const resume = await services.runs.submit(
       profile.id,
@@ -148,9 +144,9 @@ describe('a conversation that asks first', () => {
   });
 
   it('leaves the approval pending when someone else writes', async () => {
-    const { services, profile, session, runtime, ask } = await setup();
+    const { services, profile, session, file, ask } = await setup();
     const run = await ask();
-    await runtime.execute(profile.id, run.id);
+    await pendingWrite(services, profile.id, run.id, file);
 
     const other = await services.runs.submit(profile.id, session.id, {
       text: 'yes',
@@ -185,8 +181,7 @@ describe('a conversation that asks first', () => {
 
 describe('full access', () => {
   it('runs a preplanned check only after its required write succeeded in this step', async () => {
-    const { services, profile, session, file, ask } = await setup();
-    await services.sessions.setProtection(profile.id, session.id, { protection: 'full' });
+    const { services, profile, file, ask } = await setup();
     const run = await ask();
     const check = call('check', 'run_command', { command: 'printf verified', afterEdits: [file] });
     const blocked = call('blocked', 'run_command', {
@@ -222,9 +217,8 @@ describe('full access', () => {
     expect(JSON.stringify(records)).toContain('Skipped command');
     expect(JSON.stringify(records)).toContain('"stdout":"verified"');
   });
-  it('runs actions without asking', async () => {
-    const { services, profile, session, file, runtime, ask } = await setup();
-    await services.sessions.setProtection(profile.id, session.id, { protection: 'full' });
+  it.each(['api', 'telegram'])('runs actions without asking on %s', async (channel) => {
+    const { services, profile, file, runtime, ask } = await setup(channel);
 
     const run = await ask();
     await runtime.execute(profile.id, run.id);
@@ -234,31 +228,15 @@ describe('full access', () => {
   });
 });
 
-describe('a chat channel nobody may approve from', () => {
-  it('declines the action at once, without parking, and runs nothing', async () => {
-    const { services, profile, file, runtime, ask } = await setup('telegram');
-    const run = await ask();
-
-    await runtime.execute(profile.id, run.id);
-
-    const ended = await services.runs.run(profile.id, run.id);
-    expect(ended.status).not.toBe('waiting');
-    expect(ended.approval).toBeUndefined();
-    expect(existsSync(file)).toBe(false);
-  });
-});
-
 describe('a subagent', () => {
-  async function child(protection: 'ask' | 'auto' | 'full') {
+  async function child() {
     const { services, profile, session, file, runtime, ask } = await setup();
-    await services.sessions.setProtection(profile.id, session.id, { protection });
     const parent = await ask('Have someone write the notes');
     const sent = await services.work.spawnInConversation(
       parent,
       { role: 'execute', name: 'Scribe', identity: 'Write files.', brief: 'Write the notes.' },
-      `spawn-${protection}`,
+      'spawn',
     );
-    expect((await services.sessions.session(profile.id, sent.sessionId)).protection).toBe('auto');
     await runtime.execute(profile.id, sent.runId);
 
     return {
@@ -268,58 +246,23 @@ describe('a subagent', () => {
     };
   }
 
-  it.each(['ask', 'auto', 'full'] as const)(
-    'runs on Auto independently of the principal mode (%s)',
-    async (mode) => {
-      const result = await child(mode);
-      expect(result.run.status).toBe('completed');
-      expect(result.run.approval).toBeUndefined();
-      expect(readFileSync(result.file, 'utf8')).toBe('hello');
-      expect(result.session.protection).toBe(mode);
-    },
-  );
-});
-
-describe('who decides an action', () => {
-  const base = {
-    mode: 'ask' as const,
-    subagent: false,
-    channel: 'gateway',
-    contactIsOwner: false,
-  };
-
-  it('asks the owner in the panel, and a chat only through its designated Owner', () => {
-    expect(protectionFor(base)).toEqual({ mode: 'pause' });
-    expect(protectionFor({ ...base, channel: 'api' })).toEqual({ mode: 'pause' });
-    expect(protectionFor({ ...base, channel: 'telegram' })).toEqual({
-      mode: 'decline',
-      reason: NO_APPROVER,
-    });
-    expect(protectionFor({ ...base, channel: 'whatsapp', contactIsOwner: true })).toEqual({
-      mode: 'pause',
-    });
+  it('runs its tools without a mode or approval', async () => {
+    const result = await child();
+    expect(result.run.status).toBe('completed');
+    expect(result.run.approval).toBeUndefined();
+    expect(readFileSync(result.file, 'utf8')).toBe('hello');
   });
-
-  it.each(['ask', 'auto', 'full'] as const)(
-    'keeps the Auto guardrail for every subagent (%s)',
-    (mode) => {
-      expect(protectionFor({ ...base, mode, subagent: true })).toEqual({ mode: 'guard' });
-      expect(protectionFor({ ...base, mode: 'full', channel: 'telegram' })).toEqual({
-        mode: 'run',
-      });
-    },
-  );
 });
 
 describe('the approval and protection routes', () => {
-  it('approves from the panel, refuses a chat channel conversation, and keeps the mode', async () => {
-    const { services, profile, session, runtime, ask } = await setup();
+  it('approves from the panel, refuses a chat channel conversation, and rejects mode changes', async () => {
+    const { services, profile, session, file, ask } = await setup();
     const app = createApp({ ...services, token, logger: false });
     const headers = { authorization: `Bearer ${token}` };
 
     try {
       const run = await ask();
-      await runtime.execute(profile.id, run.id);
+      await pendingWrite(services, profile.id, run.id, file);
 
       const decided = await app.inject({
         method: 'POST',
@@ -352,13 +295,12 @@ describe('the approval and protection routes', () => {
         headers,
         payload: { protection: 'full' },
       });
-      expect(changed.statusCode).toBe(200);
-      expect(changed.json().protection).toBe('full');
-      expect((await services.sessions.session(profile.id, session.id)).protection).toBe('full');
+      expect(changed.statusCode).toBe(404);
+      expect(session).not.toHaveProperty('protection');
 
       const events = await app.inject({ url: `/v1/profiles/${profile.id}/events`, headers });
       expect(events.json().map((event: { type: string }) => event.type)).toEqual(
-        expect.arrayContaining(['run.waiting', 'run.approved', 'session.protection']),
+        expect.arrayContaining(['run.waiting', 'run.approved']),
       );
     } finally {
       await app.close();

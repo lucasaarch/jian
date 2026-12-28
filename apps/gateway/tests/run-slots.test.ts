@@ -56,7 +56,6 @@ describe('a run waiting for a free slot', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Coordinator',
-      instructions: 'Help the owner.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const session = await services.sessions.createSession(profile.id, { channel: 'api' });

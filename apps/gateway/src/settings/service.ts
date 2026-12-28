@@ -1,15 +1,9 @@
-import {
-  type GatewaySettings,
-  gatewaySettingsPatchSchema,
-  protectionModeSchema,
-} from '@jian/contracts';
-import { eq, inArray } from 'drizzle-orm';
+import { type GatewaySettings, gatewaySettingsPatchSchema } from '@jian/contracts';
+import { eq } from 'drizzle-orm';
 import { gatewayTimeZone } from '../core/time-zone.js';
 import type { Store } from '../storage/database.js';
 import { gatewaySettings } from '../storage/schema.js';
 import type { Telemetry } from '../telemetry/service.js';
-
-const NEW_CHAT_PROTECTION = 'newChatProtection';
 
 /** Settings of the whole installation: what every profile shares, such as its time zone. */
 export class Settings {
@@ -27,27 +21,24 @@ export class Settings {
 
   async read(): Promise<GatewaySettings> {
     const telemetry = this.telemetry ? { telemetry: await this.telemetry.state() } : {};
-    return { ...(await this.zoneAndChat()), ...telemetry };
+    return { ...(await this.zone()), ...telemetry };
   }
 
-  private async zoneAndChat(): Promise<GatewaySettings> {
-    const rows = await this.store.db
-      .select()
-      .from(gatewaySettings)
-      .where(inArray(gatewaySettings.key, ['timeZone', NEW_CHAT_PROTECTION]));
-    const value = (key: string) => rows.find((row) => row.key === key)?.value;
-    const protection = protectionModeSchema.safeParse(value(NEW_CHAT_PROTECTION));
-    const newChat = protection.success ? { newChatProtection: protection.data } : {};
+  private async zone(): Promise<GatewaySettings> {
     // The environment wins without deleting a previously saved value, so removing the var
     // restores the old setting during a rollback.
     if (this.configuredTimeZone) {
-      return { timeZone: this.configuredTimeZone, timeZoneSource: 'setting', ...newChat };
+      return { timeZone: this.configuredTimeZone, timeZoneSource: 'setting' };
     }
-    const chosen = value('timeZone');
+    const [setting] = await this.store.db
+      .select()
+      .from(gatewaySettings)
+      .where(eq(gatewaySettings.key, 'timeZone'));
+    const chosen = setting?.value;
 
     return typeof chosen === 'string'
-      ? { timeZone: chosen, timeZoneSource: 'setting', ...newChat }
-      : { timeZone: gatewayTimeZone(), timeZoneSource: 'host', ...newChat };
+      ? { timeZone: chosen, timeZoneSource: 'setting' }
+      : { timeZone: gatewayTimeZone(), timeZoneSource: 'host' };
   }
 
   /** The zone agents read the time in and schedules default to. */
@@ -56,14 +47,13 @@ export class Settings {
   }
 
   async update(input: unknown) {
-    const { timeZone, newChatProtection, telemetry } = gatewaySettingsPatchSchema.parse(input);
+    const { timeZone, telemetry } = gatewaySettingsPatchSchema.parse(input);
     if (telemetry !== undefined) await this.telemetry?.set(telemetry);
     if (timeZone === null) {
       await this.store.db.delete(gatewaySettings).where(eq(gatewaySettings.key, 'timeZone'));
     } else if (timeZone !== undefined) {
       await this.write('timeZone', timeZone);
     }
-    if (newChatProtection) await this.write(NEW_CHAT_PROTECTION, newChatProtection);
 
     return this.read();
   }

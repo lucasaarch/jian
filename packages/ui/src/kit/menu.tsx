@@ -5,8 +5,11 @@ import { Check, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /** The popup every menu of the kit is drawn in, from a button or a right click alike. */
-export const menuPopup =
-  'glass-popup min-w-44 origin-(--transform-origin) p-1 text-[13px] text-ink outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0';
+const menuSurface =
+  'glass-popup min-w-44 origin-(--transform-origin) text-[13px] text-ink outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0';
+
+export const menuPopup = `${menuSurface} p-1`;
+export const searchableMenuPopup = `${menuSurface} flex max-h-[min(32rem,var(--available-height))] w-56 flex-col overflow-hidden`;
 
 /**
  * One thing a menu does. A `danger` entry is what cannot be taken back. It works inside a
@@ -29,7 +32,7 @@ export function MenuEntry({
     <Menu.Item
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2.5 outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-45 data-highlighted:bg-glass-press ${danger ? 'text-bad' : ''}`}
+      className={`flex h-8 cursor-pointer items-center gap-2.5 rounded-option px-2.5 outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-45 data-highlighted:bg-glass-press ${danger ? 'text-bad' : ''}`}
     >
       {icon && <span className="grid size-4 place-items-center text-current">{icon}</span>}
       {children}
@@ -58,7 +61,7 @@ export function MenuSwitch({
       checked={checked}
       onCheckedChange={(next) => onCheckedChange(next)}
       closeOnClick={false}
-      className="group flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2.5 outline-none select-none data-highlighted:bg-glass-press"
+      className="group flex h-8 cursor-pointer items-center gap-2.5 rounded-option px-2.5 outline-none select-none data-highlighted:bg-glass-press"
     >
       {icon && <span className="grid size-4 place-items-center text-current">{icon}</span>}
       <span className="flex-1">{children}</span>
@@ -101,7 +104,7 @@ export function MenuChoices({
           key={option.value}
           value={option.value}
           closeOnClick
-          className="flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2.5 outline-none select-none data-highlighted:bg-glass-press"
+          className="flex h-8 cursor-pointer items-center gap-2.5 rounded-option px-2.5 outline-none select-none data-highlighted:bg-glass-press"
         >
           <span className="min-w-0 flex-1 truncate">
             {option.label}
@@ -132,7 +135,7 @@ export function MenuSubmenu({
 }) {
   return (
     <Menu.SubmenuRoot>
-      <Menu.SubmenuTrigger className="flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2.5 outline-none select-none data-highlighted:bg-glass-press data-popup-open:bg-glass-press">
+      <Menu.SubmenuTrigger className="flex h-8 cursor-pointer items-center gap-2.5 rounded-option px-2.5 outline-none select-none data-highlighted:bg-glass-press data-popup-open:bg-glass-press">
         {icon && <span className="grid size-4 place-items-center text-current">{icon}</span>}
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-muted" />

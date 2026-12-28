@@ -1,16 +1,13 @@
 import { Group, Mesh } from 'three';
-import { type Dent, Skin } from './body';
+import { Skin } from './body';
 import type { Bot } from './descriptor';
 import { type Expression, skinMaterial } from './faceShader';
 import { glassesOf } from './glasses';
 import { hatOf } from './hats';
 
 export interface Pose extends Expression {
-  /** Turned further around than looking does, in radians. */
-  twirl: number;
   roll: number;
   squash: number;
-  hop: number;
   spin: number;
 }
 
@@ -18,15 +15,8 @@ export const restPose: Pose = {
   gazeX: 0,
   gazeY: 0,
   blink: 0,
-  joy: 0,
-  talk: 0,
-  round: 0,
-  squeeze: 0,
-  blush: 0,
-  twirl: 0,
   roll: 0,
   squash: 1,
-  hop: 0,
   spin: 0.4,
 };
 
@@ -47,8 +37,6 @@ export class BotModel {
   constructor(private bot: Bot) {
     this.skin = new Skin(bot.shape);
     const body = new Mesh(this.skin.geometry, this.look.material);
-    // What it wears throws a shadow on it. Its own would cut across the soft shading.
-    body.receiveShadow = true;
     this.root.position.y = -1;
     this.head.position.y = 1;
     this.root.add(this.head);
@@ -72,16 +60,15 @@ export class BotModel {
     this.skin.melt(share);
   }
 
-  deform(time: number, wobble: number, dent?: Dent) {
-    this.skin.deform(time, wobble, dent);
+  deform(time: number, wobble: number) {
+    this.skin.deform(time, wobble);
   }
 
   pose(pose: Pose) {
     const wide = 1 / Math.sqrt(pose.squash);
     this.root.scale.set(wide, pose.squash, wide);
-    this.root.position.y = -1 + pose.hop;
     this.root.rotation.z = pose.roll;
-    this.head.rotation.set(pose.gazeY * PITCH, pose.gazeX * YAW + pose.twirl, 0, 'YXZ');
+    this.head.rotation.set(pose.gazeY * PITCH, pose.gazeX * YAW, 0, 'YXZ');
     this.look.express(pose);
     const blades = this.hat.getObjectByName('spin');
     if (blades) blades.rotation.y = pose.spin;

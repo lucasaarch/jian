@@ -111,7 +111,6 @@ beforeEach(() => {
     const made: Profile = {
       ...profile,
       name: input.name,
-      instructions: input.instructions,
       avatar: input.avatar ?? null,
     };
     agents = [made];
@@ -277,7 +276,6 @@ for (const mode of ['local', 'server'] as const) {
     await press('Create agent');
     expect(api.createProfile).toHaveBeenCalledWith({
       name: 'Mira',
-      instructions: 'Help the user with their requests.',
       avatar: expect.stringMatching(/^data:image\/png;base64,/),
     });
     expect(decodeBot(api.createProfile.mock.calls[0]?.[0].avatar)).toMatchObject({
@@ -396,7 +394,7 @@ it('keeps the chat requested at launch when an agent already exists', async () =
   expect(document.querySelector('[aria-label="Welcome to Jian"]')).toBeNull();
 });
 
-it('makes another agent in the identity scene, skipping what only a first run asks', async () => {
+it('creates another agent with the chosen avatar', async () => {
   useOnboarding.setState({ completed: true });
   agents = [profile];
   providers = [provider];
@@ -406,13 +404,23 @@ it('makes another agent in the identity scene, skipping what only a first run as
 
   await act(async () => useOnboarding.getState().create());
   await settle();
-  expect(document.body.textContent).toContain('Your agent');
+  expect(document.body.textContent).toContain('Create new bot');
 
-  await type('Agent name', 'Mira');
-  await press('Create agent');
+  expect(document.querySelector('[aria-label="White body"]')?.getAttribute('aria-pressed')).toBe(
+    'true',
+  );
+  await press('Cone');
+  await press('Horizontal cylinder');
+  await press('Mint body');
+  await type('Name', 'Mira');
+  await press('Create');
+  expect(decodeBot(api.createProfile.mock.calls[0]?.[0].avatar)).toMatchObject({
+    shape: 'cylinder',
+    color: 'mint',
+  });
   expect(api.createProfile).toHaveBeenCalledOnce();
   expect(document.body.textContent).not.toContain('Take the conversation with you.');
-  expect(document.body.textContent).toContain('This is the beginning.');
+  expect(document.body.textContent).not.toContain('Create new bot');
 
   await wait(550);
   expect(memoryNavigation.current()).toBe(`/agents/${profile.id}/sessions?new&arriving`);
@@ -421,7 +429,7 @@ it('makes another agent in the identity scene, skipping what only a first run as
   expect(cache.getQueryData<Profile[]>(keys.profiles)?.map((item) => item.name)).toContain('Mira');
 });
 
-it('leaves the identity scene with Escape, back where the owner was, with no button for it', async () => {
+it('dismisses the create dialog with Escape and stays in the conversation', async () => {
   useOnboarding.setState({ completed: true });
   agents = [profile];
   const chat = `/agents/${profile.id}/sessions/s1`;
@@ -429,15 +437,17 @@ it('leaves the identity scene with Escape, back where the owner was, with no but
   await mount();
   await act(async () => useOnboarding.getState().create());
   await settle();
-  expect(document.body.textContent).toContain('Your agent');
+  expect(document.body.textContent).toContain('Create new bot');
   expect(document.body.textContent).not.toContain('Back');
 
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
   });
   await settle();
 
-  expect(document.body.textContent).not.toContain('Your agent');
+  expect(document.body.textContent).not.toContain('Create new bot');
   expect(document.body.textContent).toContain('First conversation');
   expect(memoryNavigation.current()).toBe(chat);
   expect(api.createProfile).not.toHaveBeenCalled();

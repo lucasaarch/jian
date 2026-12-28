@@ -97,7 +97,7 @@ function NoteImage({
       type="button"
       aria-label={`Open ${alt || 'image'}`}
       onClick={() => view(media)}
-      className="my-2 block w-full cursor-zoom-in overflow-hidden rounded-xl border border-glass-edge"
+      className="my-2 block w-full cursor-zoom-in overflow-hidden rounded-surface border border-glass-edge"
     >
       <img src={url} alt={alt} className="block w-full" />
     </button>

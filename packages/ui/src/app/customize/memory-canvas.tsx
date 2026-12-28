@@ -118,7 +118,7 @@ export function MemoryCanvas({
               type="button"
               key={n.key}
               aria-label={`Open ${n.key}`}
-              className="rounded-lg bg-glass-hover p-2 text-left text-sm hover:bg-glass-press"
+              className="rounded-inset bg-glass-hover p-2 text-left text-sm hover:bg-glass-press"
               onClick={() => select(n.key)}
             >
               {n.title || n.key}
@@ -128,7 +128,7 @@ export function MemoryCanvas({
       )}
       <MapControls pending={graph.pending} review={review}>
         {ready && (
-          <div className="glass-sidebar flex p-1 @max-2xl:flex-col">
+          <div className="glass-pill flex gap-1 p-1.5 @max-2xl:flex-col">
             {[
               { label: 'Zoom out', icon: Minus, press: () => scene.current?.zoom(1.35) },
               { label: 'Zoom in', icon: Plus, press: () => scene.current?.zoom(1 / 1.35) },
@@ -170,7 +170,7 @@ export function MapControls({
             onClick={review}
             aria-label={`Review pending memories (${pending})`}
             title="Review pending memories"
-            className="glass-sidebar flex h-8 items-center gap-2 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-glass-hover"
+            className="glass-pill flex h-[2.875rem] items-center gap-2 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-glass-hover"
           >
             <ListChecks size={15} aria-hidden />
             <span className="@max-sm:sr-only">Review</span>

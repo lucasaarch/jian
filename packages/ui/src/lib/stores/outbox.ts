@@ -18,7 +18,7 @@ export type Outgoing = {
    * until the stored message brings them back. Their ids join `mediaIds` only on the wire.
    */
   files?: Attachment[];
-  replyTo?: { id: string; content: string };
+  replyTo?: { id: string; content: string; role?: string };
   at: string;
   state: 'sending' | 'failed' | 'sent';
   error?: string;
@@ -32,6 +32,7 @@ export type Outgoing = {
 
 /** Compacts the conversation's context now; the gateway keeps it out of the chat. */
 export const COMPACT_COMMAND = '/compact';
+export const isCompactCommand = (text: string) => /^\/compact(?: [^\n]*)?$/.test(text.trim());
 
 export const useOutbox = create<{ items: Outgoing[] }>(() => ({ items: [] }));
 
@@ -100,7 +101,7 @@ export function sendNow(message: {
   mediaIds: string[];
   /** Files to upload with `upload` behind the bubble, or already up; sent once all are. */
   attached?: { files: Attachment[]; upload: (file: MediaUpload) => Promise<{ id: string }> };
-  replyTo?: { id: string; content: string };
+  replyTo?: { id: string; content: string; role?: string };
   deliver: (key: string, mediaIds: string[]) => Promise<{ id: string }>;
   delivered: () => void;
 }): void {
@@ -138,7 +139,7 @@ export function sendNow(message: {
         ...(message.replyTo ? { replyTo: message.replyTo } : {}),
         ...(!message.mediaIds.length &&
         !message.attached?.files.length &&
-        message.text.trim() === COMPACT_COMMAND
+        isCompactCommand(message.text)
           ? { quiet: true }
           : {}),
         at: new Date().toISOString(),

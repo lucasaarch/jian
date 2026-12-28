@@ -13,9 +13,6 @@ const bump = (angle: number, width: number) => Math.exp(-((angle / width) ** 2))
 const apart = (a: Vector3, x: number, y: number, z: number) =>
   Math.acos(clamp(a.x * x + a.y * y + a.z * z, -1, 1));
 
-/** Rises towards the silhouette, so an outline does not crease the face. */
-const rim = (x: number, y: number) => smoothstep(Math.hypot(x, y), 0.45, 0.98);
-
 const ears = [-1, 1].map((side) => new Vector3(side * 0.6, 0.8, 0.02).normalize());
 const puffs = Array.from({ length: 26 }, (_, i) => {
   const y = 1 - (2 * i + 1) / 26;
@@ -27,11 +24,72 @@ const puffs = Array.from({ length: 26 }, (_, i) => {
   );
 });
 
+// Elliptical depth sections round the sides. Ease toward a sphere at both poles
+// so corners and notches fade before they can crease the eyes or the back.
+function rounded(edge: number, z: number) {
+  return lerp(1 / Math.hypot(edge, z / 0.91), 0.91, z * z);
+}
+
+function polygon(sides: number, rotation: number) {
+  const normals = Array.from({ length: sides }, (_, i) => {
+    const angle = rotation + (2 * Math.PI * i) / sides;
+    return [Math.sin(angle), Math.cos(angle)] as const;
+  });
+  const inset = 1.09 * Math.cos(Math.PI / sides);
+  return (x: number, y: number, z: number) => {
+    let sum = 0;
+    for (const [nx, ny] of normals) sum += Math.max(0, (nx * x + ny * y) / inset) ** 10;
+    return rounded(sum ** 0.1, z);
+  };
+}
+
 /** Each body as its radius in a direction, a unit vector with `z` towards the viewer. */
 const forms: Record<Bot['shape'], (x: number, y: number, z: number) => number> = {
   orb: () => 1,
-  squircle: (x, y, z) =>
-    0.9 / (Math.abs(x) ** 3.4 + Math.abs(y) ** 3.4 + Math.abs(z) ** 3.4) ** (1 / 3.4),
+  hexagon: polygon(6, 0),
+  pentagon: polygon(5, Math.PI / 5),
+  heart: (x, vertical, z) => {
+    // The lobes and the rounded tip share diagonal tangents, so the sides
+    // meet both arcs without a corner even when the heart turns.
+    const y = vertical * 1.04;
+    const width = Math.hypot(x, 0.12 * z);
+    const planar = width ** 2 + y ** 2;
+    const lobeX = 0.44;
+    const lobeY = 0.25;
+    const lobeRadius = 0.61;
+    const side = lobeX - lobeY + Math.SQRT2 * lobeRadius;
+    const tipRadius = 0.36;
+    const center = side - Math.SQRT2 * tipRadius;
+    const tangent = tipRadius / Math.SQRT2;
+    let edge = (width - y) / side;
+    if (y * (lobeX + lobeRadius / Math.SQRT2) > width * (lobeY - lobeRadius / Math.SQRT2)) {
+      const projection = lobeX * width + lobeY * y;
+      const offset = lobeRadius ** 2 - lobeX ** 2 - lobeY ** 2;
+      edge = planar / (projection + Math.sqrt(projection ** 2 + offset * planar));
+    } else if (width * (center + tangent) < -y * tangent) {
+      edge = planar / (-center * y + Math.sqrt(tipRadius ** 2 * planar - (center * width) ** 2));
+    }
+    return rounded(edge, z);
+  },
+  house: (x, y, z) => {
+    const roof = (y + 0.8 * Math.hypot(x, 0.19 * y, 0.25 * z)) / 1.21;
+    const edge = ((x / 0.89) ** 10 + Math.max(0, -y / 0.83) ** 10 + Math.max(0, roof) ** 10) ** 0.1;
+    return rounded(edge, z);
+  },
+  // Keep the stored triangle ID. Revolve the rounded profile around the vertical axis.
+  triangle: (x, y, z) => {
+    const radial = Math.hypot(x, z);
+    const side = (1.8 * Math.hypot(radial, 0.3 * y) + y) / 1.6;
+    const base = Math.hypot(Math.max(0, -y) / 0.8, radial * 0.48);
+    return (Math.max(0, side) ** 4 + base ** 4) ** (-1 / 4);
+  },
+  cylinder: (x, y, z) => {
+    // Turn the axis slightly toward the viewer so the circular end is visible at rest.
+    const axial = x * Math.cos(0.32) + z * Math.sin(0.32);
+    const radial = Math.hypot(y, z * Math.cos(0.32) - x * Math.sin(0.32));
+    return ((axial / 1.04) ** 4 + (radial / 0.73) ** 4) ** (-1 / 4);
+  },
+  squircle: (x, y, z) => rounded((Math.abs(x) ** 3.4 + Math.abs(y) ** 3.4) ** (1 / 3.4) / 0.9, z),
   cat: (x, y, z) =>
     0.94 +
     ears.reduce((sum, ear) => sum + 0.42 * Math.exp(-((apart(ear, x, y, z) / 0.21) ** 1.25)), 0),
@@ -48,8 +106,11 @@ const forms: Record<Bot['shape'], (x: number, y: number, z: number) => number> =
     0.15 *
       (1 - smoothstep(z, 0.35, 0.8)) *
       puffs.reduce((most, puff) => Math.max(most, bump(apart(puff, x, y, z), 0.3)), 0),
-  flower: (x, y) =>
-    lerp(0.86, 0.8 + 0.24 * Math.abs(Math.cos(2.5 * Math.atan2(x, y))) ** 0.7, rim(x, y)),
+  flower: (x, y, z) => {
+    const petal = Math.cos(2.5 * Math.atan2(x, y));
+    const radius = 0.8 + 0.24 * Math.hypot(petal, 0.55 * z) ** 0.7;
+    return rounded(Math.hypot(x, y) / radius, z);
+  },
 };
 
 export function radiusAt(shape: Bot['shape'], x: number, y: number, z: number): number {
@@ -145,15 +206,6 @@ export function girthAt(shape: Bot['shape'], y: number, turn: number): number {
   return reach((g) => radiusAt(shape, g * Math.sin(turn), y, g * Math.cos(turn)), y, 0);
 }
 
-export interface Dent {
-  /** The point pressed, as a direction from the middle of the body. */
-  at: Vector3;
-  depth: number;
-  /** How strong the ripple that runs from it over the skin is, and how old, in seconds. */
-  ripple: number;
-  age: number;
-}
-
 let template: BufferGeometry | undefined;
 function sphere(): BufferGeometry {
   if (!template) {
@@ -168,7 +220,7 @@ function sphere(): BufferGeometry {
 
 const known = new Map<Bot['shape'], Float32Array>();
 
-/** A body whose skin melts from shape to shape, breathes, and gives way where it is pressed. */
+/** A body whose skin melts from shape to shape, and breathes. */
 export class Skin {
   readonly geometry: BufferGeometry;
   private readonly directions: Float32Array;
@@ -220,55 +272,19 @@ export class Skin {
     this.settle();
   }
 
-  deform(time: number, wobble: number, dent?: Dent) {
+  deform(time: number, wobble: number) {
     const position = this.geometry.getAttribute('position') as BufferAttribute;
     const out = position.array as Float32Array;
-    const pressed = dent && (Math.abs(dent.depth) > 0.002 || dent.ripple > 0.002) ? dent : null;
     for (let i = 0; i < this.radii.length; i += 1) {
       const x = this.directions[3 * i] ?? 0;
       const y = this.directions[3 * i + 1] ?? 0;
       const z = this.directions[3 * i + 2] ?? 0;
       let r = this.radii[i] ?? 1;
       r += wobble * (Math.sin(3 * x + time * 1.7) + Math.sin(2.6 * y - time * 1.3 + 2 * z));
-      if (pressed) {
-        const { at } = pressed;
-        const c = Math.acos(clamp(x * at.x + y * at.y + z * at.z, -1, 1));
-        r -= pressed.depth * Math.exp(-((c / 0.42) ** 2));
-        r +=
-          pressed.ripple *
-          Math.exp(-c * 0.7) *
-          Math.sin(c * 8 - pressed.age * 19) *
-          smoothstep(pressed.age * 5 - c, -0.5, 0.6);
-      }
       out[3 * i] = x * r;
       out[3 * i + 1] = y * r;
       out[3 * i + 2] = z * r;
     }
     position.needsUpdate = true;
-    this.geometry.computeVertexNormals();
-    this.soften(pressed);
-  }
-
-  /**
-   * Lights the skin mostly as a ball: the true slope of a pebble or a star draws creases across
-   * the face. Where it is pressed the slope is what shows the dent, and is kept.
-   */
-  private soften(pressed: Dent | null) {
-    const normal = this.geometry.getAttribute('normal') as BufferAttribute;
-    const out = normal.array as Float32Array;
-    for (let i = 0; i < this.radii.length; i += 1) {
-      const x = this.directions[3 * i] ?? 0;
-      const y = this.directions[3 * i + 1] ?? 0;
-      const z = this.directions[3 * i + 2] ?? 0;
-      let slope = 0.28;
-      if (pressed) {
-        const near = Math.max(x * pressed.at.x + y * pressed.at.y + z * pressed.at.z, 0);
-        slope += 0.5 * near ** 4;
-      }
-      out[3 * i] = (out[3 * i] ?? 0) * slope + x * (1 - slope);
-      out[3 * i + 1] = (out[3 * i + 1] ?? 0) * slope + y * (1 - slope);
-      out[3 * i + 2] = (out[3 * i + 2] ?? 0) * slope + z * (1 - slope);
-    }
-    normal.needsUpdate = true;
   }
 }

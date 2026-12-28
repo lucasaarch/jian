@@ -143,7 +143,7 @@ const conversation = (seed: number) => {
     approval?: typeof approval;
   }[] = [];
   const agents: ReturnType<typeof agentCard>[] = [];
-  const expected = { lines: [] as string[], agents: [] as string[], reactions: 0, tools: 0 };
+  const expected = { lines: [] as string[], agents: [] as string[], reactions: 0 };
   let second = 0;
   const tick = () => {
     second += 1;
@@ -171,7 +171,6 @@ const conversation = (seed: number) => {
       if (reacted) expected.reactions += 1;
       if (pick(2) === 0) {
         steps.push(step(`${id}-tool`, tick()));
-        expected.tools += 1;
       }
       if (pick(4) === 0) {
         const name = `Agent${id.replace('-', 'x')}`;
@@ -210,19 +209,7 @@ it.each(Array.from({ length: 60 }, (_, seed) => seed + 1))(
     for (const name of expected.agents) expect(text).toContain(name);
     expect(element.querySelectorAll('.reaction-badge')).toHaveLength(expected.reactions);
 
-    act(() => {
-      for (const disclosure of element.querySelectorAll<HTMLButtonElement>(
-        '.thought-head[aria-expanded="false"]',
-      ))
-        disclosure.click();
-    });
-    act(() => {
-      for (const group of element.querySelectorAll<HTMLButtonElement>(
-        '.thought-trace button[aria-expanded="false"]',
-      ))
-        group.click();
-    });
-    expect(element.querySelectorAll('.thought-trace li[data-status]')).toHaveLength(expected.tools);
+    expect(element.querySelector('.thought-trace, .run-change-summary')).toBeNull();
   },
 );
 
@@ -265,7 +252,7 @@ it('reads earlier messages and their tools when the first page is full', async (
   const text = element.textContent ?? '';
   expect(text).toContain('Said m0.');
   expect(text.indexOf('Said m29.')).toBeLessThan(text.indexOf('Said m30.'));
-  expect(text).toContain('1 tool call');
+  expect(text).not.toContain('1 tool call');
   // That was the beginning of the conversation: nothing further to offer.
   expect(earlier()).toBeUndefined();
 });
@@ -336,7 +323,7 @@ it('says when the tools of a conversation could not be read, and reads them agai
     });
 
     expect(element.textContent).not.toContain('tools could not be read');
-    expect(element.textContent).toContain('1 tool call');
+    expect(element.textContent).not.toContain('1 tool call');
   } finally {
     vi.useRealTimers();
   }

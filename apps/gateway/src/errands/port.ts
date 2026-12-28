@@ -1,10 +1,6 @@
 import type { EmailSearch } from '../channels/email/log.js';
 import type { EmailRequest, EmailSent, Errands } from './service.js';
 
-/**
- * What the agent may do with the people its owner approved. The one way to a stranger is
- * `email`, and only after the owner read the first email of the exchange (`needsOwner`).
- */
 export interface Outreach {
   reachable(
     profileId: string,
@@ -32,7 +28,6 @@ export interface Outreach {
   ): Promise<{ to: string; channel: string; sessionId: string } | undefined>;
   mailbox(profileId: string): Promise<{ channelId: string; address: string } | undefined>;
   /** Whether the owner decides an email to these addresses, `to` and every copy. */
-  needsOwner(profileId: string, recipients: readonly string[]): Promise<boolean>;
   email(
     profileId: string,
     fromSessionId: string,

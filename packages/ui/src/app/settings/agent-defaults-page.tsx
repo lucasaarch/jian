@@ -41,6 +41,7 @@ export function AgentDefaultsPage({ profileId }: { profileId: string }) {
   for (const key of draft.inherit) delete overrides[key];
   const inherited: AgentOverrides = {
     conversation: catalog.modelDefaults.conversation,
+    learning: catalog.modelDefaults.learning ?? null,
     image: catalog.modelDefaults.image,
     audio: catalog.modelDefaults.audio,
     speech: catalog.modelDefaults.speech,
@@ -117,7 +118,8 @@ export function AgentDefaultsPage({ profileId }: { profileId: string }) {
   ) as Record<Role, RoleValue>;
   const change = (role: Role, patch: Partial<RoleValue>) => {
     const next = toSelection({ ...values[role], ...patch });
-    if (role === 'conversation') update(role, next === 'disabled' ? null : next);
+    if (role === 'conversation' || role === 'learning')
+      update(role, next === 'disabled' ? null : next);
     else update(role, next);
   };
   const field = (role: Role) =>
@@ -148,6 +150,7 @@ export function AgentDefaultsPage({ profileId }: { profileId: string }) {
       )}
       <div className="grid grid-cols-1 gap-4">
         {field('conversation')}
+        {field('learning')}
         <section aria-label="AI tools" className="grid grid-cols-1 gap-4">
           <h2 className="text-xs font-medium text-muted">AI tools</h2>
           {wrap(

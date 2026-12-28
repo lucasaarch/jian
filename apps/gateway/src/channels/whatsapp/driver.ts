@@ -11,6 +11,7 @@ import {
   makeWASocket,
   normalizeMessageContent,
   proto,
+  S_WHATSAPP_NET,
   type SignalDataTypeMap,
   type WAMessage,
   type WASocket,
@@ -690,7 +691,13 @@ export function createWhatsAppDeviceFactory(): DeviceFactory {
         }
 
         if (picture) {
-          await socket.updateProfilePicture(own, await asJpeg(picture));
+          // Baileys' updateProfilePicture recompresses even a prepared JPEG at quality 50.
+          // An own-account picture uses the same upload stanza without a group target.
+          await socket.query({
+            tag: 'iq',
+            attrs: { to: S_WHATSAPP_NET, type: 'set', xmlns: 'w:profile:picture' },
+            content: [{ tag: 'picture', attrs: { type: 'image' }, content: await asJpeg(picture) }],
+          });
         } else {
           await socket.removeProfilePicture(own);
         }

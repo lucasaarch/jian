@@ -425,7 +425,7 @@ export class TelegramChannel implements Channel {
       body.set('photo', JSON.stringify({ type: 'static', photo: 'attach://picture' }));
       body.set(
         'picture',
-        new Blob([new Uint8Array(await asJpeg(picture))], { type: 'image/jpeg' }),
+        new Blob([new Uint8Array(await asJpeg(picture, 1024))], { type: 'image/jpeg' }),
         'picture.jpg',
       );
     }

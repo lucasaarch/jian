@@ -5,10 +5,18 @@ import type { Bot } from '../../lib/bot/descriptor';
 import { type BotLife, botLife, loadBotLife } from '../../lib/bot/loadBots';
 
 /** Attach the renderer to the canvas and release its resources when it is replaced or removed. */
-export function useBotAvatar({ bot, live, mood }: { bot: Bot; live: boolean; mood: Mood }) {
+export function useBotAvatar({
+  bot,
+  live,
+  mood,
+  tilted,
+}: {
+  bot: Bot;
+  live: boolean;
+  mood: Mood;
+  tilted: boolean;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const hearts = useRef<SVGSVGElement>(null);
-  const touch = useRef<HTMLDivElement>(null);
   const handle = useRef<BotHandle>(undefined);
   const wanted = useRef(bot);
   const feeling = useRef(mood);
@@ -35,14 +43,8 @@ export function useBotAvatar({ bot, live, mood }: { bot: Bot; live: boolean; moo
     const start = ({ enliven, portray }: BotLife) => {
       if (gone || !canvas.current) return;
       handle.current = live
-        ? enliven(
-            canvas.current,
-            [...(hearts.current?.querySelectorAll<SVGElement>('[data-float]') ?? [])],
-            touch.current,
-            wanted.current,
-            calm,
-          )
-        : portray(canvas.current, wanted.current, fail);
+        ? enliven(canvas.current, wanted.current, calm)
+        : portray(canvas.current, wanted.current, fail, tilted);
       handle.current.feel(feeling.current);
       setFailed(false);
     };
@@ -61,7 +63,7 @@ export function useBotAvatar({ bot, live, mood }: { bot: Bot; live: boolean; moo
       handle.current?.stop();
       handle.current = undefined;
     };
-  }, [live, calm]);
+  }, [live, calm, tilted]);
 
-  return { canvas, hearts, touch, failed };
+  return { canvas, failed };
 }

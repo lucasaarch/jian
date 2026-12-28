@@ -1,6 +1,7 @@
 'use client';
 
 import { BotAvatar } from '../components/avatar/BotAvatar';
+import type { Mood } from '../lib/bot/botLife';
 import { decodeBot } from '../lib/bot/descriptor';
 
 /** An agent's face in the kit: its picture, or its initial on glass. `size` in rem. */
@@ -8,14 +9,14 @@ export function AgentFace({
   name,
   avatar,
   size = 1.5,
-  interactive = false,
-  live = interactive,
+  live = false,
+  mood,
 }: {
   name: string;
   avatar?: string | null;
   size?: number;
-  interactive?: boolean;
   live?: boolean;
+  mood?: Mood;
 }) {
   const bot = decodeBot(avatar);
   return (
@@ -29,7 +30,7 @@ export function AgentFace({
       }
     >
       {bot ? (
-        <BotAvatar bot={bot} live={live} pettable={interactive} />
+        <BotAvatar bot={bot} live={live} mood={mood} />
       ) : avatar ? (
         <img src={avatar} alt="" />
       ) : (

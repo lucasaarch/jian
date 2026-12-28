@@ -17,7 +17,6 @@
 @import "./files.css";
 @import "./decision.css";
 @import "./github.css";
-@import "./terminal.css";
 @import "./artifact-live.css";
 @layer base {
   /* Scrollbars that belong to the panel: thin, no track, a rounded thumb in the ink at low

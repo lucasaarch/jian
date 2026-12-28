@@ -41,7 +41,6 @@ async function conversation(
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { ...model, apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     ...(contextPolicy ? { contextPolicy } : {}),
   });
@@ -107,16 +106,37 @@ it('keeps a loaded skill in the instructions, and never sends it twice', async (
   ]);
   const [opening, after] = second as [LanguageModelV3CallOptions, LanguageModelV3CallOptions];
 
-  // In the instructions, once, and marked loaded in the catalog.
+  // In the instructions, once, and absent from the list of skills still to load.
   expect(system(opening)).toContain('## Skill: lookup');
   expect(system(opening).split(BODY)).toHaveLength(2);
-  expect(system(opening)).toContain('"loaded":true');
+  expect(system(opening).split('Skills (load_skill as needed): ')[1]?.split('\n')[0]).not.toContain(
+    'lookup',
+  );
   // The record of the first turn names the load; the body is not sent again with it.
   expect(rest(opening)).toContain('loaded skill lookup');
   expect(rest(opening)).not.toContain(BODY);
   // Asked again, the tool says it is loaded rather than answering with the body.
   expect(rest(after)).toContain('Already loaded in this conversation');
   expect(rest(after)).not.toContain(BODY);
+});
+
+it('can save an explicit preference before the conversation is compacted', async () => {
+  const { turn, system } = await conversation(undefined, undefined, { inputTokens: 64000 });
+  await turn('Use metric units for distances from now on.', [
+    calls({
+      id: 'remember-now',
+      name: 'remember',
+      input: {
+        key: 'units',
+        content: 'Use metric units for distances.',
+        kind: 'preference',
+        expectedVersion: 0,
+      },
+    }),
+    answer('Saved.'),
+  ]);
+  const [next] = await turn('Plan a route.', [answer('Done.')]);
+  expect(system(next as LanguageModelV3CallOptions)).toContain('Use metric units for distances.');
 });
 
 it('keeps a loaded group of tools from one turn to the next', async () => {
@@ -131,6 +151,25 @@ it('keeps a loaded group of tools from one turn to the next', async () => {
   const [next] = await turn('And the next one?', [answer('Looked again.')]);
 
   expect(next?.tools?.map((tool) => tool.name)).toContain('analyze_media');
+});
+
+it('offers an idle group on demand after its definitions leave the prompt', async () => {
+  const { services, profile, session, turn } = await conversation(undefined, undefined, {
+    inputTokens: 64000,
+  });
+  await useLoads(
+    services.store.db,
+    { profileId: profile.id, sessionId: session.id },
+    'tool',
+    ['analyze_media'],
+    new Date(Date.now() - 3600000),
+  );
+  const [before, after] = await turn('Inspect the image', [
+    calls({ id: 'media-again', name: 'load_tools', input: { groups: ['media'] } }),
+    answer('Done.'),
+  ]);
+  expect(before?.tools?.some((tool) => tool.name === 'analyze_media')).toBe(false);
+  expect(after?.tools?.some((tool) => tool.name === 'analyze_media')).toBe(true);
 });
 
 it('lets go at compaction of what was not used since the one before', async () => {
@@ -195,4 +234,37 @@ it('keeps loaded skills on Claude up to their room in Claude tokens, not bytes',
 
   expect(system(opening as LanguageModelV3CallOptions)).toContain('## Skill: newer');
   expect(system(opening as LanguageModelV3CallOptions)).toContain('## Skill: older');
+});
+
+it('offers one relevant file tool without pinning an unused suggestion', async () => {
+  const { turn } = await conversation([], undefined, { inputTokens: 64000 });
+  const [first] = await turn('Leia o arquivo README.md', [answer('Which folder?')]);
+  const names = first?.tools?.map((t) => t.name);
+  expect(names).toContain('read_file');
+  expect(names).not.toContain('edit_file');
+  const [next] = await turn('Never mind.', [answer('OK.')]);
+  expect(next?.tools?.map((t) => t.name)).not.toContain('read_file');
+});
+
+it('can reload the complete instructions of an idle skill on demand', async () => {
+  const { services, profile, session, turn, system, rest } = await conversation(
+    undefined,
+    undefined,
+    { inputTokens: 64000 },
+  );
+  await useLoads(
+    services.store.db,
+    { profileId: profile.id, sessionId: session.id },
+    'skill',
+    ['lookup'],
+    new Date(Date.now() - 3600000),
+  );
+  const [before, after] = await turn('Search the catalog', [
+    calls({ id: 'reload', name: 'load_skill', input: { name: 'lookup' } }),
+    answer('Done.'),
+  ]);
+  if (!before || !after) throw new Error('Expected a tool round trip');
+  expect(system(before)).not.toContain(BODY);
+  expect(system(before)).toContain('lookup');
+  expect(rest(after)).toContain(BODY);
 });

@@ -8,7 +8,6 @@ async function setup() {
   let time = Date.parse('2025-04-20T09:00:00Z');
   const services = await testServices(() => time);
   const input = {
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   };
   const { id } = await services.profiles.createProfile({ ...input, name: 'Harbor' });

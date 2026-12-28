@@ -50,6 +50,19 @@ it('only saves edited agent fields on Save defaults and can restore inheritance'
         </QueryClientProvider>,
       ),
     );
+    await click('Override Learning model');
+    await click('Save defaults');
+    expect(patchAgentDefaults).toHaveBeenCalledWith(profile.id, {
+      values: { learning: null },
+      inherit: [],
+    });
+    await click('Use gateway default for Learning model');
+    await click('Save defaults');
+    expect(patchAgentDefaults).toHaveBeenLastCalledWith(profile.id, {
+      values: {},
+      inherit: ['learning'],
+    });
+    patchAgentDefaults.mockClear();
     await click('Override Image generation model');
     expect(patchAgentDefaults).not.toHaveBeenCalled();
     await click('Save defaults');

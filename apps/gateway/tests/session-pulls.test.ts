@@ -9,7 +9,6 @@ const token = 'test-token-that-is-at-least-32-characters';
 const headers = { authorization: `Bearer ${token}` };
 const input = {
   name: 'Atlas',
-  instructions: 'Help.',
   model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 /** GitHub's `create_pull_request`, under the name the gateway gives the model for it. */

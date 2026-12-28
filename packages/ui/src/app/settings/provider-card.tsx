@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Plus } from 'lucide-react';
-import { StatusPill } from '../../kit';
+import { StatusPill, surfaceCard } from '../../kit';
 import { ProviderTitle } from './provider-title';
 
 /** The shared connection card for model providers and external services. */
@@ -19,12 +19,12 @@ export function ProviderCard({
   onConfigure: () => void;
 }) {
   return (
-    <article className="grid min-w-0 grid-cols-1 overflow-hidden rounded-lg border border-glass-edge bg-glass-hover">
+    <article className={`${surfaceCard} grid min-w-0 grid-cols-1 overflow-hidden`}>
       <button
         type="button"
         aria-label={`Configure ${name}`}
         onClick={onConfigure}
-        className="group flex min-h-14 min-w-0 items-center gap-3 px-3.5 text-left transition-colors hover:bg-glass-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        className="group flex min-h-14 min-w-0 items-center gap-3 px-3.5 text-left transition-colors hover:bg-glass-press focus-visible:bg-glass-press"
       >
         <span className="grid size-7 shrink-0 place-items-center text-ink" aria-hidden="true">
           <ProviderTitle kind={kind}>{null}</ProviderTitle>

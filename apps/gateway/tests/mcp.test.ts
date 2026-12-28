@@ -253,7 +253,6 @@ it.each([false, true])(
     try {
       const profile = await services.profiles.createProfile({
         name: 'MCP test',
-        instructions: 'Help.',
         // A known tokenizer keeps catalog loading separate from the compaction workflow.
         model: { provider: 'openai', modelId: 'gpt-4o-mini', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       });
@@ -269,7 +268,6 @@ it.each([false, true])(
       const session = await services.sessions.createSession(profile.id, { title: 'MCP' });
 
       // What is tested here is the server's answer, not the approval in front of it.
-      await services.sessions.setProtection(profile.id, session.id, { protection: 'full' });
 
       const run = await services.runs.submit(profile.id, session.id, {
         text: 'Find docs',
@@ -402,7 +400,6 @@ it.each(['disconnect', 'isError', 'readOnlyError', 'validationError'])(
 
       const profile = await services.profiles.createProfile({
         name: 'Effect test',
-        instructions: 'Help.',
         model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
         // Room enough that no step reaches compaction, which this test is not about.
         contextPolicy: { inputTokens: 64000 },
@@ -412,7 +409,6 @@ it.each(['disconnect', 'isError', 'readOnlyError', 'validationError'])(
       const session = await services.sessions.createSession(profile.id, { title: 'Effects' });
 
       // What is tested here is the server's answer, not the approval in front of it.
-      await services.sessions.setProtection(profile.id, session.id, { protection: 'full' });
 
       const run = await services.runs.submit(profile.id, session.id, {
         text: 'Do it',
@@ -774,7 +770,6 @@ process.stdin.on('data', (chunk) => {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Closed client',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   await services.mcp.replace({
@@ -790,7 +785,6 @@ process.stdin.on('data', (chunk) => {
   });
   const session = await services.sessions.createSession(profile.id, { title: 'Closed' });
   // What is tested here is the server's answer, not the approval in front of it.
-  await services.sessions.setProtection(profile.id, session.id, { protection: 'full' });
   const run = await services.runs.submit(profile.id, session.id, {
     text: 'Do it',
     requestKey: 'closed-client',
@@ -1027,7 +1021,6 @@ it('fits one step’s plain-text MCP results together, each keeping its end and 
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Logs',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       contextPolicy: { inputTokens: 64000, toolResultTokens: 2560 },
     });
@@ -1161,7 +1154,6 @@ it('keeps on the run which servers it could not reach, without their reasons', a
   try {
     const profile = await services.profiles.createProfile({
       name: 'MCP test',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'gpt-4o-mini', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     await services.mcp.replace({ servers: [{ name: 'wiki_down', url: `${origin}/mcp` }] });

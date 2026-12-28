@@ -16,7 +16,6 @@ const headers = { authorization: `Bearer ${token}` };
 
 const input = {
   name: 'Atlas',
-  instructions: 'Help.',
   model: { provider: 'openai' as const, modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 
@@ -183,7 +182,7 @@ describe('a cold conversation', () => {
 });
 
 describe('a conversation growing past the hard edge', () => {
-  it('is summarised in place before any request has to be cut', async () => {
+  it.each([true, false])('summarizes before cutting the request (warm cache: %s)', async (warm) => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       ...input,
@@ -232,7 +231,12 @@ describe('a conversation growing past the hard edge', () => {
             0.6,
         );
         const usage = {
-          inputTokens: { total, noCache: total, cacheRead: 0, cacheWrite: 0 },
+          inputTokens: {
+            total,
+            noCache: warm ? 2000 : total,
+            cacheRead: warm ? total - 2000 : 0,
+            cacheWrite: 0,
+          },
           outputTokens: { total: 10, text: 10, reasoning: 0 },
         };
         if (isSummary(options) || !options.tools?.length) {
@@ -275,8 +279,9 @@ describe('a conversation growing past the hard edge', () => {
     const compacted = phases.find((data) => data.phase === 'context-compacted') as
       | { via?: string; beforeTokens?: number }
       | undefined;
-    // The request it compacted had grown past what fits at the hard edge, 90,000 / 1.15.
-    expect(compacted?.beforeTokens).toBeGreaterThan(90_000 / 1.15);
+    // Cold repeated reads justify an early checkpoint. A warm prefix can grow to the edge.
+    if (warm) expect(compacted?.beforeTokens).toBeGreaterThan(90_000 / 1.15);
+    else expect(compacted?.beforeTokens).toBeLessThan(compactionThreshold(90_000));
     expect(phases.filter((data) => data.phase === 'context-truncated')).toEqual([]);
     expect(compacted?.via).toBe('request');
   });

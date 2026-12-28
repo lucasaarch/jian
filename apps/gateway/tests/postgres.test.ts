@@ -43,7 +43,6 @@ const services = {
 
 const input = {
   name: 'CI',
-  instructions: 'Help.',
   model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 
@@ -794,15 +793,23 @@ it('applies migrations repeatedly and searches old records through stable cursor
   expect(await services.memories.memories(profile.id)).toHaveLength(1);
 });
 
-it('drains a thousand pending experiences across two schedulers with no lost or duplicate sources', async () => {
+it('reviews exactly the thousand selected experiences across two concurrent schedulers', async () => {
   const { rows } = await import('../src/memories/graph.js');
   const { reviewTools } = await import('../src/learning/tools.js');
+  const { requestReview } = await import('../src/learning/queue.js');
   const p = await services.profiles.createProfile({ ...input, name: 'Learning' });
   const session = await services.sessions.createGatewaySession(p.id, {});
   await store.db.execute(sql`with entries as (
  insert into runs(id,profile_id,session_id,profile_version,request_key,input,status,output)
- select gen_random_uuid(),${p.id},${session.id},${p.version},'task-'||i,'Example '||i,'completed','Done' from generate_series(1,1000) i returning id)
+ select gen_random_uuid(),${p.id},${session.id},${p.version},'task-'||i,'Example '||i,'completed','Done' from generate_series(1,1001) i returning id)
  insert into learning_experiences(id,profile_id,available_at) select id,${p.id},now()-interval '1 minute' from entries`);
+  const selected = await rows<{ id: string }>(
+    store.db,
+    sql`select id from learning_experiences where profile_id=${p.id} order by id limit 1000`,
+  );
+  const ids = selected.map(({ id }) => id);
+  expect(ids).toHaveLength(1000);
+  await requestReview(store.db, p.id, session.id, ids);
   const second = new PostgresStore(connectionString);
   const other = buildServices({
     store: second,
@@ -839,7 +846,7 @@ it('drains a thousand pending experiences across two schedulers with no lost or 
       }
       await services.lifecycle.finish(p.id, review.id, 'learning-test', 'completed', 'Reviewed.');
     }
-    expect(reviewed.size).toBe(1000);
+    expect(reviewed).toEqual(new Set(ids.map((id) => `run:${id}`)));
   } finally {
     await second.close();
   }

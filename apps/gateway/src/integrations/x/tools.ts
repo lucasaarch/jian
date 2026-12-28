@@ -97,8 +97,7 @@ const fieldsInput = z
   .describe('More of X\'s field selectors, such as {"post.fields": "lang"}.');
 
 /**
- * The tools of an agent with an X account. A subagent never gets them: it runs on Auto, so nobody
- * would be there to approve a post. An agent with no account gets nothing, not even the group's
+ * The tools of an agent with an X account. Subagents cannot use them. An agent with no account gets nothing, not even the group's
  * name in `load_tools`.
  */
 export class XTools {

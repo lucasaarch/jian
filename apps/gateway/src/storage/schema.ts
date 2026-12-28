@@ -9,7 +9,6 @@ import type {
   ModelConfig,
   ModelSelection,
   Profile,
-  ProtectionMode,
   ProviderCredential,
   ReasoningEffort,
   RunApproval,
@@ -56,7 +55,6 @@ const createdAt = timestamp('created_at', { withTimezone: true }).notNull().defa
 export const profiles = pgTable('profiles', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
-  instructions: text('instructions').notNull(),
   avatar: text('avatar'),
   model: jsonb('model').$type<ModelConfig>().notNull(),
   identity: jsonb('identity').$type<Identity>().notNull(),
@@ -484,7 +482,7 @@ export const sessions = pgTable(
     // What the chat works on beyond one project: its folders, or several repositories.
     workspace: jsonb('workspace').$type<SessionWorkspace>(),
     // Which app the owner last wrote here from; every run in the session goes by it, whatever
-    // started that run. Empty for anything but the desktop app.
+    // started that run. Empty when unknown.
     lastClient: text('last_client'),
     // Set on the session a pair of agents shares; the peer never reads it.
     peerProfileId: uuid('peer_profile_id').references(() => profiles.id, { onDelete: 'set null' }),
@@ -494,18 +492,8 @@ export const sessions = pgTable(
     summarizedUpTo: timestamp('summarized_up_to', { withTimezone: true }),
     summarizedThroughId: uuid('summarized_through_id'),
     model: jsonb('model').$type<ModelSelection>(),
-    ponytailMode: text('ponytail_mode')
-      .$type<'lite' | 'full' | 'ultra' | 'off'>()
-      .notNull()
-      .default('full'),
-    cavemanMode: text('caveman_mode')
-      .$type<'lite' | 'full' | 'ultra' | 'off'>()
-      .notNull()
-      .default('off'),
     // Absent until the owner or agent sets what this conversation is working toward.
     objective: jsonb('objective').$type<SessionObjective>(),
-    // Whether the agent asks before it acts here. Every conversation starts asking.
-    protection: text('protection').$type<ProtectionMode>().notNull().default('ask'),
     // When the owner last read it in the panel; a chat the agent wrote in since is unread.
     readAt: timestamp('read_at', { withTimezone: true }),
     createdAt,

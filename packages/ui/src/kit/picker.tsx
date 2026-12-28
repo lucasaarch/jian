@@ -101,7 +101,7 @@ export function PickerRow({
         type="button"
         onClick={onPick}
         aria-current={selected ? 'true' : undefined}
-        className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 pr-11 text-left transition-colors hover:bg-glass-hover aria-current:bg-glass-press"
+        className="flex w-full items-center gap-2.5 rounded-option-spaced px-2.5 py-2 pr-11 text-left transition-colors hover:bg-glass-hover aria-current:bg-glass-press"
       >
         {leading && <span className="grid size-6 shrink-0 place-items-center">{leading}</span>}
         <span className="grid min-w-0 flex-1">
@@ -141,7 +141,7 @@ export function PickerAction({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-muted transition-colors hover:bg-glass-hover hover:text-ink"
+      className="flex w-full items-center gap-2.5 rounded-option-spaced px-2.5 py-2 text-left text-muted transition-colors hover:bg-glass-hover hover:text-ink"
     >
       <span className="grid size-6 place-items-center">{icon}</span>
       {children}

@@ -9,7 +9,6 @@ import { testServices } from './helpers/services.js';
 
 const profileInput = {
   name: 'Nova',
-  instructions: 'Help.',
   model: { provider: 'openai' as const, modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 async function conversation() {
@@ -78,6 +77,24 @@ it('persists, replaces and removes reactions without starting an answer, includi
   } finally {
     await app.close();
   }
+});
+
+it('quotes only an excerpt from the stored message', async () => {
+  const f = await conversation();
+  const request = { text: 'Explain this.', replyToId: f.agent.id, requestKey: 'excerpt' };
+  await expect(
+    f.services.runs.submit(f.profile.id, f.session.id, {
+      ...request,
+      replyQuote: 'a made-up quote',
+    }),
+  ).rejects.toMatchObject({ statusCode: 400 });
+  const run = await f.services.runs.submit(
+    f.profile.id,
+    f.session.id,
+    { ...request, replyQuote: 'update is ready.' },
+    { ownerMessage: true },
+  );
+  expect(run.input).toBe('[Replying to your message: "update is ready."]\nExplain this.');
 });
 
 it('validates reply membership, gives the agent the quote and preserves idempotence', async () => {

@@ -1,6 +1,5 @@
 import {
   learningHistoryInput,
-  learningSettingsSchema,
   skillNameSchema,
   skillRestoreSchema,
   skillSearchSchema,
@@ -12,7 +11,7 @@ import { assertFound } from '../core/errors.js';
 import { rows } from '../memories/graph.js';
 import type { Services } from '../services.js';
 import type { Store } from '../storage/database.js';
-import { PRIORITY_REVIEW } from './queue.js';
+import { REQUESTED_REVIEW } from './queue.js';
 
 export function registerLearningRoutes(
   app: FastifyInstance,
@@ -27,23 +26,6 @@ export function registerLearningRoutes(
       await services.profiles.profile(req.params.profileId);
     },
   };
-  app.get<Agent>(`${base}/learning/settings`, options, async ({ params: { profileId: p } }) => {
-    const [setting] = await rows(
-      db,
-      sql`select model,daily_tokens::int as "dailyTokens" from learning_settings where profile_id=${p}`,
-    );
-    return setting ?? { model: null, dailyTokens: null };
-  });
-  app.put<Agent>(
-    `${base}/learning/settings`,
-    options,
-    async ({ params: { profileId: p }, body }) => {
-      const value = learningSettingsSchema.parse(body);
-      await db.execute(sql`insert into learning_settings(profile_id,model,daily_tokens) values(${p},${value.model ? JSON.stringify(value.model) : null}::jsonb,${value.dailyTokens})
- on conflict(profile_id) do update set model=excluded.model,daily_tokens=excluded.daily_tokens,next_review=now()`);
-      return value;
-    },
-  );
   app.post<Agent>(
     `${base}/learning/history`,
     options,
@@ -53,7 +35,7 @@ export function registerLearningRoutes(
       const added = await rows(
         db,
         sql`insert into learning_experiences(id,profile_id,available_at,priority)
- select r.id,r.profile_id,now(),${PRIORITY_REVIEW} from runs r join sessions s on s.id=r.session_id
+ select r.id,r.profile_id,now(),${REQUESTED_REVIEW} from runs r join sessions s on s.id=r.session_id
  where s.id=${sessionId} and r.profile_id=${p} and s.channel<>'learning' and r.status in ('completed','failed','interrupted')
  and not exists(select 1 from memory_suppressions f where f.profile_id=r.profile_id and f.forgotten_at>=r.created_at)
  on conflict(id) do update set priority=excluded.priority,available_at=excluded.available_at

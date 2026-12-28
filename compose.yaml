@@ -46,8 +46,6 @@ services:
       DO_NOT_TRACK: ${DO_NOT_TRACK:-}
       JIAN_ALLOW_PRIVATE_ORIGINS: ${JIAN_ALLOW_PRIVATE_ORIGINS:-}
       # Opt in to the bundled record-only listener; override URL for an external proxy.
-      JIAN_CAVEMAN_ENABLED: ${JIAN_CAVEMAN_ENABLED:-false}
-      JIAN_CAVEMAN_PROXY_URL: ${JIAN_CAVEMAN_PROXY_URL:-http://127.0.0.1:8788}
       # Only the web service reaches the gateway, over the Compose network, so the forwarded
       # client address and scheme it sends are believed from private addresses only.
       JIAN_TRUSTED_PROXIES: ${JIAN_TRUSTED_PROXIES:-uniquelocal}

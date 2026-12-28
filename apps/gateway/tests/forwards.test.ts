@@ -49,7 +49,7 @@ async function gateway(openWaitMs = 50) {
   const app: FastifyInstance = createApp({ ...services, forwards, token, logger: false });
   closers.push(() => app.close());
   const base = await app.listen({ host: '127.0.0.1', port: 0 });
-  const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Owner' });
   const session = await services.sessions.createGatewaySession(profile.id, {});
 
   /** A machine whose worker has polled once, saying what it can do. */
@@ -205,7 +205,7 @@ describe('forwards', () => {
     expect(wrong.status).toBe(401);
 
     // Another agent neither lists nor stops it; the same ids are simply not found.
-    const other = await g.services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+    const other = await g.services.profiles.createProfile({ name: 'Other' });
     const otherSession = await g.services.sessions.createGatewaySession(other.id, {});
     const list = await g.app.inject({
       url: `/v1/profiles/${other.id}/sessions/${otherSession.id}/forwards`,
@@ -309,7 +309,7 @@ describe('forwards', () => {
     const app = createApp({ ...services, forwards, token, logger: false });
     closers.push(() => app.close());
     const base = await app.listen({ host: '127.0.0.1', port: 0 });
-    const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+    const profile = await services.profiles.createProfile({ name: 'Owner' });
     const session = await services.sessions.createGatewaySession(profile.id, {});
     const created = await services.remote.create({ name: 'Studio' });
     const authorization = `Bearer ${created.token}`;
@@ -410,7 +410,7 @@ describe('where forwards exist', () => {
     const services = await testServices();
     const app = createApp({ ...services, token, logger: false });
     closers.push(() => app.close());
-    const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+    const profile = await services.profiles.createProfile({ name: 'Owner' });
     const session = await services.sessions.createGatewaySession(profile.id, {});
     const list = await app.inject({
       url: `/v1/profiles/${profile.id}/sessions/${session.id}/forwards`,

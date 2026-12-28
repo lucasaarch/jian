@@ -3,7 +3,6 @@ import type { Run } from '@jian/contracts';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
-import { actionKind } from '../src/agent/guard.js';
 import { AgentRuntime } from '../src/agent/runtime.js';
 import { createApp } from '../src/app.js';
 import { XClient } from '../src/integrations/x/client.js';
@@ -22,7 +21,6 @@ const PANEL = 'https://jian.example.test';
 const token = 'test-token-that-is-at-least-32-characters';
 const agent = {
   name: 'Atlas',
-  instructions: 'Help.',
   // A model with a real tokenizer: an unknown one counts a byte as a token, which no group fits.
   model: { provider: 'openai' as const, modelId: 'gpt-4o-mini', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
@@ -418,15 +416,6 @@ describe('what a run is given', () => {
 
     expect(await loaderOf(held)).toContain('x_posts:');
   });
-
-  it('asks before what changes something, and never before a read', () => {
-    expect(actionKind('x_post', {})).toBe('service');
-    expect(actionKind('x_delete_post', {})).toBe('service');
-    expect(actionKind('x_follow', {})).toBe('service');
-    expect(actionKind('x_send_dm', {})).toBe('message');
-    expect(actionKind('x_mentions', {})).toBeUndefined();
-    expect(actionKind('x_search_posts', {})).toBeUndefined();
-  });
 });
 
 /** A second person signing in through the same app. */
@@ -708,7 +697,7 @@ describe('delivery', () => {
   });
 });
 
-describe("under the conversation's protection", () => {
+describe('in a conversation', () => {
   const usage = {
     inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
     outputTokens: { total: 1, text: 1, reasoning: 0 },
@@ -727,11 +716,7 @@ describe("under the conversation's protection", () => {
   });
 
   /** An agent that loads the group, makes one call of X's, then says what came back. */
-  async function conversation(
-    protection: 'ask' | 'auto' | 'full',
-    toolName: string,
-    input: object,
-  ) {
+  async function conversation(toolName: string, input: object) {
     const context = await setup({
       handler: ({ method, path }) => {
         if (method === 'POST' && path === '/2/tweets') {
@@ -748,14 +733,11 @@ describe("under the conversation's protection", () => {
       title: 'X',
     });
 
-    await context.services.sessions.setProtection(profile.id, session.id, { protection });
-
     const model = mockModel({
       doGenerate: async (options) => {
         const prompt = JSON.stringify(options.prompt);
 
         if (options.responseFormat?.type === 'json') return stop('no card');
-        if (prompt.includes('You are the guardrail')) return stop('ALLOW');
         if (prompt.includes('x-1')) return stop('Done.');
         if (prompt.includes('load-1')) return calling('x-1', toolName, input);
 
@@ -777,28 +759,15 @@ describe("under the conversation's protection", () => {
 
   const posts = (fake: Fake) => fake.apiCalls().filter(({ path }) => path === '/2/tweets');
 
-  it('asks first on Ask first, in plain words, with nothing sent to X', async () => {
-    const { finished, fake } = await conversation('ask', 'x_post', {
-      text: 'Hello from Atlas',
-      thread: [{ text: 'And a second thought' }],
-    });
-
-    expect(finished.status).toBe('waiting');
-    expect(finished.approval).toMatchObject({ toolName: 'x_post', kind: 'service' });
-    expect(finished.approval?.detail).toContain('Hello from Atlas');
-    expect(finished.approval?.detail).toContain('And a second thought');
-    expect(posts(fake)).toHaveLength(0);
-  });
-
-  it('posts on Auto without asking', async () => {
-    const { finished, fake } = await conversation('auto', 'x_post', { text: 'Hello' });
+  it('posts without asking', async () => {
+    const { finished, fake } = await conversation('x_post', { text: 'Hello' });
 
     expect(finished.status).toBe('completed');
     expect(posts(fake)).toHaveLength(1);
   });
 
-  it('never asks before a read, even on Ask first', async () => {
-    const { finished, fake } = await conversation('ask', 'x_mentions', {});
+  it('never asks before a read', async () => {
+    const { finished, fake } = await conversation('x_mentions', {});
 
     expect(finished.status).toBe('completed');
     expect(finished.approval).toBeUndefined();

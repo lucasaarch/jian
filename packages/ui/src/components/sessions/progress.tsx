@@ -4,11 +4,9 @@ import type { OrbState } from 'thinking-orbs';
 import type { Message, Profile, Run, ToolStep } from '../../lib/api';
 import { agentActivity } from './activity-labels';
 import { AgentLine } from './conversation/agent-line';
-import { AnswerMarkdown } from './conversation/answer-markdown';
 import { drawnBox, ImageTile } from './media';
 import { attemptsText, RetryCountdown } from './retry-countdown';
-import { ThoughtLine } from './thought-line';
-import { traceOf } from './trace';
+import { AgentActivity } from './thought-line';
 
 /** The orb's animation for each tool: looking things up, working with its hands, or asking. */
 const toolOrbs: Record<string, OrbState> = {
@@ -42,7 +40,9 @@ export function statusOf(
   // Waiting to try the model again outranks the tool it last used: that tool is over.
   if (run.status !== 'queued' && progress?.reconnecting)
     return { label: 'Reconnecting to the model', state: 'connecting', tool: false };
-  const tool = progress?.phase === 'tool' || steps.some((step) => step.status === 'running');
+  const writing = progress?.phase === 'writing' && progress.text;
+  const tool =
+    progress?.phase === 'tool' || (!writing && steps.some((step) => step.status === 'running'));
 
   return {
     label: agentActivity(run, steps),
@@ -62,60 +62,58 @@ const slotsText = ({ working }: { working: number }) =>
 
 /** The working Thought Line of a run and the pictures it is drawing so far. */
 export function LiveThought({
+  agent,
   run,
-  runId,
   steps,
-  startedAt,
 }: {
+  agent?: Pick<Profile, 'name' | 'avatar'>;
   run: Pick<Run, 'status' | 'progress' | 'createdAt'>;
-  /** The turn at work, by which an opened tool reads its whole step. */
-  runId?: string;
   steps: ToolStep[];
-  startedAt: string;
 }) {
-  const { label, state, tool } = statusOf(run, steps);
+  const { label, tool } = statusOf(run, steps);
   const reconnecting = run.status !== 'queued' ? run.progress?.reconnecting : undefined;
   const queued = run.status === 'queued' ? run.progress?.queued : undefined;
-  // Words written before the call failed stay where they are; the line says why nothing follows.
-  const writing = !tool && !reconnecting && Boolean(run.progress?.text);
-
+  const mood = reconnecting
+    ? 'down'
+    : queued
+      ? 'idle'
+      : tool
+        ? 'reading'
+        : run.progress?.phase === 'writing' && run.progress.text
+          ? 'talking'
+          : 'thinking';
   return (
     <>
-      {(!writing || steps.length > 0) && (
-        <ThoughtLine
-          working={!writing}
-          label={label}
-          orb={state}
-          steps={traceOf(steps, runId)}
-          startedAt={startedAt}
-          finishedAt={writing ? (steps.at(-1)?.finishedAt ?? run.progress?.updatedAt) : undefined}
-          {...(reconnecting
-            ? { spoken: `${reconnecting.reason}, ${attemptsText(reconnecting.attempts)}` }
-            : queued
-              ? { spoken: slotsText(queued) }
-              : {})}
-          after={
-            reconnecting ? (
-              <RetryCountdown
-                attempts={reconnecting.attempts}
-                nextAt={reconnecting.nextAt}
-                reason={reconnecting.reason}
-              />
-            ) : (
-              queued && (
-                <span
-                  className="thought-retry"
-                  title={`The gateway runs ${queued.slots} at once; this one starts as one ends.`}
-                  aria-hidden="true"
-                >
-                  {slotsText(queued)}
-                </span>
-              )
-            )
-          }
-        />
-      )}
       <ImageDrafts steps={steps} />
+      <AgentActivity
+        agent={agent}
+        label={label}
+        mood={mood}
+        {...(reconnecting
+          ? { spoken: `${reconnecting.reason}, ${attemptsText(reconnecting.attempts)}` }
+          : queued
+            ? { spoken: slotsText(queued) }
+            : {})}
+        after={
+          reconnecting ? (
+            <RetryCountdown
+              attempts={reconnecting.attempts}
+              nextAt={reconnecting.nextAt}
+              reason={reconnecting.reason}
+            />
+          ) : (
+            queued && (
+              <span
+                className="thought-retry"
+                title={`The gateway runs ${queued.slots} at once; this one starts as one ends.`}
+                aria-hidden="true"
+              >
+                {slotsText(queued)}
+              </span>
+            )
+          )
+        }
+      />
     </>
   );
 }
@@ -161,56 +159,22 @@ export function placeSteps(steps: ToolStep[], said: Pick<Message, 'id' | 'create
   return { head, after, first: said[0], last: said.at(-1) };
 }
 
-/**
- * The agent at work, at the end of the conversation: the Thought Line saying what it is on, with
- * the tools of this stretch beneath it, then the words as they are written. The panel is the
- * only surface that names tools; a chat channel gets the answer and nothing else.
- */
+/** Show activity until a completed message is available in the subagent transcript. */
 export function LiveTurn({
   run,
-  runId,
   agent,
   steps,
-  startedAt = run.createdAt,
   children,
 }: {
   run: Pick<Run, 'status' | 'progress' | 'createdAt'>;
-  /** The turn at work, by which an opened tool reads its whole step. */
-  runId?: string;
   agent?: Pick<Profile, 'name' | 'avatar'>;
-  /**
-   * Only the tools since the last thing the turn said: the earlier ones already sit under the
-   * words they followed, where they stay once the turn ends.
-   */
   steps: ToolStep[];
-  /** When the stretch this line covers began: the turn's start, or the last thing it said. */
-  startedAt?: string;
   /** The agents this turn handed work to. */
   children?: React.ReactNode;
 }) {
-  const progress = run.progress;
-  const { tool } = statusOf(run);
-  // Writing is shown by the words themselves, drawn as the finished answer will be, so nothing
-  // reflows when the run ends.
-  const writing = !tool && Boolean(progress?.text);
-
   return (
-    <AgentLine
-      agent={agent}
-      pending
-      before={
-        <>
-          <LiveThought run={run} runId={runId} steps={steps} startedAt={startedAt} />
-          {children}
-        </>
-      }
-      text={
-        writing ? (
-          <div className="chat-text answer-text streaming">
-            <AnswerMarkdown text={progress?.text ?? ''} streaming writing />
-          </div>
-        ) : null
-      }
-    />
+    <AgentLine agent={agent} pending before={children}>
+      <LiveThought agent={agent} run={run} steps={steps} />
+    </AgentLine>
   );
 }

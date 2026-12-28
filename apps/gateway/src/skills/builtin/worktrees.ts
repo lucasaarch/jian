@@ -121,12 +121,6 @@ folder up yourself.${
 \`deleteBranch\` only when the owner asked to throw work away.
 `;
 
-const approval = (create: boolean) => `## Approval
-
-Under Ask first, ${create ? '`create_worktree`, ' : ''}\`update_worktree\`, \`merge_worktree\` and
-\`remove_worktree\` wait for the owner like \`run_command\` does. Say what you are about to do and
-why. \`list_worktrees\` only reads.`;
-
 function subagents(can: Can): string {
   const { create, machine, subagent } = can;
   if (subagent) {
@@ -171,7 +165,6 @@ export function worktreesFor(can: Can): Skill {
       ...(can.create && can.signals && !can.subagent ? [signal(can)] : []),
       whileYouHaveOne(can),
       bringingBack(can),
-      approval(can.create),
       subagents(can),
     ]
       .filter(Boolean)

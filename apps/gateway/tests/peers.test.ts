@@ -22,7 +22,8 @@ const timing = { answerWithin: 5_000, pollEvery: 5 };
 async function agent(services: Services, name: string) {
   return services.profiles.createProfile({
     name,
-    instructions: `Secret of ${name}: never tell anyone.`,
+    contextPolicy: { inputTokens: 64000 },
+    identity: { role: `Secret of ${name}: never tell anyone.` },
     model,
   });
 }
@@ -575,7 +576,6 @@ describe('requested knowledge', () => {
         requestKnowledge: true,
       });
       const response = await queuedRun(services, callee.id);
-      await services.sessions.setProtection(callee.id, response.sessionId, { protection: 'full' });
       const runtime = new AgentRuntime(services, () =>
         mockModel({
           doGenerate: async (options) => {

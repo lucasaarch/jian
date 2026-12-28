@@ -13,24 +13,6 @@ import { useReconnect } from '../../lib/stores/reconnect';
 import { CrewDrawer } from './crew-drawer';
 import { History } from './history';
 
-/** The trace is built only while open, so a test that reads its lines opens them first. */
-const openTraces = (root: ParentNode) =>
-  act(() => {
-    for (const head of root.querySelectorAll<HTMLButtonElement>(
-      '.thought-head[aria-expanded="false"]',
-    ))
-      head.click();
-  });
-
-/** A tool's body is built when its details open; the test DOM does not fire `toggle` itself. */
-const openTools = (root: ParentNode) =>
-  act(() => {
-    for (const tool of root.querySelectorAll<HTMLButtonElement>(
-      '.thought-tool > button[aria-expanded="false"]',
-    ))
-      tool.click();
-  });
-
 let hear: ((event: { type: string; data?: unknown }) => void) | undefined;
 vi.mock('../../lib/events', () => ({
   subscribe: (listener: () => void) => {
@@ -109,7 +91,7 @@ it('a sent message keeps its element when it lands', async () => {
   }
 });
 
-it('the answer keeps its element when the turn ends', async () => {
+it('only the completed answer creates a bubble when the turn ends', async () => {
   stillMotion();
   let ended = false;
   const at = '2026-11-07T10:00:00Z';
@@ -156,9 +138,7 @@ it('the answer keeps its element when the turn ends', async () => {
   );
 
   try {
-    const live = answer(view.element, 'The build passed');
-    expect(live?.querySelector('.streaming')).not.toBeNull();
-
+    expect(answer(view.element, 'The build passed')).toBeUndefined();
     ended = true;
     await view.show(
       <History
@@ -170,8 +150,7 @@ it('the answer keeps its element when the turn ends', async () => {
       />,
     );
 
-    expect(answer(view.element, 'the tests are green')).toBe(live);
-    expect(live?.isConnected).toBe(true);
+    expect(answer(view.element, 'the tests are green')).toBeDefined();
     expect(view.element.querySelectorAll('.chat-line.theirs')).toHaveLength(1);
     expect(view.element.querySelector('.pending')).toBeNull();
   } finally {
@@ -179,7 +158,7 @@ it('the answer keeps its element when the turn ends', async () => {
   }
 });
 
-it('a progress event shows new text without reading the conversation', async () => {
+it('a progress event updates the activity without displaying draft text', async () => {
   stillMotion();
   vi.useFakeTimers();
   const runId = '0b9f3c1e-5d1a-4f7e-9a51-1c2d3e4f5a6b';
@@ -225,9 +204,8 @@ it('a progress event shows new text without reading the conversation', async () 
       await vi.advanceTimersByTimeAsync(1_000);
     });
 
-    expect(view.element.querySelector('.streaming')?.textContent).toBe(
-      'Halfway through the report.',
-    );
+    expect(view.element.textContent).not.toContain('Halfway through the report.');
+    expect(view.element.querySelector('.agent-activity')?.textContent).toContain('Writing a reply');
     expect(reads).toBe(before);
   } finally {
     await view.done();
@@ -380,7 +358,7 @@ it('opens with the latest 40 and reads 40 more near the top', async () => {
   }
 });
 
-/** Motion on, with frames on the fake clock, so a reveal can be watched step by step. */
+/** Motion on, with frames on the fake clock to follow live message transitions. */
 const movingFrames = () => {
   vi.useFakeTimers();
   vi.stubGlobal('requestAnimationFrame', (run: (now: number) => void) =>
@@ -436,8 +414,8 @@ it('keeps the working line while the agent writes a tool after a released paragr
   const workingLine = () => view.element.querySelector('.thought-line[data-working]');
 
   try {
-    // The paragraph was just handed to the stored answer: nothing new to show under it yet.
-    expect(workingLine()).toBeNull();
+    // The run is still active after the paragraph lands.
+    expect(workingLine()).not.toBeNull();
 
     // The gateway writes the emptied draft at once as the paragraph is released, then nothing
     // while the model writes a tool's input.
@@ -507,19 +485,16 @@ const streamedLine = (id: string, role: 'user' | 'assistant', content: string) =
   createdAt: '2026-11-07T10:00:00.000Z',
 });
 
-it('the answer never retypes when it lands after text that ended in a break', async () => {
+it('shows each confirmed bubble once and keeps the activity below it until the turn ends', async () => {
   movingFrames();
-  let stored = false;
-  const working = writingTurn('Hello');
+  let page = [streamedLine('request', 'user', 'Write the report')];
+  let working = writingTurn('First partial draft');
   const api = {
-    messages: async () => [
-      streamedLine('request', 'user', 'Say hello'),
-      ...(stored ? [streamedLine('answer', 'assistant', 'Hello there.')] : []),
-    ],
+    messages: async () => page,
     activities: async () => [working],
     timeline: async () => [],
   };
-  const page = (revision: number) => (
+  const history = (revision: number) => (
     <History
       api={api}
       profileId="profile"
@@ -528,241 +503,38 @@ it('the answer never retypes when it lands after text that ended in a break', as
       revision={revision}
     />
   );
-  const view = await mount(page(0));
-  const answer = () => view.element.querySelector('.chat-line.theirs');
-  const lengths: number[] = [];
-  const watch = async (ms: number) => {
-    for (let waited = 0; waited < ms; waited += 16) {
-      await act(async () => vi.advanceTimersByTimeAsync(16));
-      lengths.push(answer()?.querySelector('.chat-text')?.textContent?.length ?? 0);
-    }
-  };
-
+  const view = await mount(history(0));
+  const bubbles = () => view.element.querySelectorAll('.answer-bubble');
+  const activity = () => view.element.querySelector('.agent-activity');
   try {
-    await watch(16);
-    const live = answer();
-    // The paragraph grows, ending in the break that releases it, and is revealed as it comes.
-    await act(async () => told('Hello there.\n\n', '2026-11-07T10:00:02.000Z'));
-    await watch(600);
-    expect(answer()?.querySelector('.chat-text')?.textContent).toBe('Hello there.');
-
-    stored = true;
-    await view.show(page(1));
-    await watch(600);
-
-    expect(lengths.every((length, at) => at === 0 || length >= (lengths[at - 1] ?? 0))).toBe(true);
-    expect(answer()).toBe(live);
-    expect(answer()?.querySelector('.chat-text')?.textContent).toBe('Hello there.');
-  } finally {
-    await view.done();
-    vi.useRealTimers();
-  }
-});
-
-it('shows the text already written when a conversation opens mid-answer', async () => {
-  movingFrames();
-  const written = 'Halfway through the report, the numbers';
-  const api = {
-    messages: async () => [streamedLine('request', 'user', 'Write the report')],
-    activities: async () => [writingTurn(written)],
-    timeline: async () => [],
-  };
-  const view = await mount(
-    <History
-      api={api}
-      profileId="profile"
-      sessionId={streamed.sessionId}
-      initialRun={writingTurn(written)}
-    />,
-  );
-  const shown = () => view.element.querySelector('.chat-line.theirs .chat-text')?.textContent;
-
-  try {
-    // Written before the owner looked: there at once, not typed out again.
-    expect(shown()).toBe(written);
-
-    // What is written from now on is revealed as it comes.
-    await act(async () => told(`${written} look good.`, '2026-11-07T10:00:02.000Z'));
-    await act(async () => vi.advanceTimersByTimeAsync(16));
-    expect(shown()?.length).toBeGreaterThanOrEqual(written.length);
-    expect(shown()?.length).toBeLessThan(`${written} look good.`.length);
-    await act(async () => vi.advanceTimersByTimeAsync(600));
-    expect(shown()).toBe(`${written} look good.`);
-  } finally {
-    await view.done();
-    vi.useRealTimers();
-  }
-});
-
-/** A turn of the streamed conversation at work, with nothing told of it yet. */
-const quietTurn = (status: Run['status'] = 'running'): Run =>
-  ({
-    id: streamed.runId,
-    profileId: 'profile',
-    sessionId: streamed.sessionId,
-    status,
-    createdAt: '2026-11-07T10:00:00.000Z',
-    updatedAt: '2026-11-07T10:00:00.000Z',
-  }) as Run;
-
-it('a paragraph released mid-run never disappears', async () => {
-  stillMotion();
-  vi.useFakeTimers();
-  let page = [streamedLine('request', 'user', 'Write the report')];
-  const api = {
-    messages: async () => page,
-    activities: async () => [quietTurn()],
-    timeline: async () => [],
-  };
-  const view = await mount(
-    <History
-      api={api}
-      profileId="profile"
-      sessionId={streamed.sessionId}
-      initialRun={quietTurn()}
-    />,
-  );
-  const holding = (words: string) =>
-    [...view.element.querySelectorAll('article')].find((item) => item.textContent?.includes(words));
-
-  try {
-    await act(async () => told('First paragraph.\n\n', '2026-11-07T10:00:02.000Z'));
-    const live = holding('First paragraph.');
-    expect(live).toBeDefined();
-
-    // The gateway releases the paragraph as a message and empties its draft at once. The read
-    // that brings the message has not landed.
-    await act(async () => told('', '2026-11-07T10:00:03.000Z'));
-    expect(holding('First paragraph.')).toBe(live);
-
-    // The message is stored, and the stream says so; the read lands.
+    const status = activity();
+    expect(status).not.toBeNull();
+    expect(bubbles()).toHaveLength(0);
+    await act(async () => told('First paragraph.\n\nSecond draft', '2026-11-07T10:00:02.000Z'));
+    expect(bubbles()).toHaveLength(0);
     page = [...page, streamedLine('first', 'assistant', 'First paragraph.')];
-    await act(async () => {
-      hear?.({ type: 'session.message', data: { sessionId: streamed.sessionId } });
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-
-    expect(holding('First paragraph.')).toBe(live);
-    expect(live?.getAttribute('data-message-id')).toBe('first');
+    await view.show(history(1));
+    const first = bubbles()[0];
+    expect(first?.textContent).toBe('First paragraph.');
+    expect(first?.parentElement?.hasAttribute('data-enter')).toBe(true);
+    expect(view.element.textContent).not.toContain('Second draft');
+    expect(activity()).toBe(status);
     expect(
-      [...view.element.querySelectorAll('.chat-text')].filter((text) =>
-        text.textContent?.includes('First paragraph.'),
-      ),
-    ).toHaveLength(1);
-    // The turn goes on, its working line empty, for the next paragraph.
-    expect(view.element.querySelector('.chat-line.pending')).not.toBeNull();
-    expect(view.element.querySelector('.thought-line[data-working]')).not.toBeNull();
-  } finally {
-    await view.done();
-    vi.useRealTimers();
-  }
-});
-
-it('an answer never blanks when a paragraph lands fuller than the stream last told it', async () => {
-  movingFrames();
-  let page = [streamedLine('request', 'user', 'Recite a poem')];
-  const api = {
-    messages: async () => page,
-    activities: async () => [quietTurn()],
-    timeline: async () => [],
-  };
-  const view = await mount(
-    <History
-      api={api}
-      profileId="profile"
-      sessionId={streamed.sessionId}
-      initialRun={quietTurn()}
-    />,
-  );
-  const shown = () => view.element.querySelector('.chat-line.theirs .chat-text')?.textContent ?? '';
-  const seen: string[] = [];
-  const watch = async (ms: number) => {
-    for (let waited = 0; waited < ms; waited += 16) {
-      await act(async () => vi.advanceTimersByTimeAsync(16));
-      seen.push(shown());
-    }
-  };
-
-  try {
-    // The last frame told of the stanza missed its end, then the next stanza began.
-    await act(async () => told('Roses are red,\nViolets', '2026-11-07T10:00:02.000Z'));
-    await watch(600);
-    await act(async () => told('Sugar is sweet,', '2026-11-07T10:00:03.000Z'));
-    await watch(600);
-    expect(shown()).toContain('Sugar is sweet,');
-
-    // The stanza lands whole: what was on screen stays, and only what it lacked is added.
-    seen.length = 0;
-    page = [...page, streamedLine('stanza', 'assistant', 'Roses are red,\nViolets are blue.')];
-    await act(async () => {
-      hear?.({ type: 'session.message', data: { sessionId: streamed.sessionId } });
-    });
-    await watch(1_000);
-
-    expect([...new Set(seen.filter((text) => !text.startsWith('Roses are red,Violets')))]).toEqual(
-      [],
-    );
-    expect(shown()).toContain('Violets are blue.');
-    expect(shown()).toContain('Sugar is sweet,');
-  } finally {
-    await view.done();
-    vi.useRealTimers();
-  }
-});
-
-it('a multi-paragraph answer that lands in one read keeps the live element', async () => {
-  stillMotion();
-  vi.useFakeTimers();
-  let ended = false;
-  const lines = ['Alpha one.', 'Beta two.', 'Gamma three.'];
-  const api = {
-    messages: async () => [
-      streamedLine('request', 'user', 'Write the report'),
-      ...(ended
-        ? lines.map((line, at) => ({
-            ...streamedLine(`line-${at}`, 'assistant', line),
-            createdAt: `2026-11-07T10:00:0${at + 1}.000Z`,
-          }))
-        : []),
-    ],
-    activities: async () => [quietTurn(ended ? 'completed' : 'running')],
-    timeline: async () => [],
-  };
-  const view = await mount(
-    <History
-      api={api}
-      profileId="profile"
-      sessionId={streamed.sessionId}
-      initialRun={quietTurn()}
-    />,
-  );
-  const holding = (words: string) =>
-    [...view.element.querySelectorAll('article')].find((item) => item.textContent?.includes(words));
-
-  try {
-    // Each paragraph is released as the next begins; no read brings any of them meanwhile.
-    for (const [at, line] of lines.entries()) {
-      await act(async () => {
-        told(line, `2026-11-07T10:00:0${at + 2}.000Z`);
-        await vi.advanceTimersByTimeAsync(1_000);
-      });
-    }
-    const live = holding('Alpha one.');
-    expect(live).toBeDefined();
-    expect(holding('Gamma three.')).toBe(live);
-
-    ended = true;
-    await act(async () => {
-      hear?.({ type: 'run.completed', data: { sessionId: streamed.sessionId } });
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-
-    expect(holding('Gamma three.')).toBe(live);
-    expect(live?.isConnected).toBe(true);
-    expect(live?.textContent).toContain('Alpha one.');
-    expect(view.element.querySelectorAll('.chat-line.theirs')).toHaveLength(1);
-    expect(view.element.querySelector('.pending')).toBeNull();
-    expect(view.element.querySelector('[data-fresh]')).toBeNull();
+      (first?.compareDocumentPosition(status as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await act(async () => told('Second draft grows', '2026-11-07T10:00:03.000Z'));
+    expect(bubbles()).toHaveLength(1);
+    page = [...page, streamedLine('second', 'assistant', 'Second paragraph.\n\nThird paragraph.')];
+    working = { ...working, status: 'completed' };
+    await view.show(history(2));
+    expect(bubbles()[0]).toBe(first);
+    expect(Array.from(bubbles(), (node) => node.textContent)).toEqual([
+      'First paragraph.',
+      'Second paragraph.',
+      'Third paragraph.',
+    ]);
+    expect(bubbles()[1]?.parentElement?.hasAttribute('data-enter')).toBe(true);
+    expect(activity()).toBeNull();
   } finally {
     await view.done();
     vi.useRealTimers();
@@ -813,6 +585,7 @@ it('animates nothing on open from a kept conversation, even when the first read 
     const text = view.element.querySelector('.message-list')?.textContent ?? '';
     expect(text).toContain('Two.');
     expect(text).toContain('Sure.');
+    expect(view.element.querySelector('.bubble-row[data-enter]')).toBeNull();
     expect(view.element.querySelector('[data-fresh]')).toBeNull();
     expect(view.element.querySelector('.streaming')).toBeNull();
 
@@ -1119,7 +892,7 @@ it('shows a new run failure when the open session was previously completed', asy
   }
 });
 
-it('keeps tool history visible when a failed run never wrote an answer', async () => {
+it('keeps the request visible without tool history when a failed run never wrote an answer', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const failed: Run = {
     id: 'failed-run',
@@ -1172,14 +945,13 @@ it('keeps tool history visible when a failed run never wrote an answer', async (
     await act(async () =>
       root.render(<History api={api} profileId="profile" sessionId="session" />),
     );
-    openTraces(element);
     expect(element.textContent).toContain('Review the change');
-    expect(element.querySelector('.thought-trace')?.textContent).toContain('Read a large result');
+    expect(element.querySelector('.thought-trace')).toBeNull();
     timelineFails = true;
     await act(async () =>
       root.render(<History api={api} profileId="profile" sessionId="session" revision={1} />),
     );
-    expect(element.querySelector('.thought-trace')?.textContent).toContain('Read a large result');
+    expect(element.querySelector('.thought-trace')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     element.remove();
@@ -1340,32 +1112,19 @@ it('lays a turn out in the order it happened, its working line at the end', asyn
         <History api={api} profileId="profile" sessionId="session" initialRun={working} />,
       ),
     );
-    openTraces(element);
-    openTools(element);
-    const lines = [...element.querySelectorAll('.thought-line')];
-    const diff = element.querySelector('.code-diff');
-    expect(lines).toHaveLength(2);
-    expect(element.querySelectorAll('.code-diff')).toHaveLength(1);
-
-    // The edit sits under the line that announced it, before the next thing said.
-    const [settled, live] = lines;
-    expect(settled?.hasAttribute('data-working')).toBe(false);
-    expect(follows(said('I will add the test.'), settled)).toBe(true);
-    expect(follows(settled, diff)).toBe(true);
-    expect(follows(diff, said('Now running the suite.'))).toBe(true);
-
-    // What it is doing now is at the end, with only the tools since its last line.
-    expect(live?.hasAttribute('data-working')).toBe(true);
-    expect(follows(said('Now running the suite.'), live)).toBe(true);
-    expect(live?.textContent).toContain('Running a command');
-    expect(live?.textContent).not.toContain('Editing a file');
+    const lines = element.querySelectorAll('.thought-line');
+    expect(lines).toHaveLength(1);
+    expect(element.querySelector('.code-diff, .thought-trace')).toBeNull();
+    expect(follows(said('I will add the test.'), said('Now running the suite.'))).toBe(true);
+    expect(follows(said('Now running the suite.'), lines[0])).toBe(true);
+    expect(lines[0]?.textContent).toContain('Running a command');
   } finally {
     await act(async () => root.unmount());
     element.remove();
   }
 });
 
-it('keeps the files a finished run changed once the next run starts', async () => {
+it('omits a finished run’s file summary when the next run starts', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const next: Run = {
     id: 'next-run',
@@ -1415,16 +1174,14 @@ it('keeps the files a finished run changed once the next run starts', async () =
     await act(async () =>
       root.render(<History api={api} profileId="profile" sessionId="session" initialRun={next} />),
     );
-    const summary = element.querySelector('.run-change-summary');
-    expect(summary?.textContent).toContain('a.ts');
-    expect(element.querySelectorAll('.run-change-summary')).toHaveLength(1);
+    expect(element.querySelector('.run-change-summary, .code-diff')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     element.remove();
   }
 });
 
-it('keeps the work done before a message sent mid-turn above it, live and once the turn ends', async () => {
+it('preserves message order without tool rows, live and once the turn ends', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const working: Run = {
     id: 'steered-run',
@@ -1491,20 +1248,13 @@ it('keeps the work done before a message sent mid-turn above it, live and once t
     );
   const text = (words: string) =>
     [...element.querySelectorAll('.chat-text')].find((item) => item.textContent?.includes(words));
-  const line = (words: string) =>
-    [...element.querySelectorAll('.thought-line')].find((item) =>
-      item.textContent?.includes(words),
-    );
-
   try {
     await act(async () =>
       root.render(
         <History api={api} profileId="profile" sessionId="session" initialRun={working} />,
       ),
     );
-    openTraces(element);
-    expect(follows(text('Drafting the issue.'), line('Read files'))).toBe(true);
-    expect(follows(line('Read files'), text('Leave the parent out'))).toBe(true);
+    expect(follows(text('Drafting the issue.'), text('Leave the parent out'))).toBe(true);
     const live = element.querySelector('.thought-line[data-working]');
     expect(follows(text('Leave the parent out'), live)).toBe(true);
     expect(live?.textContent).not.toContain('Reading a file');
@@ -1523,9 +1273,8 @@ it('keeps the work done before a message sent mid-turn above it, live and once t
       ),
     );
     expect(element.querySelector('.thought-line[data-working]')).toBeNull();
-    openTraces(element);
-    expect(follows(line('Read files'), text('Leave the parent out'))).toBe(true);
-    expect(follows(text('Leave the parent out'), line('Reading the page'))).toBe(true);
+    expect(follows(text('Drafting the issue.'), text('Leave the parent out'))).toBe(true);
+    expect(element.querySelector('.thought-line')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     element.remove();
@@ -1652,7 +1401,7 @@ it('shows the agent starting on /compact at once, without the command, unless it
   }
 });
 
-it('says Sending until the gateway holds a message, and Sent only once it does', async () => {
+it('shows delivery failures but keeps pending and sent messages free of status labels', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const api = {
     messages: async () => [],
@@ -1662,8 +1411,7 @@ it('says Sending until the gateway holds a message, and Sent only once it does',
   const element = document.createElement('div');
   document.body.append(element);
   const root = createRoot(element);
-  const receipt = () =>
-    element.querySelector('.chat-line.mine > .message-foot > .message-receipt')?.textContent;
+  const bubble = () => element.querySelector('.chat-line.mine')?.textContent;
   let take: (run: { id: string }) => void = () => {};
   let refuse: (error: Error) => void = () => {};
 
@@ -1680,10 +1428,9 @@ it('says Sending until the gateway holds a message, and Sent only once it does',
         delivered: () => {},
       }),
     );
-    // The gateway has not answered: it may still refuse it, so it is not Sent yet.
-    expect(receipt()).toBe('Sending');
+    expect(bubble()).toBe('Ship it');
     await act(async () => take({ id: 'run' }));
-    expect(receipt()).toBe('Sent');
+    expect(bubble()).toBe('Ship it');
 
     await act(async () =>
       sendNow({
@@ -1696,7 +1443,6 @@ it('says Sending until the gateway holds a message, and Sent only once it does',
     );
     await act(async () => refuse(new Error('The gateway is unreachable.')));
     const failed = element.querySelector('.chat-line.mine[data-outgoing="failed"]');
-    expect(failed?.querySelector('.message-receipt')).toBeNull();
     expect(failed?.textContent).toContain('Not sent');
   } finally {
     await act(async () => root.unmount());
@@ -1944,7 +1690,8 @@ it('keeps spawned agents before text written later when the streamed answer beco
       ).toBeTruthy();
       expect(element.querySelectorAll('.crew-card')).toHaveLength(1);
     };
-    beforeAnswer();
+    expect(element.textContent).not.toContain(reply);
+    expect(element.querySelector('.crew')).not.toBeNull();
     finished = true;
     await act(async () => render(1));
     beforeAnswer();

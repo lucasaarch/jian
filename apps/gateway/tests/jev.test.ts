@@ -48,7 +48,6 @@ async function fixture(text = 'When is the dentist appointment?') {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: {
       provider: 'openai',
       modelId: 'gpt-4o',
@@ -173,7 +172,7 @@ describe('judging the turn before it starts', () => {
     expect(calls).toHaveLength(1);
     expect(turnOf(context)).toContain('dentist-appointment');
     expect(turnOf(context)).not.toContain('dentist-parking');
-    expect(turnOf(context)).toContain('suggests the skill "schedules"');
+    expect(turnOf(context)).toContain('Suggested skill: schedules');
     expect(context.light).toBe(true);
   });
 

@@ -28,6 +28,7 @@ import {
   MenuDivider,
   MenuEntry,
   MultiSelectField,
+  surfaceCard,
 } from '../../kit';
 import { useScrollGutter } from '../../kit/use-scroll-gutter';
 import type { Memory } from '../../lib/api';
@@ -244,7 +245,7 @@ export function MemoryPage({
             </div>
             {connections.length === 0 && <p className="text-xs text-muted">No connections yet.</p>}
             {connections.length > 0 && (
-              <div className="min-w-0 divide-y divide-glass-edge overflow-hidden rounded-lg border border-glass-edge bg-glass-hover">
+              <div className={`${surfaceCard} min-w-0 divide-y divide-glass-edge overflow-hidden`}>
                 {rows.slice(0, previewCount)}
                 {rows.length > previewCount && (
                   <>
@@ -274,7 +275,7 @@ export function MemoryPage({
               onValuesChange={(ids) => void act.setProjects(memory, ids)}
             />
           )}
-          <div className="grid min-w-0 divide-y divide-glass-edge overflow-hidden rounded-lg border border-glass-edge bg-glass-hover">
+          <div className={`${surfaceCard} grid min-w-0 divide-y divide-glass-edge overflow-hidden`}>
             <Section title="Details" icon={Info}>
               <dl aria-label="Details" className="grid gap-2 text-xs">
                 {memory.sharedFrom && (

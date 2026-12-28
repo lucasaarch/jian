@@ -261,7 +261,7 @@ it('keeps an answered question with its answer marked, and hides the turns aroun
   expect(element.textContent).toContain('Wiring Gemini Live now.');
 });
 
-it('keeps a written answer in the chat instead of repeating it in the question card', async () => {
+it('keeps a written answer in the chat instead of repeating it in the question bubble', async () => {
   await conversation(
     [
       {
@@ -277,7 +277,7 @@ it('keeps a written answer in the chat instead of repeating it in the question c
 
   expect(element.querySelector('[data-chosen]')).toBeNull();
   expect(element.querySelector('.decision-answer')).toBeNull();
-  expect(element.querySelector('.decision-card')?.textContent).not.toContain(
+  expect(element.querySelector('[aria-label="Question"]')?.textContent).not.toContain(
     'Neither, wait for Monday',
   );
   expect(

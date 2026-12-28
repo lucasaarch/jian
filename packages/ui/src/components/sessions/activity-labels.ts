@@ -38,6 +38,12 @@ export function toolCaption(name: string): { active: string; complete: string } 
       return { active: 'Reading a large result', complete: 'Read a large result' };
     case 'react_to_message':
       return { active: 'Reacting to a message', complete: 'Reacted to a message' };
+    case 'search_files':
+      return { active: 'Searching files', complete: 'Searched files' };
+    case 'find_files':
+      return { active: 'Finding files', complete: 'Found files' };
+    case 'list_directory':
+      return { active: 'Checking a folder', complete: 'Checked a folder' };
     case 'read_file':
       return { active: 'Reading files', complete: 'Read files' };
     case 'write_file':
@@ -99,14 +105,23 @@ export function toolCaption(name: string): { active: string; complete: string } 
   }
 }
 
-export function toolSubject(name: string, input?: string): string | undefined {
+export function toolSubject(name: string, input?: string, truncated = false): string | undefined {
   if (!input) return;
   let args: Record<string, unknown> | undefined;
   try {
     const data = record(JSON.parse(input));
     args = record(data?.arguments) ?? data;
   } catch {
-    return;
+    // A brief timeline often cuts an edit inside its replacement text. Only use a
+    // complete leading path field, never a path-like fragment in the file contents.
+    if (!truncated || !['edit_file', 'write_file', 'read_file'].includes(name)) return;
+    const path = /^\s*\{\s*"path"\s*:\s*("(?:[^"\\]|\\.)*")\s*,/.exec(input)?.[1];
+    if (!path) return;
+    try {
+      args = { path: JSON.parse(path) };
+    } catch {
+      return;
+    }
   }
 
   let value: unknown;
@@ -118,6 +133,8 @@ export function toolSubject(name: string, input?: string): string | undefined {
           .filter((part): part is string => typeof part === 'string')
           .join(', ')
       : query;
+  } else if (name === 'load_skill') {
+    value = args?.name;
   } else if (name === 'read_file' || name === 'edit_file' || name === 'write_file') {
     const paths = args?.paths;
     const files = args?.files;
@@ -166,6 +183,8 @@ export function agentActivity(
   if (status === 'waiting') return 'Waiting for input';
   if (progress?.reconnecting) return 'Reconnecting to the model';
 
+  // The live stream can start writing before the last tool's completion reaches the timeline.
+  if (progress?.phase === 'writing' && progress.text) return 'Writing a reply';
   const tool = progress?.phase === 'tool' ? progress.tool : undefined;
   const active = steps.findLast(
     (step) => step.status === 'running' && (!tool || step.toolName === tool),
@@ -173,10 +192,14 @@ export function agentActivity(
   const name = tool ?? active?.toolName;
   if (name) {
     const mcp = active?.mcp ?? progress?.mcp;
-    return activityCaption(name, mcp, toolSubject(mcp?.tool ?? name, active?.input));
+    return activityCaption(
+      name,
+      mcp,
+      toolSubject(mcp?.tool ?? name, active?.input, active?.inputTruncated),
+    );
   }
-  if (progress?.phase === 'writing' || progress?.text) return 'Writing a reply';
-  if (steps.some((step) => step.status === 'done')) return 'Reviewing tool results';
+  if (progress?.text) return 'Writing a reply';
+  if (steps.some((step) => step.status === 'done')) return 'Reviewing results';
   if (progress?.phase === 'tool') return 'Using a tool';
   return 'Thinking';
 }

@@ -30,34 +30,19 @@ const run = (text: string): Run =>
     },
   }) as Run;
 
-it('replaces waiting activity with the answer as the first text arrives', () => {
+it('keeps one activity and never displays a draft, even as it grows', () => {
   act(() => root.render(<LiveTurn run={run('')} steps={[]} />));
-  expect(element.querySelector('.thought-label .shiny-text')).not.toBeNull();
-  act(() => root.render(<LiveTurn run={run('The answer is arriving.')} steps={[]} />));
-  expect(element.querySelector('.thought-line')).toBeNull();
-  expect(element.querySelector('.streaming')?.textContent).toBe('The answer is arriving.');
-  const paragraph = element.querySelector('.streaming p');
-  const firstWord = paragraph?.querySelector('.chat-word-in');
-  expect(firstWord?.textContent).toBe('The');
-  act(() => root.render(<LiveTurn run={run('The answer is arriving. More text.')} steps={[]} />));
-  expect(element.querySelector('.streaming')?.textContent).toBe(
-    'The answer is arriving. More text.',
-  );
-  expect(element.querySelector('.streaming p')).toBe(paragraph);
-  expect(paragraph?.querySelector('.chat-word-in')).toBe(firstWord);
+  const activity = element.querySelector('.agent-activity');
+  for (const draft of ['First', 'First paragraph.', 'First paragraph.\n\nSecond']) {
+    act(() => root.render(<LiveTurn run={run(draft)} steps={[]} />));
+    expect(element.querySelector('.agent-activity')).toBe(activity);
+    expect(activity?.textContent).toContain('Writing a reply');
+    expect(element.textContent).not.toContain('First');
+    expect(element.querySelector('.answer-bubble')).toBeNull();
+  }
 });
 
-it('keeps completed tool history available without a working indicator over the answer', () => {
-  const steps = [{ toolCallId: 'read', toolName: 'read_file', status: 'done' }] as ToolStep[];
-  act(() => root.render(<LiveTurn run={run('Found the relevant file.')} steps={steps} />));
-  expect(element.querySelector('.work-spinner')).toBeNull();
-  expect(element.querySelector('.thought-head')?.getAttribute('aria-expanded')).toBe('false');
-  act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
-  expect(element.querySelector('.thought-trace')?.textContent).toContain('Read files');
-  expect(element.querySelector('.streaming')?.textContent).toBe('Found the relevant file.');
-});
-
-it('announces the active tool and its target, then reviewing as it finishes', () => {
+it('shows the current search, then clears its subject while reviewing results', () => {
   const active = {
     toolCallId: 'search',
     toolName: 'web_search',
@@ -80,7 +65,6 @@ it('announces the active tool and its target, then reviewing as it finishes', ()
           },
         }}
         steps={[active]}
-        startedAt={thinking.createdAt}
       />,
     ),
   );
@@ -88,14 +72,27 @@ it('announces the active tool and its target, then reviewing as it finishes', ()
     'Searching the web for “release notes”',
   );
 
-  act(() =>
-    root.render(
-      <LiveThought
-        run={thinking}
-        steps={[{ ...active, status: 'done' }]}
-        startedAt={thinking.createdAt}
-      />,
-    ),
-  );
-  expect(element.querySelector('.shiny-text')?.textContent).toBe('Reviewing tool results');
+  act(() => root.render(<LiveThought run={thinking} steps={[{ ...active, status: 'done' }]} />));
+  expect(element.querySelector('.shiny-text')?.textContent).toBe('Reviewing results');
+});
+
+it('keeps the file name in a cut edit, then follows the reply before the next timeline read', () => {
+  const steps: ToolStep[] = [
+    {
+      toolCallId: 'edit',
+      toolName: 'edit_file',
+      status: 'running',
+      startedAt: run('').createdAt,
+      input: '{"path":"src/forms/SignIn.tsx","replacement":"unfinished',
+      inputTruncated: true,
+    },
+  ];
+  act(() => root.render(<LiveTurn run={run('')} steps={steps} />));
+  const activity = element.querySelector('.agent-activity');
+  expect(activity?.querySelector('.shiny-text')?.textContent).toBe('Editing SignIn.tsx');
+  expect(activity?.getAttribute('data-mood')).toBe('reading');
+  act(() => root.render(<LiveTurn run={run('Updated the form.')} steps={steps} />));
+  expect(element.querySelector('.agent-activity')).toBe(activity);
+  expect(activity?.getAttribute('data-mood')).toBe('talking');
+  expect(activity?.textContent).not.toContain('SignIn.tsx');
 });

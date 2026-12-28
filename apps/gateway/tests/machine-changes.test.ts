@@ -167,7 +167,6 @@ async function setup({ capabilities = 'files-v1', polling = true } = {}) {
   const services = await testServices(clock);
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const machine = await services.remote.create({ name: 'Studio' });
@@ -377,7 +376,7 @@ describe('changes on a machine', () => {
 
   it("never answer one profile's conversation from another's read", async () => {
     const { services, profile, worker, conversation } = await setup();
-    const other = await services.profiles.createProfile({ name: 'Rook', instructions: 'Help.' });
+    const other = await services.profiles.createProfile({ name: 'Rook' });
     const theirs = randomUUID();
     await services.store.db.insert(projects).values({
       id: theirs,

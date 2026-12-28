@@ -43,6 +43,9 @@ export function observeCodex(fetcher: typeof fetch) {
               shared++;
           }
           report = {
+            // Persist only presence, never the opaque routing value.
+            turnStateSent: new Headers(init.headers).has('x-codex-turn-state'),
+            turnStateReceived: response.headers.has('x-codex-turn-state'),
             instructions: current.instructions,
             tools: current.tools,
             input: digest(current.items),

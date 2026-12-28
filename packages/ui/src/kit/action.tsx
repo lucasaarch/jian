@@ -25,12 +25,17 @@ export const OverlayForm = createContext<{ form?: string } | null>(null);
  * under their focus; the panel has none of its own.
  */
 const sizes = {
-  regular: 'h-8 gap-2 rounded-md px-3.5 text-sm',
-  small: 'h-8 gap-1.5 rounded-md px-2.5 text-xs',
-  field: 'h-8 gap-1.5 rounded-lg px-2.5 text-[13px]',
-  icon: 'size-8 shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-ink',
-  'compact-icon': 'h-4 w-8 shrink-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ink',
+  regular: 'h-8 gap-2 px-3.5 text-sm',
+  small: 'h-8 gap-1.5 px-2.5 text-xs',
+  field: 'h-8 gap-1.5 px-2.5 text-[13px]',
+  icon: 'size-8 shrink-0 focus-visible:ring-2 focus-visible:ring-ink',
+  'compact-icon': 'h-4 w-8 shrink-0 focus-visible:ring-2 focus-visible:ring-ink',
 } as const;
+
+// Action links share the button's appearance and retain native navigation.
+export function actionClass(tone: ActionTone, size: keyof typeof sizes = 'regular') {
+  return `inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45 ${sizes[size]} ${tones[tone]}`;
+}
 
 /** A button of the kit. Busy disables it and says why, so a slow action cannot fire twice. */
 export function Action({
@@ -52,7 +57,7 @@ export function Action({
       {...(owner?.form && props.type === 'submit' ? { form: owner.form } : {})}
       {...props}
       disabled={props.disabled || busy}
-      className={`inline-flex items-center justify-center font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45 ${sizes[size]} ${tones[tone]} ${className}`}
+      className={`${actionClass(tone, size)} ${className}`}
     >
       {busy && (
         <LoaderCircle

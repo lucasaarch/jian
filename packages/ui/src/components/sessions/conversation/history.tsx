@@ -12,15 +12,13 @@ import { ConversationMap } from '../conversation-map';
 import { useFollowBottom } from '../follow-bottom';
 import { HistorySkeleton } from '../history-skeleton';
 import { running } from '../status';
-import { StepDetailsContext } from '../step-details';
 import { Earlier, useEarlier } from './earlier';
 import { mapEntries } from './map-entries';
-import { DecidingContext, RowContext, type RowEnv, RowView } from './row';
+import { CurrentActivity, DecidingContext, RowContext, type RowEnv, RowView } from './row';
 import { ConversationContext } from './store';
 import { ToLatest } from './to-latest';
 import { Tray } from './tray';
 import { useConversationStore, useLanding, useReader, useRows } from './use-history';
-import { useStepDetails } from './use-step-details';
 
 /** No other agents to name: one list for every render, so the rows are not drawn again. */
 const NO_AGENTS: Pick<Profile, 'id' | 'name' | 'avatar'>[] = [];
@@ -40,7 +38,6 @@ export type HistoryProps = {
         | 'answerRun'
         | 'decideApproval'
         | 'react'
-        | 'toolStep'
       >
     >;
   profileId: string;
@@ -178,6 +175,7 @@ export function History({
   const env = useMemo<RowEnv>(
     () => ({
       profileId,
+      opened,
       media: api.media,
       agent,
       agents,
@@ -187,7 +185,7 @@ export function History({
       decide: (runId, decision) => settle(api.decideApproval?.(profileId, runId, decision)),
       answer: (runId, choice) => settle(api.answerRun?.(profileId, runId, choice)),
     }),
-    [api, profileId, agent, agents, group, chat, replies, settle],
+    [api, profileId, opened, agent, agents, group, chat, replies, settle],
   );
 
   const learning = Boolean(reviewRow);
@@ -195,88 +193,85 @@ export function History({
     () => (learning ? null : mapEntries(messages, asks)),
     [learning, messages, asks],
   );
-  // The reader asks for brief tools; one the owner opens is read whole from here.
-  const details = useStepDetails(api, profileId, sessionId, store);
 
   return (
     <ConversationContext.Provider value={store}>
-      <StepDetailsContext.Provider value={details}>
-        <RowContext.Provider value={env}>
-          <DecidingContext.Provider value={deciding}>
-            <div className="session-history">
-              <div className="conversation-glass-top" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-                <i />
-              </div>
-              <p role="status" className="sr-only">
-                {loading ? 'Loading conversation…' : ''}
-              </p>
-              <section
-                ref={scroller}
-                // Reachable by script alone, to take the focus of the way back to the end.
-                tabIndex={-1}
-                className="message-history"
-                aria-label="Session history"
-                aria-busy={loading}
-                onScroll={(event) => {
-                  onScroll(event.currentTarget);
-                  near(event.currentTarget);
-                }}
-              >
-                <div className="message-list" role="log" aria-label="Conversation" aria-live="off">
-                  {!loading && more && <Earlier earlier={earlier} onRead={read} />}
-                  {loading ? (
-                    <HistorySkeleton />
-                  ) : (
-                    <>
-                      {!messages.length && !error && (
-                        <div className="grid justify-items-center gap-1 py-16 text-center">
-                          <h3 className="text-sm font-semibold text-ink">
-                            No messages in this session
-                          </h3>
-                          <p className="text-sm">{empty}</p>
-                        </div>
-                      )}
-                      {rows.map((row) => {
-                        if (reviewRow && row.kind === 'message') {
-                          const review = reviewRow(row.message);
-                          if (review !== undefined)
-                            return (
-                              <div className="learning-turn" key={row.key}>
-                                {review}
-                              </div>
-                            );
-                        }
-                        return <RowView key={row.key} row={row} />;
-                      })}
-                    </>
-                  )}
-                </div>
-              </section>
-              {entries && <ConversationMap scroller={scroller} entries={entries} />}
-              <ToLatest scroller={scroller} toEnd={toEnd} />
-              {/* A chat on WhatsApp or Telegram has no screen there to throw it on. */}
-              <Confetti runs={tools} off={Boolean(chat)} />
-              <Tray
-                loading={loading}
-                error={error}
-                behind={behind}
-                toolsUnread={toolsUnread}
-                run={run}
-                deciding={deciding}
-                retryRun={retryRun}
-                onReload={(cover) => {
-                  if (cover) store.getState().patch({ loading: true });
-                  setRetry((count) => count + 1);
-                }}
-                onRetry={(failed) => settle(retryRun?.(failed))}
-              />
+      <RowContext.Provider value={env}>
+        <DecidingContext.Provider value={deciding}>
+          <div className="session-history">
+            <div className="conversation-glass-top" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
             </div>
-          </DecidingContext.Provider>
-        </RowContext.Provider>
-      </StepDetailsContext.Provider>
+            <p role="status" className="sr-only">
+              {loading ? 'Loading conversation…' : ''}
+            </p>
+            <section
+              ref={scroller}
+              // Reachable by script alone, to take the focus of the way back to the end.
+              tabIndex={-1}
+              className="message-history"
+              aria-label="Session history"
+              aria-busy={loading}
+              onScroll={(event) => {
+                onScroll(event.currentTarget);
+                near(event.currentTarget);
+              }}
+            >
+              <div className="message-list" role="log" aria-label="Conversation" aria-live="off">
+                {!loading && more && <Earlier earlier={earlier} onRead={read} />}
+                {loading ? (
+                  <HistorySkeleton />
+                ) : (
+                  <>
+                    {!messages.length && !error && (
+                      <div className="grid justify-items-center gap-1 py-16 text-center">
+                        <h3 className="text-sm font-semibold text-ink">
+                          No messages in this session
+                        </h3>
+                        <p className="text-sm">{empty}</p>
+                      </div>
+                    )}
+                    {rows.map((row) => {
+                      if (reviewRow && row.kind === 'message') {
+                        const review = reviewRow(row.message);
+                        if (review !== undefined)
+                          return (
+                            <div className="learning-turn" key={row.key}>
+                              {review}
+                            </div>
+                          );
+                      }
+                      return <RowView key={row.key} row={row} />;
+                    })}
+                    <CurrentActivity rows={rows} />
+                  </>
+                )}
+              </div>
+            </section>
+            {entries && <ConversationMap scroller={scroller} entries={entries} />}
+            <ToLatest scroller={scroller} toEnd={toEnd} />
+            {/* A chat on WhatsApp or Telegram has no screen there to throw it on. */}
+            <Confetti runs={tools} off={Boolean(chat)} />
+            <Tray
+              loading={loading}
+              error={error}
+              behind={behind}
+              toolsUnread={toolsUnread}
+              run={run}
+              deciding={deciding}
+              retryRun={retryRun}
+              onReload={(cover) => {
+                if (cover) store.getState().patch({ loading: true });
+                setRetry((count) => count + 1);
+              }}
+              onRetry={(failed) => settle(retryRun?.(failed))}
+            />
+          </div>
+        </DecidingContext.Provider>
+      </RowContext.Provider>
     </ConversationContext.Provider>
   );
 }

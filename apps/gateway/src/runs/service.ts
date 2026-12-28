@@ -4,7 +4,9 @@ import {
   continuationSchema,
   effectiveModels,
   GATEWAY_SESSION_CHANNEL,
+  LEARNING_SESSION_CHANNEL,
   type Message,
+  type ModelDefaultsRecord,
   type ModelSelection,
   type Run,
   type RunApproval,
@@ -38,11 +40,7 @@ import {
   findMessageByKey,
   insertKeyedMessage,
   insertMessage,
-  parseCavemanMode,
-  parsePonytailMode,
-  setCavemanMode,
   setLastClient,
-  setPonytailMode,
   setSessionModel,
   setSessionObjective,
 } from '../sessions/repository.js';
@@ -86,6 +84,16 @@ const purposeOf = (options: SubmitOptions, text: string): Pick<Message, 'purpose
     : options.ownerMessage && isCompactCommand(text)
       ? { purpose: 'compact' }
       : {};
+
+function modelCandidates(
+  session: Session | undefined,
+  defaults: ModelDefaultsRecord,
+  activity: 'conversation' | 'channel',
+) {
+  return session?.channel === LEARNING_SESSION_CHANNEL
+    ? [defaults.learning, defaults.conversation]
+    : [session?.model, defaults[activity] ?? defaults.conversation];
+}
 
 export class Runs {
   private deliveries?: RunDeliveries;
@@ -132,7 +140,7 @@ export class Runs {
   ): Promise<boolean> {
     const defaults = await readModelDefaults(this.store.db, nowIso(this.clock), profileId);
     const session = await this.sessions.session(profileId, sessionId).catch(() => undefined);
-    const selection = session?.model ?? defaults[activity] ?? defaults.conversation;
+    const selection = modelCandidates(session, defaults, activity).find(Boolean);
 
     if (!selection) return false;
 
@@ -179,10 +187,6 @@ export class Runs {
   async submit(profileId: string, sessionId: string, input: unknown, options: SubmitOptions = {}) {
     const { continuationOf, activity = 'conversation', call, group, author, subagent } = options;
     const parsed = submitSchema.parse(input);
-    const modeChange =
-      options.ownerMessage && !parsed.mediaIds?.length ? parsePonytailMode(parsed.text) : undefined;
-    const cavemanChange =
-      options.ownerMessage && !parsed.mediaIds?.length ? parseCavemanMode(parsed.text) : undefined;
     // Panel owner messages and channel ingress both accept /objective commands.
     // Ordinary chat never auto-seeds — only these commands, the session API, or the agent tool.
     const fromPerson = Boolean(options.ownerMessage) || activity === 'channel';
@@ -211,7 +215,11 @@ export class Runs {
           await findMessage(tx, profileId, sessionId, parsed.replyToId),
           'Reply target',
         );
-        const quote = target.content.replace(/\s+/g, ' ').trim().slice(0, 300);
+        const source = target.content.replace(/\s+/g, ' ').trim();
+        const excerpt = parsed.replyQuote?.replace(/\s+/g, ' ');
+        if (excerpt && !source.includes(excerpt))
+          throw new GatewayError(400, 'The quote is not part of this message.');
+        const quote = excerpt ?? source.slice(0, 300);
         const whose = target.role === 'assistant' ? 'your message' : 'a message';
         data.text = `[Replying to ${whose}: "${quote}"]\n${[parsed.text, ...(parsed.mediaIds ?? []).map(mediaMarker)].filter(Boolean).join('\n')}`;
       }
@@ -300,8 +308,6 @@ export class Runs {
         const answered = await findRunByRequestKey(tx, profileId, sessionId, resumeKey);
         if (answered) return this.sameRequest(answered, data.text, data.model);
 
-        if (modeChange) await setPonytailMode(tx, profileId, sessionId, modeChange);
-        if (cavemanChange) await setCavemanMode(tx, profileId, sessionId, cavemanChange);
         await this.applyObjectiveOnSubmit(tx, profileId, sessionId, session, objectiveCommand);
         return this.resumeWaiting(
           tx,
@@ -377,8 +383,6 @@ export class Runs {
           return existing?.runId ? this.sameMessage(existing, data.text, tx, profileId) : inFlight;
         }
 
-        if (modeChange) await setPonytailMode(tx, profileId, sessionId, modeChange);
-        if (cavemanChange) await setCavemanMode(tx, profileId, sessionId, cavemanChange);
         await this.applyObjectiveOnSubmit(tx, profileId, sessionId, session, objectiveCommand);
 
         await appendSteer(tx, inFlight.id, data.text);
@@ -391,7 +395,7 @@ export class Runs {
       const defaults = effectiveModels(base, overrides);
       const candidates = data.model
         ? [data.model]
-        : [session.model, defaults[activity] ?? defaults.conversation, automatic];
+        : [...modelCandidates(session, defaults, activity), automatic];
       let selection: ModelSelection | null = null;
       let chosen: Awaited<ReturnType<ProviderSelection['selectedModel']>> | null = null;
 
@@ -432,6 +436,7 @@ export class Runs {
         chosen &&
         selection &&
         selectedAutomatically &&
+        session.channel !== LEARNING_SESSION_CHANNEL &&
         !Object.hasOwn(overrides, 'conversation') &&
         !Object.hasOwn(overrides, activity)
       ) {
@@ -486,8 +491,6 @@ export class Runs {
       };
 
       await insertMessage(tx, message);
-      if (modeChange) await setPonytailMode(tx, profileId, sessionId, modeChange);
-      if (cavemanChange) await setCavemanMode(tx, profileId, sessionId, cavemanChange);
       await this.applyObjectiveOnSubmit(tx, profileId, sessionId, session, objectiveCommand);
 
       await recordEvent(
@@ -875,11 +878,7 @@ export class Runs {
   ) {
     const profile = waiting.profile;
     const defaults = await readModelDefaults(tx, nowIso(this.clock), waiting.profileId);
-    const candidates = [
-      waiting.modelSelection,
-      session.model,
-      defaults[activity] ?? defaults.conversation,
-    ];
+    const candidates = [waiting.modelSelection, ...modelCandidates(session, defaults, activity)];
     let selection: ModelSelection | null = null;
     let chosen: Awaited<ReturnType<ProviderSelection['selectedModel']>> | null = null;
 

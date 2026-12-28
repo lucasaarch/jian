@@ -1,4 +1,5 @@
 export * from './artifact-tweaks.js';
+export * from './bot-avatar.js';
 export * from './browser.js';
 export * from './channels.js';
 export * from './component-prompt.js';
@@ -35,7 +36,6 @@ export * from './skills.js';
 export * from './speech.js';
 export * from './ssh.js';
 export * from './telemetry.js';
-export * from './terminals.js';
 export * from './updates.js';
 export * from './web.js';
 export * from './work.js';

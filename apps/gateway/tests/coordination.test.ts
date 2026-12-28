@@ -7,7 +7,6 @@ async function setup() {
 
   const profile = await services.profiles.createProfile({
     name: 'Test',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
 
@@ -78,7 +77,6 @@ describe('shared coordination', () => {
 
     const other = await services.profiles.createProfile({
       name: 'Other',
-      instructions: 'Help',
       model: profile.model,
     });
 

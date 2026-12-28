@@ -12,14 +12,12 @@ async function setup() {
 
   const profile = await services.profiles.createProfile({
     name: 'Test',
-    instructions: 'Help.',
     model,
   });
 
   // A second profile that exists: a secret cannot be planted under one that does not.
   const other = await services.profiles.createProfile({
     name: 'Other',
-    instructions: 'Help.',
     model,
   });
 

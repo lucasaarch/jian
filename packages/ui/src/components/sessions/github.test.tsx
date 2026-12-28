@@ -304,7 +304,7 @@ it('opens the pull request in folding sections, and merges with the chosen metho
     );
   // It opens on what changed, with no overview to read past.
   expect(pullTab('Overview')).toBeUndefined();
-  expect(drawer()?.querySelector('.code-diff-path')?.textContent).toBe('app/pricing.tsx');
+  expect(drawer()?.querySelector('.code-diff-head [title]')?.textContent).toBe('app/pricing.tsx');
   expect(section('Description')).toBeFalsy();
   expect(pullTab('Checks')?.textContent).toContain('1/2');
   expect(pullTab('Changes')?.textContent).toBe('Changes1');
@@ -313,7 +313,7 @@ it('opens the pull request in folding sections, and merges with the chosen metho
   await act(async () => pullTab('Checks')?.click());
   expect(drawer()?.textContent).toContain('3m 12s');
   expect(drawer()?.textContent).toContain('1 passed');
-  expect(drawer()?.querySelector('.code-diff-path')).toBeNull();
+  expect(drawer()?.querySelector('.code-diff-head [title]')).toBeNull();
 
   // A review opens where it was written.
   await act(async () => pullTab('Reviews')?.click());
@@ -580,11 +580,11 @@ it('filters a pull request’s files and says how many it left', async () => {
   await frontChanges();
 
   await typeFilter('PRICING');
-  expect(drawer()?.querySelector('.code-diff-path')?.textContent).toBe('app/pricing.tsx');
+  expect(drawer()?.querySelector('.code-diff-head [title]')?.textContent).toBe('app/pricing.tsx');
   expect(drawer()?.textContent).toContain('1 of 1 file');
 
   await typeFilter('nothing-like-this');
-  expect(drawer()?.querySelector('.code-diff-path')).toBeNull();
+  expect(drawer()?.querySelector('.code-diff-head [title]')).toBeNull();
   expect(drawer()?.textContent).toContain('No changed file matches');
 });
 

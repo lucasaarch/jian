@@ -34,15 +34,8 @@ export function ChatSearch({ profileId }: { profileId: string }) {
 
   const chats = useMemo<Command[]>(
     () =>
-      chatSections({ sessions, projects, channels })
-        // Beside each chat, where the sidebar lists it: its project, or its section.
-        .flatMap((section) =>
-          section.kind === 'recent'
-            ? section.folders.flatMap((folder) =>
-                folder.sessions.map((session) => ({ session, where: folder.name })),
-              )
-            : section.sessions.map((session) => ({ session, where: section.name })),
-        )
+      chatSections({ sessions, channels })
+        .flatMap((section) => section.sessions.map((session) => ({ session, where: section.name })))
         .sort((a, b) => lastAt(b.session).localeCompare(lastAt(a.session)))
         .map(({ session, where }) => ({
           id: session.id,

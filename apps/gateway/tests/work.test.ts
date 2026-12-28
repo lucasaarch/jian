@@ -18,7 +18,6 @@ it('runs a scoped subagent in its parent conversation and delivers one durable h
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Coordinator',
-    instructions: 'Help the owner.',
     identity: { role: 'Persistent coordinator' },
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
@@ -119,7 +118,6 @@ it('records a late worker report without restarting its cancelled principal', as
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Coordinator',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const session = await services.sessions.createSession(profile.id, { channel: 'api' });
@@ -159,7 +157,6 @@ it('executes a conversation subagent through the agent loop and retains its tran
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Coordinator',
-      instructions: 'Help the owner.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const session = await services.sessions.createSession(profile.id, { channel: 'api' });
@@ -217,7 +214,6 @@ it('lets the owner and the principal cancel workers while enforcing conversation
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Coordinator',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const session = await services.sessions.createSession(profile.id, { title: 'Research' });
@@ -314,7 +310,6 @@ it('aborts an in-flight subagent model call after the cancellation commits', asy
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Coordinator',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const session = await services.sessions.createSession(profile.id, { title: 'Research' });

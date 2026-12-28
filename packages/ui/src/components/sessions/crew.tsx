@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowUpRight, Bot } from 'lucide-react';
-import { createContext, type RefObject, useContext, useEffect, useRef } from 'react';
+import { createContext, type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import type { Message, ModelSelection, Subagent } from '../../lib/api';
 import { useCrew } from '../../lib/stores/crew';
 import { statusOf } from './progress';
@@ -99,7 +99,8 @@ export function TierChip({ tier }: { tier?: Subagent['tier'] }) {
 }
 
 /** One agent this turn handed work to: who, on what model, doing what, for how long. */
-function AgentCard({ agent }: { agent: Subagent }) {
+function AgentBubble({ agent, live }: { agent: Subagent; live?: boolean }) {
+  const [enter] = useState(live);
   const following = useCrew((state) => state.following);
   const follow = useCrew((state) => state.follow);
   const close = useCrew((state) => state.close);
@@ -111,7 +112,8 @@ function AgentCard({ agent }: { agent: Subagent }) {
   return (
     <button
       type="button"
-      className="crew-card"
+      className="answer-bubble crew-card"
+      data-enter={enter || undefined}
       data-state={working ? 'working' : failed ? 'failed' : 'done'}
       aria-pressed={following === agent.runId}
       onClick={(event) =>
@@ -119,10 +121,8 @@ function AgentCard({ agent }: { agent: Subagent }) {
       }
     >
       <span className="crew-card-top">
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-glass-hover px-1.5 py-0.5 text-xs text-muted">
-          <Bot size={14} aria-hidden="true" />
-          Subagent
-        </span>
+        <span className="sr-only">Subagent</span>
+        <Bot size={16} aria-hidden="true" className="w-5 shrink-0 text-muted" />
         <strong title={agent.name}>{agent.name}</strong>
         <Elapsed agent={agent} />
         <ArrowUpRight size={14} aria-hidden="true" className="shrink-0 text-muted" />
@@ -141,8 +141,8 @@ function AgentCard({ agent }: { agent: Subagent }) {
   );
 }
 
-/** The agents one turn handed work to, as cards inside that turn. */
-export function CrewCards({ agents }: { agents: Subagent[] }) {
+/** The agents one turn handed work to, in the order they started. */
+export function CrewBubbles({ agents, live }: { agents: Subagent[]; live?: boolean }) {
   if (!agents.length) return null;
   const working = agents.filter(active).length;
   const completed = agents.filter((agent) => agent.status === 'completed').length;
@@ -165,7 +165,7 @@ export function CrewCards({ agents }: { agents: Subagent[] }) {
       )}
       <div className="crew-cards">
         {agents.map((agent) => (
-          <AgentCard key={agent.runId} agent={agent} />
+          <AgentBubble key={agent.runId} agent={agent} live={live} />
         ))}
       </div>
     </section>

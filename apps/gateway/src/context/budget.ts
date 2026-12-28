@@ -204,6 +204,7 @@ export function workingSet(window: number, worker: boolean) {
     'read_memories',
     'explore_memory',
     'read_artifact',
+    'read_artifact_source',
     'read_run_checkpoints',
     'fetch_url',
     'web_search',
@@ -211,7 +212,7 @@ export function workingSet(window: number, worker: boolean) {
     'inspect_page',
     'browser_control',
   ]);
-  const ceiling = Math.min(worker ? 32_000 : 64_000, Math.floor(window * 0.3));
+  const ceiling = Math.min(worker ? 16_000 : 24_000, Math.floor(window * 0.3));
   return (messages: ModelMessage[], scale: number, count: Counter) => {
     const rounds = messages.filter((message) => message.role === 'tool');
     if (rounds.length < 3) return messages;

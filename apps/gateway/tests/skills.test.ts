@@ -8,7 +8,6 @@ import {
   findSkill,
   NO_LIBRARY,
 } from '../src/skills/builtin/index.js';
-import { videoProductionFor } from '../src/skills/builtin/video-production.js';
 import { parseSkillDocument } from '../src/skills/document.js';
 import { Skills } from '../src/skills/service.js';
 import { testServices } from './helpers/services.js';
@@ -74,7 +73,6 @@ describe('importing a skill', () => {
     const services = await testServices();
     const owner = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     const { fetcher } = repository({ 'skills/deploy/SKILL.md': document });
@@ -96,7 +94,6 @@ describe('importing a skill', () => {
     const services = await testServices();
     const agent = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     await services.skillLibrary(agent.id).create(written('notes'), agent.id);
@@ -127,7 +124,6 @@ describe('importing a skill', () => {
     const services = await testServices();
     const owner = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     const { fetcher, asked } = repository({});
@@ -145,7 +141,6 @@ describe('importing a skill', () => {
     const services = await testServices();
     const owner = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     const fetcher = (async () => new Response('', { status: 403 })) as typeof globalThis.fetch;
@@ -162,7 +157,6 @@ describe('importing a skill', () => {
     const services = await testServices();
     const owner = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
 
@@ -186,7 +180,6 @@ describe('importing a folder of skills', () => {
     const services = await testServices();
     const owner = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     const { fetcher } = repository({
@@ -208,7 +201,6 @@ describe('importing a folder of skills', () => {
     const services = await testServices();
     const owner = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     const { fetcher } = repository({
@@ -234,18 +226,11 @@ describe('the skills every agent carries', () => {
     });
 
     // Shell, remote-control and web skills are always on; MCP follows the configured servers.
-    for (const skill of [
-      'web-research',
-      'machine-tools',
-      'remote-control',
-      'coding-work',
-      'ponytail',
-      'ponytail-review',
-    ]) {
+    for (const skill of ['web-research', 'machine-tools', 'remote-control']) {
       expect(names([])).toContain(skill);
       expect(names([docs])).toContain(skill);
     }
-    for (const skill of ['mcp-servers', 'github-mcp']) {
+    for (const skill of ['mcp-servers']) {
       expect(names([])).not.toContain(skill);
       expect(names([docs])).toContain(skill);
     }
@@ -254,11 +239,9 @@ describe('the skills every agent carries', () => {
       expect.arrayContaining([
         'about-jian',
         'jian-configuration',
-        'activity',
         'schedules',
         'media',
         'owner-and-contacts',
-        'managing-yourself',
       ]),
     );
   });
@@ -267,7 +250,6 @@ describe('the skills every agent carries', () => {
     const services = await testServices();
     const owner = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     const offered = async () =>
@@ -305,23 +287,17 @@ describe('the skills every agent carries', () => {
     ])) {
       expect(() => skillSchema.parse(skill), skill.name).not.toThrow();
     }
-    // The longest form a run may be told, on a machine without file tools there.
-    expect(() => skillSchema.parse(videoProductionFor({ files: false }))).not.toThrow();
   });
 
   it('keeps product identity separate from operational guidance', () => {
     const skills = builtinSkills([]);
     const about = skills.find((skill) => skill.name === 'about-jian');
-    const activity = skills.find((skill) => skill.name === 'activity');
     const configuration = skills.find((skill) => skill.name === 'jian-configuration');
 
     expect(about?.instructions).toContain('created by Lucas Larangeira');
     expect(about?.instructions).not.toMatch(
       /read_activity_stats|ask_jev|load_tools|JIAN_TIME_ZONE/,
     );
-    expect(activity?.instructions).toContain('read_activity_stats');
-    expect(activity?.instructions).toContain('read_usage_runs');
-    expect(activity?.instructions).toContain('not money spent');
     expect(configuration?.instructions).toContain('JIAN_TIME_ZONE');
   });
 
@@ -334,7 +310,6 @@ describe('the skills every agent carries', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     await services.skillLibrary(profile.id).create({
@@ -361,49 +336,10 @@ describe('the skills every agent carries', () => {
     expect((await read('house-style')).instructions).toBe('Lead with the answer.');
   });
 
-  it('tells a conversation on a machine to make a video there, with the tools that reach it', async () => {
-    const services = await testServices();
-    const profile = await services.profiles.createProfile({
-      name: 'Atlas',
-      instructions: 'Help.',
-      model,
-    });
-    // A conversation each: one that loaded a skill already is answered without it.
-    const read = async (machine?: string) => {
-      const session = await services.sessions.createSession(profile.id, { title: 'Ad' });
-      const run = await services.runs.submit(profile.id, session.id, {
-        text: 'Make the ad',
-        requestKey: 'video',
-      });
-      const load = profileTools(
-        { ...services, store: services.store },
-        run,
-        undefined,
-        machine,
-      ).load_skill;
-
-      if (!load?.execute) {
-        throw new Error('load_skill is unavailable');
-      }
-
-      const call = { toolCallId: 'test', messages: [], context: {} };
-      const loaded = await load.execute({ name: 'video-production' } as never, call);
-      return (loaded as { instructions: string }).instructions;
-    };
-
-    expect(await read()).toContain('`run_command`');
-    // A machine's conversation has neither the gateway's shell nor file tools on that machine.
-    const there = await read('machine-1');
-    expect(there).toContain('`run_remote_command`');
-    expect(there).toContain('`push_remote_file`');
-    expect(there).not.toMatch(/`run_command`|`write_file`/);
-  });
-
   it('lets the owner switch one off for every agent, and an import replace one', async () => {
     const services = await testServices();
     const owner = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     const offered = async () =>
@@ -431,7 +367,6 @@ describe('the skills every agent carries', () => {
     const services = await testServices();
     const owner = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     const offered = async () =>

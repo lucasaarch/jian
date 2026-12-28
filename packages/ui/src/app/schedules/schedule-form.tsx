@@ -159,9 +159,7 @@ export function ScheduleForm({
         onValueChange={(value) => draft.setSessionId(value === NEW ? null : value)}
       />
       {draft.sessionId ? (
-        <p className="-mt-3 text-xs text-muted">
-          Runs with this conversation's model, effort and protection.
-        </p>
+        <p className="-mt-3 text-xs text-muted">Runs with this conversation's model and effort.</p>
       ) : (
         <div className="grid gap-1.5">
           <span className="text-[13px] font-medium text-ink">Model</span>
@@ -175,9 +173,7 @@ export function ScheduleForm({
               menuAlign="start"
             />
           </Suspense>
-          <p className="text-xs text-muted">
-            Each run opens a new chat on Auto: nobody is there to approve at that hour.
-          </p>
+          <p className="text-xs text-muted">Each run opens a new chat.</p>
         </div>
       )}
       <ScheduleWhen draft={draft} />

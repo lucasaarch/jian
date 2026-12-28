@@ -343,30 +343,6 @@ export class Errands {
   }
 
   /**
-   * Whether an email to these addresses, `to` and every `cc`, waits for the owner whatever the
-   * conversation's protection. Writing to someone new is how an agent is turned against its
-   * owner, so the owner reads the first email before it leaves, and one new address among the
-   * copies is someone new. After that each address is the agent's correspondent, an approved
-   * contact, and the agent carries the exchange alone from any conversation.
-   */
-  async needsOwner(profileId: string, recipients: readonly string[]): Promise<boolean> {
-    const mailbox = await this.mailbox(profileId);
-    if (!mailbox || !recipients.length) return true;
-    for (const recipient of recipients) {
-      const address = bareAddress(recipient);
-      if (!address) return true;
-      const contact = await findContactByIdentity(
-        this.store.db,
-        mailbox.channelId,
-        address,
-        address,
-      );
-      if (contact?.status !== 'approved') return true;
-    }
-    return false;
-  }
-
-  /**
    * An email from this conversation to any address. The address becomes an approved contact
    * with an email conversation of its own, which keeps the brief and the email: its replies are
    * turns there, not here. The delivery id comes from the run and the request key, so a repeated
@@ -408,8 +384,7 @@ export class Errands {
       }
       const contact = await people.correspondent(tx, profileId, mailbox.channelId, address);
       const sessionId = assertFound(contact.sessionId ?? null, 'Session');
-      // The owner approved writing to each of them, as to `to`: each is a correspondent, whose
-      // replies are turns in a conversation of its own, under the same checks of who sent them.
+      // Copied recipients get their own conversation with the same sender checks.
       const copied: ContactRecord[] = [];
       for (const recipient of cc)
         copied.push(await people.correspondent(tx, profileId, mailbox.channelId, recipient));

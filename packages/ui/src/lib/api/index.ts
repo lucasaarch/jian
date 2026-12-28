@@ -4,12 +4,12 @@ import { channelCalls } from './channels';
 import { readEvents } from './events';
 import { integrationCalls } from './integrations';
 import { libraryCalls } from './library';
+import { processLog } from './process-log';
 import { profileCalls } from './profiles';
 import { providerCalls } from './providers';
 import { releaseCalls } from './releases';
 import { resourceCalls } from './resources';
 import { sessionCalls } from './sessions';
-import { terminalCalls } from './terminals';
 
 export * from './types';
 
@@ -43,7 +43,7 @@ export function gatewayApi(connection: GatewayConnection = gatewayConnection()) 
     ...channelCalls(client),
     ...integrationCalls(client),
     ...resourceCalls(client),
-    ...terminalCalls(client),
+    processLog,
     events: readEvents,
   };
 }

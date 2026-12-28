@@ -69,7 +69,7 @@ afterEach(async () => {
 
 const show = async () => {
   root = createRoot(element);
-  await act(async () => root?.render(<InspectorHost>Chat</InspectorHost>));
+  await act(async () => root?.render(<InspectorHost legacyTabs>Chat</InspectorHost>));
 };
 
 it('brings the tab it turns to into view, and leaves the strip where it is for one in view', async () => {

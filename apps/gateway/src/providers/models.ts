@@ -36,18 +36,11 @@ export async function resolveModel(
     throw new Error('Provider key is not configured');
   }
 
-  // The local Caveman listener is opt-in. Do not redirect custom endpoints or subscription
-  // protocols through an API-key route whose behavior has not been verified.
-  const proxy =
-    env.JIAN_CAVEMAN_ENABLED === 'true'
-      ? (env.JIAN_CAVEMAN_PROXY_URL || 'http://127.0.0.1:8788').replace(/\/$/, '')
-      : undefined;
-
   switch (config.provider) {
     case 'openai':
       return createOpenAI({
         apiKey,
-        baseURL: !config.baseURL && proxy ? `${proxy}/w/jian/openai/v1` : config.baseURL,
+        baseURL: config.baseURL,
         fetch: fetcher,
       })(config.modelId);
     case 'openai-codex':
@@ -60,7 +53,7 @@ export async function resolveModel(
 
       return createAnthropic({
         ...(subscription ? { authToken: apiKey, headers: subscriptionHeaders() } : { apiKey }),
-        baseURL: !subscription && !config.baseURL && proxy ? `${proxy}/w/jian/v1` : config.baseURL,
+        baseURL: config.baseURL,
         // Each answer says how much of the subscription's windows is used; kept for the Overview.
         fetch: subscription
           ? await subscriptionFetch(fetcher, (headers) =>

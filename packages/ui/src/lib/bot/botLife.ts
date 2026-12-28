@@ -1,6 +1,5 @@
-import { MathUtils, Vector3 } from 'three';
+import { MathUtils } from 'three';
 import { BotModel, type Pose, restPose } from './BotModel';
-import type { Dent } from './body';
 import { botStage, STAGE_SCALE } from './botStage';
 import type { Bot } from './descriptor';
 
@@ -8,10 +7,6 @@ import type { Bot } from './descriptor';
 const SIGHT_PX = 220;
 /** Below this size the finer motion does not show, and every other frame is enough. */
 const SMALL_PX = 56;
-/** Pokes this close together, in seconds, count as one game. */
-const GAME_S = 1.1;
-const HEART_S = 1.3;
-
 type Tick = (now: number, dt: number) => void;
 const ticks = new Set<Tick>();
 const pointer = { x: 0, y: 0, here: false };
@@ -66,7 +61,7 @@ class Spring {
 }
 
 /** What a bot is about. `idle` is its own life; the others are what its agent is doing. */
-export type Mood = 'idle' | 'thinking' | 'talking' | 'down';
+export type Mood = 'idle' | 'thinking' | 'reading' | 'talking' | 'down';
 
 export interface BotHandle {
   feel: (mood: Mood) => void;
@@ -79,6 +74,7 @@ export function portray(
   canvas: HTMLCanvasElement,
   bot: Bot,
   onError: (error: unknown) => void,
+  tilted = false,
 ): BotHandle {
   let dressed = bot;
   let width = 0;
@@ -88,6 +84,7 @@ export function portray(
     const model = new BotModel(dressed);
     try {
       model.pose(restPose);
+      if (tilted) model.head.rotateZ(0.37).rotateX(-0.14).rotateY(0.37);
       botStage().draw(model, canvas, pixels);
       width = pixels;
     } finally {
@@ -127,66 +124,27 @@ export function portray(
   };
 }
 
-/**
- * Brings a bot to life: it breathes, blinks, glances about, looks at a pointer that comes near and
- * leans into being stroked. Pressed, its skin gives way under the finger for as long as it is held;
- * let go, it springs up delighted, and a third time in a row it twirls. `calm` (reduced motion)
- * keeps only what answers the person, without the bounce.
- */
-export function enliven(
-  canvas: HTMLCanvasElement,
-  hearts: SVGElement[],
-  touch: HTMLElement | null,
-  bot: Bot,
-  calm: boolean,
-): BotHandle {
+/** Live bots breathe, blink and follow nearby pointers without capturing input. */
+export function enliven(canvas: HTMLCanvasElement, bot: Bot, calm: boolean): BotHandle {
   const model = new BotModel(bot);
   let shape = bot.shape;
   let melting = 0;
   const phase = between(0, 20);
   const roll = new Spring();
   const squash = new Spring(1);
-  const hop = new Spring();
   const gazeX = new Spring();
   const gazeY = new Spring();
-  const twirl = new Spring();
-  const press = new Spring();
-  const grin = new Spring();
   const talk = new Spring();
-  const round = new Spring();
   const speech = new Spring();
-  let sound = { open: 0, round: 0, until: 0 };
-  const dent: Dent = { at: new Vector3(0, 0, 1), depth: 0, ripple: 0, age: 10 };
-  let turns = 0;
-  let held = false;
+  let sound = { open: 0, until: 0 };
   let wander = { x: 0, y: 0, until: 0 };
   let blinkAt = 0;
   let blinks = 1;
-  let love = 0;
-  let strokedAt = -10;
-  let strokeX = 0;
-  let releasedAt = -10;
-  let pokes = 0;
-  let heartAt = 0;
   let spin = 0;
   let skipped = false;
-  let floating: { x: number; y: number; drift: number; born: number }[] = [];
-  let time = 0;
   let mood: Mood = 'idle';
 
-  const launch = (count: number) => {
-    for (let i = 0; i < count; i += 1) {
-      floating.push({
-        x: between(-26, 26),
-        y: between(-34, -18),
-        drift: between(-14, 14),
-        born: time + i * 0.07,
-      });
-    }
-  };
-
   const tick: Tick = (now, dt) => {
-    time = now;
     const box = canvas.getBoundingClientRect();
     if (!box.width || box.bottom < 0 || box.top > window.innerHeight) return;
     const size = box.width / STAGE_SCALE;
@@ -209,45 +167,30 @@ export function enliven(
     const reach = Math.max(away, size * 0.7);
     // Thinking, it looks up and about, and only half minds the pointer. Down, it looks at its feet.
     const mind =
-      mood === 'thinking'
-        ? { x: calm ? 0.35 : Math.sin(now * 1.5) * 0.55, y: -0.62, share: sees * 0.3 }
-        : mood === 'down'
-          ? { x: wander.x * 0.4, y: 0.6, share: sees * 0.5 }
-          : mood === 'talking'
-            ? // To whoever reads, with a nod to it.
-              { x: wander.x * 0.45, y: calm ? 0 : Math.sin(now * 3.1) * 0.16, share: sees * 0.5 }
-            : { ...wander, share: sees };
+      mood === 'reading'
+        ? { x: calm ? 0 : Math.sin(now * 3.8) * 0.72, y: 0.32, share: 0 }
+        : mood === 'thinking'
+          ? { x: calm ? 0.35 : Math.sin(now * 1.5) * 0.55, y: -0.62, share: sees * 0.3 }
+          : mood === 'down'
+            ? { x: wander.x * 0.4, y: 0.6, share: sees * 0.5 }
+            : mood === 'talking'
+              ? // To whoever reads, with a nod to it.
+                { x: wander.x * 0.45, y: calm ? 0 : Math.sin(now * 3.1) * 0.16, share: sees * 0.5 }
+              : { ...wander, share: sees };
     gazeX.step((dx / reach) * mind.share + mind.x * (1 - mind.share), 110, 16, dt);
     gazeY.step((dy / reach) * mind.share + mind.y * (1 - mind.share), 110, 16, dt);
 
-    // Affection: strokes add to it, and it fades once they stop.
-    const stroked = now - strokedAt < 0.25 && !held;
-    if (!stroked) love = Math.max(0, love - dt * 0.5);
-    strokeX *= Math.exp(-dt * 9);
-    const joy = smoothstep(love, 0.18, 0.5);
-    const delighted = now - releasedAt < 0.75;
-
     const breath = calm ? 0 : Math.sin(now * 2.1 + phase) * 0.016;
-    const purr = calm ? 0 : Math.sin(now * 38) * 0.011 * joy * (stroked ? 1 : 0.3);
     const sway = calm ? 0 : Math.sin(now * 0.9 + phase) * 0.018;
     // As it talks, all of it does.
-    speech.step(mood === 'talking' && !held && !calm ? 1 : 0, 60, 14, dt);
+    speech.step(mood === 'talking' && !calm ? 1 : 0, 60, 14, dt);
     const lean = Math.sin(now * 2.3 + phase) * 0.055 * speech.value;
     const bounce = (talk.value - 0.45) * 0.07 * speech.value;
-    roll.step(calm ? 0 : clamp(-strokeX, -0.24, 0.24) + lean, 90, 9, dt);
+    // Follow the eyes slightly, with the spring softening changes between activities.
+    const tilt = mood === 'reading' || mood === 'thinking' ? gazeX.value * 0.14 : 0;
+    roll.step(calm ? 0 : lean + tilt, 90, 9, dt);
     const slump = mood === 'down' ? 0.07 : 0;
-    squash.step(
-      calm ? 1 : 1 + breath + bounce - slump - (held ? 0.13 : stroked ? 0.05 : 0),
-      230,
-      12,
-      dt,
-    );
-    hop.step(0, 150, 11, dt);
-    twirl.step(turns * Math.PI * 2, 46, 9.5, dt);
-    press.step(held && !calm ? 0.3 : 0, held ? 260 : 340, held ? 24 : 11, dt);
-    dent.depth = press.value;
-    dent.age += dt;
-    dent.ripple = 0.075 * Math.exp(-dent.age * 2.8) * (dent.age < 2 && !held ? 1 : 0);
+    squash.step(calm ? 1 : 1 + breath + bounce - slump, 230, 12, dt);
 
     if (now > blinkAt + 0.17) {
       if (blinkAt > 0 && blinks > 0) {
@@ -260,40 +203,28 @@ export function enliven(
     }
     const shut = now > blinkAt ? Math.sin(clamp((now - blinkAt) / 0.17, 0, 1) * Math.PI) : 0;
 
-    const happy = !held && (joy > 0.5 || delighted);
     const busy = mood === 'thinking' ? 9 : mood === 'talking' ? 5 : 0;
-    if (!calm) spin += dt * (4 + joy * 16 + busy + (delighted ? 18 : 0));
+    if (!calm) spin += dt * (4 + busy);
 
-    const speaks = mood === 'talking' && !held;
+    const speaks = mood === 'talking';
     // A sound after another, each of its own shape, and now and then a breath between two words.
     if (speaks && now > sound.until) {
       sound =
         Math.random() < 0.14
-          ? { open: 0.04, round: sound.round, until: now + between(0.08, 0.16) }
-          : { open: between(0.35, 1), round: between(0, 1), until: now + between(0.075, 0.15) };
+          ? { open: 0.04, until: now + between(0.08, 0.16) }
+          : { open: between(0.35, 1), until: now + between(0.075, 0.15) };
     }
     const open = calm ? 0.35 : sound.open;
     talk.step(speaks ? open : 0, 760, 42, dt);
-    round.step(calm ? 0.4 : sound.round, 420, 34, dt);
-    grin.step(happy ? 1 : 0, happy ? 190 : 420, happy ? 20 : 30, dt);
     const pose: Pose = {
       gazeX: gazeX.value,
       gazeY: gazeY.value,
-      twirl: twirl.value,
-      roll: roll.value + purr + sway,
+      roll: roll.value + sway,
       squash: clamp(squash.value, 0.62, 1.4),
-      hop: Math.max(hop.value, -0.06),
-      blink: shut,
-      joy: clamp(grin.value, 0, 1),
-      // Screwed up under a finger, as anyone's eyes would be.
-      squeeze: held ? 1 : 0,
-      talk: clamp(talk.value, 0, 1),
-      round: clamp(round.value, 0, 1),
-      blush: Math.max(joy, delighted ? 0.8 : 0),
+      blink: calm ? 0 : shut,
       spin,
     };
 
-    drawHearts(now);
     skipped = small && !skipped;
     if (skipped) return;
     if (melting > 0) {
@@ -301,94 +232,11 @@ export function enliven(
       melting -= dt;
     }
     const moves = !calm && !small;
-    if (moves || melting > 0)
-      model.deform(now + phase, moves ? 0.006 : 0, moves ? dent : undefined);
+    if (moves || melting > 0) model.deform(now + phase, moves ? 0.006 : 0);
     model.pose(pose);
     botStage().draw(model, canvas);
-
-    if (!calm && joy > 0.6 && stroked && now > heartAt) {
-      heartAt = now + between(0.22, 0.4);
-      launch(1);
-    }
   };
 
-  const drawHearts = (now: number) => {
-    floating = floating.filter((heart) => now - heart.born < HEART_S).slice(-hearts.length);
-    hearts.forEach((element, index) => {
-      const heart = floating[index];
-      const age = heart ? (now - heart.born) / HEART_S : -1;
-      element.setAttribute('opacity', `${age > 0 ? Math.sin(age * Math.PI) : 0}`);
-      if (!heart || age <= 0) return;
-      element.setAttribute(
-        'transform',
-        `translate(${heart.x + heart.drift * age + Math.sin(age * 7) * 2} ${heart.y - age * 36}) rotate(${heart.drift * age * 1.6}) scale(${0.35 + Math.min(age * 2, 0.45)})`,
-      );
-    });
-  };
-
-  let from: { x: number; y: number } | null = null;
-  const point = (event: PointerEvent) => {
-    const box = canvas.getBoundingClientRect();
-    // The stage's height is STAGE_SCALE squares of 2.36 units, and the body's middle is 0.1 low.
-    const unit = box.width / (STAGE_SCALE * 2.36);
-    const x = (event.clientX - box.left - box.width / 2) / unit;
-    const y = -(event.clientY - box.top - box.height / 2) / unit + 0.1;
-    const flat = Math.min(Math.hypot(x, y), 0.95);
-    const scale = flat / Math.max(Math.hypot(x, y), 0.001);
-    const at = new Vector3(x * scale, y * scale, Math.sqrt(1 - flat * flat));
-    return at.applyQuaternion(model.head.quaternion.clone().invert());
-  };
-  const move = (event: PointerEvent) => {
-    if (held) {
-      // The dent follows the finger, like a thumb in clay.
-      dent.at.lerp(point(event), 0.35).normalize();
-    } else if (from) {
-      const size = canvas.getBoundingClientRect().width / STAGE_SCALE || 1;
-      const x = event.clientX - from.x;
-      love = Math.min(1, love + Math.hypot(x, event.clientY - from.y) / (size * 4.5));
-      strokeX = clamp(strokeX + (x / size) * 0.6, -0.3, 0.3);
-      strokedAt = time;
-    }
-    from = { x: event.clientX, y: event.clientY };
-  };
-  const leaveTouch = () => {
-    from = null;
-  };
-  const down = (event: PointerEvent) => {
-    touch?.setPointerCapture(event.pointerId);
-    held = true;
-    dent.at.copy(point(event)).normalize();
-    dent.age = 10;
-    pokes = time - releasedAt < GAME_S ? pokes : 0;
-    if (calm) return;
-    // Knocked back from where the finger lands.
-    const front = dent.at.clone().applyQuaternion(model.head.quaternion);
-    gazeX.velocity -= front.x * 7;
-    gazeY.velocity += front.y * 7;
-    roll.velocity += front.x * 1.1;
-  };
-  const up = () => {
-    if (!held) return;
-    held = false;
-    releasedAt = time;
-    dent.age = 0;
-    pokes += 1;
-    if (calm) return;
-    squash.velocity += 3.4;
-    hop.velocity += 2.6;
-    if (pokes >= 3) {
-      pokes = 0;
-      turns += dent.at.x < 0 ? -1 : 1;
-      hop.velocity += 2.8;
-      launch(5);
-    }
-  };
-
-  touch?.addEventListener('pointermove', move);
-  touch?.addEventListener('pointerleave', leaveTouch);
-  touch?.addEventListener('pointerdown', down);
-  touch?.addEventListener('pointerup', up);
-  touch?.addEventListener('pointercancel', up);
   // Now, and not a frame later: it may be taking another's place.
   model.pose(restPose);
   botStage().draw(model, canvas);
@@ -408,11 +256,6 @@ export function enliven(
     stop: () => {
       leave();
       model.dispose();
-      touch?.removeEventListener('pointermove', move);
-      touch?.removeEventListener('pointerleave', leaveTouch);
-      touch?.removeEventListener('pointerdown', down);
-      touch?.removeEventListener('pointerup', up);
-      touch?.removeEventListener('pointercancel', up);
     },
   };
 }

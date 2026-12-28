@@ -63,7 +63,7 @@ export function ConnectForm({
     <form className="grid w-full gap-5 overlay-body" onSubmit={submit}>
       {header}
       {as?.replaces && (
-        <p className="rounded-lg bg-warn/10 px-3 py-2.5 text-xs leading-relaxed text-warn">
+        <p className="rounded-inset bg-warn/10 px-3 py-2.5 text-xs leading-relaxed text-warn">
           {as.replaces}
         </p>
       )}

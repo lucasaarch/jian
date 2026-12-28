@@ -29,6 +29,8 @@ const sizes = {
   // A form rises from the bottom on a phone, where the thumb is, as tall as it needs; over the
   // keyboard while it is open, or its fields would be under the keys with no way to scroll to them.
   form: 'flex flex-col max-h-[calc(100dvh-6rem)] w-[min(36rem,calc(100vw-3rem))] overflow-hidden phone:top-auto phone:bottom-(--keyboard-inset,0px) phone:left-0 phone:w-full phone:max-h-[calc(var(--visible-height,100dvh)-env(safe-area-inset-top)-1rem)] phone:translate-0 phone:rounded-b-none phone:pb-(--home-inset)',
+  compact:
+    'flex flex-col max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-hidden phone:top-auto phone:bottom-(--keyboard-inset,0px) phone:left-0 phone:w-full phone:max-h-[calc(var(--visible-height,100dvh)-env(safe-area-inset-top)-1rem)] phone:translate-0 phone:rounded-b-none phone:pb-(--home-inset)',
   page: `flex flex-col max-h-[calc(100dvh-6rem)] w-[min(44rem,calc(100vw-3rem))] overflow-hidden ${fullScreen}`,
   // A comparison gives each reader its own scroll area.
   comparison: `flex flex-col h-[min(52rem,calc(100dvh-3rem))] w-[min(78rem,calc(100vw-3rem))] overflow-hidden ${fullScreen}`,
@@ -117,8 +119,12 @@ export function Overlay({
   const [heading, setHeading] = useState<HTMLDivElement | null>(null);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const centered =
-    size === 'form' || size === 'page' || size === 'settings' || size === 'comparison';
-  const scroll = size === 'form' || size === 'page' || size === 'palette';
+    size === 'form' ||
+    size === 'compact' ||
+    size === 'page' ||
+    size === 'settings' ||
+    size === 'comparison';
+  const scroll = size === 'form' || size === 'compact' || size === 'page' || size === 'palette';
   const backdrop =
     size === 'media'
       ? 'bg-black/88 backdrop-blur-[6px]'

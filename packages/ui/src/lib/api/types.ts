@@ -69,7 +69,6 @@ export type GitHubReviewSettings = GitHubReviewsStatus['settings'];
 export type Provider = JsonResponse<'listProviders', 200>[number];
 export type ModelDefaults = JsonResponse<'getModelDefaults', 200>;
 export type ModelSelection = NonNullable<ModelDefaults['conversation']>;
-export type ProtectionMode = RequestBody<'setSessionProtection'>['protection'];
 export type RunApproval = NonNullable<RunTimeline['approval']>;
 export type RunQuestion = NonNullable<RunTimeline['question']>;
 export type ReasoningEffort = NonNullable<ModelSelection['reasoningEffort']>;

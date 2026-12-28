@@ -211,7 +211,7 @@ export function useAgentCommands({
         keys: { key: 'a', shift: true, alt: true },
         title: 'Edit agent',
         detail: current.name,
-        keywords: ['identity', 'name', 'instructions', 'reset', 'delete', 'agent'],
+        keywords: ['identity', 'name', 'avatar', 'reset', 'delete', 'agent'],
         icon: <UserCog size={15} />,
         run: () => useAgentOverlay.getState().openEditor(current.id),
       },

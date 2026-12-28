@@ -6,8 +6,8 @@ import { testServices } from './helpers/services.js';
 async function setup() {
   const services = await testServices();
   const { providers, profiles } = services;
-  const first = await profiles.createProfile({ name: 'Sky', instructions: 'Help.' });
-  const second = await profiles.createProfile({ name: 'River', instructions: 'Help.' });
+  const first = await profiles.createProfile({ name: 'Sky' });
+  const second = await profiles.createProfile({ name: 'River' });
   const { id: providerId } = await providers.createProvider({
     name: 'OpenAI',
     kind: 'openai',
@@ -19,6 +19,29 @@ async function setup() {
   });
   return { services, first: first.id, second: second.id, model, providers };
 }
+
+it('uses the learning override, gateway learning model and conversation fallback in order', async () => {
+  const { services, first, second, model, providers } = await setup();
+  const fallback = await services.profiles.createProfile({ name: 'Alex' });
+  const review = async (id: string) => {
+    const session = await services.sessions.learningSession(id);
+    return (await services.runs.submit(id, session.id, { text: 'Review', requestKey: session.id }))
+      .model?.modelId;
+  };
+  expect(await review(fallback.id)).toBe('gpt-6.1-terra');
+  await providers.setModelDefaults({
+    conversation: model('gpt-6.1-terra'),
+    learning: model('gpt-6.2-sol'),
+  });
+  await providers.patchAgentDefaults(first, {
+    values: { learning: model('gpt-6.3-astra') },
+    inherit: [],
+  });
+  expect(await review(first)).toBe('gpt-6.3-astra');
+  expect(await review(second)).toBe('gpt-6.2-sol');
+  await providers.patchAgentDefaults(first, { values: {}, inherit: ['learning'] });
+  expect(await providers.agentDefaults(first)).not.toHaveProperty('learning');
+});
 
 it('isolates new conversations, explicit selections and restored inheritance across agents', async () => {
   const { services, first, second, model, providers } = await setup();

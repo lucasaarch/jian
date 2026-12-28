@@ -15,7 +15,6 @@ const headers = { authorization: `Bearer ${token}` };
 
 const input = {
   name: 'Atlas',
-  instructions: 'Help.',
   model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 
@@ -76,7 +75,7 @@ describe('HTTP services', () => {
     expect(trust.enabled).toBe(true);
     expect(trust.instructions).toContain('exactly one owner');
     // Every agent manages itself, so the skill describing those tools is always offered.
-    expect(skills.map((skill) => skill.name)).toContain('managing-yourself');
+    expect(skills.map((skill) => skill.name)).toContain('memory-keeping');
   });
 
   it('says which field a request got wrong and why, not only that it was invalid', async () => {
@@ -85,7 +84,7 @@ describe('HTTP services', () => {
       method: 'POST',
       url: '/v1/profiles',
       headers,
-      payload: { name: 'Atlas', instructions: 'Help.', allowWebSearch: true },
+      payload: { name: 'Atlas', allowWebSearch: true },
     });
 
     expect(response.statusCode).toBe(400);
@@ -98,7 +97,7 @@ describe('HTTP services', () => {
   it('registers a provider from a typed key, runs with it and never echoes the secret', async () => {
     const { app, services } = await setup();
 
-    const profile = await services.profiles.createProfile({ name: 'New', instructions: 'Help.' });
+    const profile = await services.profiles.createProfile({ name: 'New' });
     const base = `/v1/profiles/${profile.id}`;
     const payload = {
       name: 'OpenAI',
@@ -119,7 +118,7 @@ describe('HTTP services', () => {
 
     expect(listed.body).not.toContain('synthetic-secret');
 
-    const chosen = { providerId: created.json().id, modelId: 'gpt-4.1-mini' };
+    const chosen = { providerId: created.json().id, modelId: 'gpt-6.1-terra' };
     const configured = await app.inject({
       method: 'PUT',
       url: '/v1/model-defaults',
@@ -137,7 +136,7 @@ describe('HTTP services', () => {
     });
 
     expect(response.statusCode).toBe(202);
-    expect(response.json().model.modelId).toBe('gpt-4.1-mini');
+    expect(response.json().model.modelId).toBe('gpt-6.1-terra');
     expect(response.body).not.toContain('synthetic-secret');
   });
 

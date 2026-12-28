@@ -11,7 +11,6 @@ import type { SessionWriter } from '../sessions/port.js';
 import { insertMessage, renameSession } from '../sessions/repository.js';
 import type { Queryable, Store } from '../storage/database.js';
 import { mediaAssets } from '../storage/schema.js';
-import { API_SESSION_START } from './api-conversation.js';
 import type { ChannelType, IncomingMessage } from './channel.js';
 import { isChatChannel } from './kinds.js';
 import {
@@ -138,7 +137,6 @@ export class Contacts {
       { title: contactTitle(contact), channel: contact.type },
       tx,
       contact.scope,
-      contact.type === 'api' ? API_SESSION_START : undefined,
     );
 
     return session.id;

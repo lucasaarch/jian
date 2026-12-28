@@ -40,10 +40,36 @@ export function writer(file: string, seen: string[]) {
         return stop('Done.');
       }
       if (prompt.includes('"write-1"')) return stop('Done.');
-      if (prompt.includes('You are the guardrail')) return stop('ALLOW');
       if (!prompt.includes('"load_tools"'))
         return call('load', 'load_tools', { groups: ['files'] });
       return call('write-1', 'write_file', { path: file, content: 'hello' });
     },
   });
+}
+
+/** Simulate a pending action saved before conversation modes were retired. */
+export async function pendingWrite(
+  services: import('../../src/services.js').Services,
+  profileId: string,
+  runId: string,
+  file: string,
+) {
+  const input = { path: file, content: 'hello' };
+  const call = { toolName: 'write_file', toolCallId: 'write-1', kind: 'machine' as const };
+  await services.lifecycle.claim(runId, profileId, 'worker');
+  await services.lifecycle.waitForApproval(
+    profileId,
+    runId,
+    'worker',
+    {
+      ...call,
+      id: crypto.randomUUID(),
+      title: 'Write notes.txt',
+      detail: 'Creates the file with one line.',
+      confirmLabel: 'Write the file',
+      request: JSON.stringify(input),
+      askedAt: new Date().toISOString(),
+    },
+    { ...call, input, state: 'pending' },
+  );
 }

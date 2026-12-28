@@ -50,7 +50,7 @@ and the files on the gateway's machine, which all agents work on together. Integ
 are kept in an encrypted vault no agent can read.
 
 Messages from the panel, channels, API clients, other agents and schedules each start a run. Jian
-assembles the profile's instructions, relevant memories, the conversation and the tools that run
+assembles standing instructions from preference memories, relevant memories, the conversation and the tools that run
 may use. A run ends with an answer, a cancellation or a resource limit, or it pauses for an answer
 or an approval; a later reply starts or resumes one.
 
@@ -59,7 +59,7 @@ or an approval; a later reply starts or resumes one.
 Conversations and memory; files and media; a shell and code work; GitHub, X and MCP tools; connected
 computers, including their screens; schedules; subagents and
 agents working together. In the desktop app, a browser sits beside each conversation, for the owner
-and the agent alike. Each conversation has a protection setting: Ask first, Auto or Full access.
+and the agent alike. All conversations run with full access.
 
 For how to use one of these, load its own skill from the catalog.`,
 };

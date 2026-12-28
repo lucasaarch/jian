@@ -15,7 +15,6 @@ const token = 'test-token-that-is-at-least-32-characters';
 const headers = { authorization: `Bearer ${token}` };
 const input = {
   name: 'Atlas',
-  instructions: 'Help.',
   model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 

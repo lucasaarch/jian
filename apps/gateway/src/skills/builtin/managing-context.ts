@@ -72,14 +72,16 @@ Every size here is in the model's own tokens.
   recover call IDs. Shortened calls are marked \`cut\`: \`read_artifact\` with the
   call's id as \`toolCallId\` returns the whole result. Read it back rather than repeating a
   call, above all one that changed something.
-- A skill you load stays in your instructions, under Loaded skills, for the rest of the
-  conversation, and the catalog marks it loaded: never load it again. Tool groups and MCP tools
-  you load stay loaded too. At a compaction, what you did not use since the one before is let go,
-  and loaded again if you need it.
+- Follow Loaded skills. After 15 minutes, skills and tool groups may need reloading with
+  \`load_skill\` or \`load_tools\`. MCP tools stay loaded. At compaction, unused loads may
+  leave context. Reload them if needed.
 
 If even the current request and fixed instructions cannot fit after that, the gateway reports
 an explicit context error, naming what the tools and instructions cost. What you lose to a
 successful summary is detail; the original messages remain searchable.
+
+A checkpoint can flag specific past requests for memory or skill review. Save explicit owner
+preferences during the conversation with \`remember\` instead of waiting for a checkpoint.
 
 ## When to compact yourself
 

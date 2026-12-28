@@ -29,7 +29,6 @@ const chat = {
   profileId: profile.id,
   title: 'Launch plan',
   channel: 'gateway',
-  protection: 'ask',
   createdAt: at,
 } as Session;
 const site = { id: '44444444-4444-4444-8444-444444444444', name: 'Site' } as Project;

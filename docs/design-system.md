@@ -32,8 +32,8 @@ surface, move ordinary layout, spacing, color and radius declarations into the o
 | Decision | Default for new work | When to change it |
 | --- | --- | --- |
 | Surface | Group related settings in one [SettingsGroup](../packages/ui/src/kit/settings-layout.tsx). For a standalone group use `surfaceCard` with `p-4`. | Floating composer-like panels use `glass-surface`. Use `glass-popup` for transient choices. Overlay supplies its own stronger surface. Keep blur and shadow on the outer layer. |
-| Corners | 8 px (`rounded-lg`) is the base radius for surfaces, groups, popups and fields. | Use a smaller radius only when 8 px makes a compact element look too round or blunt; preserve specialized shapes such as avatars and the kit's round bar icon buttons. Avoid pill-shaped fields and actions. |
-| Edges | One `border-glass-edge` on a group, subtle dividers between rows. Match the outer clip at the first and last row. | Inset hover targets may have their own 6 px radius. Full-bleed middle rows have square edges. Avoid a rounded highlight cutting into a straight divider. |
+| Corners | Set `--radius` in `styles/themes.css`. Standard cards and popups use the base (16 px), dialogs use 1.25× (20 px), and the composer and its palette use 1.5× (24 px). | Keep inputs and selects at 8 px. Use pill-shaped actions and preserve specialized shapes such as avatars and round bar buttons. |
+| Edges | One `border-glass-edge` on a group, subtle dividers between rows. Match the outer clip at the first and last row. | For menu and select highlights, subtract the border and padding from the popup radius. Use `rounded-option` with 4 px padding and `rounded-option-spaced` with 6 px. Full-bleed middle rows have square edges. Avoid a rounded highlight cutting into a straight divider. |
 | Spacing | 4–6 px within a label or compact control, 8 px between peer controls, 12 px between related fields, 16 px between groups inside a stack. | Keep the parent component's existing page and dialog spacing. Remove empty wrappers when conditional content disappears. |
 | Type | IBM Plex Sans. Use 13 px medium for compact titles, 12 px muted for status and hints, 14 px for form values and 15 px for conversation text. | Use IBM Plex Mono for code, tabular figures for changing counts. A section heading earns its place only when it distinguishes groups. |
 | Color | `ink` for content, `muted` for support, `glass-hover` for hover, `glass-press` for active states. Use the [theme tokens](../packages/ui/src/styles/themes.css) in both themes. | Reserve `accent` for focus and commitment. Pair `good`, `warn` or `bad` with a meaningful label or icon. Keep provider marks recognizable. |
@@ -63,7 +63,7 @@ Specify the tone explicitly. The component default is `glass`.
 | Location | Size | Pairing |
 | --- | --- | --- |
 | Any action | `small`, `field` or `regular`, 32 px high | Keep text size and horizontal padding appropriate to its role. |
-| Icon action | `icon`, 32 px square | Supply an accessible name. In a bar use [iconButton](../packages/ui/src/kit/icon-button.ts), 32 px round, with a tooltip and accessible name. |
+| Icon action | `icon`, 32 px round | Supply an accessible name. In a bar use [iconButton](../packages/ui/src/kit/icon-button.ts), 32 px round, with a tooltip and accessible name. |
 
 Use `busy` on the action performing the request and disable conflicting actions. Preserve the
 verb while saving. Keep a failed draft open and place the error near the failed control.
@@ -105,7 +105,8 @@ These are positioner settings. Inspect the shared implementation before using th
 `align` option. Resolve positioning in the shared primitive when implementing this behavior.
 Never simulate it with negative margins or a second popup.
 
-Keep the search visible above a vertically scrollable list. Match left and right optical insets
+Use `PopupSearch` above the scrolling options. Its 32 px row has a 6 px inset above and on both sides, no bottom inset,
+10 px horizontal padding and a 16 px search icon. Match left and right optical insets
 with the scrollbar present. Constrain width, shrink the label and keep the icon and check visible.
 Horizontal scrolling belongs inside code, never in a list of choices. Verify selection, Escape,
 focus return, no results and disabled options.
@@ -229,7 +230,7 @@ into a stored override just to display it.
 ### Overlay — one task with a clear exit
 
 Use [Overlay](../packages/ui/src/kit/overlay.tsx) for a focused task. Its outer frame and internal
-cards use the 8 px base radius; inset account and detail cards use the same edge and radius, with
+cards use the 16 px surface radius; inset account and detail cards use the same edge and radius, with
 one clear spacing step between the dialog body and each card. Use a bordered secondary action for
 an informational dialog's OK when it should read as a real exit control. Use `form` for a form,
 `page` for longer reading and `comparison` for side-by-side review. Give a full destination
@@ -296,16 +297,19 @@ the digit count. Avoid outer padding that separates the gutter from the frame.
 
 | Reference | Transfer to other tasks | Keep specific to this component |
 | --- | --- | --- |
-| [Composer](../packages/ui/src/components/sessions/composer.tsx) | One glass surface with 8 px corners, 10 px padding and 6 px gaps. Every control is 32 px square with 6 px corners; select and protection triggers follow the same size and radius. Keep the frame steady on focus. | Transparent 15 px draft. |
-| [Files changed](../packages/ui/src/styles/code-change.css) | One group with a muted 12 px title aligned to its rows. Use 8 px before the list, 2 px between compact rows, and the 8 px base radius for hover corners. | File paths, counts and diff actions. |
-| [User message](../packages/ui/src/styles/surfaces-content.css) | Quiet `--glass` background, thin `glass-edge`, 8 px corners, 14 px horizontal and 8 px vertical padding. | Right alignment, 85% maximum width and 15 px left-aligned prose. |
-| [Subagent card](../packages/ui/src/components/sessions/crew.tsx) · [Styles](../packages/ui/src/styles/crew.css) | Compact two-line summary, 8 px base radius, 12 px horizontal and 10 px vertical padding. Lead with identity, keep metadata muted and action visible. | Bot and Subagent label, name, time and arrow above status, tier and model. |
-| [Question and approval cards](../packages/ui/src/components/sessions/decision-cards.tsx) | One glass frame with the 8 px base radius. Keep question choices as inset rows with 6 px corners and the recommended choice labeled. | The agent's Markdown prompt, recommendation and answer state. |
+| [Composer](../packages/ui/src/components/sessions/composer.tsx) | One glass surface with 24 px corners, 10 px padding and 6 px gaps. Attachment, context and send buttons are 32 px round. Model and effort triggers are pills inside the composer only. Keep the frame steady on focus. | Transparent 15 px draft. |
+| [Files changed](../packages/ui/src/styles/code-change.css) | One group with a muted 12 px title aligned to its rows. Use 8 px before the list, 2 px between compact rows, and 8 px hover corners. | File paths, counts and diff actions. |
+| [Agent message](../packages/ui/src/components/sessions/conversation/answer-markdown.tsx) | Left-aligned neutral bubbles with the same inset as user messages. Separate paragraphs by 6 px and turns by 16 px. | Keep structured Markdown intact. Code may use the full column. Tables wrap within the normal bubble width. Group the tail after seven bubbles. |
+| [User message](../packages/ui/src/styles/surfaces-content.css) | User bubbles and the Send button share the agent color and contrasting text. Rose uses the theme’s default text color. White agents use black bubbles in light mode and white bubbles in dark mode. Photo avatars use glass. Use the composer radius, 16 px horizontal and 10 px vertical padding. | Right alignment, 85% maximum width and 15 px left-aligned prose. |
+| [Subagent bubble](../packages/ui/src/components/sessions/crew.tsx) · [Styles](../packages/ui/src/styles/crew.css) | Stack one agent bubble per task with the same width limit, padding, radius and spacing as replies. Wrap metadata on narrow screens. Lead with identity, keep metadata muted and action visible. | Bot icon, task name, time and arrow above status, tier and model. |
+| [Questions and approvals](../packages/ui/src/components/sessions/decision-cards.tsx) | Use an agent bubble for each question. Inset choices with the attachment radius and label the recommended choice. Approvals retain their separate frame. | The agent's Markdown prompt, recommendation and answer state. |
 | [Composer popovers and selects](../packages/ui/src/styles/model-menu.css) · [Controls](../packages/ui/src/styles/controls.css) | 8 px popup corners, 6 px trigger and option corners, 13 px labels, balanced insets, a check for selection. Right-side triggers open left; left-side triggers open right. | Model list uses 6 px padding and an overlaid scrollbar. Shared form choices own their padding. |
 
-Put repeated actions beside the final visible item in the logical unit they affect. If a turn or
-execution emits several messages, show one action row on its final answer and make actions such as
-copy and reply operate on the whole execution. Offer reactions only where they communicate useful
+Animate new bubbles once from their lower corner. Show each completed message as a whole. Keep
+partial drafts out of the chat and older bubbles still when history loads. Respect reduced motion.
+
+Put actions next to each bubble, right of the agent and left of the user. Align the icons
+with the last line of text. Copy and reply apply to that bubble. Offer reactions only where they communicate useful
 feedback to the recipient.
 
 ## Refactor an inconsistent screen

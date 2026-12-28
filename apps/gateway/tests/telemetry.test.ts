@@ -35,7 +35,6 @@ async function installation() {
   const db = services.store.db;
   const profile = await services.profiles.createProfile({
     name: 'Acme Assistant',
-    instructions: 'Help Acme.',
     model: { provider: 'openai', modelId: 'gpt-test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const profileId = profile.id;
@@ -49,10 +48,7 @@ async function installation() {
     title: 'Acme CRM hook',
     channel: 'acme-crm',
   });
-  await db
-    .update(sessions)
-    .set({ title: 'Acme launch', protection: 'auto' })
-    .where(eq(sessions.id, panel.id));
+  await db.update(sessions).set({ title: 'Acme launch' }).where(eq(sessions.id, panel.id));
   await db
     .update(sessions)
     .set({ remoteMachineId: randomUUID() })
@@ -403,7 +399,6 @@ it('reports what the installation is and did, counted, and nothing anyone wrote 
     worktrees_active: 1,
     memories: 1,
     skills: { owner: 1, agent: 0, imported: 0 },
-    sessions_by_protection: { auto: 1 },
     devices: 1,
     push_subscriptions: 1,
     email_domains: 1,

@@ -11,8 +11,8 @@ import type { Coordination } from '../coordination/service.js';
 import { GatewayError } from '../core/errors.js';
 import type { ProfileParams, SessionParams } from '../http/params.js';
 import { conflictsBrief } from '../integrations/github-items.js';
+import type { AgentProcesses } from '../processes/service.js';
 import type { RunWriter } from '../runs/port.js';
-import type { Terminals } from '../terminals/service.js';
 import type { Worktrees } from '../worktrees/service.js';
 import type { SessionWriter } from './port.js';
 import type { Sessions } from './service.js';
@@ -26,7 +26,6 @@ type SessionRouteServices = {
       | 'renameSession'
       | 'setPin'
       | 'setModel'
-      | 'setProtection'
       | 'setGatewayTarget'
       | 'setObjective'
       | 'overview'
@@ -44,7 +43,7 @@ type SessionRouteServices = {
   runs: RunWriter;
   worktrees: Pick<Worktrees, 'conversationSessions' | 'recorded' | 'clear'>;
   /** Absent on a gateway whose runs are elsewhere: it holds no commands of the agent. */
-  terminals?: Pick<Terminals, 'forgetSession'>;
+  commands?: Pick<AgentProcesses, 'forgetSession'>;
   // History spans every message of a profile or a session, so it comes from coordination.
   coordination: Pick<Coordination, 'history'>;
 };
@@ -105,7 +104,7 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteSe
       }
       const deleted = await deps.sessions.deleteSession(profileId, sessionId);
       // What the agent still ran in this conversation ends with it.
-      await deps.terminals?.forgetSession(profileId, sessionId);
+      await deps.commands?.forgetSession(profileId, sessionId);
       // The conversation is gone either way; a folder that could not be removed is logged.
       await deps.worktrees
         .clear(profileId, records)
@@ -128,12 +127,6 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteSe
     '/v1/profiles/:profileId/sessions/:sessionId/model',
     async (request) =>
       deps.sessions.setModel(request.params.profileId, request.params.sessionId, request.body),
-  );
-
-  app.put<{ Params: SessionParams }>(
-    '/v1/profiles/:profileId/sessions/:sessionId/protection',
-    async (request) =>
-      deps.sessions.setProtection(request.params.profileId, request.params.sessionId, request.body),
   );
 
   app.put<{ Params: SessionParams }>(
@@ -201,9 +194,15 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteSe
       reply.code(202).send(
         await deps.runs.submit(request.params.profileId, request.params.sessionId, request.body, {
           ownerMessage: true,
-          ...(request.headers[JIAN_CLIENT_HEADER] === JIAN_DESKTOP_CLIENT
-            ? { client: JIAN_DESKTOP_CLIENT }
-            : {}),
+          client:
+            request.headers[JIAN_CLIENT_HEADER] === JIAN_DESKTOP_CLIENT
+              ? JIAN_DESKTOP_CLIENT
+              : request.headers['sec-ch-ua-mobile'] === '?1' ||
+                  /Android|iPhone|iPad|iPod|Mobile/i.test(request.headers['user-agent'] ?? '')
+                ? 'mobile'
+                : request.headers['x-jian-panel'] === '1'
+                  ? 'web'
+                  : undefined,
         }),
       ),
   );

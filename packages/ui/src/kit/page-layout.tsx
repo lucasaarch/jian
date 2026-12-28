@@ -17,7 +17,7 @@ import { iconButton } from './icon-button';
  */
 
 /** A card's ground: flat and bordered, as a settings card is. Its insides keep `p-4`. */
-export const surfaceCard = 'rounded-lg border border-glass-edge bg-glass-hover';
+export const surfaceCard = 'rounded-surface border border-glass-edge bg-glass-hover';
 
 /**
  * How far a page is scrolled, in px, before its way back to the top shows: about

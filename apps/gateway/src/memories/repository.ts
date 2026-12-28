@@ -34,6 +34,28 @@ export const available = and(
   isNull(memories.validUntil),
   sql`(${memories.validFrom} is null or ${memories.validFrom} <= now())`,
 );
+/** Preferences apply without a search match. A shared copy remains evidence, not authority. */
+export async function preferenceInstructions(
+  db: Queryable,
+  profileId: string,
+  projectIds: string[],
+) {
+  const scope = projectScope(profileId, projectIds);
+  return db
+    .select({ key: memories.key, content: memories.content })
+    .from(memories)
+    .where(
+      and(
+        eq(memories.profileId, profileId),
+        eq(memories.kind, 'preference'),
+        isNull(memories.sharedFrom),
+        available,
+        scope,
+      ),
+    )
+    .orderBy(memories.updatedAt, memories.key);
+}
+
 export async function listMemories(
   db: Queryable,
   profileId: string,
@@ -207,8 +229,9 @@ export async function linksOf(
 
 // Scope is only implicit in a project conversation. A deliberate search can cross projects.
 function projectScope(profileId: string, projectIds?: string[]) {
-  if (!projectIds?.length) return undefined;
+  if (!projectIds) return undefined;
   const assigned = sql`select 1 from memory_projects p where p.profile_id=${profileId} and p.memory_key=${memories.key}`;
+  if (!projectIds.length) return sql`not exists (${assigned})`;
   return sql`(not exists (${assigned}) or exists (${assigned} and p.project_id in (${sql.join(
     projectIds.map((id) => sql`${id}`),
     sql`, `,

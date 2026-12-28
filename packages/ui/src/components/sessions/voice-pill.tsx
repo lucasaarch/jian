@@ -1,14 +1,15 @@
 'use client';
 
-import { ChevronLeft, Mic } from 'lucide-react';
+import { ChevronLeft, LoaderCircle, Mic, Square } from 'lucide-react';
 import {
-  type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  useCallback,
   useEffect,
   useRef,
   useState,
 } from 'react';
+import { iconButton } from '../../kit/icon-button';
 
 /**
  * Why listening ended. `cancel` (slid past the distance) and `escape` throw the recording away;
@@ -31,7 +32,7 @@ const FLOOR = 0.1;
 const DT_MAX = 0.05;
 /** Frames folded into one bar, and the bars kept: the history scrolls at this pace. */
 const WAVE_EVERY = 4;
-const WAVE_MAX = 80;
+const WAVE_MAX = 240;
 /** Frequency bins of a 256-point FFT that carry speech, low to high, averaged band by band. */
 const SPEECH_BINS = [
   [1, 4],
@@ -90,12 +91,12 @@ function drawWave(frame: Frame, canvas: HTMLCanvasElement, level: number) {
   }
 
   const bar = 2 * dpr;
-  const step = 3 * dpr;
+  const step = 4 * dpr;
   const shift = (frame.tick / WAVE_EVERY) * step;
 
   context.clearRect(0, 0, width, height);
   context.fillStyle = frame.color;
-  for (let index = 0; index < frame.history.length; index += 1) {
+  for (let index = 0; index < Math.ceil(width / step); index += 1) {
     const value = frame.history[frame.history.length - 1 - index] ?? 0;
     const x = width - (index + 1) * step - shift;
     if (x + bar < 0) break;
@@ -124,6 +125,8 @@ const clock = (ms: number) => {
  */
 export function VoicePill({
   listening,
+  pending = false,
+  finishing = false,
   stream,
   disabled = false,
   label = 'Record a voice note',
@@ -131,6 +134,8 @@ export function VoicePill({
   onStop,
 }: {
   listening: boolean;
+  pending?: boolean;
+  finishing?: boolean;
   /** The recording's own stream, read for the level; the pill never opens a microphone. */
   stream?: MediaStream;
   disabled?: boolean;
@@ -138,11 +143,12 @@ export function VoicePill({
   onStart: () => void;
   onStop: (reason: VoiceStop) => void;
 }) {
+  const active = listening || pending || finishing;
   const root = useRef<HTMLButtonElement>(null);
   const time = useRef<HTMLSpanElement>(null);
   const wave = useRef<HTMLCanvasElement>(null);
   const [pressed, setPressed] = useState(false);
-  const [input, setInput] = useState<'pointer' | 'key'>('pointer');
+
   // Gesture state lives in a ref: pointer events arrive faster than renders.
   const press = useRef({ pointerId: null as number | null, downX: 0, downAt: 0, own: false });
   const sliding = useRef(false);
@@ -160,16 +166,22 @@ export function VoicePill({
         (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 
       if (Context) {
-        const context = new Context();
-        // Created once the microphone was granted, after the click: autoplay rules leave it
-        // suspended, and a suspended analyser reads silence.
-        void context.resume();
-        const analyser = context.createAnalyser();
+        let context: AudioContext | undefined;
+        try {
+          context = new Context();
+          // Created once the microphone was granted, after the click: autoplay rules leave it
+          // suspended, and a suspended analyser reads silence.
+          void context.resume().catch(() => {});
+          const analyser = context.createAnalyser();
 
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0;
-        context.createMediaStreamSource(stream).connect(analyser);
-        meter = { context, analyser, bins: new Uint8Array(analyser.frequencyBinCount) };
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0;
+          context.createMediaStreamSource(stream).connect(analyser);
+          meter = { context, analyser, bins: new Uint8Array(analyser.frequencyBinCount) };
+        } catch {
+          // Metering is optional. Recording still works without Web Audio.
+          void context?.close().catch(() => {});
+        }
       }
     }
 
@@ -194,7 +206,7 @@ export function VoicePill({
 
       frame.last = at;
       frame.envelope += (target - frame.envelope) * (1 - Math.exp(-dt / tau));
-      const text = clock(at - frame.startedAt);
+      const text = clock(Math.max(0, at - frame.startedAt));
       if (time.current && time.current.textContent !== text) time.current.textContent = text;
       if (wave.current) drawWave(frame, wave.current, frame.envelope);
       frame.raf = requestAnimationFrame(draw);
@@ -207,35 +219,47 @@ export function VoicePill({
     };
   }, [listening, stream]);
 
+  const settleSlide = useCallback(() => {
+    sliding.current = false;
+    const element = root.current;
+    if (!element) return;
+
+    element.style.setProperty('--vp-cancel', '0');
+  }, []);
+
   // A press the window loses — another tab, an alert — would otherwise never be released.
   useEffect(() => {
-    if (!pressed) return;
+    if (!pressed && !active) return;
     const stop = () => {
+      if (!document.hidden && !pressed) return;
       press.current.pointerId = null;
       setPressed(false);
-      if (live.current.listening) live.current.onStop('blur');
+      settleSlide();
+      if (document.hidden && pending) live.current.onStop('cancel');
+      else if (live.current.listening) live.current.onStop('blur');
     };
     const hidden = () => {
       if (document.hidden) stop();
     };
 
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !active) return;
+      event.preventDefault();
+      press.current.pointerId = null;
+      setPressed(false);
+      settleSlide();
+      live.current.onStop('escape');
+    };
+    window.addEventListener('keydown', onEscape);
     window.addEventListener('blur', stop);
     document.addEventListener('visibilitychange', hidden);
 
     return () => {
+      window.removeEventListener('keydown', onEscape);
       window.removeEventListener('blur', stop);
       document.removeEventListener('visibilitychange', hidden);
     };
-  }, [pressed]);
-
-  const settleSlide = () => {
-    sliding.current = false;
-    const element = root.current;
-    if (!element) return;
-    delete element.dataset.sliding;
-    element.style.setProperty('--vp-slide', '0px');
-    element.style.setProperty('--vp-cancel', '0');
-  };
+  }, [pressed, active, pending, settleSlide]);
 
   /** Drops a press without stopping anything, once it is known to have ended unheard. */
   const forget = () => {
@@ -247,7 +271,7 @@ export function VoicePill({
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     // A press already on record is one whose release never arrived — a permission prompt takes
     // it — so a new primary press replaces it rather than being ignored.
-    if (disabled || event.button !== 0 || !event.isPrimary) return;
+    if (pending || finishing || disabled || event.button !== 0 || !event.isPrimary) return;
     press.current = {
       pointerId: event.pointerId,
       downX: event.clientX,
@@ -258,8 +282,7 @@ export function VoicePill({
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {}
     setPressed(true);
-    setInput('pointer');
-    if (!listening) onStart();
+    if (!active) onStart();
   };
 
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
@@ -272,18 +295,17 @@ export function VoicePill({
       forget();
       return;
     }
-    if (!listening || !current.own) return;
+    if ((!listening && !pending) || !current.own) return;
     const dx = event.clientX - current.downX;
     if (!sliding.current && dx > -SLIDE_MIN) return;
 
     sliding.current = true;
-    element.dataset.sliding = '';
     const pull = Math.min(CANCEL_DISTANCE + 24, Math.max(0, -dx));
     const progress = Math.min(1, pull / CANCEL_DISTANCE);
-    element.style.setProperty('--vp-slide', `${-pull}px`);
+
     element.style.setProperty('--vp-cancel', progress.toFixed(3));
     if (progress >= 1) {
-      settleSlide();
+      forget();
       onStop('cancel');
     }
   };
@@ -299,26 +321,18 @@ export function VoicePill({
         event.currentTarget.releasePointerCapture(event.pointerId);
       }
     } catch {}
-    // A recording that has not begun yet — the browser still asking for the microphone — has
-    // nothing to stop; it latches once it does.
-    if (!live.current.listening) return;
     const held = performance.now() - current.downAt;
+    // A quick tap can wait for permission. A hold must never start recording after release.
+    if (pending && current.own && held >= HOLD_AFTER) return onStop('cancel');
+    if (!live.current.listening) return;
     if (!current.own) onStop(held < HOLD_AFTER ? 'tap' : 'release');
     else if (held >= HOLD_AFTER) onStop('release');
   };
 
   const toggle = () => {
-    setInput('key');
+    if (pending || finishing) return;
     if (listening) onStop('key');
     else onStart();
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'Escape' && listening) {
-      event.preventDefault();
-      setInput('key');
-      onStop('escape');
-    }
   };
 
   // Enter and Space reach here as the button's own click, as does assistive technology: a click
@@ -337,37 +351,56 @@ export function VoicePill({
     <button
       ref={root}
       type="button"
-      className="voice-pill rounded-md"
+      className={active ? 'voice-pill' : `${iconButton} voice-pill`}
       disabled={disabled}
-      aria-label={listening ? 'Stop recording' : label}
+      aria-label={
+        listening
+          ? 'Stop recording'
+          : pending
+            ? 'Waiting for microphone access'
+            : finishing
+              ? 'Preparing voice note'
+              : label
+      }
+      aria-disabled={pending || finishing}
+      title={active ? undefined : 'Record a voice note'}
       aria-pressed={listening}
-      data-state={listening ? 'listening' : 'idle'}
-      data-pressed={pressed ? '' : undefined}
-      data-input={input}
+      data-state={active ? 'listening' : 'idle'}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-      onLostPointerCapture={onPointerUp}
-      onKeyDown={onKeyDown}
+      onPointerCancel={() => {
+        forget();
+        onStop('cancel');
+      }}
+      onLostPointerCapture={(event) => {
+        // A browser permission prompt can take capture before the owner answers it.
+        if (pending) forget();
+        else onPointerUp(event);
+      }}
       onClick={onClick}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <span className="voice-pill-surface" aria-hidden="true" />
-      <canvas ref={wave} className="voice-pill-wave" />
-      <span className="voice-pill-cancel" aria-hidden="true">
-        <ChevronLeft size={12} strokeWidth={2.2} />
-        Cancel
-      </span>
-      <span ref={time} className="voice-pill-time" aria-hidden="true">
-        0:00
-      </span>
-      <span className="voice-pill-core">
-        <span className="voice-pill-mic">
-          <Mic size={18} />
-        </span>
-        <span className="voice-pill-stop" aria-hidden="true" />
-      </span>
+      {active ? (
+        <>
+          <span className="voice-pill-cancel" aria-hidden="true">
+            <ChevronLeft size={14} /> Cancel
+          </span>
+          <canvas ref={wave} className="voice-pill-wave" />
+          <span ref={time} className="voice-pill-time" aria-hidden="true">
+            0:00
+          </span>
+          <span className="voice-pill-core" aria-hidden="true">
+            {listening ? (
+              <Square size={12} fill="currentColor" />
+            ) : (
+              <LoaderCircle className="animate-spin" size={16} />
+            )}
+          </span>
+        </>
+      ) : (
+        <Mic size={16} strokeWidth={1.7} aria-hidden="true" />
+      )}
     </button>
   );
 }

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { protectionModeSchema } from './profile.js';
 import { modelSelectionSchema } from './providers.js';
 
 /** How many schedules one profile keeps: plenty for a person's routines, bounded for a loop. */
@@ -165,8 +164,6 @@ export const gatewaySettingsSchema = z.strictObject({
   timeZone: z.string(),
   /** `host` while nobody chose one: the zone of the machine the gateway runs on. */
   timeZoneSource: z.enum(['setting', 'host']),
-  /** The protection the last new chat started with, which the next one offers first. */
-  newChatProtection: protectionModeSchema.optional(),
   /**
    * Whether the gateway sends its anonymous daily report. `environment` when the host turned it
    * off (`DO_NOT_TRACK`, `JIAN_TELEMETRY=off`), which no setting overrides. Absent on a gateway
@@ -183,7 +180,6 @@ export const gatewaySettingsSchema = z.strictObject({
 export const gatewaySettingsPatchSchema = z.strictObject({
   // A name sets it; null goes back to the machine's own zone.
   timeZone: timeZoneSchema.nullable().optional(),
-  newChatProtection: protectionModeSchema.optional(),
   telemetry: z.boolean().optional(),
 });
 

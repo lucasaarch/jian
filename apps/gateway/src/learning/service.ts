@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { ModelSelection, Run, Session } from '@jian/contracts';
+import type { Run, Session } from '@jian/contracts';
 import { sql } from 'drizzle-orm';
 import { type Judge, noul } from '../decisions/service.js';
 import { rows } from '../memories/graph.js';
 import type { RunWriter } from '../runs/port.js';
 import { learningGuide } from '../skills/builtin/skill-creator.js';
 import type { Store } from '../storage/database.js';
-import { bind, experienceBatchReady, type Item, PRIORITY_REVIEW, pending } from './queue.js';
+import { bind, type Item, PRIORITY_REVIEW, pending, requestedReviews } from './queue.js';
 
 type Services = {
   store: Store;
@@ -39,16 +39,16 @@ export class Learning {
       db,
       sql`select p.id from profiles p left join learning_settings l on l.profile_id=p.id
  where not exists(select 1 from runs busy join sessions bs on bs.id=busy.session_id where busy.profile_id=p.id and busy.status in ('queued','running') and (bs.channel='learning' or busy.created_at>now()-interval '15 minutes')) and (l.next_review is null or l.next_review<=${now}) and (
- ${experienceBatchReady(sql`p.id`, now)}
- or exists(select 1 from learning_skill_jobs j join skills k using(profile_id,name,version) where j.profile_id=p.id and j.available_at<=now() and not k.archived)
- or exists(select 1 from memory_jobs j join memories m using(profile_id,key,version) where j.profile_id=p.id and j.available_at<=now() and not m.disputed and m.valid_until is null))
+ ${requestedReviews(sql`p.id`, now)}
+ or exists(select 1 from learning_skill_jobs j join skills k using(profile_id,name,version) where j.profile_id=p.id and j.attempts>0 and j.available_at<=now() and not k.archived)
+ or exists(select 1 from memory_jobs j join memories m using(profile_id,key,version) where j.profile_id=p.id and j.attempts>0 and j.available_at<=now() and not m.disputed and m.valid_until is null))
  order by l.next_review nulls first,p.id limit 16`,
     );
     for (const { id } of profiles) {
       await db.execute(sql`insert into learning_settings(profile_id,next_review) values(${id},${now}::timestamptz+interval '30 seconds')
  on conflict(profile_id) do update set next_review=excluded.next_review`);
       try {
-        await this.schedule(id);
+        await this.schedule(id, undefined, true);
       } catch (error) {
         await db.execute(
           sql`update learning_settings set next_review=${now}::timestamptz+interval '5 minutes' where profile_id=${id}`,
@@ -57,34 +57,21 @@ export class Learning {
       }
     }
   }
-  async schedule(p: string, force?: string): Promise<Run | undefined> {
+  async schedule(p: string, force?: string, requestedOnly = false): Promise<Run | undefined> {
     const { store, sessions, runs, judge } = this.services;
     const now = this.clock(),
       db = store.db;
     if ((await rows(db, active(p))).length) return;
-    const [setting] = await rows<{ model: ModelSelection | null; exhausted: boolean }>(
-      db,
-      sql`select model,daily_tokens<=(
- select coalesce(sum((r.usage->>'inputTokens')::bigint+(r.usage->>'outputTokens')::bigint),0)
- from runs r join sessions s on r.session_id=s.id where r.profile_id=${p} and s.channel='learning' and r.created_at>=${new Date(now).toISOString().slice(0, 10)}::date at time zone 'UTC') exhausted
- from learning_settings where profile_id=${p}`,
-    );
-    if (setting?.exhausted) {
-      await db.execute(
-        sql`update learning_settings set next_review=${new Date((Math.floor(now / 86400000) + 1) * 86400000).toISOString()} where profile_id=${p}`,
-      );
-      return;
-    }
     // Acknowledgements without tools or a substantive reply teach no procedure.
     // Keep explicit history requests and retries eligible, even without a judge.
-    if (!force)
+    if (!force && !requestedOnly)
       await db.execute(sql`update learning_experiences e set outcome='discarded'
       from runs r join sessions s on s.id=r.session_id
       where e.profile_id=${p} and r.profile_id=e.profile_id and e.id=r.id and e.review_id is null
       and e.outcome is null and e.attempts=0 and e.priority=0 and e.steps='[]'::jsonb
       and r.status='completed' and s.channel in ('gateway','api') and length(coalesce(r.output,''))<=100
       and lower(trim(r.input)) in ('ok','thanks','obrigado','obrigada','valeu','thank you')`);
-    const candidates = await pending(db, p, new Date(now).toISOString(), force);
+    const candidates = await pending(db, p, new Date(now).toISOString(), force, requestedOnly);
     const items: Item[] = [];
     let remaining = Math.min(
       (candidates[0]?.window ?? 32000) / 4,
@@ -152,7 +139,6 @@ export class Learning {
               : i.item;
           }),
         ].join('\n'),
-        ...(setting?.model ? { model: setting.model } : {}),
       },
       {
         beforeSubmit: async (tx) => {

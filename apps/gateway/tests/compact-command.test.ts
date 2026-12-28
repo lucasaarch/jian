@@ -7,7 +7,6 @@ import { testServices } from './helpers/services.js';
 
 const input = {
   name: 'Atlas',
-  instructions: 'Help.',
   model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 
@@ -85,14 +84,17 @@ it('compacts on /compact before the agent is asked anything, and lets it only sa
   const run = await services.runs.submit(
     profile.id,
     session.id,
-    { text: '/compact', requestKey: 'compact' },
+    { text: '/compact release blockers', requestKey: 'compact' },
     { ownerMessage: true },
   );
   const asked: { tools: number; prompt: string }[] = [];
   const model = mockModel({
     doGenerate: async (options) => {
       const prompt = JSON.stringify(options.prompt);
-      if (!prompt.includes('asked to compact')) return answer('The earlier turns, in short.');
+      if (!prompt.includes('asked to compact')) {
+        expect(prompt).toContain('release blockers');
+        return answer('The earlier turns, in short.');
+      }
       asked.push({ tools: options.tools?.length ?? 0, prompt });
       return answer('Done: the context is compacted.');
     },

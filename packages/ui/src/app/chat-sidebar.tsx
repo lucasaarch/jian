@@ -4,7 +4,6 @@ import { GATEWAY_SESSION_CHANNEL } from '@jian/contracts';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Blocks, Bot, GitPullRequest, Mail, Shapes, Terminal } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect } from 'react';
-import { choiceOfSession } from '../components/sessions/workspace-choice';
 import { TelegramLogo, WhatsAppLogo } from '../components/ui';
 import { SidebarShell } from '../kit/sidebar-shell';
 import type { Profile, Session } from '../lib/api';
@@ -13,7 +12,6 @@ import { useGatewayMode } from '../lib/gateway-mode';
 import {
   agentPath,
   artifactsPath,
-  newChatPath,
   onArtifacts,
   onPlugins,
   onPulls,
@@ -23,14 +21,13 @@ import { usePhone } from '../lib/phone';
 import { useAgents } from '../lib/query/agent';
 import { queries } from '../lib/query/profile';
 import { useLayout } from '../lib/stores/layout';
-import { useWorkspaces } from '../lib/stores/workspace-choice';
 import { useThisMachine } from '../lib/this-machine';
 import { unread } from '../lib/unread';
 import { useParams, usePathname, useRouter } from '../platform/navigation';
 import { useChatActions } from './chat-actions';
 import { ChatRow } from './chat-row';
-import { ChatSection, WorkspaceFolder } from './chat-section';
-import { channelKind, chatSections, lastAt, NO_PROJECT } from './chat-sections';
+import { ChatSection } from './chat-section';
+import { channelKind, chatSections, lastAt } from './chat-sections';
 import { SidebarSkeleton } from './chats-loading';
 import { WorktreeLoss } from './worktree-loss';
 
@@ -203,7 +200,6 @@ function AgentSidebar({
   const { sessionId: selected } = useParams<{ sessionId?: string }>();
   const machine = useThisMachine();
   const server = useGatewayMode() !== 'local';
-  const startOn = useWorkspaces((state) => state.startOn);
   // A chat on a project, worked on anywhere but here. One on nothing in particular says nothing.
   const isRemote = (session: Session) =>
     server &&
@@ -224,21 +220,18 @@ function AgentSidebar({
   const open = (id: string) =>
     router.push(agentPath(profileId, `sessions/${encodeURIComponent(id)}`));
 
-  const row = (session: Session, inProject: boolean, compact = false) => (
+  const row = (session: Session, compact = false) => (
     <ChatRow
       key={session.id}
       compact={compact}
-      // Under its project's heading, a chat not yet named is only a new chat.
       name={conversationName(session, {
-        projects: inProject || compact ? [] : projects,
+        projects: compact ? [] : projects,
         contacts,
         profiles,
       })}
       {...(compact
         ? { icon: session.channel === 'whatsapp' ? <WhatsAppLogo size={13} /> : undefined }
-        : inProject
-          ? { nested: true }
-          : { icon: conversationIcon(session) })}
+        : { icon: conversationIcon(session) })}
       pinned={session.pinned}
       remote={compact ? false : isRemote(session)}
       pin={() => actions.pin(session)}
@@ -262,7 +255,7 @@ function AgentSidebar({
       profileId,
       ordered.length ? (
         <ul className="grid min-w-0 grid-cols-1 gap-px">
-          {ordered.map((session) => row(session, false, true))}
+          {ordered.map((session) => row(session, true))}
         </ul>
       ) : (
         <p className="flex min-h-7 items-center px-2 text-xs text-muted">No chats yet.</p>
@@ -275,34 +268,16 @@ function AgentSidebar({
     <>
       <SidebarPlaces profileId={profileId} />
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-2 pb-4">
-        {chatSections({ sessions, projects, channels }).map((section) =>
-          section.kind === 'recent' ? (
-            <ChatSection key={section.id} id={section.id} name={section.name} empty="No chats yet">
-              {section.folders.map((folder) => (
-                <WorkspaceFolder
-                  key={folder.id}
-                  id={folder.id}
-                  name={folder.name}
-                  rows={folder.sessions.map((session) => row(session, true))}
-                  newChat={{
-                    label:
-                      folder.id === NO_PROJECT
-                        ? 'New chat with no project'
-                        : `New chat in ${folder.name}`,
-                    start: () => {
-                      startOn(choiceOfSession(folder.sessions[0] as Session, projects, machine));
-                      router.push(newChatPath(profileId));
-                    },
-                  }}
-                />
-              ))}
-            </ChatSection>
-          ) : (
-            <ChatSection key={section.id} id={section.id} name={section.name}>
-              {section.sessions.map((session) => row(session, false))}
-            </ChatSection>
-          ),
-        )}
+        {chatSections({ sessions, channels }).map((section) => (
+          <ChatSection
+            key={section.id}
+            id={section.id}
+            name={section.name}
+            {...(section.kind === 'recent' ? { empty: 'No chats yet' } : {})}
+          >
+            {section.sessions.map((session) => row(session))}
+          </ChatSection>
+        ))}
       </div>
     </>
   );

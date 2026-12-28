@@ -12,7 +12,6 @@ async function conversation(provider = 'anthropic') {
   const services = await testServices(() => now);
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help the owner.',
     model: { provider, modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   await services.skillLibrary(profile.id).create({

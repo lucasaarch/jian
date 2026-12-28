@@ -62,7 +62,6 @@ async function gateway(
   apps.push(app);
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Review.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   return { app, services, profile };

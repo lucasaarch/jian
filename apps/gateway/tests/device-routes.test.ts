@@ -112,7 +112,6 @@ describe('device routes', () => {
     apps.push(app);
     const profile = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const phone = await pairPhone(app);

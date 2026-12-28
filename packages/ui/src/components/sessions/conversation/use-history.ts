@@ -6,9 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { Run } from '../../../lib/api';
 import { forgetLanded, landed, useOutbox } from '../../../lib/stores/outbox';
 import { useKeptHistory } from '../kept-history';
-import { running } from '../status';
 import { followConversation } from './events';
-import { writtenOf } from './live-text';
 import { createReader, type HistoryApi, type Reader } from './reader';
 import { buildRows, type Row } from './rows';
 import { type ConversationState, type ConversationStore, createConversationStore } from './store';
@@ -171,17 +169,9 @@ const pick = (state: ConversationState) => ({
   callRun: state.callRun,
   subagents: state.subagents,
   keys: state.keys,
-  liveSerial: state.liveSerial,
   awaited: state.awaited,
   loading: state.loading,
 });
-
-/**
- * Whether the turn at work shows text, under way or held for its message, never the text, so
- * text builds no rows.
- */
-const writingOf = (state: ConversationState) =>
-  running(state.run) && Boolean(writtenOf(state, state.run?.id, 'self'));
 
 const still = (row: Row): Row => ('fresh' in row && row.fresh ? { ...row, fresh: false } : row);
 
@@ -192,7 +182,6 @@ const still = (row: Row): Row => ('fresh' in row && row.fresh ? { ...row, fresh:
  */
 export function useRows(store: ConversationStore, sessionId: string, opened: boolean) {
   const state = useStore(store, useShallow(pick));
-  const writing = useStore(store, writingOf);
   const outgoing = useOutbox((outbox) => outbox.items);
   const seen = useRef(new Set<string>());
   const oldest = useRef<string>(undefined);
@@ -214,9 +203,9 @@ export function useRows(store: ConversationStore, sessionId: string, opened: boo
         seen.current.add(key);
       }
     }
-    const built = buildRows({ ...state, outgoing, sessionId, seen: seen.current, writing });
+    const built = buildRows({ ...state, outgoing, sessionId, seen: seen.current });
     return opened ? built : built.map(still);
-  }, [state, outgoing, sessionId, writing, opened]);
+  }, [state, outgoing, sessionId, opened]);
 
   useEffect(() => {
     if (state.loading) return;

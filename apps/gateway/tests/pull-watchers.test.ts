@@ -20,7 +20,6 @@ const created = (url = PR, isError = false) => ({
 });
 const input = {
   name: 'Atlas',
-  instructions: 'Help.',
   model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
 };
 

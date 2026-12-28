@@ -105,3 +105,13 @@ it('a press whose release a permission prompt swallowed neither cancels nor bloc
   act(() => button.dispatchEvent(pointer('pointerup')));
   expect(onStop).toHaveBeenCalledWith('tap');
 });
+
+it('does not latch a held recording when the microphone opens late', () => {
+  const { button } = render(false);
+  act(() => button.dispatchEvent(pointer('pointerdown')));
+  const onStop = vi.fn();
+  act(() => root.render(<VoicePill pending listening={false} onStart={vi.fn()} onStop={onStop} />));
+  now = 700;
+  act(() => button.dispatchEvent(pointer('pointerup')));
+  expect(onStop).toHaveBeenCalledWith('cancel');
+});

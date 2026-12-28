@@ -53,7 +53,7 @@ it('leaves out the words a channel writes for a message that is only a file', as
   expect(element.textContent).toContain('the voice note');
 });
 
-it('puts actions after the agent response without a visual author header', async () => {
+it('puts actions next to the agent bubble without a visual author header', async () => {
   const avatar = 'data:image/png;base64,c3ludGhldGlj';
   await act(async () =>
     root.render(
@@ -80,8 +80,8 @@ it('puts actions after the agent response without a visual author header', async
   const text = element.querySelector('.chat-text');
   const actions = element.querySelector('[aria-label="Message actions"]');
   expect(text?.textContent).toBe('Ready.');
-  expect(text?.nextElementSibling).toBe(actions);
-  for (const name of ['React to message', 'Reply to message', 'Copy message']) {
+  expect(text?.querySelector('.answer-bubble')?.nextElementSibling).toBe(actions);
+  for (const name of ['Reply to message', 'Copy message']) {
     expect(actions?.querySelector(`button[aria-label="${name}"]`)).not.toBeNull();
   }
 });

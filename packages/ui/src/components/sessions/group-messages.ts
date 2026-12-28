@@ -10,7 +10,7 @@ export type DisplayMessage = {
 
 /**
  * Channel comments arrive in pieces, but in the panel they are one Markdown answer. Keep turns,
- * tool activity, and messages with their own purpose as visible boundaries. Joining must never
+ * tool calls and messages with their own purpose as grouping boundaries. Joining must never
  * lose anything, so what sits between two lines also divides them: an agent made there, and a
  * card that takes the place of the line it asked with and of nothing else.
  */

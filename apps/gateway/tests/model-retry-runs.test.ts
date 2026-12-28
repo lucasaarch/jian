@@ -34,7 +34,6 @@ async function conversation(model: { provider: string; modelId: string }) {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { ...model, apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     contextPolicy: { inputTokens: 64000 },
   });

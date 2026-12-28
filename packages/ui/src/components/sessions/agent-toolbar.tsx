@@ -6,7 +6,6 @@ import type { Channel, Contact, Session } from '../../lib/api';
 import type { SectionActions } from '../props';
 import { ContextRing } from './context-ring';
 import { SessionModel } from './model-picker';
-import { SessionProtection } from './protection-menu';
 
 /**
  * Where a chat has its composer, a channel's conversation has its settings: whether the agent
@@ -47,13 +46,6 @@ export function AgentToolbar({
         {/* No Compact here: what is written in a channel's conversation can reach its contact,
             and the gateway compacts on its own anyway. */}
         <ContextRing profileId={profileId} sessionId={session.id} />
-        <SessionProtection
-          api={api}
-          profileId={profileId}
-          session={session}
-          align="start"
-          saved={saved}
-        />
         <SessionModel
           api={api}
           profileId={profileId}

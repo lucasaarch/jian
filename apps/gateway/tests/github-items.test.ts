@@ -629,7 +629,6 @@ it('merges with the method and the head the owner saw, and records it on the age
   });
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const response = await app.inject({
@@ -663,7 +662,6 @@ it('has the pull request’s watcher look at it next, so its conversation hears 
   });
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const session = await services.sessions.createSession(profile.id, { channel: 'api' });

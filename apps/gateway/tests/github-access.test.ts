@@ -87,7 +87,6 @@ async function connected({ registered = true } = {}) {
   ]);
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model,
   });
 
@@ -137,7 +136,6 @@ it('reaches only the repository a project is bound to', async () => {
   // Another agent's project is not this agent's to reach through.
   const other = await services.profiles.createProfile({
     name: 'Zero',
-    instructions: 'Help.',
     model,
   });
   expect((await integrations.mcpAccess(other.id, project)).map((access) => access.login)).toEqual([
@@ -207,7 +205,6 @@ it('opens one project per repository and agent, however often it is chosen', asy
   // Another agent working on the same repository has a project of its own.
   const other = await services.profiles.createProfile({
     name: 'Zero',
-    instructions: 'Help.',
     model,
   });
   expect((await projectsOf.ensure(other.id, site)).id).not.toBe(first.id);

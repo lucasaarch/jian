@@ -20,7 +20,6 @@ async function telegram() {
   );
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const channel = await channels.connect(profile.id, {
@@ -75,7 +74,6 @@ describe('renaming a contact', () => {
 
     const other = await f.services.profiles.createProfile({
       name: 'Other',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     await expect(

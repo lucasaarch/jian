@@ -55,7 +55,7 @@ export function AgentHero({
           name={name}
           avatar={avatar}
           size={variant === 'chat' ? 6 : 5}
-          interactive={variant === 'chat'}
+          live={variant === 'chat'}
         />
       </Surface>
       <Surface {...shared('identity')} className="grid max-w-full justify-items-center gap-3">

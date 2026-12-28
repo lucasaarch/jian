@@ -1,14 +1,38 @@
-@keyframes chat-word-in {
-  from {
-    opacity: 0;
-    filter: blur(6px);
+/* Keep long comparisons legible when a row would leave less than a few words per column. */
+.answer-table :is(th, td) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.answer-table :is(code, a) {
+  white-space: normal;
+}
+.answer-table th:first-child:nth-last-child(2) {
+  min-width: min(8rem, 27cqi);
+}
+.answer-table:has(th:nth-child(6)) {
+  --cell-display: block;
+  --heading-display: none;
+}
+@container table (width < 32rem) {
+  .answer-table:has(th:nth-child(4)) {
+    --cell-display: block;
+    --heading-display: none;
   }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .chat-word-in {
-    animation: chat-word-in 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+@container table (width < 21rem) {
+  .answer-table {
+    --cell-display: block;
+    --heading-display: none;
   }
+}
+.answer-table thead {
+  display: var(--heading-display, table-header-group);
+}
+.answer-table td {
+  display: var(--cell-display, table-cell);
+}
+.answer-table .cell-heading {
+  display: var(--cell-display, none);
 }
 
 .chat-line.theirs > .answer-text {
@@ -35,8 +59,8 @@
   border: 0;
   padding: 0;
   margin: 0;
-  /* Align the 14px glyph with the text while keeping its 28px target. */
-  margin-inline-start: -0.4375rem;
+  --tool-size: 1.75rem;
+  flex: none;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -45,8 +69,8 @@
 .message-tool {
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--tool-size);
+  height: var(--tool-size);
   border-radius: 9999px;
   color: var(--muted);
   opacity: 0;
@@ -58,7 +82,12 @@
     color 140ms ease,
     background 140ms ease;
 }
-.chat-line:is(:hover, :focus-within) .message-tool,
+/* Align the icons with the last line. A single line has the same centre as its bubble. */
+.bubble-row > .message-tools {
+  margin-bottom: calc(var(--bubble-padding) + 1px + (var(--bubble-line) - var(--tool-size)) / 2);
+}
+.bubble-row:is(:hover, :focus-within) > .message-tools .message-tool,
+.chat-line:is(:hover, :focus-within) > .message-tools .message-tool,
 .message-tools[data-open] .message-tool {
   opacity: 1;
   pointer-events: auto;

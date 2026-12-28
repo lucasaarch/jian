@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, CheckCheck, Clock3, FileText, RotateCcw, X } from 'lucide-react';
+import { FileText, RotateCcw, X } from 'lucide-react';
 import type { Message } from '../../lib/api';
 import type { Attachment } from '../../lib/stores/drafts';
 import { discard, type Outgoing, resend } from '../../lib/stores/outbox';
@@ -14,7 +14,7 @@ import { kindNames, size } from './media';
  */
 export function sentMessage(item: Outgoing, profileId: string): Message {
   const quote = item.replyTo
-    ? `[Replying to your message: "${item.replyTo.content.replace(/\s+/g, ' ').trim().slice(0, 300)}"]\n`
+    ? `[Replying to ${item.replyTo.role === 'user' ? 'a message' : 'your message'}: "${item.replyTo.content.replace(/\s+/g, ' ').trim().slice(0, 300)}"]\n`
     : '';
   const content =
     quote +
@@ -32,7 +32,7 @@ export function sentMessage(item: Outgoing, profileId: string): Message {
 
 /**
  * Under a message that did not go: why, in the bad ink, and the way to send it again or let it
- * go. Nothing while it goes, which its line already says quietly.
+ * go.
  */
 export function OutgoingState({ item }: { item: Outgoing }) {
   if (item.state !== 'failed') return null;
@@ -95,37 +95,5 @@ export function OutgoingFiles({ files }: { files: Attachment[] }) {
         </div>
       )}
     </div>
-  );
-}
-
-/**
- * How far a message the owner wrote has got: on its way (its files uploading, or the gateway not
- * answered yet), stored by the gateway, or in the agent's context.
- */
-export type Receipt = 'sending' | 'sent' | 'read';
-
-/** Only what the agent is asked to answer: a message from the other side has no one to read it. */
-export const receiptOf = (message: Message): Receipt | undefined =>
-  message.role !== 'user' || message.call ? undefined : message.readAt ? 'read' : 'sent';
-
-const receipts = {
-  sending: { Icon: Clock3, word: 'Sending' },
-  sent: { Icon: Check, word: 'Sent' },
-  read: { Icon: CheckCheck, word: 'Read' },
-} as const;
-
-/**
- * Under the bubble: a clock and Sending until the gateway answers that it has the message, so
- * Sent never shows for one that may still fail; one check and Sent once it has it, two and Read
- * once the agent has read it. The word is on screen, so it needs no tooltip.
- */
-export function MessageReceipt({ receipt }: { receipt: Receipt }) {
-  const { Icon, word } = receipts[receipt];
-
-  return (
-    <span className="message-receipt" data-receipt={receipt}>
-      <Icon size={13} aria-hidden="true" />
-      {word}
-    </span>
   );
 }

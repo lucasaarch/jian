@@ -30,7 +30,7 @@ async function setup(_ids: string[], entries: Record<string, unknown> = catalogu
   );
 
   const services = await testServices(() => now, catalog);
-  const profile = await services.profiles.createProfile({ name: 'Atlas', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Atlas' });
   const provider = await services.providers.createProvider({
     name: 'OpenAI',
     kind: 'openai',

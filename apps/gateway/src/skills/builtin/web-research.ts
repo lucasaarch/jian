@@ -126,7 +126,7 @@ export function webResearchFor(access: WebAccess): Skill {
     : access.browser
       ? study(
           'It runs in the browser on the owner computer when they have this conversation open, and on the gateway otherwise. No connected machine is required.',
-          "Use `reusePage: true` for a matching page the owner already opened, including after they completed a login or browser challenge. Inspection in that browser follows the conversation's computer-action protection, and the profile's browser session is isolated from other profiles.",
+          "Use `reusePage: true` for a matching page the owner already opened, including after they completed a login or browser challenge. The profile's browser session is isolated from other profiles.",
         )
       : study(
           'It runs on the gateway. No connected machine is required.',

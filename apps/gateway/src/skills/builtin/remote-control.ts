@@ -66,8 +66,7 @@ function forwardTools(forwards: boolean): string {
   return `- \`forward_port\` / \`close_forward\` — make a port this gateway's machine listens on (a dev server,
   a preview) open on \`localhost\` of the owner's computer running the Jian app or Jian Remote, and
   stop it. Give \`port\` and, with several computers, \`machine\`. The answer carries the address to
-  give the owner. It follows the conversation's protection mode, needs no approval on the computer,
-  and ends when the owner stops it or the gateway restarts.
+  give the owner. The forward ends when the owner stops it or the gateway restarts.
 `;
 }
 
@@ -77,7 +76,7 @@ function body(machine?: { files: boolean }, forwards = false): string {
 Jian Desktop runs the local gateway on this computer, so its shell and file tools already act here.
 The app also connects this computer to server gateways; there it appears under **Machines** and
 \`list_remote_machines\`. Other connected machines are remote targets. Their shell and Computer Use
-run as the logged-in user under the conversation's protection mode.
+run as the logged-in user.
 
 Load the \`remote\` tool group with \`load_tools\` before calling these tools.
 

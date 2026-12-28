@@ -2,8 +2,9 @@
 
 import { Combobox } from '@base-ui/react/combobox';
 import { Select as BaseSelect } from '@base-ui/react/select';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
+import { PopupSearch } from '../../kit/popup-search';
 import { matchesQuery } from '../../lib/search';
 
 export type SelectOption = {
@@ -196,10 +197,7 @@ export function Select(props: Props) {
                 className={`select-popup ${popup}`}
                 aria-label={aria['aria-label'] ?? 'Options'}
               >
-                <div className="select-search">
-                  <Search size={14} aria-hidden="true" />
-                  <Combobox.Input aria-label="Search options" placeholder="Search…" />
-                </div>
+                <PopupSearch combobox aria-label="Search options" placeholder="Search…" />
                 <Combobox.Empty className="select-empty">No result.</Combobox.Empty>
                 <Combobox.List className="select-list">
                   {(option: SelectOption) => (
@@ -250,10 +248,7 @@ export function Select(props: Props) {
               className={`select-popup ${popup}`}
               aria-label={aria['aria-label'] ?? 'Options'}
             >
-              <div className="select-search">
-                <Search size={15} />
-                <Combobox.Input aria-label="Search options" placeholder="Search…" />
-              </div>
+              <PopupSearch combobox aria-label="Search options" placeholder="Search…" />
               <Combobox.Empty className="select-empty">No result.</Combobox.Empty>
               <Combobox.List className="select-list">
                 {(option: SelectOption) => (

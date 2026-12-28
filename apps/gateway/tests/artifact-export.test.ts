@@ -166,7 +166,6 @@ describe.runIf(existsSync(process.env.PLAYWRIGHT_EXECUTABLE_PATH ?? chromium.exe
       apps.push(app);
       const owner = await services.profiles.createProfile({
         name: 'Owner',
-        instructions: 'Help.',
         model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       });
       const session = await services.sessions.createSession(owner.id, { channel: 'api' });

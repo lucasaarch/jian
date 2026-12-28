@@ -102,13 +102,6 @@ export const isXTool = (name: string) => ABOUT.has(name);
 /** Whether a result came from X and not from the gateway: posts, profiles, messages by others. */
 export const readsFromX = (name: string) => isXTool(name) && !X_ACTION_KINDS[name];
 
-/** What an approval card says of a call when the model could not write it. */
-export function xActionTitle(name: string, account: unknown): string {
-  const about = (ABOUT.get(name) ?? 'Act on X').replace(/\.$/, '');
-
-  return typeof account === 'string' && account ? `@${account}: ${about}` : about;
-}
-
 /**
  * Every scope an account is asked for: what the tools above need, and nothing that no tool uses.
  * `offline.access` is what makes X issue a refresh token at all.

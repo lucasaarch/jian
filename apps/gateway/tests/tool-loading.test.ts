@@ -4,7 +4,6 @@ import { deferTools, profileTools, TOOL_GROUPS } from '../src/agent/tools.js';
 
 const base = profileSchema.parse({
   name: 'Miku',
-  instructions: 'Answer briefly.',
   allowShell: true,
 });
 
@@ -52,12 +51,13 @@ describe('tool loading', () => {
     const { gated } = deferTools(tools, new Set());
 
     for (const name of [
+      ...TOOL_GROUPS.ssh.tools,
       ...TOOL_GROUPS.shell.tools,
       ...TOOL_GROUPS.files.tools,
       ...TOOL_GROUPS.remote.tools,
       ...TOOL_GROUPS.activity.tools,
     ]) {
-      expect(gated.has(name)).toBe(true);
+      expect(gated.has(name), name).toBe(name in tools);
     }
   });
 

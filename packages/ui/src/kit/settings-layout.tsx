@@ -90,7 +90,7 @@ export function SettingsLayout({
                       type="button"
                       onClick={() => select(page.id)}
                       aria-current={page.id === current ? 'page' : undefined}
-                      className="flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-ink/80 transition-colors hover:bg-glass-hover hover:text-ink aria-[current=page]:bg-glass-press aria-[current=page]:text-ink phone:aria-[current=page]:bg-transparent"
+                      className="flex h-8 items-center gap-2.5 rounded-inset px-2.5 text-left text-[13px] text-ink/80 transition-colors hover:bg-glass-hover hover:text-ink aria-[current=page]:bg-glass-press aria-[current=page]:text-ink phone:aria-[current=page]:bg-transparent"
                     >
                       <span className="grid size-4 place-items-center text-muted">{page.icon}</span>
                       <span className="min-w-0 flex-1 truncate">{page.label}</span>

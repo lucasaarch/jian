@@ -189,7 +189,6 @@ async function conversation(media: InlineMedia[]) {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Files',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const channels = new Channels(services, fetch);

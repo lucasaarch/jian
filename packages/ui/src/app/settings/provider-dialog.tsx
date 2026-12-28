@@ -136,7 +136,7 @@ function ProviderAccounts({
     <div className="grid w-full gap-5 overlay-body">
       {header}
       {as?.replaces && !inUse && (
-        <p className="rounded-lg bg-warn/10 px-3 py-2.5 text-xs leading-relaxed text-warn">
+        <p className="rounded-inset bg-warn/10 px-3 py-2.5 text-xs leading-relaxed text-warn">
           {as.replaces}
         </p>
       )}

@@ -167,7 +167,12 @@ describe('the web search key', () => {
 
       const removed = await app.inject({ method: 'DELETE', url: '/v1/web-search', headers: admin });
 
-      expect(removed.json()).toEqual({ provider: 'tavily', configured: false });
+      expect(removed.json()).toEqual({
+        provider: 'tavily',
+        configured: false,
+        enabled: true,
+        accounts: [],
+      });
     } finally {
       await app.close();
     }

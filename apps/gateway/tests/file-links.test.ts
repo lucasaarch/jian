@@ -45,7 +45,7 @@ async function setup() {
   const app = createApp({ ...services, fileLinks: links, token, logger: false });
   apps.push(app);
   const agent = async (name: string) => {
-    const profile = await services.profiles.createProfile({ name, instructions: 'Help.', model });
+    const profile = await services.profiles.createProfile({ name, model });
     const session = await services.sessions.createSession(profile.id, { title: 'Ads' });
     return { profileId: profile.id, sessionId: session.id };
   };
@@ -328,7 +328,7 @@ describe('where links are offered', () => {
 
   it('gives the tools and the skill only to a run whose files are on such a gateway', async () => {
     const profile: Profile = {
-      ...profileSchema.parse({ name: 'Studio', instructions: 'Help.' }),
+      ...profileSchema.parse({ name: 'Studio' }),
       id: '11111111-1111-4111-8111-111111111111',
       version: 1,
       createdAt: new Date().toISOString(),

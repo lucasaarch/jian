@@ -13,7 +13,6 @@ it('reads runs frozen on a revision written before the capability switches were 
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Mia',
-    instructions: 'Help.',
     model,
   });
   const session = await services.sessions.createSession(profile.id, { title: 'Work' });

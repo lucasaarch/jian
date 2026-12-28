@@ -51,7 +51,7 @@ const FIXED = [
   'inspector_files',
   'inspector_changes',
   'inspector_artifacts',
-  'inspector_terminal',
+  'inspector_process',
   'inspector_github',
   'inspector_subagent',
   // What is done to an open Artifact, whatever its type.

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { protectionModeSchema } from './profile.js';
 import { reasoningEffortSchema } from './providers.js';
 
 /**
@@ -55,9 +54,6 @@ export const chatCompletionRequestSchema = z.looseObject({
         .describe('The conversation; without it, one is recognised from its first messages.'),
     })
     .nullish(),
-  protection: protectionModeSchema
-    .optional()
-    .describe('Jian extension: `ask` or `auto`; `full` is refused on an API channel.'),
 });
 
 export const openAiModelListSchema = z.strictObject({

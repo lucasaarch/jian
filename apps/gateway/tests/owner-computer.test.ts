@@ -465,19 +465,17 @@ describe('what an agent is told on a desktop', () => {
     expect(machine).toContain("Jian's own data");
     expect(machine).toContain('~/Jian');
     expect(machine).not.toMatch(/JIAN_TOOLBOX|jian-display|without \\?`sudo/);
-    expect(skill('ssh-keys')).toContain("never in the owner's");
-    expect(skill('ssh-keys')).not.toContain('already in');
   });
 
   it('tells a run where it is in its context', async () => {
-    expect(await systemPrompt()).toContain("The file tools refuse only Jian's own data.");
+    expect(await systemPrompt()).toContain("Owner's computer:");
   });
 
   it('tells a run on a server that other agents share these files', async () => {
     delete process.env.JIAN_LOCAL_DIR;
     delete process.env.JIAN_APP_DATA;
 
-    expect(await systemPrompt()).toContain('shared by every agent');
+    expect(await systemPrompt()).toContain('Gateway server:');
     expect(skill('machine-tools')).toContain('Do not assume you are');
     expect(skill('machine-tools')).toContain('alone in');
   });
@@ -488,7 +486,6 @@ async function systemPrompt(): Promise<string> {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const session = await services.sessions.createSession(profile.id, { title: 'Host' });

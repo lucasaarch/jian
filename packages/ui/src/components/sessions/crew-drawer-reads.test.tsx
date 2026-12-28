@@ -2,7 +2,7 @@ import { MESSAGES_FIRST_PAGE } from '@jian/contracts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { GatewayApi, Message, Subagent, ToolStep } from '../../lib/api';
+import type { Message, Subagent, ToolStep } from '../../lib/api';
 import { useCrew } from '../../lib/stores/crew';
 import { CrewDrawer } from './crew-drawer';
 
@@ -113,7 +113,7 @@ it('says a read failed without showing the agent before it', async () => {
   };
   useCrew.setState({ sessionId: 'parent', agents: [alpha, beta], following: alpha.runId });
   await draw(api);
-  expect(drawer()?.querySelector('.thought-line')).not.toBeNull();
+  expect(drawer()?.querySelector('.thought-trace')).toBeNull();
 
   await follow(beta);
   expect(drawer()?.textContent).toContain('The gateway did not answer.');
@@ -185,7 +185,7 @@ it('polls a working agent one read at a time', async () => {
   expect(most).toBe(1);
 });
 
-it('keeps the tools it showed after the agent ends, when the last read fails', async () => {
+it('keeps the answer after the agent ends, when the last read fails', async () => {
   const working = agentOf('delta', 'running');
   let fail = false;
   const api: Api = {
@@ -198,39 +198,13 @@ it('keeps the tools it showed after the agent ends, when the last read fails', a
   };
   useCrew.setState({ sessionId: 'parent', agents: [working], following: working.runId });
   await draw(api);
-  expect(drawer()?.querySelector('.thought-line')).not.toBeNull();
+  expect(drawer()?.querySelector('.thought-trace')).toBeNull();
 
   fail = true;
   await act(async () => useCrew.setState({ agents: [{ ...working, status: 'completed' }] }));
   expect(drawer()?.textContent).toContain('Connection lost.');
   expect(drawer()?.textContent).toContain('Delta checked the settings.');
-  expect(drawer()?.querySelector('.thought-line')).not.toBeNull();
-});
-
-it('opens a cut tool whole from the agent’s own session', async () => {
-  const toolStep = vi.fn(async () =>
-    step('read', { output: 'Every line of the notes, read whole.' }),
-  );
-  const api = {
-    messages: async () => [said(alpha, 'Alpha read the notes.')],
-    timeline: async () => [
-      {
-        runId: alpha.runId,
-        steps: [step('read', { brief: true, output: 'Every line', outputTruncated: true })],
-      },
-    ],
-    toolStep,
-  } as unknown as GatewayApi;
-  useCrew.setState({ sessionId: 'parent', agents: [alpha], following: alpha.runId });
-  await draw(api);
-  act(() => element.querySelector<HTMLButtonElement>('.thought-head')?.click());
-  const details = element.querySelector('.thought-tool');
-  await act(async () => {
-    details?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click();
-  });
-
-  expect(toolStep).toHaveBeenCalledWith('profile', alpha.sessionId, alpha.runId, 'read');
-  expect(details?.textContent).toContain('Every line of the notes, read whole.');
+  expect(drawer()?.querySelector('.thought-trace')).toBeNull();
 });
 
 it('keeps only the open conversation’s agents once it moves to another', async () => {

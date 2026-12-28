@@ -92,15 +92,15 @@
     @apply overflow-x-hidden overflow-y-auto overscroll-contain p-1.5;
     max-height: min(320px, var(--available-height, 320px) - 12px);
   }
-  .select-popup:has(.select-search) .select-list,
+  .select-popup:has(.popup-search) .select-list,
   .select-popup:has(.select-footer) .select-list {
     max-height: min(320px, var(--available-height, 320px) - 60px);
   }
-  .select-popup:has(.select-search):has(.select-footer) .select-list {
+  .select-popup:has(.popup-search):has(.select-footer) .select-list {
     max-height: min(320px, var(--available-height, 320px) - 108px);
   }
   .select-option {
-    @apply flex min-h-9 cursor-pointer items-center gap-3 rounded-md px-2.5 py-2 outline-none;
+    @apply flex min-h-9 cursor-pointer items-center gap-3 rounded-option-spaced px-2.5 py-2 outline-none;
     min-width: 0;
   }
   .select-option[data-highlighted] {
@@ -124,18 +124,6 @@
   .select-check {
     @apply ml-auto text-ink;
   }
-  /* The same search as every list that opens over the app: one height, one size of text. */
-  .select-search {
-    @apply flex h-10 shrink-0 items-center gap-2 border-b border-glass-edge px-3 text-muted;
-  }
-  .select-search input {
-    @apply h-full min-h-0 border-0 bg-transparent p-0 text-[13px];
-    border-radius: 0;
-  }
-  .select-search input:focus {
-    box-shadow: none;
-    outline: none;
-  }
   .select-empty {
     @apply px-4 py-5 text-xs text-muted;
   }
@@ -147,7 +135,7 @@
   }
   .select-footer button,
   .select-footer a {
-    @apply flex w-full items-center gap-3 rounded px-3 py-3 text-xs text-accent hover:bg-accent-soft;
+    @apply flex w-full items-center gap-3 rounded-option-spaced px-3 py-3 text-xs text-accent hover:bg-accent-soft;
   }
 
   .time-columns {

@@ -8,7 +8,7 @@ export const AGENT_PROCESSES_ENDED_KEPT = 20;
 /**
  * A command the agent started in the background on the machine the gateway runs on. It lives in
  * the gateway's memory only: a restart ends it, and it is gone. Its live output is read from the
- * terminal stream, under this same id.
+ * conversation's process stream.
  */
 export const agentProcessSchema = z.strictObject({
   id: z.uuid(),

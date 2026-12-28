@@ -46,13 +46,17 @@ describe('ChatGPT Codex model adapter', () => {
     expect(request.instructions).toContain('You are Jian.');
     expect(request.stream).toBe(true);
     expect(request.store).toBe(false);
+    expect(headers.has('session-id')).toBe(false);
     expect(headers.get('authorization')).toBe('Bearer synthetic-token');
   });
 
-  it('forwards an OpenAI prompt cache key to the Codex endpoint', async () => {
+  it('keeps the Codex session and thread scoped to the prompt cache key', async () => {
+    let affinity = new Headers();
+    let state = 'first-route';
     let request: Record<string, unknown> = {};
     const fetcher: typeof fetch = async (_input, init) => {
       request = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      affinity = new Headers(init?.headers);
       const item = {
         id: 'msg_cache',
         type: 'message',
@@ -75,7 +79,7 @@ describe('ChatGPT Codex model adapter', () => {
       ];
       return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''), {
         status: 200,
-        headers: { 'content-type': 'text/event-stream' },
+        headers: { 'content-type': 'text/event-stream', 'x-codex-turn-state': state },
       });
     };
 
@@ -86,6 +90,7 @@ describe('ChatGPT Codex model adapter', () => {
     });
 
     expect(request.prompt_cache_key).toBe('profile-cache');
+    expect(affinity.get('session-id')).toBe('profile-cache');
     await generateText({
       model: createCodexModel('synthetic-token', 'gpt-6.3-astra', fetcher),
       system: 'Stable developer policy.',
@@ -97,6 +102,29 @@ describe('ChatGPT Codex model adapter', () => {
       { role: 'user' },
     ]);
     expect(request.prompt_cache_key).toBe('session-cache');
+    expect(affinity.get('session-id')).toBe('session-cache');
+    expect(affinity.get('thread-id')).toBe('session-cache');
+    const turn = () => createCodexModel('synthetic-token', 'gpt-6.3-astra', fetcher);
+    const send = (model: ReturnType<typeof turn>, key?: string) =>
+      generateText({
+        model,
+        prompt: 'Next step',
+        ...(key ? { providerOptions: { openai: { promptCacheKey: key } } } : {}),
+      });
+    const first = turn();
+    await send(first);
+    state = 'main-route';
+    await send(first, 'session-cache');
+    expect(affinity.has('x-codex-turn-state')).toBe(false);
+    state = 'ignored-replacement';
+    await send(first, 'session-cache');
+    expect(affinity.get('x-codex-turn-state')).toBe('main-route');
+    await send(first, 'session-cache');
+    expect(affinity.get('x-codex-turn-state')).toBe('main-route');
+    await send(first, 'other');
+    expect(affinity.has('x-codex-turn-state')).toBe(false);
+    await send(turn(), 'session-cache');
+    expect(affinity.has('x-codex-turn-state')).toBe(false);
   });
 
   it('passes tool calls through the same agent interface', async () => {
@@ -361,4 +389,40 @@ describe('ChatGPT Codex model adapter', () => {
     expect(bodies[0]?.include).toContain('reasoning.encrypted_content');
     expect(bodies[0]?.reasoning).toMatchObject({ effort: 'high' });
   });
+});
+
+it('keeps the accepted legacy envelope for the remaining steps of a turn', async () => {
+  let legacyAccepted = false;
+  let rejectedAgain = false;
+  const model = createCodexModel('synthetic-token', 'gpt-6.3-astra', async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (body.input[0].role === 'developer') {
+      rejectedAgain = legacyAccepted;
+      return new Response('Unsupported role: developer', { status: 400 });
+    }
+    expect(body.instructions).toContain('Stable policy.');
+    legacyAccepted = true;
+    const response = {
+      id: 'resp_legacy',
+      object: 'response',
+      created_at: 1,
+      model: 'gpt-6.3-astra',
+      status: 'completed',
+      output: [],
+      usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+    };
+    return new Response(`data: ${JSON.stringify({ type: 'response.completed', response })}\n\n`, {
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  });
+  for (const prompt of ['Start', 'Continue']) {
+    await generateText({
+      model,
+      system: 'Stable policy.',
+      prompt,
+      providerOptions: { openai: { promptCacheKey: 'legacy-test' } },
+    });
+  }
+  expect(legacyAccepted).toBe(true);
+  expect(rejectedAgain).toBe(false);
 });

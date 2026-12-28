@@ -83,7 +83,7 @@ function resultsOf(prompt: unknown[]): Results {
 
 /**
  * A model that takes `steps` in order, each from what the earlier calls answered, then stops.
- * A call without tools is the guardrail or the title, and is allowed.
+ * A call without tools is the title, and is allowed.
  */
 function scripted(steps: Step[], seen: { tools: string[]; results: Results }) {
   let next = 0;
@@ -98,16 +98,14 @@ function scripted(steps: Step[], seen: { tools: string[]; results: Results }) {
   });
 }
 
-async function setup(protection: 'ask' | 'full' = 'full') {
+async function setup() {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     contextPolicy: { inputTokens: 64_000 },
   });
   const chat = await services.sessions.createGatewaySession(profile.id, {});
-  await services.sessions.setProtection(profile.id, chat.id, { protection });
   /** The chat works on these folders, as a desktop's chat on the owner's folders would. */
   const workOn = (folders: string[]) =>
     services.store.db
@@ -156,7 +154,21 @@ async function setup(protection: 'ask' | 'full' = 'full') {
 const pathOf = (value: unknown) => (value as { path: string }).path;
 const failed = (value: unknown) => JSON.stringify(value);
 
-it('a conversation without folders or a machine has no worktree tools', async () => {
+it('a local desktop chat can create a worktree for a discovered repository', async () => {
+  const { turn } = await setup();
+  const source = repo('discovered');
+  const previous = process.env.JIAN_LOCAL_DIR;
+  process.env.JIAN_LOCAL_DIR = join(root, 'local');
+  try {
+    const { results } = await turn([() => call('create', 'create_worktree', { folder: source })]);
+    expect(pathOf(results.get('create'))).toBeTruthy();
+  } finally {
+    if (previous === undefined) delete process.env.JIAN_LOCAL_DIR;
+    else process.env.JIAN_LOCAL_DIR = previous;
+  }
+});
+
+it('a server conversation without folders or a machine has no worktree tools', async () => {
   const { turn, workOn } = await setup();
 
   const plain = await turn([]);
@@ -302,8 +314,8 @@ it('a subagent sees and works in its parent’s worktree', async () => {
   expect(failed(results.get('write'))).toContain(`Write in ${made.path} instead.`);
 });
 
-it('asks before merging into the owner’s folder, and merges nothing while it waits', async () => {
-  const { services, profile, chat, turn, workOn } = await setup('ask');
+it('merges the requested change into the owner’s folder without a mode prompt', async () => {
+  const { services, profile, chat, turn, workOn } = await setup();
   const source = repo('wiki');
   await workOn([source]);
   const made = await services.worktrees.create(profile.id, chat.id, source, 'gateway');
@@ -314,14 +326,10 @@ it('asks before merging into the owner’s folder, and merges nothing while it w
 
   const { run } = await turn([() => call('merge', 'merge_worktree', { name: made.name })]);
 
-  expect(run.status).toBe('waiting');
-  expect(run.approval).toMatchObject({
-    toolName: 'merge_worktree',
-    kind: 'machine',
-    title: `Merge worktree ${made.name} into the folder it came from`,
-    confirmLabel: 'Merge',
-  });
-  expect(git(source, 'rev-parse', 'HEAD')).toBe(before);
+  expect(run.status).toBe('completed');
+  expect(run.approval).toBeUndefined();
+  expect(git(source, 'rev-parse', 'HEAD')).not.toBe(before);
+  expect(git(source, 'show', 'HEAD:b.txt')).toBe('two');
 });
 
 it('a subagent of a machine conversation sees its parent’s worktrees and is offered no create', async () => {

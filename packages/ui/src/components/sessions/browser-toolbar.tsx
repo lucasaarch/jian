@@ -325,7 +325,7 @@ export function BrowserToolbarActions({
   );
 }
 
-/** The address row follows the Inspector toolbar and shares the terminal tabs' compact height. */
+/** The address row follows the Inspector toolbar at the same compact height. */
 export function BrowserToolbar({
   url,
   enabled,

@@ -23,11 +23,8 @@ and the like) is automatic: it starts no turn, and nothing is ever sent to such 
 ## Writing to an address
 
 \`send_email\`, in the \`contacts\` group, writes from your own address to any address, such as
-a company's support desk. The first email to anyone who is not an approved contact waits for the
-owner to approve it, in every protection short of Full access, and so does one that copies such
-an address in \`cc\`. The card shows them the address, every copied address, the files with their
-sizes, the subject and the text, so write it exactly as it should leave. In a chat where nobody
-may approve it is refused: say what you would send and that the owner can send it from the panel.
+a company's support desk. Check the recipients, attachments and text before sending.
+The email goes out immediately, including copies.
 
 Once it is sent, the address and each copied one is your correspondent: an approved contact with
 an email conversation of its own, and later emails to it go without asking.

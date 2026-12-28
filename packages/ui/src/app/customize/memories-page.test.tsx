@@ -118,10 +118,9 @@ it('opens a memory in the detail panel and follows its connections', async () =>
   expect(document.querySelector('aside h2')?.textContent).toBe('harbor-trip');
 
   expect(document.body.textContent).toContain('Port Alder');
-  expect(button('Details')?.getAttribute('aria-expanded')).toBe('false');
-  await press('Details');
-  expect(button('Details')?.getAttribute('aria-expanded')).toBe('true');
-  expect(document.querySelector('dl[aria-label="Details"]')?.textContent).not.toContain('v2');
+  const details = document.querySelector('dl[aria-label="Details"]');
+  expect(details?.textContent).toContain('Updated');
+  expect(details?.textContent).not.toContain('v2');
   expect(button('Unlink tea')).toBeDefined();
 
   // A linked memory opens in its place.

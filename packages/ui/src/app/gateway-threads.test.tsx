@@ -104,6 +104,20 @@ it('keeps gateway identity on threads with the same agent and thread IDs', async
       return item;
     });
     expect(action.closest('[data-align]')?.getAttribute('data-align')).toBe('start');
+    const search = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search agent actions"]',
+    );
+    if (!search) throw new Error('Missing agent search');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        search,
+        'mem',
+      );
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(
+      [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent),
+    ).toEqual(['Memories']);
     await act(async () =>
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
     );

@@ -4,7 +4,8 @@
  */
 export const COMPACT_COMMAND = '/compact';
 
-export const isCompactCommand = (input: string) => input.trim() === COMPACT_COMMAND;
+export const isCompactCommand = (input: string) => /^\/compact(?: [^\n]*)?$/.test(input.trim());
+export const compactFocus = (input: string) => input.trim().slice(COMPACT_COMMAND.length).trim();
 
 /**
  * What the owner said while a turn ran, with each `/compact` among it taken out. Sent then, the
@@ -12,11 +13,16 @@ export const isCompactCommand = (input: string) => input.trim() === COMPACT_COMM
  * words, the agent was told "/compact" once per click and nothing was compacted. Messages joined
  * the steer a paragraph each, so a paragraph that is only the command is one.
  */
-export function withoutCompactCommands(steer: string): { said: string; compact: boolean } {
+export function withoutCompactCommands(steer: string): {
+  said: string;
+  compact: boolean;
+  focus?: string;
+} {
   const paragraphs = steer.split('\n\n');
   const said = paragraphs.filter((paragraph) => !isCompactCommand(paragraph));
 
-  return { said: said.join('\n\n'), compact: said.length < paragraphs.length };
+  const focus = paragraphs.filter(isCompactCommand).map(compactFocus).filter(Boolean).at(-1);
+  return { said: said.join('\n\n'), compact: said.length < paragraphs.length, focus };
 }
 
 /**

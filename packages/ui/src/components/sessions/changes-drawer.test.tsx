@@ -8,6 +8,7 @@ import { publish } from '../../lib/events';
 import { useCrew } from '../../lib/stores/crew';
 import { useReading } from '../../lib/stores/reading';
 import { ChangesDrawer } from './changes-drawer';
+import { InspectorHost } from './inspector-host';
 
 const path = 'src/pricing.ts';
 const runId = 'run-1';
@@ -44,6 +45,7 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  useCrew.setState({ changesFilter: '' });
   useReading.setState({ wrap: false });
   container = document.createElement('div');
   document.body.append(container);
@@ -61,7 +63,9 @@ async function render(api: Partial<GatewayApi>) {
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <ChangesDrawer api={api as GatewayApi} profileId="profile" />
+        <InspectorHost>
+          <ChangesDrawer api={api as GatewayApi} profileId="profile" />
+        </InspectorHost>
       </QueryClientProvider>,
     ),
   );
@@ -73,7 +77,7 @@ async function settled(done: () => boolean, limit = 100) {
   }
 }
 
-it('lays every changed file’s diff into the list, with the figures of them all', async () => {
+it('lays every changed file’s diff into the list with its own counts', async () => {
   useCrew.getState().show('session', [], 'project');
   useCrew.getState().showChanges();
   const other = 'src/cart.ts';
@@ -93,18 +97,28 @@ it('lays every changed file’s diff into the list, with the figures of them all
   await render(api);
   await settled(() => container.querySelectorAll('.code-diff-head').length === 2);
 
-  expect(api.sessionChanges).toHaveBeenCalledWith('profile', 'session', path, undefined, undefined);
+  expect(api.sessionChanges).toHaveBeenCalledWith(
+    'profile',
+    'session',
+    path,
+    undefined,
+    undefined,
+    undefined,
+    false,
+  );
   expect(api.sessionChanges).toHaveBeenCalledWith(
     'profile',
     'session',
     other,
     undefined,
     undefined,
+    undefined,
+    false,
   );
   expect(api.timeline).not.toHaveBeenCalled();
-  expect(container.textContent).toContain('2 files');
-  expect(container.textContent).toContain('+2');
-  expect(container.textContent).toContain('−2');
+  expect(
+    [...container.querySelectorAll('.code-diff-head')].map((head) => head.textContent),
+  ).toEqual([path, other].map((file) => `${file}+1−1`));
   // Few enough to read at once, so each starts open, as a pull request's do.
   const heads = [...container.querySelectorAll('.code-diff-head')];
   expect(heads.map((head) => head.getAttribute('aria-expanded'))).toEqual(['true', 'true']);
@@ -130,17 +144,17 @@ it('reports checkout diff errors and retries without showing a saved diff for a 
     () => container.querySelector('[role="alert"]')?.textContent === 'current diff is unavailable',
   );
   expect(api.timeline).not.toHaveBeenCalled();
-  expect(container.querySelector('.code-diff-path')).toBeNull();
+  expect(container.querySelector('.code-diff-head [title]')).toBeNull();
 
   const retry = [...container.querySelectorAll('button')].find((button) =>
     button.textContent?.includes('Try again'),
   );
   await act(async () => retry?.click());
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
   expect(api.sessionChanges).toHaveBeenCalledTimes(3);
   expect(api.timeline).not.toHaveBeenCalled();
-  expect(container.querySelector('.code-diff-path')?.textContent).toBe(path);
+  expect(container.querySelector('.code-diff-head [title]')?.textContent).toBe(path);
 });
 
 it('does not use a saved diff from another run with a matching file path', async () => {
@@ -154,7 +168,7 @@ it('does not use a saved diff from another run with a matching file path', async
   await render(api);
   await settled(() => container.textContent?.includes('saved diff is unavailable') ?? false);
 
-  expect(container.querySelector('.code-diff-path')).toBeNull();
+  expect(container.querySelector('.code-diff-head [title]')).toBeNull();
   expect(container.textContent).toContain('This file is no longer changed in the current checkout');
   expect(api.timeline).toHaveBeenCalledTimes(1);
 });
@@ -181,11 +195,11 @@ it('reports a checkout listing failure for a linked file and retries before load
     button.textContent?.includes('Try again'),
   );
   await act(async () => retry?.click());
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
   expect(api.sessionChanges).toHaveBeenCalledTimes(3);
   expect(api.timeline).not.toHaveBeenCalled();
-  expect(container.querySelector('.code-diff-path')?.textContent).toBe(path);
+  expect(container.querySelector('.code-diff-head [title]')?.textContent).toBe(path);
 });
 
 it('falls back to the run’s saved diff when the file is no longer changed and retries timeline errors', async () => {
@@ -208,10 +222,10 @@ it('falls back to the run’s saved diff when the file is no longer changed and 
     button.textContent?.includes('Try again'),
   );
   await act(async () => retry?.click());
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
   expect(api.timeline).toHaveBeenCalledTimes(2);
-  expect(container.querySelector('.code-diff-path')?.textContent).toBe(path);
+  expect(container.querySelector('.code-diff-head [title]')?.textContent).toBe(path);
   expect(container.querySelector('.code-diff-line code')?.textContent).toBe('const price = 1;');
 });
 
@@ -244,18 +258,18 @@ it('refreshes a current diff, drops it when the file is no longer changed, and g
     button.textContent?.includes(path),
   );
   await act(async () => file?.click());
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
   await act(async () => {
     publish({ id: 1, type: 'run.step' });
     await new Promise((resolve) => setTimeout(resolve, 700));
   });
   await settled(() => container.textContent?.includes('This file is no longer changed') ?? false);
-  expect(container.querySelector('.code-diff-path')).toBeNull();
+  expect(container.querySelector('.code-diff-head [title]')).toBeNull();
 
   await act(async () => useCrew.getState().showChanges());
   await settled(() => container.textContent?.includes('No uncommitted changes') ?? false);
-  expect(container.textContent).toContain('No uncommitted changes in this project.');
+  expect(container.textContent).toContain('No uncommitted changes in this checkout.');
   expect(api.timeline).not.toHaveBeenCalled();
 });
 
@@ -268,11 +282,11 @@ it('opens the saved tool diff for a file link in a conversation without a projec
   };
 
   await render(api);
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
   expect(api.sessionChanges).not.toHaveBeenCalled();
   expect(api.timeline).toHaveBeenCalledWith('profile', 'session', [runId]);
-  expect(container.querySelector('.code-diff-path')?.textContent).toBe(path);
+  expect(container.querySelector('.code-diff-head [title]')?.textContent).toBe(path);
   expect(container.querySelector('.code-diff-head')?.getAttribute('aria-expanded')).toBe('true');
   await act(async () => {
     publish({ id: 1, type: 'run.step' });
@@ -293,7 +307,7 @@ it('reports when there are no current changes in a project', async () => {
   await render(api);
   await settled(() => container.textContent?.includes('No uncommitted changes') ?? false);
 
-  expect(container.textContent).toContain('No uncommitted changes in this project.');
+  expect(container.textContent).toContain('No uncommitted changes in this checkout.');
 });
 
 const openedFile = async () => {
@@ -306,7 +320,7 @@ const openedFile = async () => {
     })),
     timeline: vi.fn(async () => []),
   });
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 };
 
 it('says a file’s path once, and leaves naming the tab to the tab', async () => {
@@ -315,20 +329,17 @@ it('says a file’s path once, and leaves naming the tab to the tab', async () =
   expect(container.textContent?.split(path)).toHaveLength(2);
   expect(container.textContent).not.toContain('Changes');
   // Cut for room, the file's name stays and the whole path is a hover away.
-  const shown = container.querySelector('.code-diff-path');
+  const shown = container.querySelector('.code-diff-head [title]');
   expect(shown?.getAttribute('title')).toBe(path);
-  expect(shown?.querySelector('.code-diff-file')?.textContent).toBe(path.split('/').at(-1));
+  expect(shown?.textContent).toBe(path);
 });
 
 it('wraps a file’s long lines at the owner’s word', async () => {
   await openedFile();
   const drawer = () => container.querySelector('.crew-drawer');
-  const wrap = () => container.querySelector<HTMLElement>('[role="switch"]');
-
-  expect(wrap()?.getAttribute('aria-label')).toBe('Wrap lines');
   expect(drawer()?.hasAttribute('data-wrap')).toBe(false);
 
-  await act(async () => wrap()?.click());
+  await act(async () => useReading.getState().setWrap(true));
 
   expect(drawer()?.hasAttribute('data-wrap')).toBe(true);
 });
@@ -343,9 +354,8 @@ it('offers wrapping over the list of changed files', async () => {
     })),
     timeline: vi.fn(async () => []),
   });
-  await settled(() => Boolean(container.textContent?.includes('1 file')));
-
-  expect(container.querySelector('[role="switch"]')).not.toBeNull();
+  await act(async () => useReading.getState().setWrap(true));
+  expect(container.querySelector('.crew-drawer')?.hasAttribute('data-wrap')).toBe(true);
 });
 
 const visible = () => {
@@ -378,7 +388,7 @@ it('outlines a file while it is read, instead of saying so in words', async () =
   expect(visible()).not.toContain('Loading');
 
   await act(async () => answer({ files: [{ path, status: 'modified', diff }] }));
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
   expect(container.querySelector('[aria-busy="true"]')).toBeNull();
 });
@@ -411,12 +421,12 @@ it('keeps the file on screen while it is read again', async () => {
     }),
     timeline: vi.fn(async () => []),
   });
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
   await act(async () => publish({ id: 1, type: 'run.step' }));
   await settled(() => reads > 1);
 
-  expect(container.querySelector('.code-diff-path')?.textContent).toBe(path);
+  expect(container.querySelector('.code-diff-head [title]')?.textContent).toBe(path);
   expect(container.querySelector('[aria-busy="true"]')).toBeNull();
 });
 
@@ -473,7 +483,7 @@ it('keeps what it has when reading again fails', async () => {
     }),
     timeline: vi.fn(async () => []),
   });
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
   failing = true;
   await act(async () => {
@@ -482,7 +492,7 @@ it('keeps what it has when reading again fails', async () => {
   });
 
   expect(container.querySelector('[role="alert"]')).toBeNull();
-  expect(container.querySelector('.code-diff-path')?.textContent).toBe(path);
+  expect(container.querySelector('.code-diff-head [title]')?.textContent).toBe(path);
 });
 
 it('keeps a folded file’s code out of reach, and eases it open', async () => {
@@ -512,9 +522,9 @@ it('finds a saved diff in a turn older than the latest ones', async () => {
     runs?.includes(runId) ? [{ runId, steps: [step] }] : [],
   );
   await render({ sessionChanges: vi.fn(), timeline });
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
-  expect(container.querySelector('.code-diff-path')?.textContent).toBe(path);
+  expect(container.querySelector('.code-diff-head [title]')?.textContent).toBe(path);
 });
 
 const many = (count: number) =>
@@ -581,11 +591,11 @@ it('lists what the conversation saved when it has no project, newest first, each
   ]);
   await settled(() => rows() > 0);
 
-  const listedPaths = [...container.querySelectorAll('.code-diff-path')].map((item) =>
+  const listedPaths = [...container.querySelectorAll('.code-diff-head [title]')].map((item) =>
     item.getAttribute('title'),
   );
   expect(listedPaths).toEqual(['src/both.ts', 'src/old.ts']);
-  expect(container.textContent).toContain('2 files');
+  expect(rows()).toBe(2);
 });
 
 it('shows a saved file as the turn that last changed it left it', async () => {
@@ -626,14 +636,16 @@ it('filters what was saved, and goes to that list from a file, with no project',
       },
     ]),
   });
-  await settled(() => Boolean(container.querySelector('.code-diff-path')));
+  await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
   expect(filter()?.disabled).toBe(false);
 
   await type('notes');
   await settled(() => rows() === 1);
 
   expect(rows()).toBe(1);
-  expect(container.querySelector('.code-diff-path')?.getAttribute('title')).toBe('docs/notes.md');
+  expect(container.querySelector('.code-diff-head [title]')?.getAttribute('title')).toBe(
+    'docs/notes.md',
+  );
   expect(container.textContent).toContain('docs/notes.md');
 });
 
@@ -653,23 +665,24 @@ it('leaves out a change that did not go through', async () => {
   expect(rows()).toBe(0);
 });
 
-it('filters by any part of the path, whatever its case, and says how many it left', async () => {
+it('filters by any part of the path, whatever its case', async () => {
   await listed(many(12));
 
   await type('file1');
 
   // File1, File10 and File11.
   expect(rows()).toBe(3);
-  expect(container.textContent).toContain('3 of 12 files');
+  expect(container.querySelector('.code-diff-head, .code-diff-unshown')?.textContent).toMatch(
+    /file1/i,
+  );
 });
 
-it('sits beside the wrap switch, in the list and on a file alike', async () => {
+it('keeps the toolbar filter available in the list and on a file alike', async () => {
   await listed(many(12));
-  expect(container.querySelector('[role="switch"]')).not.toBeNull();
+  expect(filter()).not.toBeNull();
 
   await act(async () => useCrew.getState().showChanges({ path: many(12)[0]?.path }));
 
-  expect(container.querySelector('[role="switch"]')).not.toBeNull();
   expect(filter()).not.toBeNull();
 });
 
@@ -711,8 +724,8 @@ it('keeps the filter on screen while it applies, however short the list becomes'
   useCrew.getState().showChanges();
   await render({ sessionChanges, timeline: vi.fn(async () => []) });
   // The filter is there before the list is, so wait for the files themselves.
-  await settled(() => container.textContent?.includes('12 files') === true);
-  await type('file2');
+  await settled(() => rows() === 12);
+  await type('file9');
   expect(rows()).toBe(1);
 
   shrunk = true;
@@ -720,12 +733,12 @@ it('keeps the filter on screen while it applies, however short the list becomes'
   await act(async () => publish({ id: 1, type: 'run.step' }));
   // The refetch waits out a debounce, and a loaded machine can take well past it: wait for the
   // shorter list to be on screen (up to 3 s) rather than for a fixed time.
-  await settled(() => container.textContent?.includes('3 files') === true, 300);
+  await settled(() => rows() === 0, 300);
   expect(sessionChanges.mock.calls.length).toBeGreaterThan(before);
-  expect(container.textContent).toContain('3 files');
+  expect(rows()).toBe(0);
 
   // Otherwise the list would stay narrowed by words the owner can no longer see or clear.
-  expect(filter()?.value).toBe('file2');
+  expect(filter()?.value).toBe('file9');
 }, 10_000);
 
 it('says when nothing matches', async () => {
@@ -734,7 +747,7 @@ it('says when nothing matches', async () => {
   await type('nothing-like-this');
 
   expect(rows()).toBe(0);
-  expect(container.textContent).toContain('No changed file matches');
+  expect(container.textContent).toContain('No changed files match');
   expect(container.textContent).not.toContain('beyond what is listed');
 });
 
@@ -773,9 +786,9 @@ describe('a gateway that cannot read the checkout at all', () => {
     };
 
     await render(api);
-    await settled(() => Boolean(container.querySelector('.code-diff-path')));
+    await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
 
-    expect(container.querySelector('.code-diff-path')?.textContent).toBe(path);
+    expect(container.querySelector('.code-diff-head [title]')?.textContent).toBe(path);
     expect(container.textContent).toContain(gone.message);
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.textContent).not.toContain('Try again');
@@ -837,7 +850,7 @@ it('says it waits for the gateway while reads are held, and reads once it answer
     expect(container.querySelector('[aria-busy="true"]')).toBeNull();
 
     await act(async () => onlineManager.setOnline(true));
-    await settled(() => Boolean(container.querySelector('.code-diff-path')));
+    await settled(() => Boolean(container.querySelector('.code-diff-head [title]')));
     expect(container.textContent).not.toContain('Waiting for the gateway');
   } finally {
     onlineManager.setOnline(true);
@@ -879,6 +892,7 @@ describe('with worktrees', () => {
       undefined,
       undefined,
       'brave-otter',
+      undefined,
     );
     expect(api.timeline).not.toHaveBeenCalled();
     // One worktree needs no choosing.
@@ -919,6 +933,7 @@ describe('with worktrees', () => {
       undefined,
       undefined,
       'calm-heron',
+      undefined,
     );
   });
 
@@ -948,6 +963,7 @@ describe('with worktrees', () => {
       undefined,
       undefined,
       'brave-otter',
+      undefined,
     );
     expect(api.timeline).not.toHaveBeenCalled();
     // The gateway's stays to choose; one on a machine the conversation left is not offered.
@@ -983,6 +999,7 @@ describe('with worktrees', () => {
       undefined,
       undefined,
       undefined,
+      undefined,
     );
     expect(api.sessionChanges).not.toHaveBeenCalledWith(
       'profile',
@@ -990,6 +1007,7 @@ describe('with worktrees', () => {
       undefined,
       undefined,
       'old-heron',
+      undefined,
     );
     // The only worktree there is still offered, to read by choice.
     const picker = container.querySelector<HTMLElement>('[aria-label="Worktree"]');
@@ -1006,6 +1024,7 @@ describe('with worktrees', () => {
       undefined,
       undefined,
       'old-heron',
+      undefined,
     );
     const before = api.sessionChanges.mock.calls.length;
 
@@ -1020,6 +1039,7 @@ describe('with worktrees', () => {
     expect(api.sessionChanges.mock.calls.slice(before)).toContainEqual([
       'profile',
       'session',
+      undefined,
       undefined,
       undefined,
       undefined,

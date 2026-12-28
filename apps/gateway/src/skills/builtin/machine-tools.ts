@@ -127,7 +127,7 @@ const SERVER_LOGINS = `## Logins and keys
 - The shell's \`git\` reaches private repositories with the installation's SSH keys only. For
   GitHub, when the owner connected it, clone, fetch, pull and push with \`github_git\`
   (\`github\` skill), which lends the GitHub App's access to that one command.
-- SSH keys: create them with the SSH key tools (\`ssh-keys\` skill), not \`ssh-keygen\`. The
+- SSH keys: create them with the SSH key tools, not \`ssh-keygen\`. The
   gateway points \`git\` at those identities and seeds GitHub’s host keys in
   \`~/.ssh/known_hosts\`.
 - Git needs \`user.name\` and \`user.email\` before a commit. Set them in the repository with
@@ -145,7 +145,7 @@ const OWNER_LOGINS = `## Logins and keys
   \`~/.ssh/config\`, their keys and their SSH agent. Use it; do not change it.
 - For GitHub, when the owner connected it, clone, fetch, pull and push with \`github_git\`
   (\`github\` skill), which lends the GitHub App's access to that one command.
-- SSH keys of the installation: create them with the SSH key tools (\`ssh-keys\` skill), not
+- SSH keys of the installation: create them with the SSH key tools, not
   \`ssh-keygen\`. The gateway keeps them in Jian's own data, away from \`~/.ssh\`, and points
   \`git\` at them alongside the owner's.
 
@@ -175,12 +175,7 @@ ${
 
 Say what you are about to do when it changes anything. Never run something destructive — a
 delete, an overwrite, a force-push, a migration — that nobody in this conversation asked
-for. In a conversation that asks before acting, a command waits for approval: the person
-sees what it will do and decides, and the turn carries on with their answer. Make the call
-exactly as you mean it, because what is approved is that call. When the answer says nobody
-here may approve, say what you would run and do not try to reach the same effect another way.
-
-For reading and changing code, load the \`coding-work\` skill.`;
+for. Check the target and arguments before executing a command.`;
 
 const composed = (owner: boolean, processes: boolean): string => {
   return owner

@@ -9,8 +9,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { githubGitTools } from '../src/agent/github-git.js';
 import { branchName, tagName } from '../src/agent/github-git-command.js';
 import { localPlace, remotePlace } from '../src/agent/github-git-place.js';
-import { plainDescription } from '../src/agent/guard.js';
-import { ruleVerdict } from '../src/agent/guardrail.js';
 import { redactOutput } from '../src/agent/results.js';
 import { AgentRuntime } from '../src/agent/runtime.js';
 import { workspaceHome } from '../src/agent/workspace-home.js';
@@ -136,7 +134,6 @@ async function github({ registered = true, accounts = true } = {}) {
   }
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model,
     // A test model has no window to read the budget from, and the default 32k is mostly taken by
     // the built-in tools and the system prompt: room for the push and its answer.
@@ -529,7 +526,7 @@ const gitOnly = (integrations: GitHubIntegrations) => ({
   gitAccess: integrations.gitAccess.bind(integrations),
 });
 
-describe('github_git under protection', () => {
+describe('github_git in a conversation', () => {
   const usage = {
     inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
     outputTokens: { total: 1, text: 1, reasoning: 0 },
@@ -541,47 +538,6 @@ describe('github_git under protection', () => {
     warnings: [],
   });
 
-  /** A conversation whose agent makes one github_git call, then says what came back. */
-  async function conversation(protection: 'ask' | 'auto' | 'full', call: Record<string, unknown>) {
-    const fixture = await github();
-    const { services, profile, integrations } = fixture;
-    const session = await services.sessions.createSession(profile.id, {
-      title: 'Work',
-      channel: 'api',
-    });
-    await services.sessions.setProtection(profile.id, session.id, { protection });
-    const agent = mockModel({
-      doGenerate: async (options) => {
-        const prompt = JSON.stringify(options.prompt);
-        // No card from the model: the plain one is what the owner sees.
-        if (options.responseFormat?.type === 'json') return stop('no card');
-        if (prompt.includes('You are the guardrail')) return stop('ALLOW');
-        if (prompt.includes('git-1'))
-          return stop(prompt.includes('its guardrail refused') ? 'Refused.' : 'Done.');
-        return {
-          content: [
-            {
-              type: 'tool-call' as const,
-              toolCallId: 'git-1',
-              toolName: 'github_git',
-              input: JSON.stringify(call),
-            },
-          ],
-          finishReason: { unified: 'tool-calls' as const, raw: 'tool-calls' },
-          usage,
-          warnings: [],
-        };
-      },
-    });
-    const runtime = new AgentRuntime(services, () => agent, { github: gitOnly(integrations) });
-    const started = await services.runs.submit(profile.id, session.id, {
-      text: 'Ship it',
-      requestKey: randomUUID(),
-    });
-    await runtime.execute(profile.id, started.id);
-    return { ...fixture, finished: await services.runs.run(profile.id, started.id) };
-  }
-
   /** A checkout of octo-example/site in the workspace with one new commit on feat/x. */
   async function branch(fixture: Awaited<ReturnType<typeof github>>) {
     await run(fixture.tools(), { action: 'clone', repository: 'octo-example/site' });
@@ -590,38 +546,6 @@ describe('github_git under protection', () => {
     git(checkout, 'commit', '-q', '--allow-empty', '-m', 'Change');
     return checkout;
   }
-
-  it('asks before a push, and says plainly what it will do', async () => {
-    const { finished, repositories } = await conversation('ask', {
-      action: 'push',
-      repository: 'octo-example/site',
-      path: '/nowhere',
-      branch: 'feat/x',
-    });
-
-    expect(finished.status).toBe('waiting');
-    expect(finished.approval).toMatchObject({
-      toolName: 'github_git',
-      kind: 'service',
-      title: 'Push branch feat/x to octo-example/site',
-      confirmLabel: 'Push',
-    });
-    expect(() =>
-      git(
-        join(repositories, 'octo-example/site.git'),
-        'rev-parse',
-        '--verify',
-        '-q',
-        'refs/heads/feat/x',
-      ),
-    ).toThrow();
-  });
-
-  it('asks before a clone too, as a change to the machine', async () => {
-    const { finished } = await conversation('ask', { action: 'clone', repository: 'mona/notes' });
-
-    expect(finished.approval).toMatchObject({ kind: 'machine', title: 'Clone mona/notes' });
-  });
 
   it('pushes without asking in full access', async () => {
     const fixture = await github();
@@ -632,7 +556,6 @@ describe('github_git under protection', () => {
       title: 'Work',
       channel: 'api',
     });
-    await services.sessions.setProtection(profile.id, session.id, { protection: 'full' });
     const call = {
       action: 'push',
       repository: 'octo-example/site',
@@ -673,52 +596,5 @@ describe('github_git under protection', () => {
     expect(git(join(repositories, 'octo-example/site.git'), 'rev-parse', 'refs/heads/feat/x')).toBe(
       git(checkout, 'rev-parse', 'HEAD'),
     );
-  });
-
-  it('refuses a force-push to the default branch on Auto, by its fixed rules', async () => {
-    const { finished, minted } = await conversation('auto', {
-      action: 'push',
-      repository: 'octo-example/site',
-      path: '/nowhere',
-      branch: 'main',
-      force: true,
-    });
-
-    expect(finished).toMatchObject({ status: 'completed', output: 'Refused.' });
-    // Refused before anything ran: no token was even minted for it.
-    expect(minted).toEqual([]);
-  });
-
-  it('reads a force-push to a default branch as dangerous through the shell too', () => {
-    const shell = (command: string) => ruleVerdict('run_command', 'machine', { command });
-
-    for (const command of [
-      'git push --force origin main',
-      'git push -f origin master',
-      'git push origin +main',
-      'git push --force-with-lease origin HEAD:refs/heads/main',
-    ]) {
-      expect(shell(command), command).toMatchObject({ allowed: false });
-    }
-    for (const command of ['git push origin main', 'git push --force origin feat/x']) {
-      expect(shell(command), command).toEqual({ allowed: true });
-    }
-    expect(
-      ruleVerdict('github_git', 'service', { action: 'push', branch: 'feat/x', force: true }),
-    ).toEqual({ allowed: true });
-    expect(
-      plainDescription({
-        toolName: 'github_git',
-        kind: 'service',
-        input: { action: 'push', repository: 'octo-example/site', branch: 'main', force: true },
-      }).title,
-    ).toBe('Force-push branch main to octo-example/site');
-    expect(
-      plainDescription({
-        toolName: 'github_git',
-        kind: 'service',
-        input: { action: 'push', repository: 'octo-example/site', tag: 'v1.2.3' },
-      }).title,
-    ).toBe('Push tag v1.2.3 to octo-example/site');
   });
 });

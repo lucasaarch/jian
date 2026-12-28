@@ -18,7 +18,6 @@ async function fixture(
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Reader',
-    instructions: 'Help.',
     contextPolicy,
     model: { ...model, apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });

@@ -5,7 +5,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentRuntime } from '../src/agent/runtime.js';
 import { incoming } from '../src/channels/email/inbox.js';
 import { noReply } from '../src/channels/email/text.js';
-import { brief, caller, mailer, emailSetup as setup, support } from './helpers/email.js';
+import { brief, caller, emailSetup as setup, support } from './helpers/email.js';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'jian-outreach-')));
 const previousRoot = process.env.JIAN_WORKSPACES;
@@ -23,29 +23,14 @@ afterEach(() => {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 describe('emailing an address that is no contact', () => {
-  it('waits for the owner even on Auto, then makes the address a correspondent of its own', async () => {
+  it('makes the address a correspondent of its own', async () => {
     const f = await setup();
     try {
       const email = { to: support, subject: 'VPS down', text: 'My VPS does not boot.', brief };
       const { run } = await f.ask(email);
 
-      expect(run.status).toBe('waiting');
-      expect(run.approval).toMatchObject({
-        toolName: 'send_email',
-        title: `Send an email to ${support}`,
-        confirmLabel: 'Send',
-      });
-      expect(run.approval?.detail).toContain('Subject: VPS down');
-      expect(run.approval?.detail).toContain('My VPS does not boot.');
-      // Nothing left and nobody was added while the owner had not decided.
-      await f.channels.dispatch();
-      expect(f.resend.sent).toHaveLength(0);
-      expect(await f.contactOf(support)).toBeUndefined();
-
-      const resume = await f.services.runs.decideApproval(f.profile.id, run.id, {
-        decision: 'approve',
-      });
-      await new AgentRuntime(f.services, () => mailer(email)).execute(f.profile.id, resume.id);
+      expect(run.status).toBe('completed');
+      expect(run.approval).toBeUndefined();
       await f.channels.dispatch();
 
       expect(f.resend.sent).toHaveLength(1);
@@ -69,28 +54,27 @@ describe('emailing an address that is no contact', () => {
     }
   });
 
-  it('declines in a chat where nobody may approve, and sends nothing', async () => {
+  it('sends in a channel conversation without a mode prompt', async () => {
     const f = await setup();
     try {
       const chat = await f.services.sessions.createSession(f.profile.id, {
         title: 'Phone',
         channel: 'telegram',
       });
-      await f.services.sessions.setProtection(f.profile.id, chat.id, { protection: 'auto' });
       const email = { to: support, subject: 'VPS down', text: 'Hello', brief };
       const { run } = await f.ask(email, chat.id);
 
       expect(run.status).not.toBe('waiting');
       expect(run.approval).toBeUndefined();
       await f.channels.dispatch();
-      expect(f.resend.sent).toHaveLength(0);
-      expect(await f.contactOf(support)).toBeUndefined();
+      expect(f.resend.sent).toHaveLength(1);
+      expect(await f.contactOf(support)).toMatchObject({ status: 'approved' });
     } finally {
       await f.app.close();
     }
   });
 
-  it('holds a cold stranger for the owner, with no turn, and asks before writing to them', async () => {
+  it('holds a cold stranger for the owner, with no turn, until the agent starts an exchange', async () => {
     const f = await setup();
     try {
       const runs = (await f.services.runs.activities(f.profile.id)).length;
@@ -104,7 +88,7 @@ describe('emailing an address that is no contact', () => {
       expect((await f.contactOf('ada@mail.test'))?.sessionId).toBeUndefined();
 
       const email = { to: 'ada@mail.test', subject: 'Lunch', text: 'Tuesday?', brief };
-      expect((await f.ask(email)).run.status).toBe('waiting');
+      expect((await f.ask(email)).run.status).toBe('completed');
     } finally {
       await f.app.close();
     }
@@ -138,7 +122,6 @@ describe('emailing an address that is no contact', () => {
       await f.outreach();
       const followUp = { to: support, text: 'The VPS id is vps-1.', brief };
       const other = await f.services.sessions.createSession(f.profile.id, { title: 'Other' });
-      await f.services.sessions.setProtection(f.profile.id, other.id, { protection: 'auto' });
 
       const { run } = await f.ask(followUp, other.id);
       expect(run.status).toBe('completed');

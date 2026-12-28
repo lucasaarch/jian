@@ -19,7 +19,7 @@ async function setup(mode: 'server' | 'local' = 'server') {
   const services = await testServices(undefined, undefined, undefined, mode);
   const app = createApp({ ...services, token, logger: false, mode });
   apps.push(app);
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
   const session = await services.sessions.createSession(owner.id, { channel: 'api' });
   const make = (input: object) => services.artifacts.create(owner.id, session.id, input);
   /** Public, and the path its link answers at. */

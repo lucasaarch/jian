@@ -76,7 +76,7 @@ export function WorkspaceRail({
               type="button"
               aria-label={label}
               aria-current={selected ? 'page' : undefined}
-              className={`${iconButton} size-8 rounded-xl aria-[current=page]:bg-glass-press aria-[current=page]:text-ink`}
+              className={`${iconButton} aria-[current=page]:bg-glass-press aria-[current=page]:text-ink`}
               onClick={() =>
                 !profileId && label === 'Agents' ? router.push('/') : open(profileId ?? '')
               }
@@ -95,7 +95,7 @@ export function WorkspaceRail({
                 type="button"
                 aria-label="Settings"
                 aria-current={settingsOpen ? 'page' : undefined}
-                className={`${iconButton} size-8 rounded-xl aria-[current=page]:bg-glass-press aria-[current=page]:text-ink`}
+                className={`${iconButton} aria-[current=page]:bg-glass-press aria-[current=page]:text-ink`}
                 onClick={onSettings}
               >
                 <Settings size={18} strokeWidth={1.75} aria-hidden="true" />

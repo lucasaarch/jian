@@ -35,11 +35,6 @@ export const decisionUses: Array<{ use: DecisionUse; title: string; what: string
     title: 'Chat replies',
     what: 'What a reply in WhatsApp or Telegram means for an approval or a question.',
   },
-  {
-    use: 'guardrail',
-    title: 'Guardrail',
-    what: 'In a conversation on Auto, whether an action is catastrophic enough to refuse.',
-  },
 ];
 
 /** What switching one use says once it is saved. */

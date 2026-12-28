@@ -80,7 +80,6 @@ async function toolsFor(allowShell: boolean) {
 
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model,
     allowShell,
   });

@@ -33,13 +33,7 @@ import { Coordination } from '../coordination/service.js';
 import { assertFound, GatewayError } from '../core/errors.js';
 import { gatewayTimeZone } from '../core/time-zone.js';
 import type { Decisions, Question } from '../decisions/service.js';
-import {
-  type EmailFileRequest,
-  emailFileLines,
-  MAX_EMAIL_CC,
-  MAX_EMAIL_CC_CHARS,
-  MAX_EMAIL_FILES,
-} from '../errands/email-parts.js';
+import { MAX_EMAIL_CC, MAX_EMAIL_CC_CHARS, MAX_EMAIL_FILES } from '../errands/email-parts.js';
 import type { Outreach } from '../errands/port.js';
 import type { FileLinks } from '../file-links/service.js';
 import type { Forwards } from '../forwards/service.js';
@@ -64,7 +58,6 @@ import { managingContext, managingContextFor } from '../skills/builtin/managing-
 import { media, mediaFor } from '../skills/builtin/media.js';
 import { ownerAndContacts, ownerAndContactsFor } from '../skills/builtin/owner-and-contacts.js';
 import { remoteControl, remoteControlFor } from '../skills/builtin/remote-control.js';
-import { videoProduction, videoProductionFor } from '../skills/builtin/video-production.js';
 import { type WebAccess, webResearch, webResearchFor } from '../skills/builtin/web-research.js';
 import {
   respondingToKnowledgeRequest,
@@ -173,36 +166,6 @@ export type ToolServices = {
 };
 
 /**
- * A tool whose call waits for the owner even where actions run on their own: Auto, or a subagent.
- * True for this input means the owner decides; only Full access runs it without them.
- */
-export type OwnerGate = {
-  asksOwner: (input: unknown) => Promise<boolean>;
-  /**
-   * What the owner's card is written from in place of the call: the call with what it does not
-   * say itself, such as the size of a file it names. Only the card reads it; what runs is the call.
-   */
-  cardInput?: (input: unknown) => Promise<unknown>;
-};
-
-export const asksOwner = (definition: unknown, input: unknown): Promise<boolean> =>
-  (definition as Partial<OwnerGate>).asksOwner?.(input) ?? Promise.resolve(false);
-
-/**
- * What a call is answered with instead of asking the owner, when its tool knows now that it would
- * refuse it once approved; undefined to ask. Only the answer is given: nothing of the call runs.
- */
-export const refusedBeforeAsking = (definition: unknown, input: unknown): Promise<unknown> =>
-  (
-    definition as { refusedBeforeAsking?: (input: unknown) => Promise<unknown> }
-  ).refusedBeforeAsking?.(input) ?? Promise.resolve(undefined);
-
-/** The input the card is written from; the call's own when the tool adds nothing, or fails to. */
-export const cardInput = (definition: unknown, input: unknown): Promise<unknown> =>
-  (definition as Partial<OwnerGate>).cardInput?.(input).catch(() => input) ??
-  Promise.resolve(input);
-
-/**
  * A skill as this run may load it: the owner's own of that name as they wrote it, and the
  * built-in ones that say only what the run can do, written for this run.
  */
@@ -250,7 +213,6 @@ export function skillFor(
     });
   }
   if (skill === remoteControl) return remoteControlFor(can.machine, Boolean(can.forwards));
-  if (skill === videoProduction) return videoProductionFor(can.machine);
   if (skill === ownerAndContacts) return ownerAndContactsFor(Boolean(can.email));
   if (skill === media) return mediaFor(Boolean(can.links));
   if (skill && isMachineTools(skill))
@@ -520,34 +482,34 @@ export function profileTools(
       ? {
           create_artifact: tool({
             description:
-              'Make an Artifact: something the owner sees drawn in the Inspector beside this conversation, under its Artifacts tab, instead of reading its source in your reply. Worth it for what the owner looks at, uses or changes and keeps working on — a page, an interactive component, a document, a spreadsheet, a diagram, a set of slides — not for a short answer or a snippet, and not for a finished file (a PDF, a Word or Excel file), which send_file sends. `type` says how `content` is drawn: html is a whole page with its own styles and scripts; react is one component, the default export, importing only react and react-dom and styled with its own CSS or inline styles; it stands centred on a dotted canvas at its own size, unless its outer element paints a background, which then fills the view. A component also exports `tweaks`, the props the owner tries it with beside it, never saved: `export const tweaks = { title: "Hello", rounded: true, accent: "#7c3aed", size: { type: "number", min: 8, max: 64, default: 16 }, tone: { options: ["calm", "loud"] } }` (a default alone gives its type: text, number, boolean or a #hex color; options make a choice); each reaches the default export as a prop, its default first. Both open in the theme of the panel, light or dark (the page has color-scheme set and a dark class on <html> in dark), so do not force a white page or a fixed text colour: leave the background unset, use currentColor, or give both themes colours with light-dark() or the .dark class (not prefers-color-scheme, which follows the system, not the panel); markdown is a document; sheet is a spreadsheet as CSV, one row a line, where a cell starting with = is a formula (=SUM(B2:B9), =B2*C2, =IF(A2>0,"yes","no"); SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, ROUND, ABS, IF, AND, OR, NOT, CONCAT); diagram is a diagram of boxes and lines as JSON, which the owner can also move and edit by hand: {"direction": "TB" (default) or "LR", "nodes": [{"id": "api", "label": "API", "shape": rect|rounded|ellipse|diamond|note|text, "color": gray|blue|teal|green|yellow|orange|red|purple|pink, "group": "backend"}], "edges": [{"from": "web", "to": "api", "label": "HTTPS", "style": solid|dashed, "arrow": end|both|none}], "groups": [{"id": "backend", "label": "Backend"}]}, all but id, label, from and to optional; leave out x and y and the nodes are laid out in layers for you, or give a node both, its centre in pixels with y going down. Every from, to and group must name an id that exists. Once the owner has arranged one, every node has x and y: when you update it keep those, and place a new node yourself near its neighbours or leave it unplaced to have it set beside the rest. Prefer diagram for flowcharts, architecture, processes, org charts and mind maps; mermaid is Mermaid source, for what only it draws: sequence, gantt, class, state, ER and timeline diagrams, which the owner changes by asking you. Both open fitted on a canvas the owner pans and zooms. deck is a set of slides (a presentation) and takes `slides` instead of `content`: each slide a whole HTML page of its own, styles included, laid out for a fixed 1280x720 canvas that is scaled to fit. It runs sealed: nothing loads from the network (no CDN script, stylesheet, font or remote image, and no fetch — embed a picture as a data: address), and it cannot call your tools or Jian. Returns the artifactId the other Artifact tools take.',
+              'Create an editable Inspector Artifact in this chat. Returns artifactId. Use replies for snippets and send_file for finished files. content by type: html = complete styled page with scripts. react = default component importing only react/react-dom, own CSS, centered unless root background fills view. Export temporary prop controls: export const tweaks={title:"Hello",rounded:true,accent:"#7c3aed",size:{type:"number",min:8,max:64,default:16},tone:{options:["calm","loud"]}}. Both follow panel color-scheme: use currentColor, light-dark() or html.dark, avoid fixed backgrounds and prefers-color-scheme. markdown = document. sheet = CSV, formulas start with = (SUM AVERAGE MIN MAX COUNT COUNTA ROUND ABS IF AND OR NOT CONCAT). diagram = editable JSON for flows, architecture, org charts and maps: {"direction":"TB","nodes":[{"id":"a","label":"A","group":"g","shape":"rect","color":"gray"}],"edges":[],"groups":[{"id":"g","label":"G"}]}. Edges require from/to IDs, optional label, style solid|dashed, arrow end|both|none. IDs must exist. Only id,label required on nodes/groups. Direction TB|LR. Shapes rect|rounded|ellipse|diamond|note|text. Colors gray|blue|teal|green|yellow|orange|red|purple|pink. Auto-layout unless both x,y center pixels supplied (y down). Preserve existing positions. mermaid = Mermaid source for sequence, gantt, class, state, ER or timeline. deck uses slides instead of content: each a standalone 1280x720 HTML page with inline assets, data: images, no network, tools or Jian access.',
             inputSchema: sessionArtifactCreateSchema,
             execute: async (input) =>
               shown(await services.artifacts?.create(run.profileId, run.sessionId, input)),
           }),
           edit_artifact: tool({
             description:
-              'Change part of an Artifact of this conversation, as you edit a file: each `find` is text copied exactly from its current source, and is replaced by its `replace`, in order. Use it for every change to an Artifact that already exists, a word or a whole section, in one place or many: only what you name changes, and the rest stays exactly as it is. It edits the latest version, whoever wrote it; the owner may have edited it by hand, so read_artifact_source first unless you just wrote it, and copy `find` from that. A `find` that matches nothing, or more than one place, refuses the whole call and says which edit; nothing is changed then. A deck is edited one slide at a time: name it with `slide`. Each call is a new version the owner can go back from.',
+              'Edit the latest version in this chat. Unless just written, read_artifact_source first to preserve owner edits. Apply exact find/replace pairs in order. Any missing or ambiguous find rejects all edits. For decks specify one slide. Each success creates a reversible version.',
             inputSchema: artifactSourceEditSchema,
             execute: async (input) =>
               shown(await services.artifacts?.editSource(run.profileId, run.sessionId, input)),
           }),
           update_artifact: tool({
             description:
-              'Give an Artifact of this conversation a new version with the whole content written again (for a deck every slide again, as `slides`). Only to rewrite most of it: for a change to part of it, use edit_artifact, which keeps the rest exactly as it is and costs a fraction of this. The owner sees the new one and can go back to any earlier version. The owner may have edited it by hand since you wrote it, and your version goes on top of their edit, so read_artifact_source first when that is possible and build on it. The owner watches the content as you write it. Its type stays; make another Artifact for another type.',
+              'Rewrite most of an Artifact as a new version of the same type (deck: all slides). Read latest source first to preserve owner edits. Use edit_artifact for partial changes. Owner sees updates live and can revert.',
             inputSchema: sessionArtifactRevisionSchema,
             execute: async (input) =>
               shown(await services.artifacts?.revise(run.profileId, run.sessionId, input)),
           }),
           read_artifact_source: tool({
             description:
-              'Read an Artifact of this conversation back: its source as it now stands, or as a version of it was, and whether you or the owner wrote that version. The owner edits a web page, a deck’s slides, a document, a spreadsheet and a diagram of nodes and edges by hand in the panel, which is kept by itself as a version of theirs you have never seen, so read before you edit or update one you did not just write; copy edit_artifact’s `find` from what it answers. A deck answers its slides, numbered from 1, or with `slide` that one alone.',
+              'Read current or historical source and author in this chat. Before changing work you did not just write, read current source for owner edits and exact find text. Deck: all slides or one 1-based slide.',
             inputSchema: sessionArtifactReadSchema,
             execute: async (input) => services.artifacts?.read(run.profileId, run.sessionId, input),
           }),
           add_slide: tool({
             description:
-              'Add one slide to a deck, at the end or at `position`, without writing the others again. Like every change to a deck it makes a new version of the whole deck, which the owner can go back from. Returns how many slides the deck then has.',
+              'Insert a slide at position or append. Creates a reversible deck version and returns slide count.',
             inputSchema: deckSlideAddSchema,
             execute: async (input) =>
               shown(
@@ -556,7 +518,7 @@ export function profileTools(
           }),
           update_slide: tool({
             description:
-              'Write one slide of a deck again, leaving the others as they are. `html` replaces that slide whole, so start from what read_artifact_source answers for it when the owner may have edited it. For a change to part of a slide, use edit_artifact with `slide`.',
+              'Replace one slide with complete HTML. Read current source first to preserve edits. For partial changes use edit_artifact with slide.',
             inputSchema: deckSlideUpdateSchema,
             execute: async (input) =>
               shown(
@@ -593,7 +555,7 @@ export function profileTools(
           }),
           share_artifact: tool({
             description:
-              'Make an Artifact of this conversation public, so anyone with its link can open it, or private again, which stops its link working. Only when the owner asked for it to be shared or unshared, never on your own: anyone the link reaches can read it. Each time it is made public it gets a new link, and an earlier one never works again. Answers the link to give the owner. Only a gateway on a server makes one public; the desktop app’s own gateway refuses.',
+              'Only on explicit owner request, publish this chat’s Artifact (anyone with link can read) or revoke access. Each publication returns a fresh link. Old links stay invalid. Publishing requires a server gateway.',
             inputSchema: artifactShareSchema,
             execute: async (input) => {
               const { artifact, link } = (await services.artifacts?.share(
@@ -628,7 +590,7 @@ export function profileTools(
             ? {
                 send_artifact: tool({
                   description:
-                    'Send an Artifact of this conversation as a file the owner can keep or forward, in this conversation or, with sessionId, in another of yours: on a WhatsApp, Telegram or email conversation it reaches them there, away from the panel. Use it when they ask for the file, in the format they asked for among those its type has. A deck’s PDF, PowerPoint or picture and a document’s PDF are drawn by the gateway’s browser, which the desktop app’s own gateway does not have. Never claim delivery before it returns.',
+                    'On request, send this chat’s Artifact in a supported file format here or to another of your chats by sessionId, including external delivery via WhatsApp, Telegram or email. Deck PDF, PowerPoint, image and document PDF require server browser. Confirm only after success.',
                   inputSchema: artifactSendSchema,
                   execute: async (input, options) => {
                     const artifacts = services.artifacts;
@@ -873,7 +835,7 @@ export function profileTools(
 
     load_skill: tool({
       description:
-        'Load instructions for a skill from your catalog. A skill loaded once stays in your instructions for the rest of the conversation: never load one the catalog marks loaded.',
+        'Load a relevant or explicitly requested $skill by name unless already in Loaded skills.',
       inputSchema: z.object({ name: z.string() }),
       execute: async ({ name }) => {
         const skill = skillFor(
@@ -1132,11 +1094,9 @@ export function profileTools(
         services.errands.ask(run.profileId, contactId, run.sessionId, run.id, text, expectReply),
     }),
 
-    // The owner reads the first email to anyone but an approved contact before it leaves,
-    // whatever this conversation's protection short of Full access: see `asksOwner` below.
     send_email: tool({
       description:
-        'Send an email from this agent’s own address to any address, such as a company’s support. The first email to an address that is not an approved contact waits for the owner to approve it, and so does one that copies (cc) any such address; once sent, each address is your correspondent: an approved contact with an email conversation of its own, where its replies start turns and you answer them, and later emails to it go without asking. The brief and the email are kept there. Returns that conversation’s sessionId. Without a subject it continues your latest thread with that address. Write the text in Markdown: it is sent formatted, with a plain-text copy.',
+        'Send an email from this agent’s own address to any address, such as a company’s support. Each recipient, including anyone in cc, becomes an approved contact with a separate conversation. Replies start turns there. The conversation keeps the brief and the email. Returns that conversation’s sessionId. Without a subject it continues your latest thread with that address. Write the text in Markdown: it is sent formatted, with a plain-text copy.',
       inputSchema: z.object({
         to: z.string().trim().min(3).max(100),
         cc: z
@@ -1144,7 +1104,7 @@ export function profileTools(
           .max(MAX_EMAIL_CC)
           .refine(
             (list) => list.join(', ').length <= MAX_EMAIL_CC_CHARS,
-            `At most ${MAX_EMAIL_CC_CHARS} characters of copied addresses, so the owner sees them all`,
+            `At most ${MAX_EMAIL_CC_CHARS} characters of copied addresses`,
           )
           .optional()
           .describe('Addresses copied on the email, each a recipient like to.'),
@@ -1155,7 +1115,6 @@ export function profileTools(
           .max(200)
           .optional()
           .describe('Starts a new thread. Required for the first email to an address.'),
-        // Short enough that the owner's approval card shows all of it.
         text: z.string().trim().min(1).max(3500),
         brief: z
           .string()
@@ -1249,55 +1208,12 @@ export function profileTools(
     }),
   };
 
-  // Read by the runtime before the call, as it reads where an action lands (`asksOwner`).
-  if (email) {
-    const asked = (input: unknown) =>
-      (input ?? {}) as { to?: unknown; cc?: unknown; attachments?: unknown };
-    Object.assign(tools.send_email as object, {
-      // Every address it goes to counts: one stranger among the copies is a stranger.
-      asksOwner: (input: unknown) => {
-        const { to, cc } = asked(input);
-        return services.errands.needsOwner(run.profileId, [
-          String(to ?? ''),
-          ...(Array.isArray(cc) ? cc.map(String) : []),
-        ]);
-      },
-      // The card names each file with the size that will leave, which the call does not say.
-      cardInput: async (input: unknown) => {
-        const files = asked(input).attachments;
-        if (!Array.isArray(files) || !files.length) return input;
-        return {
-          ...(input as object),
-          attachments: await emailFileLines(
-            services.store.db,
-            run.profileId,
-            run.sessionId,
-            files as EmailFileRequest[],
-          ),
-        };
-      },
-    } satisfies OwnerGate);
-  } else {
+  if (!email) {
     delete tools.send_email;
     delete tools.expect_email;
     delete tools.search_email;
   }
 
-  // The owner's card names the Artifact by its title, where the call has only its id.
-  for (const name of ['share_artifact', 'send_artifact']) {
-    const artifacts = services.artifacts;
-    if (!tools[name] || !artifacts) continue;
-    Object.assign(tools[name], {
-      cardInput: async (input: unknown) => {
-        const { artifactId } = (input ?? {}) as { artifactId?: unknown };
-        const { title } = await artifacts.read(run.profileId, run.sessionId, { artifactId });
-        return { ...(input as object), title };
-      },
-    } satisfies Pick<OwnerGate, 'cardInput'>);
-  }
-
-  // Not an action that asks: it answers the person this conversation is with, as a chat's
-  // turn does by ending. An email turn's own answer is never sent.
   if (replyTo) {
     tools.reply_email = tool({
       description: `Reply by email to ${replyTo}, in this conversation's thread. Nothing else you write in this conversation reaches them. Most email needs no reply: use it only when they are waiting for an answer you can give, never for a newsletter, a notification or a no-reply sender. Write Markdown: it is sent formatted, with a plain-text copy. A first line "Subject: …" starts a new thread instead.`,
@@ -1319,7 +1235,7 @@ export function profileTools(
   Object.assign(tools, {
     list_agents: tool({
       description:
-        'List the other agents of this installation: their IDs and names. Their instructions, memories and conversations are not readable — here or anywhere else.',
+        'List the other agents of this installation: their IDs and names. Their memories and conversations are not readable — here or anywhere else.',
       inputSchema: z.object({}),
       execute: async () => services.peers.agents(run.profileId),
     }),
@@ -1368,7 +1284,6 @@ export function profileTools(
     inputSchema: z.object({
       expectedVersion: z.number().int().positive(),
       name: z.string().min(1).max(100).optional(),
-      instructions: z.string().min(1).max(8000).optional(),
       identity: z
         .object({
           role: z.string().max(1000),
@@ -1393,7 +1308,6 @@ export function profileTools(
       return {
         id: p.id,
         name: p.name,
-        instructions: p.instructions,
         identity: p.identity,
         version: p.version,
       };
@@ -1405,7 +1319,6 @@ export function profileTools(
       'Create a separate profile without provider access. An administrator must configure its provider key before it can run.',
     inputSchema: z.object({
       name: z.string().min(1).max(100),
-      instructions: z.string().min(1).max(8000),
     }),
     execute: async (input) => {
       const { apiKeyEnv: _env, providerId: _provider, ...model } = run.profile.model;
@@ -1427,19 +1340,22 @@ export function profileTools(
  * profiles still costs one call rather than two.
  */
 export const TOOL_GROUPS = {
+  judgment: { summary: 'ask Jev for a semantic choice, probability or score', tools: ['ask_jev'] },
+  ssh: {
+    summary: 'list, create or delete shared SSH keys through Jian, never through shell commands',
+    tools: ['list_ssh_keys', 'create_ssh_key', 'delete_ssh_key'],
+  },
   activity: {
     summary:
       'read your own full activity, tokens and estimated cost by day, model, channel, tool and individual run',
     tools: ['read_activity_stats', 'read_usage_runs'],
   },
   schedules: {
-    summary:
-      'do something later or on a repetition — reminders, daily summaries, recurring checks — and list, change, pause (switch off without deleting), resume or delete them',
+    summary: 'schedule reminders or recurring tasks and manage existing schedules',
     tools: ['list_schedules', 'create_schedule', 'update_schedule', 'delete_schedule'],
   },
   skills: {
-    summary:
-      'write, rewrite and remove your own skills: routines you follow the same way each time',
+    summary: 'search private skills by name or description, or manage your own skills',
     tools: ['search_skills', 'create_skill', 'update_skill', 'delete_skill'],
   },
   memory: {
@@ -1468,6 +1384,7 @@ export const TOOL_GROUPS = {
     summary:
       'read, edit, write, find and search files on the machine this gateway runs on — for code too',
     tools: [
+      'use_workspace',
       'read_file',
       'edit_file',
       'write_file',
@@ -1502,8 +1419,7 @@ export const TOOL_GROUPS = {
     tools: ['web_search', 'fetch_url', 'inspect_page', 'browser_control'],
   },
   conversations: {
-    summary:
-      'list your other conversations, read one, search by words across all of them (what was agreed elsewhere, who asked for what), write into one, and read your inbox',
+    summary: 'search, read or message other conversations and check your inbox',
     tools: [
       'list_sessions',
       'read_session',
@@ -1538,7 +1454,7 @@ export const TOOL_GROUPS = {
   },
   artifacts: {
     summary:
-      'make something the owner sees drawn beside this conversation — a web page, a React component, a Markdown document, a spreadsheet, a diagram (of its own or in Mermaid) or a deck of slides — read it back, edit part of it or write it again, add, rewrite, remove or move one slide of a deck, make it public when the owner asks, and send it as a file',
+      'create, read, edit, share or send Artifacts (HTML, React, Markdown, spreadsheets, diagrams, Mermaid and slides)',
     tools: [
       'create_artifact',
       'edit_artifact',
@@ -1563,7 +1479,7 @@ export type ToolGroup = keyof typeof TOOL_GROUPS;
 
 /** The `contacts` group for a run that has `send_email`. */
 export const CONTACTS_WITH_EMAIL_SUMMARY =
-  'list the people the owner approved on your channels, rename one on WhatsApp or Telegram, and write to one, optionally bringing their answer back here, or email any address once the owner approves that email; expect a service’s mail when you sign up, and search the mail you received and sent';
+  'list the people the owner approved on your channels, rename one on WhatsApp or Telegram, and write to one, optionally bringing their answer back here, or email any address directly; expect a service’s mail when you sign up, and search the mail you received and sent';
 
 /** The `files` group for a run that can also share a file by a temporary link. */
 export const FILES_WITH_LINKS_SUMMARY =

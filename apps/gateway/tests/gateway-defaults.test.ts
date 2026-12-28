@@ -87,13 +87,15 @@ it('persists xAI transcription, spoken language and voice separately from live c
     voiceName: 'aurora',
     language: 'pt-BR',
   };
-  await expect(providers.setModelDefaults({ audio, speech })).rejects.toThrow('not been approved');
+  await providers.setModelDefaults({ audio, speech });
   await providers.setLiveCallDefaults({
     mode: 'account',
     accountId: account.id,
     provider: 'xai',
     voiceId: 'liora',
   });
+  expect(await providers.modelDefaults()).toMatchObject({ audio, speech });
+  expect(await providers.liveCallDefaults()).toMatchObject({ voiceId: 'liora' });
 });
 
 it('sends multipart xAI transcription and the chosen spoken language on synthesis', async () => {

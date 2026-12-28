@@ -2,10 +2,12 @@
 
 import { Popover } from '@base-ui/react/popover';
 import { ScrollArea } from '@base-ui/react/scroll-area';
-import { Check, ChevronDown, Search, Zap } from 'lucide-react';
+import { Check, ChevronDown, Server, Zap } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { InfoTip, SwitchControl } from '../../kit';
-import { choiceOption, choiceSearch } from '../../kit/choice-popup';
+import { choiceOption } from '../../kit/choice-popup';
+import { EffortIcon } from '../../kit/effort-icon';
+import { PopupSearch } from '../../kit/popup-search';
 import type { ModelSelection, ReasoningEffort } from '../../lib/api';
 import { matchesQuery } from '../../lib/search';
 import { efforts } from '../providers/catalog';
@@ -22,6 +24,17 @@ export type ModelEntry = {
   /** A model the conversation still names but the provider no longer offers. */
   gone?: boolean;
 };
+
+export function selectionFor(entry: ModelEntry, value?: ModelSelection): ModelSelection {
+  const effort = value?.reasoningEffort;
+
+  return {
+    providerId: entry.providerId,
+    modelId: entry.modelId,
+    ...(effort && entry.efforts.includes(effort) ? { reasoningEffort: effort } : {}),
+    ...(value?.fast && entry.fast ? { fast: true } : {}),
+  };
+}
 
 const same = (entry: ModelEntry, selection?: ModelSelection) =>
   entry.providerId === selection?.providerId && entry.modelId === selection?.modelId;
@@ -55,11 +68,7 @@ export function Menu({
 }) {
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
-      <Popover.Trigger
-        className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] text-muted transition-colors hover:bg-glass-hover hover:text-ink data-popup-open:bg-glass-hover data-popup-open:text-ink disabled:cursor-default disabled:opacity-60"
-        aria-label={label}
-        disabled={disabled}
-      >
+      <Popover.Trigger className="model-trigger" aria-label={label} disabled={disabled}>
         {trigger}
         <ChevronDown size={14} aria-hidden="true" />
       </Popover.Trigger>
@@ -122,20 +131,22 @@ export function ModelMenu({
         if (!next) setQuery('');
       }}
       trigger={
-        <span className="model-trigger-name">
-          {off?.chosen ? off.label : (current?.name ?? 'No model available')}
-        </span>
+        <>
+          <span className="model-trigger-icon" aria-hidden="true">
+            {current?.icon ?? <Server size={16} />}
+          </span>
+          <span className="model-trigger-name">
+            {off?.chosen ? off.label : (current?.name ?? 'No model available')}
+          </span>
+        </>
       }
     >
-      <label className={`model-menu-search ${choiceSearch}`}>
-        <Search size={14} aria-hidden="true" />
-        <input
-          aria-label="Search models"
-          placeholder="Search models"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </label>
+      <PopupSearch
+        aria-label="Search models"
+        placeholder="Search models"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
       <ScrollArea.Root className="model-menu-scroll">
         <ScrollArea.Viewport className="model-menu-viewport" style={{ overflowX: 'hidden' }}>
           <ScrollArea.Content style={{ minWidth: 0 }}>
@@ -166,16 +177,7 @@ export function ModelMenu({
                       className={`${choiceOption} model-option`}
                       aria-pressed={chosen}
                       onClick={() => {
-                        const effort = value?.reasoningEffort;
-
-                        onChange({
-                          providerId: entry.providerId,
-                          modelId: entry.modelId,
-                          ...(effort && entry.efforts.includes(effort)
-                            ? { reasoningEffort: effort }
-                            : {}),
-                          ...(value?.fast && entry.fast ? { fast: true } : {}),
-                        });
+                        onChange(selectionFor(entry, value));
                         setOpen(false);
                       }}
                     >
@@ -219,13 +221,35 @@ export function EffortMenu({
   onChange: (next: ModelSelection) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const fastId = useId();
 
   if (!model || !value || (!model.efforts.length && !model.fast)) return null;
 
   const offered = efforts.filter((effort) => model.efforts.includes(effort.value));
-  const effort = offered.find((item) => item.value === value.reasoningEffort);
+  const listed = offered.filter((item) => matchesQuery(item.label, query));
   const fast = model.fast && Boolean(value.fast);
+  const footer = model.fast && (
+    // Not a choice among the efforts but a switch beside them: one line, apart from the list.
+    <div className="shrink-0 border-t border-glass-edge p-1.5">
+      <div className="model-menu-switch">
+        <Zap size={16} aria-hidden="true" />
+        <span className="model-menu-switch-name" id={`${fastId}-label`}>
+          Fast
+        </span>
+        <InfoTip label="About Fast">Quicker replies, at the provider's higher price.</InfoTip>
+        <SwitchControl
+          labelledBy={`${fastId}-label`}
+          checked={fast}
+          onCheckedChange={(next) => {
+            const { fast: _off, ...rest } = value;
+            onChange(next ? { ...rest, fast: true } : rest);
+          }}
+        />
+      </div>
+    </div>
+  );
+  const effort = offered.find((item) => item.value === value.reasoningEffort);
   const summary = [effort?.label, fast ? 'Fast' : undefined].filter(Boolean).join(' ');
 
   return (
@@ -235,49 +259,58 @@ export function EffortMenu({
       align={align}
       {...(side ? { side } : {})}
       open={open}
-      onOpenChange={setOpen}
-      trigger={<span className="model-trigger-name">{summary || 'Effort'}</span>}
-    >
-      {offered.length > 0 && (
-        <fieldset aria-label="Effort">
-          {offered.map((item) => {
-            const active = value.reasoningEffort === item.value;
-
-            return (
-              <button
-                key={item.value}
-                type="button"
-                className={`${choiceOption} model-option`}
-                aria-pressed={active}
-                onClick={() => {
-                  onChange({ ...value, reasoningEffort: item.value });
-                  setOpen(false);
-                }}
-              >
-                <span className="model-option-name">{item.label}</span>
-                {active && <Check size={14} aria-hidden="true" />}
-              </button>
-            );
-          })}
-        </fieldset>
-      )}
-      {model.fast && (
-        // Not a choice among the efforts but a switch beside them: one line, apart from the list.
-        <div className="model-menu-switch">
-          <Zap size={14} aria-hidden="true" />
-          <span className="model-menu-switch-name" id={`${fastId}-label`}>
-            Fast
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery('');
+      }}
+      trigger={
+        <>
+          <span className="model-trigger-icon" aria-hidden="true">
+            {offered.length ? <EffortIcon effort={effort?.value ?? 'none'} /> : <Zap size={16} />}
           </span>
-          <InfoTip label="About Fast">Quicker replies, at the provider's higher price.</InfoTip>
-          <SwitchControl
-            labelledBy={`${fastId}-label`}
-            checked={fast}
-            onCheckedChange={(next) => {
-              const { fast: _off, ...rest } = value;
-              onChange(next ? { ...rest, fast: true } : rest);
-            }}
-          />
-        </div>
+          <span className="model-trigger-name">{summary || 'Effort'}</span>
+        </>
+      }
+    >
+      {offered.length > 0 ? (
+        <PopupSearch
+          aria-label="Search effort"
+          placeholder="Search effort"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          footer={footer}
+        >
+          <fieldset aria-label="Effort">
+            {!listed.length && (
+              <div className="model-menu-empty" role="status">
+                No matching effort.
+              </div>
+            )}
+            {listed.map((item) => {
+              const active = value.reasoningEffort === item.value;
+
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  className={`${choiceOption} model-option`}
+                  aria-pressed={active}
+                  onClick={() => {
+                    onChange({ ...value, reasoningEffort: item.value });
+                    setQuery('');
+                    setOpen(false);
+                  }}
+                >
+                  <EffortIcon effort={item.value} />
+                  <span className="model-option-name">{item.label}</span>
+                  {active && <Check size={14} aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </fieldset>
+        </PopupSearch>
+      ) : (
+        footer
       )}
     </Menu>
   );

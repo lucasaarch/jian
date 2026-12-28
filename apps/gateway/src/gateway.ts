@@ -19,6 +19,7 @@ import { XIntegration } from './integrations/x/integration.js';
 import { XTokens } from './integrations/x/tokens.js';
 import { XTools } from './integrations/x/tools.js';
 import { moveMcpSecrets } from './mcp/move-secrets.js';
+import { AgentProcesses } from './processes/service.js';
 import { ModelCatalog } from './providers/catalog-source.js';
 import { CodexLogin } from './providers/codex/login.js';
 import { ProviderModels } from './providers/discovery.js';
@@ -36,7 +37,6 @@ import { importWorkspaceSshKeys } from './ssh/import.js';
 import type { StartupStage } from './startup.js';
 import type { Store } from './storage/database.js';
 import { Telemetry } from './telemetry/service.js';
-import { Terminals } from './terminals/service.js';
 
 /**
  * How long after one look for due schedules the next starts, in milliseconds. A schedule set for
@@ -98,7 +98,7 @@ export type Gateway = {
 
 /** The agent's background commands, which tell the panel when one starts or ends. */
 const processesOf = (store: Store) =>
-  new Terminals(undefined, Date.now, (profileId, { type, ...data }) => {
+  new AgentProcesses(undefined, Date.now, (profileId, { type, ...data }) => {
     // Only a nudge to read the list again: a missed one is caught by the next.
     void recordEvent(store.db, Date.now, profileId, type, data).catch(() => {});
   });
@@ -261,7 +261,7 @@ export async function createGateway(options: GatewayOptions): Promise<Gateway> {
           ...(options.publicUrl ? { publicUrl: options.publicUrl } : {}),
           mode: options.mode,
           trustedProxies: options.trustedProxies,
-          ...(services.processes ? { terminals: services.processes } : {}),
+          ...(services.processes ? { commands: services.processes } : {}),
         })
       : undefined;
 

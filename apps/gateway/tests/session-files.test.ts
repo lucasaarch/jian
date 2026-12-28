@@ -49,7 +49,7 @@ function checkoutAt(dir: string) {
 
 async function world() {
   const services = await testServices();
-  const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Owner' });
   const app = createApp({ ...services, token, logger: false });
   const project = async (name: string) => {
     const id = randomUUID();
@@ -82,7 +82,7 @@ describe("a conversation's files", () => {
   it('are for the owner alone, and only of a conversation of that agent with a project', async () => {
     const { services, profile, app, project, at } = await world();
     try {
-      const other = await services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+      const other = await services.profiles.createProfile({ name: 'Other' });
       const projectId = await project('site');
       const session = await services.sessions.createGatewaySession(profile.id, { projectId });
       checkoutAt(await projectCheckout(profile.id, projectId, session.id));

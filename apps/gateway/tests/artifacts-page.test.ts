@@ -35,8 +35,8 @@ async function setup() {
     publicUrl: 'https://jian.example.test',
   });
   apps.push(app);
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
-  const other = await services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
+  const other = await services.profiles.createProfile({ name: 'Other' });
   const plans = await services.sessions.createSession(owner.id, { channel: 'api', title: 'Plans' });
   const notes = await services.sessions.createSession(owner.id, { channel: 'api' });
   const theirs = await services.sessions.createSession(other.id, { channel: 'api' });

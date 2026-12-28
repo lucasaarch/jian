@@ -3,12 +3,13 @@
 import { Combobox } from '@base-ui/react/combobox';
 import { ScrollArea } from '@base-ui/react/scroll-area';
 import { Select } from '@base-ui/react/select';
-import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { matchesQuery } from '../lib/search';
-import { choiceOption, choicePopup, choiceSearch } from './choice-popup';
+import { choiceOption, choicePopup } from './choice-popup';
+import { PopupSearch } from './popup-search';
 import { filterBox } from './search-field';
-import { bareInput, control, Labelled } from './text-field';
+import { control, Labelled } from './text-field';
 
 export type FieldOption = {
   value: string;
@@ -27,7 +28,7 @@ const CHIPS_SHOWN = 2;
 // the overlay the form is drawn in.
 const positioner = 'z-[60]';
 const popup = `${choicePopup} grid max-h-[min(20rem,var(--available-height))] origin-(--transform-origin) transition-[opacity,translate,scale] duration-150 ease-out data-ending-style:translate-y-1 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:translate-y-1 data-starting-style:scale-[0.98] data-starting-style:opacity-0`;
-const list = 'grid min-h-0 content-start gap-px p-1 outline-none';
+const list = 'grid min-h-0 content-start gap-px p-1.5 outline-none';
 const scrollArea = 'flex min-h-0 min-w-0 flex-col';
 const scrollViewport = 'min-h-0 min-w-0 overscroll-contain';
 const scrollbar = 'my-1.5 w-1.5';
@@ -157,14 +158,11 @@ function Choice({
         <Combobox.Portal>
           <Combobox.Positioner side="bottom" align={align} sideOffset={8} className={positioned}>
             <Combobox.Popup aria-label={label} className={`${popup} grid-rows-[auto_1fr]`}>
-              <div className={choiceSearch}>
-                <Search size={14} aria-hidden="true" />
-                <Combobox.Input
-                  aria-label={`Search ${label.toLowerCase()}`}
-                  placeholder="Search"
-                  className={`${bareInput} text-[13px]`}
-                />
-              </div>
+              <PopupSearch
+                combobox
+                aria-label={`Search ${label.toLowerCase()}`}
+                placeholder="Search"
+              />
               <Matches />
             </Combobox.Popup>
           </Combobox.Positioner>
@@ -366,14 +364,11 @@ export function MultiSelectField({
             className={`${positioner} w-(--anchor-width)`}
           >
             <Combobox.Popup aria-label={label} className={`${popup} grid-rows-[auto_1fr]`}>
-              <div className="flex h-8 items-center gap-2 border-b border-glass-edge px-3 text-muted">
-                <Search size={14} aria-hidden="true" />
-                <Combobox.Input
-                  aria-label={`Search ${label.toLowerCase()}`}
-                  placeholder="Search"
-                  className={`${bareInput} text-[13px]`}
-                />
-              </div>
+              <PopupSearch
+                combobox
+                aria-label={`Search ${label.toLowerCase()}`}
+                placeholder="Search"
+              />
               <Matches />
             </Combobox.Popup>
           </Combobox.Positioner>

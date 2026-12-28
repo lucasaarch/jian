@@ -24,7 +24,7 @@ function Card({
     <section className="decision-card" data-tone={tone} aria-label={chip}>
       <header className="decision-head">
         <span className="decision-chip" data-tone={tone}>
-          {chip === 'Question' ? <MessageCircleQuestion size={14} /> : <ShieldCheck size={14} />}
+          <ShieldCheck size={14} />
           {chip}
         </span>
         <div className="decision-title">{title}</div>
@@ -140,7 +140,7 @@ export function ApprovalCard({
 }
 
 /** A question stays visually consistent; only its answerable or selected choice state changes. */
-export function QuestionCard({
+export function QuestionBubble({
   question,
   busy = false,
   onAnswer,
@@ -155,17 +155,14 @@ export function QuestionCard({
   const answering = !answered && Boolean(onAnswer);
 
   return (
-    <Card
-      chip="Question"
-      tone="neutral"
-      title={
-        // The agent writes its question in Markdown, as it writes its replies: lists, emphasis
-        // and line breaks, which plain text ran together into one paragraph.
-        <div className="markdown min-w-0 break-words">
-          <Markdown text={question.prompt} breaks />
-        </div>
-      }
-    >
+    <section className="answer-bubble question-bubble" aria-label="Question">
+      <span className="decision-chip">
+        <MessageCircleQuestion size={14} aria-hidden="true" />
+        Question
+      </span>
+      <div className="chat-text answer-text markdown">
+        <Markdown text={question.prompt} breaks />
+      </div>
       {choices.length > 0 && (
         <ul className="decision-options" aria-label="Choices">
           {choices.map((choice) => {
@@ -175,10 +172,12 @@ export function QuestionCard({
                 <span className="decision-mark" aria-hidden="true">
                   {chosen && <Check size={12} strokeWidth={3} />}
                 </span>
-                <span className="decision-option-text">{choice}</span>
-                {choice === question.recommended && (
-                  <span className="decision-recommended">Recommended</span>
-                )}
+                <span className="decision-option-text">
+                  <span>{choice}</span>
+                  {choice === question.recommended && (
+                    <span className="decision-recommended">Recommended</span>
+                  )}
+                </span>
               </>
             );
 
@@ -208,6 +207,6 @@ export function QuestionCard({
           })}
         </ul>
       )}
-    </Card>
+    </section>
   );
 }

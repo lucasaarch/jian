@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { InlineMedia, ReactionDelivery } from '@jian/contracts';
+import { modelDefaultsInputSchema } from '@jian/contracts';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentRuntime } from '../src/agent/runtime.js';
@@ -18,10 +19,10 @@ import type {
   DeviceSessionStore,
 } from '../src/channels/whatsapp/types.js';
 import { Media } from '../src/media/service.js';
+import { writeModelDefaults } from '../src/providers/repository.js';
 import { SecretBox } from '../src/security/crypto.js';
-import { cavemanMode } from '../src/sessions/repository.js';
 import { channelInbox } from '../src/storage/schema.js';
-import { writer } from './helpers/approval-model.js';
+import { pendingWrite, writer } from './helpers/approval-model.js';
 import { authRow, connectionRow, pendingInbox } from './helpers/rows.js';
 import { testServices } from './helpers/services.js';
 
@@ -73,7 +74,6 @@ async function setup(send?: (chatId: string, text: string) => Promise<string>) {
     channels.receiveLinked(id, input, generation);
   const profile = await services.profiles.createProfile({
     name: 'WhatsApp',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const binding = await channels.connect(profile.id, { type: 'whatsapp' });
@@ -135,7 +135,7 @@ describe('WhatsApp linked device', () => {
       if (!run) throw new Error('Missing run');
       const file = join(root, id, 'notes.txt');
       const runtime = new AgentRuntime(f.services, () => writer(file, []));
-      await runtime.execute(id, run.id);
+      await pendingWrite(f.services, id, run.id, file);
       await f.channels.dispatch();
       expect(f.sent.map((s) => s.text).join(' ')).toContain('Write the file');
       expect(existsSync(file)).toBe(false);
@@ -314,7 +314,6 @@ describe('WhatsApp linked device', () => {
       }
       const other = await f.services.profiles.createProfile({
         name: 'Other',
-        instructions: 'Help.',
       });
       expect(
         (
@@ -370,7 +369,7 @@ describe('WhatsApp linked device', () => {
         ...message,
         actorId: newcomer,
         chatId: newcomer,
-        text: '/caveman ultra',
+        text: '/example',
         requestKey: 'new-private',
       };
       await callbacks.message(incoming);
@@ -395,10 +394,9 @@ describe('WhatsApp linked device', () => {
         channel: 'whatsapp',
         scope: 'direct',
       });
-      expect(await cavemanMode(f.store.db, f.profile.id, approved.sessionId)).toBe('off');
       const runs = await f.services.runs.activities(f.profile.id);
       expect(runs).toHaveLength(1);
-      expect(runs[0]).toMatchObject({ sessionId: approved.sessionId, input: '/caveman ultra' });
+      expect(runs[0]).toMatchObject({ sessionId: approved.sessionId, input: '/example' });
       expect(
         (await f.channels.deliveries(f.profile.id)).filter(
           (d) => d.chatId === newcomer && d.notice,
@@ -960,7 +958,6 @@ describe('deleting a profile with a live WhatsApp connection', () => {
 
     const profile = await services.profiles.createProfile({
       name: 'WhatsApp',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const binding = await channels.connect(profile.id, { type: 'whatsapp' });
@@ -1008,12 +1005,17 @@ it.each(['image', 'speech'] as const)(
         kind: 'openai',
         secret: 'synthetic-openai-media-key-1234567890',
       });
-      await f.services.providers.setModelDefaults({
-        [kind]: {
-          providerId: provider.id,
-          modelId: kind === 'image' ? 'gpt-image-2' : 'gpt-4o-mini-tts',
-        },
-      });
+      // Previously configured OpenAI media models return native Ogg voice notes.
+      await writeModelDefaults(
+        f.store.db,
+        modelDefaultsInputSchema.parse({
+          [kind]: {
+            providerId: provider.id,
+            modelId: kind === 'image' ? 'gpt-image-2' : 'gpt-4o-mini-tts',
+          },
+        }),
+        new Date(),
+      );
       let requests = 0;
       f.services.media = new Media(
         f.store,

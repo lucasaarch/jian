@@ -24,7 +24,6 @@ async function fixture() {
 
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help the owner.',
     identity: {
       role: 'Researcher',
       tone: 'Concise',
@@ -49,6 +48,61 @@ async function fixture() {
 }
 
 describe('context', () => {
+  it('loads current preference instructions independently of recall and isolates agents', async () => {
+    const { services, profile, run } = await fixture();
+    const other = await services.profiles.createProfile({ name: 'Robin' });
+    const save = (id: string, content: string, expectedVersion = 0) =>
+      services.memories.remember(id, {
+        key: 'style',
+        kind: 'preference',
+        content,
+        expectedVersion,
+      });
+    await save(profile.id, 'Write in short paragraphs.');
+    await save(other.id, 'Prefer rhymes.');
+    const first = await services.contexts.context(run, []);
+    expect(first.system).toContain('Write in short paragraphs.');
+    expect(first.system).not.toContain('Prefer rhymes.');
+    await save(profile.id, 'Summarize each deployment.', 1);
+    const second = await services.contexts.context(run, []);
+    expect(second.system).not.toContain('Write in short paragraphs.');
+    expect(second.system).toContain('Summarize each deployment.');
+    expect(JSON.stringify(second.messages)).not.toContain('Summarize each deployment.');
+  });
+
+  it('uses the current app and keeps chat guidance out of non-chat tasks', async () => {
+    const { services, profile, run } = await fixture();
+    const session = await services.sessions.createGatewaySession(profile.id, {});
+    const desktop = await services.runs.submit(
+      profile.id,
+      session.id,
+      {
+        text: 'Compare two plans.',
+        requestKey: 'desktop',
+      },
+      { ownerMessage: true, client: 'desktop' },
+    );
+    const prompt = (await services.contexts.context(desktop, [])).system;
+    expect(prompt).toContain('"Atlas", an AI agent running in Jian');
+    expect(prompt).toContain('Jian desktop chat');
+    expect(prompt).toContain('small comparisons');
+    expect(prompt).not.toContain(profile.id);
+    expect(prompt).not.toContain(session.id);
+    const sources = { servers: [], history: [], activities: [], memories: [] };
+    const mobile = buildContext(run, { ...sources, channel: 'gateway', client: 'mobile' }).system;
+    expect(mobile).toContain('Jian mobile chat');
+    expect(mobile).toContain('phone');
+    for (const channel of ['whatsapp', 'telegram']) {
+      const messaging = buildContext(run, { ...sources, channel }).system;
+      expect(messaging.toLowerCase()).toContain(channel);
+      expect(messaging).toContain('plain text');
+      expect(messaging).toContain('instead of tables');
+    }
+    expect(buildContext(run, { ...sources, channel: 'email' }).system).not.toContain(
+      'small comparisons',
+    );
+  });
+
   it('loads legacy identities without exposing retired boundaries to new or frozen runs', async () => {
     const { services, profile, run } = await fixture();
     const legacy = { ...profile.identity, boundaries: ['An old identity rule'] };
@@ -249,7 +303,6 @@ describe('context', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Group reader',
-      instructions: 'Read the group.',
       model: { provider: 'openai', modelId: 'gpt-4o', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const session = await services.sessions.createSession(profile.id, { title: 'Group' });
@@ -305,7 +358,6 @@ describe('context', () => {
 
     const profile = await services.profiles.createProfile({
       name: 'Zero history',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'gpt-4o', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       contextPolicy: { historyTokens: 0 },
     });
@@ -350,7 +402,8 @@ describe('context', () => {
 
     expect(context.system).toContain('Researcher');
     expect(context.system).toContain('Find deployment facts');
-    expect(context.system).toContain('Search the catalog');
+    expect(context.system).toContain('lookup');
+    expect(context.system).not.toContain('Search the catalog');
     expect(context.system).not.toContain('Private skill body');
     // What the turn recalls changes from turn to turn: it is said with the turn, not the
     // instructions a provider caches.
@@ -358,6 +411,25 @@ describe('context', () => {
     expect(turn).toContain('Deployment completed at 21:00');
     expect(turn).not.toContain('Forecast is sunny');
     expect(context.messages.at(-1)?.content).toBe('When was the deployment?');
+  });
+
+  it('previews the matching passage of a long body-only recall and keeps the full note accessible', async () => {
+    const { services, profile, run } = await fixture();
+    const content = `${'Unrelated notes. '.repeat(100)}Deployment completed at 21:00.`;
+    await services.memories.remember(profile.id, { key: 'logbook', content, expectedVersion: 0 });
+    const memories = await services.memories.memories(profile.id);
+    const turn = buildContext(run, {
+      servers: [],
+      memories,
+      activities: [],
+      history: [],
+    }).messages.at(-2)?.content;
+    expect(turn).toContain('Deployment completed at 21:00.');
+    expect(turn).toContain('read_memories');
+    expect(turn).not.toContain(content);
+    expect(await services.memories.readForRun(run, '', undefined, 'logbook')).toMatchObject([
+      { content },
+    ]);
   });
 
   it('counts the tools the turn sends in the Context line', async () => {
@@ -382,7 +454,6 @@ describe('context', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help the owner.',
       model: { provider: 'anthropic', modelId: 'claude-opus-5-5', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       contextPolicy: { memoryTokens: 8000 },
     });
@@ -423,7 +494,6 @@ describe('context', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help the owner.',
       model: { provider: 'anthropic', modelId: 'claude-opus-5-5', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       contextPolicy: { inputTokens: 1_000_000, outputTokens: 64_000 },
     });

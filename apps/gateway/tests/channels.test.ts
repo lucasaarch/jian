@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { embedBotDescriptor } from '@jian/contracts';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -17,7 +18,6 @@ async function setup(fetcher: typeof fetch, clock: () => number = Date.now) {
 
   const profile = await services.profiles.createProfile({
     name: 'P',
-    instructions: 'Help',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
 
@@ -546,11 +546,46 @@ describe('Telegram transport', () => {
       });
       expect(calls[0]?.file?.type).toBe('image/jpeg');
 
+      await picture(embedBotDescriptor('bot:shape=heart&color=rose'));
+      await sync();
+      const upload = calls.at(-1)?.file;
+      if (!upload) throw new Error('Missing Telegram bot photo');
+      const { data, info } = await sharp(await upload.arrayBuffer())
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      expect(info).toMatchObject({ width: 1024, height: 1024, channels: 3 });
+      const pixel = (x: number, y: number) => {
+        const start = (y * info.width + x) * 3;
+        return Array.from(data.subarray(start, start + 3));
+      };
+      // Allow for JPEG rounding. Even the corners outside the chat's crop must be rose.
+      for (const [x, y] of [
+        [0, 0],
+        [1023, 1023],
+        [512, 512],
+        [512, 10],
+      ] as const) {
+        const rgb = pixel(x, y);
+        for (const [i, target] of [255, 41, 152].entries()) {
+          expect(Math.abs((rgb[i] ?? -1) - target)).toBeLessThan(4);
+        }
+      }
+      expect(Math.max(...pixel(389, 470), ...pixel(635, 470))).toBeLessThan(22);
+
+      await picture(embedBotDescriptor('bot:shape=house&color=rose'));
+      await sync();
+      expect(calls).toHaveLength(2);
+      await picture(embedBotDescriptor('bot:shape=house&color=graphite'));
+      await sync();
+      expect(calls.at(-1)?.file).not.toBe(upload);
+
       await picture(null);
       await sync();
       await sync();
 
       expect(calls.map((call) => call.method)).toEqual([
+        'setMyProfilePhoto',
+        'setMyProfilePhoto',
         'setMyProfilePhoto',
         'removeMyProfilePhoto',
       ]);
@@ -650,7 +685,6 @@ describe('Telegram transport', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'P',
-      instructions: 'Help',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     let reachable = true;
@@ -844,7 +878,6 @@ describe('Telegram transport', () => {
 
       const other = await f.services.profiles.createProfile({
         name: 'Other',
-        instructions: 'Help',
         model: f.profile.model,
       });
 
@@ -1409,7 +1442,6 @@ describe('agents in the same Telegram group', () => {
     const join = async (name: string, botToken: string) => {
       const profile = await services.profiles.createProfile({
         name,
-        instructions: 'Help.',
         model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       });
       const channel = await channels.connect(profile.id, { type: 'telegram', botToken });
@@ -1529,7 +1561,6 @@ describe('contact pictures', () => {
     );
     const profile = await services.profiles.createProfile({
       name: 'P',
-      instructions: 'Help',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const channel = await channels.connect(profile.id, {
@@ -1591,7 +1622,6 @@ describe('who wrote in a group', () => {
       new ChannelRegistry([new ApiChannel(), new TelegramChannel()]),
     );
     const input = {
-      instructions: 'Help',
       model: { provider: 'openai' as const, modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     };
     const profile = await services.profiles.createProfile({ ...input, name: 'P' });

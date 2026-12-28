@@ -2,6 +2,10 @@
   /* The height the panel fills: the whole window on the web; a native host gives some of it to
      its own chrome and says so here. */
   --app-height: 100dvh;
+  /* Surface corners scale together. Fields and pill buttons keep their own shapes. */
+  --radius: 1rem;
+  --dialog-corner: calc(var(--radius) * 1.25);
+  --composer-corner: calc(var(--radius) * 1.5);
   color-scheme: dark;
   --canvas: #050505;
   --ink: #f5f5f3;
@@ -71,6 +75,15 @@
 }
 
 @theme inline {
+  --radius-surface: var(--radius);
+  --radius-inset: calc(var(--radius) * 0.5);
+  --radius-composer: var(--composer-corner);
+  /* The composer has a 1px border and 10px padding around its attachment tiles. */
+  --radius-attachment: max(0px, var(--composer-corner) - 1px - 0.625rem);
+  /* Concentric highlights sit inside the 1px popup border and its 4px or 6px padding. */
+  --radius-option: max(0px, var(--radius) - 1px - 0.25rem);
+  --radius-option-spaced: max(0px, var(--popup-corner, var(--radius)) - 1px - 0.375rem);
+  --radius-dialog: var(--dialog-corner);
   --color-canvas: var(--canvas);
   --color-ink: var(--ink);
   --color-muted: var(--muted);

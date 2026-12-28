@@ -114,7 +114,6 @@ async function setup() {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Mia',
-    instructions: 'Help',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const cloudflare = cloudflareAccount();
@@ -212,7 +211,6 @@ describe('the email channel on Cloudflare', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Mia',
-      instructions: 'Help',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const cloudflare = cloudflareAccount({ enabled: false, status: 'unconfigured' });

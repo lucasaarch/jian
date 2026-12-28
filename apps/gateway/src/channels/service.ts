@@ -19,7 +19,7 @@ import { recordEvent } from '../core/events.js';
 import { stableUuid } from '../core/ids.js';
 import type { Decisions } from '../decisions/service.js';
 import { Errands } from '../errands/service.js';
-import { pictureOf } from '../media/picture.js';
+import { channelBotColor, pictureOf } from '../media/picture.js';
 import { bindMedia, releaseHeldMedia } from '../media/repository.js';
 import type { Media } from '../media/service.js';
 import type { ProfileReader } from '../profiles/port.js';
@@ -698,11 +698,15 @@ export class Channels {
 
       if (!channel.enabled || !adapter.setPicture || !account) continue;
 
-      const want = avatar
-        ? `${account}:${createHash('sha256').update(avatar).digest('hex').slice(0, 32)}`
-        : synced?.startsWith(`${account}:`)
-          ? `${account}:none`
-          : undefined;
+      // A color-only key replaces the old thumbnail hash once, even on existing accounts.
+      const color = avatar ? channelBotColor(avatar) : null;
+      const want = color
+        ? `${account}:face-v1:${color}`
+        : avatar
+          ? `${account}:${createHash('sha256').update(avatar).digest('hex').slice(0, 32)}`
+          : synced?.startsWith(`${account}:`)
+            ? `${account}:none`
+            : undefined;
 
       if (!want || want === synced) continue;
 
@@ -711,7 +715,7 @@ export class Channels {
       if (refused?.value === want && refused.until > Date.now()) continue;
 
       try {
-        const done = await adapter.setPicture(avatar ? pictureOf(avatar) : null, {
+        const done = await adapter.setPicture(avatar ? await pictureOf(avatar, color) : null, {
           channelId: channel.id,
           credential: await this.services.vault.read(channel.profileId, channelSecret(channel.id)),
           fetch: this.fetcher,

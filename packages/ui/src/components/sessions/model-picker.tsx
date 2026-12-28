@@ -15,7 +15,7 @@ import { EffortMenu, type MenuAlign, ModelMenu } from './model-menu';
  * The model one conversation runs on, over the profile's defaults, and its reasoning effort.
  * It applies from the next turn; one already under way keeps the model it started with.
  */
-export function SessionModel({
+export function useSessionModel({
   api,
   profileId,
   session,
@@ -101,7 +101,14 @@ export function SessionModel({
 
   const entries = modelEntries('conversation', catalog, providers, model);
 
-  return (
+  const current = entries.find(
+    (entry) => entry.providerId === model?.providerId && entry.modelId === model?.modelId,
+  );
+  const select = (next: Session['model'], kind: 'model' | 'effort') => {
+    if (remembers) countUsage(kind === 'model' ? 'model_changed' : 'effort_changed');
+    void save(next);
+  };
+  const buttons = (
     <div className={`session-model ${className ?? ''}`}>
       <ModelMenu
         label="Model for this conversation"
@@ -109,23 +116,20 @@ export function SessionModel({
         value={model}
         disabled={busy}
         align={menuAlign}
-        onChange={(next) => {
-          if (remembers) countUsage('model_changed');
-          void save(next);
-        }}
+        onChange={(next) => select(next, 'model')}
       />
       <EffortMenu
-        model={entries.find(
-          (entry) => entry.providerId === model?.providerId && entry.modelId === model?.modelId,
-        )}
+        model={current}
         value={model}
         disabled={busy}
         align={menuAlign}
-        onChange={(next) => {
-          if (remembers) countUsage('effort_changed');
-          void save(next);
-        }}
+        onChange={(next) => select(next, 'effort')}
       />
     </div>
   );
+  return { buttons, entries, current, value: model, busy, select };
+}
+
+export function SessionModel(props: Parameters<typeof useSessionModel>[0]) {
+  return useSessionModel(props).buttons;
 }

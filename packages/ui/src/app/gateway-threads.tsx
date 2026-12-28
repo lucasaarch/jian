@@ -8,7 +8,7 @@ import { AnimatePresence, motion, useInView, useIsPresent, useReducedMotion } fr
 import { type ReactNode, useId, useMemo, useRef } from 'react';
 import { agentActivity } from '../components/sessions/activity-labels';
 import { WhatsAppLogo } from '../components/ui';
-import { AgentFace, iconButton, menuPopup, type Renaming } from '../kit';
+import { AgentFace, iconButton, type Renaming, searchableMenuPopup } from '../kit';
 import { ShinyText } from '../kit/shiny-text';
 import {
   type Contact,
@@ -343,7 +343,7 @@ function AgentGroup({
               </Menu.Trigger>
               <Menu.Portal>
                 <Menu.Positioner align="start" sideOffset={5} className="z-50">
-                  <Menu.Popup className={menuPopup}>
+                  <Menu.Popup className={searchableMenuPopup}>
                     <AgentActionEntries onEdit={edit} onMaintenance={maintain} onPage={openPage} />
                   </Menu.Popup>
                 </Menu.Positioner>

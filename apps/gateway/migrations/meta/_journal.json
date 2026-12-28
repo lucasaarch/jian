@@ -960,6 +960,26 @@
       "when": 1798061000000,
       "tag": "0136_remove_openrouter_replicate",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1798430400000,
+      "tag": "0137_preferences_and_learning"
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1798459200000,
+      "tag": "0138_remove_conversation_modes",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1798462800000,
+      "tag": "0139_retire_prompt_modes",
+      "breakpoints": true
     }
   ]
 }

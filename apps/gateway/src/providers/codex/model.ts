@@ -97,6 +97,10 @@ async function completedResponse(response: Response) {
 }
 
 export function createCodexModel(token: string, modelId: string, fetcher: typeof fetch = fetch) {
+  // One model per run. Sticky routing expires with this turn, even for the same conversation.
+  // Unkeyed side calls (such as title generation) must not set or inherit its token.
+  let legacyOnly = false;
+  let routing: { key: string; state: string } | undefined;
   const codexFetch: typeof fetch = async (input, init) => {
     const original = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
     const inputItems = Array.isArray(original.input) ? [...original.input] : [];
@@ -148,6 +152,13 @@ export function createCodexModel(token: string, modelId: string, fetcher: typeof
     headers.set('authorization', `Bearer ${token}`);
     headers.set('content-type', 'application/json');
     headers.set('accept', 'text/event-stream');
+    // Match the conversation affinity headers of codex-rs without exposing local IDs.
+    const key = original.prompt_cache_key;
+    if (typeof key === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(key)) {
+      headers.set('session-id', key);
+      headers.set('thread-id', key);
+      if (routing?.key === key) headers.set('x-codex-turn-state', routing.state);
+    }
     headers.set('originator', 'jian');
     headers.set('user-agent', 'Jian/0.1.0');
     for (const [name, value] of Object.entries(accountHeaders(token))) headers.set(name, value);
@@ -155,7 +166,10 @@ export function createCodexModel(token: string, modelId: string, fetcher: typeof
     // Keep stable instructions in the initial developer block on newer Responses models.
     // Some subscription endpoints only accept the legacy instructions envelope.
     const reusable =
-      /^gpt-6\.(?:[2-9]|\d{2,})(?:-|$)/.test(modelId) && instructions && original.prompt_cache_key;
+      !legacyOnly &&
+      /^gpt-6\.(?:[2-9]|\d{2,})(?:-|$)/.test(modelId) &&
+      instructions &&
+      original.prompt_cache_key;
     const send = (payload: typeof body) =>
       fetcher(String(input), {
         ...init,
@@ -180,6 +194,12 @@ export function createCodexModel(token: string, modelId: string, fetcher: typeof
     ) {
       await response.body?.cancel();
       response = await send(body);
+      if (response.ok) legacyOnly = true;
+    }
+
+    const state = response.headers.get('x-codex-turn-state');
+    if (!routing && response.ok && state && typeof key === 'string' && headers.has('thread-id')) {
+      routing = { key, state };
     }
 
     // Codex only answers with events. A streaming caller reads them as they are; folding them

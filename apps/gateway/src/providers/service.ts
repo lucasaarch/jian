@@ -407,6 +407,8 @@ export class Providers {
 
     return this.store.transaction(GATEWAY_SCOPE, async (tx) => {
       const current = await readModelDefaults(tx, nowIso(this.clock));
+      // Older panels do not send the learning role when saving other defaults.
+      if (!Object.hasOwn(input as object, 'learning')) data.learning = current.learning;
       const paused = { ...current.paused };
 
       // The panel sends every role on each save. A stored choice can fail today's role checks

@@ -1,10 +1,10 @@
 'use client';
 
-import { CircleAlert, CircleStop, Reply, X } from 'lucide-react';
+import { CircleAlert, CircleStop, X } from 'lucide-react';
 import { Action, iconButton } from '../../kit';
 
 /**
- * A notice above the composer. Reply previews share the same layout and dismissal control.
+ * An error or cancellation notice above the composer.
  */
 export function ComposerNotice({
   title,
@@ -20,11 +20,11 @@ export function ComposerNotice({
   /** The button's word, when there is something to try. */
   action?: string;
   busy?: boolean;
-  kind?: 'error' | 'cancelled' | 'reply';
+  kind?: 'error' | 'cancelled';
   onAction?: () => void;
   onClose?: () => void;
 }) {
-  const Icon = { error: CircleAlert, cancelled: CircleStop, reply: Reply }[kind];
+  const Icon = { error: CircleAlert, cancelled: CircleStop }[kind];
   return (
     <section
       className="trouble-card"
@@ -47,12 +47,7 @@ export function ComposerNotice({
         </Action>
       )}
       {onClose && (
-        <button
-          type="button"
-          className={iconButton}
-          aria-label={kind === 'reply' ? 'Cancel reply' : 'Dismiss'}
-          onClick={onClose}
-        >
+        <button type="button" className={iconButton} aria-label="Dismiss" onClick={onClose}>
           <X size={15} aria-hidden="true" />
         </button>
       )}

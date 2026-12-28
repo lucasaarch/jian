@@ -23,27 +23,44 @@
 
 /* Inline surfaces frame content without competing with the conversation. */
 @utility quiet-surface {
-  @apply rounded-xl border border-line bg-surface;
+  @apply rounded-surface border border-line bg-surface;
 }
 
 /* Floating surfaces share one glass treatment, edge and radius across the app. */
 @utility glass-surface {
-  @apply glass rounded-xl;
+  @apply glass rounded-surface;
 }
 
 @utility glass-popup {
-  @apply glass rounded-lg;
+  @apply glass rounded-surface;
 }
 
 /* Floating memory-map controls use the same opaque ground as the workspace sidebar. */
 @utility glass-sidebar {
-  @apply glass rounded-lg;
+  @apply glass rounded-surface;
   background: var(--sidebar);
 }
 
-/* Dialogs use the stronger tint for legibility but share the same edge and radius. */
+@utility glass-pill {
+  @apply glass rounded-full;
+  background: var(--sidebar);
+}
+
+@utility glass-tinted {
+  @apply glass-strong;
+  background:
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--glass-tint, transparent) 14%, transparent),
+      transparent 65%
+    ),
+    color-mix(in srgb, var(--glass-tint, transparent) 6%, var(--glass-strong));
+  border-color: color-mix(in srgb, var(--glass-tint, transparent) 18%, var(--glass-edge));
+}
+
+/* Dialogs use a stronger tint and softer corners than compact popups. */
 @utility glass-dialog {
-  @apply glass-strong rounded-lg;
+  @apply glass-strong rounded-dialog;
 }
 
 /* Use the same edge for the dialog header, body and actions. */

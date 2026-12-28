@@ -86,10 +86,10 @@ it('runs on the account active when the run starts, whichever one it was queued 
   const { services, accounts } = await withAccounts(1);
   const [first] = accounts;
   await services.providers.setModelDefaults({
-    conversation: { providerId: first?.id, modelId: 'gpt-test' },
+    conversation: { providerId: first?.id, modelId: 'gpt-6.1-terra' },
     channel: null,
   });
-  const profile = await services.profiles.createProfile({ name: 'Atlas', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Atlas' });
   const session = await services.sessions.createSession(profile.id, { title: 'Chat' });
   const run = await services.runs.submit(profile.id, session.id, {
     text: 'Hello',

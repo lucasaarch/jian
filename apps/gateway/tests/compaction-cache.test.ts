@@ -29,7 +29,6 @@ async function conversation(
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: {
       provider: 'anthropic',
       modelId,

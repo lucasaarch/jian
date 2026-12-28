@@ -17,7 +17,7 @@ export type SubmitOptions = {
   /** Set only by the authenticated owner-facing message route. */
   ownerMessage?: boolean;
   /** The app an owner's message came from, when it is one that says so. */
-  client?: string;
+  client?: string | undefined;
   channelMessage?: Message['channelMessage'];
   continuationOf?: string;
   activity?: 'conversation' | 'channel';

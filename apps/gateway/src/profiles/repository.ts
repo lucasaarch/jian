@@ -6,9 +6,12 @@ import type { Queryable } from '../storage/database.js';
 import { profileRevisions, profiles } from '../storage/schema.js';
 
 /** Old stored profiles and frozen revisions may still carry retired identity keys. */
-export const storedProfileRecordSchema = profileRecordSchema.extend({
-  identity: z.object(identitySchema.shape),
-});
+export const storedProfileRecordSchema = profileRecordSchema
+  .extend({
+    instructions: z.string().optional(),
+    identity: z.object(identitySchema.shape),
+  })
+  .transform(({ instructions: _legacy, ...profile }) => profile);
 
 type Row = typeof profiles.$inferSelect;
 

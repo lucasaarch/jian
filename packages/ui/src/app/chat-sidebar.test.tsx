@@ -23,7 +23,6 @@ const chat = (id: string, title: string, projectId?: string) =>
     profileId: profile.id,
     title,
     channel: 'gateway',
-    protection: 'ask',
     createdAt: '2026-10-20T00:00:00Z',
     ...(projectId ? { projectId } : {}),
   }) as Session;
@@ -84,23 +83,23 @@ async function render(activities: Run[] = [], gateway?: Gateway) {
   return { host, heading, chats };
 }
 
-it('lists the projects as folders among the other chats, in Recent', async () => {
+it('lists chats of this agent together in Recent', async () => {
   const view = await render();
 
   expect(view.heading('Recent')).toBeDefined();
-  expect(view.heading('harbor')).toBeDefined();
+  expect(view.heading('harbor')).toBeUndefined();
   expect(view.heading('Projects')).toBeUndefined();
   expect(view.chats()).toEqual(['Release notes', 'Groceries']);
 });
 
-it('folds a project and remembers it', async () => {
+it('folds Recent and remembers it', async () => {
   const view = await render();
 
-  await act(async () => view.heading('harbor')?.click());
+  await act(async () => view.heading('Recent')?.click());
 
-  expect(view.chats()).toEqual(['Groceries']);
+  expect(view.chats()).toEqual([]);
   expect(JSON.parse(window.localStorage.getItem('jian-layout') ?? '{}').closedSections).toEqual([
-    'project:harbor',
+    'recent',
   ]);
 });
 

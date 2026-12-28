@@ -26,6 +26,7 @@ export const fields = {
     'Conversation model',
     'Used for new chats and channel replies unless a conversation chooses its own model.',
   ],
+  learning: ['Learning model', 'Reviews past conversations to improve memories and skills.'],
   image: ['Image generation model', 'Choose a model to generate images.'],
   audio: [
     'Transcription account',
@@ -57,12 +58,13 @@ export function CapabilitiesPage() {
       role={role}
       defaults={defaults}
       busy={busy}
-      activation={role !== 'conversation'}
+      activation={role !== 'conversation' && role !== 'learning'}
     />
   );
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
       {field('conversation')}
+      {field('learning')}
       <SearchDefault />
       {field('image')}
       {field('audio')}
@@ -101,10 +103,11 @@ export function DefaultField({
   const { provider, selected, allowed, list } = describeRole(value, catalog, configured);
   const choices = modelChoices(role, catalog, configured);
   const audio = role === 'audio' || role === 'speech';
-  const chat = role === 'conversation';
+  const chat = role === 'conversation' || role === 'learning';
   const current = choiceOf(value.providerId, value.modelId);
   const [label, description] = fields[role];
   const options: FieldOption[] = activation ? [] : chat ? [] : [{ value: '', label: 'Off' }];
+  if (role === 'learning') options.push({ value: '', label: 'Conversation model' });
   for (const account of configured) {
     const models = choices.filter((item) => item.value.startsWith(`${account.id}:`));
     if (!models.length) continue;

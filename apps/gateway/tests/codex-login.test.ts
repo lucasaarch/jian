@@ -8,7 +8,7 @@ afterEach(() => vi.useRealTimers());
 it('connects ChatGPT through device login without exposing tokens', async () => {
   vi.useFakeTimers();
   const services = await testServices();
-  const profile = await services.profiles.createProfile({ name: 'OAuth', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'OAuth' });
   const token = `a.${Buffer.from(JSON.stringify({ exp: 4_000_000_000 })).toString('base64url')}.b`;
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     const url = String(input);
@@ -34,7 +34,7 @@ it('connects ChatGPT through device login without exposing tokens', async () => 
   expect(await login.accessToken(provider?.id ?? '')).toBe(token);
   const session = await services.sessions.createSession(profile.id, { title: 'ChatGPT' });
   await services.providers.setModelDefaults({
-    conversation: { providerId: provider?.id ?? '', modelId: 'gpt-5.1-codex' },
+    conversation: { providerId: provider?.id ?? '', modelId: 'gpt-6.1-terra' },
   });
 
   const run = await services.runs.submit(profile.id, session.id, {
@@ -48,7 +48,6 @@ it('renews a rotating OAuth token once for concurrent runs', async () => {
   const services = await testServices();
   const _profile = await services.profiles.createProfile({
     name: 'Refresh',
-    instructions: 'Help.',
   });
   const expired = `a.${Buffer.from(JSON.stringify({ exp: 1 })).toString('base64url')}.b`;
   const fresh = `a.${Buffer.from(JSON.stringify({ exp: 4_000_000_000 })).toString('base64url')}.b`;

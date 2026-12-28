@@ -2,9 +2,8 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { AgentRuntime } from '../src/agent/runtime.js';
 import { emailHtml } from '../src/channels/email/html.js';
-import { brief, mailer, emailSetup as setup, support } from './helpers/email.js';
+import { brief, emailSetup as setup, support } from './helpers/email.js';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'jian-email-rich-')));
 const previousRoot = process.env.JIAN_WORKSPACES;
@@ -90,7 +89,7 @@ describe('a formatted email', () => {
 });
 
 describe('copying addresses', () => {
-  it('asks the owner when one copy is a stranger, lists it, and then each is a correspondent', async () => {
+  it('sends to a new copied address and keeps both correspondents', async () => {
     const f = await setup();
     try {
       await approvedAda(f);
@@ -99,19 +98,9 @@ describe('copying addresses', () => {
       const email = { to: ada, cc: [`Desk <${support}>`], subject: 'VPS', text: 'Hi', brief };
       const { run } = await f.ask(email);
 
-      expect(run.status).toBe('waiting');
-      expect(run.approval?.title).toBe(`Send an email to ${ada}`);
-      expect(run.approval?.detail).toContain(`Cc: ${support}`);
+      expect(run.status).toBe('completed');
+      expect(run.approval).toBeUndefined();
       await f.channels.dispatch();
-      expect(f.resend.sent).toHaveLength(before);
-      expect(await f.contactOf(support)).toBeUndefined();
-
-      const resume = await f.services.runs.decideApproval(f.profile.id, run.id, {
-        decision: 'approve',
-      });
-      await new AgentRuntime(f.services, () => mailer(email)).execute(f.profile.id, resume.id);
-      await f.channels.dispatch();
-
       expect(f.resend.sent).toHaveLength(before + 1);
       expect(f.resend.sent.at(-1)).toMatchObject({ to: [ada], cc: [support], subject: 'VPS' });
       const desk = await f.contactOf(support);
@@ -188,7 +177,7 @@ describe('attaching files', () => {
     }
   });
 
-  it('shows each file with its size on the card', async () => {
+  it('sends attachments without a mode prompt', async () => {
     const f = await setup();
     try {
       const path = join(root, 'invoice.pdf');
@@ -196,8 +185,9 @@ describe('attaching files', () => {
       const email = { to: support, subject: 'Invoice', text: 'Attached.', brief };
       const { run } = await f.ask({ ...email, attachments: [{ path }] });
 
-      expect(run.status).toBe('waiting');
-      expect(run.approval?.detail).toContain('Attachments: invoice.pdf (2.0 KB)');
+      expect(run.status).toBe('completed');
+      await f.channels.dispatch();
+      expect(f.resend.sent.at(-1)?.attachments).toMatchObject([{ filename: 'invoice.pdf' }]);
     } finally {
       await f.app.close();
     }

@@ -13,7 +13,7 @@ export const ramp = (() => {
   const steps = 128;
   const shade = Uint8Array.from({ length: steps }, (_, i) => {
     const t = i / (steps - 1);
-    return Math.round(255 * (0.5 + 0.5 * t * t * (3 - 2 * t)));
+    return Math.round(255 * (0.18 + 0.82 * t * t));
   });
   const texture = new DataTexture(shade, steps, 1, RedFormat);
   texture.minFilter = texture.magFilter = LinearFilter;

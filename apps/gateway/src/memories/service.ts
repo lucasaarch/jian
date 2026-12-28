@@ -292,6 +292,9 @@ export class Memories {
           sql`select 1 from learning_review_items i join memories m on m.profile_id=${profileId} and m.generation=i.generation and i.version=m.version where i.review_id=${runId} and i.read_at is not null and i.outcome is null and m.key=${data.key}`,
         );
         if (!held) throw new GatewayError(409, 'Read the assigned memory first');
+        // Reclassifying a memory as an instruction requires owner evidence.
+        if (data.kind === 'preference' && old.kind !== 'preference')
+          throw new GatewayError(403, 'A new preference needs evidence from the owner');
         const aliases = [...new Set([...(old.aliases ?? []), ...(data.aliases ?? [])])];
         if (aliases.length > 24) throw new GatewayError(409, 'Review alias overlap');
         const next = {

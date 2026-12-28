@@ -12,7 +12,7 @@ type Task = { id: string; command: string | null; files?: Record<string, unknown
 
 async function setup(capabilities: string) {
   const services = await testServices();
-  const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Owner' });
   const machine = await services.remote.create({ name: 'Studio' });
   const poll = () =>
     services.remote.poll(

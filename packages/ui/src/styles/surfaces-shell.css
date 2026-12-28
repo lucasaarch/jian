@@ -326,13 +326,10 @@
   .agent-toolbar {
     container: toolbar / inline-size;
   }
-  /* On a phone everything stays on one row: the shield says the protection without its word,
-     and the switch says "AI", its own label naming it in full. */
   @container toolbar (max-width: 30rem) {
     .agent-toolbar-box {
       @apply gap-1;
     }
-    .agent-toolbar-box .protection-trigger .model-trigger-name,
     .agent-toolbar-switch-word {
       @apply sr-only;
     }

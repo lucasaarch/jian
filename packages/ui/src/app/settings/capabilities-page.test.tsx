@@ -132,6 +132,23 @@ it('keeps a disabled image choice visible and disables its selector', async () =
   expect(document.querySelector<HTMLButtonElement>('[aria-label="Model"]')).not.toBeNull();
 });
 
+it('saves a learning model independently of the conversation model', async () => {
+  const conversation = { providerId: 'google', modelId: 'gemini-3-pro' };
+  const { setModelDefaults, options } = await menu('Learning model', { conversation });
+  expect(options()).toContain('Conversation model');
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((item) =>
+    item.textContent?.includes('claude-sonnet-5'),
+  );
+  await act(async () => option?.click());
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(setModelDefaults).toHaveBeenCalledWith(
+    expect.objectContaining({
+      conversation,
+      learning: { providerId: 'anthropic', modelId: 'claude-sonnet-5' },
+    }),
+  );
+});
+
 it('uses one conversation model for new chats and channel replies', async () => {
   const chat = { providerId: 'google', modelId: 'gemini-3-pro' };
   const { setModelDefaults } = await menu('Conversation model', { conversation: chat });

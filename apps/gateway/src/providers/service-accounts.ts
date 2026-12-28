@@ -36,8 +36,8 @@ export class ServiceAccounts {
       });
   }
 
-  async list(provider?: ServiceAccountProvider): Promise<Account[]> {
-    return (await this.records()).filter((account) => !provider || account.provider === provider);
+  async list(provider?: ServiceAccountProvider, tx = this.store.db): Promise<Account[]> {
+    return (await this.records(tx)).filter((account) => !provider || account.provider === provider);
   }
 
   async migrateLegacy(provider: ServiceAccountProvider, legacyKey: string, name: string) {

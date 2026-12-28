@@ -1,4 +1,3 @@
-import { basename } from 'node:path';
 import type { Session } from '@jian/contracts';
 import {
   AGENT_SESSION_CHANNEL,
@@ -8,25 +7,29 @@ import {
   type Run,
   TASK_SESSION_CHANNEL,
 } from '@jian/contracts';
-import { and, eq, inArray } from 'drizzle-orm';
-import { onOwnerComputer, projectCheckout, workspaceHome } from '../agent/workspace-home.js';
+import { onOwnerComputer, workspaceHome } from '../agent/workspace-home.js';
 import type { ContactRecord } from '../channels/contacts.js';
 import { CHANNEL_NAMES } from '../channels/contacts.js';
 import { listConversations, listLiveChannelsOfType } from '../channels/repository.js';
 import type { Judge } from '../decisions/service.js';
 import { expand, recordRecalls, type Trace } from '../memories/graph.js';
-import { memoriesOfProject, projectsOf, searchMemories } from '../memories/repository.js';
+import {
+  memoriesOfProject,
+  preferenceInstructions,
+  projectsOf,
+  searchMemories,
+} from '../memories/repository.js';
 import { memorySignals } from '../memories/signals.js';
 import { lastPromptScale } from '../runs/context-usage.js';
 import type { RunReader } from '../runs/port.js';
 import { checkpointSizes, keptBeside, listContextToolCheckpoints } from '../runs/repository.js';
 import { listLoads } from '../sessions/loads.js';
 import type { SessionReader } from '../sessions/port.js';
-import { HISTORY_FLOOR_BYTES } from '../sessions/repository.js';
+import { HISTORY_FLOOR_BYTES, readLastClient } from '../sessions/repository.js';
 import { availableSkills } from '../skills/builtin/index.js';
 import { readSkillLibrary } from '../skills/repository.js';
 import type { Store } from '../storage/database.js';
-import { projects } from '../storage/schema.js';
+import { mentionedProjects } from '../workspaces/projects.js';
 import type { FolderSignal, Worktrees } from '../worktrees/service.js';
 import { buildContext, closeMatches, rankMemories, terms, withTurnNote } from './build.js';
 import { judgeTurn } from './judgments.js';
@@ -35,39 +38,12 @@ import { defaultScale } from './scale.js';
 import type { Said } from './survivors.js';
 import {
   cutToolEvidence,
+  TOOL_HISTORY_BYTES,
   toolRecordsByRun,
   wholeToolRuns,
   withToolHistory,
 } from './tool-history.js';
 import { workspaceMemories, workspaceSkills, workspaceTopics } from './workspace-knowledge.js';
-
-/** What a chat works on beyond one project: told to the agent, since it is why it is here. */
-function workspaceGuidance(
-  session: Pick<Session, 'folders' | 'cloneInto' | 'remoteMachineId'>,
-  repositories: { name: string; url: string }[],
-): string {
-  const parts: string[] = [];
-  const list = (items: string[]) => items.map((item) => JSON.stringify(item)).join(', ');
-
-  if (session.folders?.length) {
-    parts.push(
-      session.remoteMachineId
-        ? `This conversation works on these folders of the owner's, on that machine: ${list(session.folders)}. Run commands there, with cwd set to the folder.`
-        : `This conversation works on these folders of the owner's, on this computer: ${list(session.folders)}. Your commands start in the first. Read and change files there with your usual tools, and touch nothing else of theirs.`,
-    );
-  }
-  if (repositories.length) {
-    parts.push(
-      `This conversation works on these repositories at once: ${list(repositories.map((item) => item.name))}. Clone, fetch, pull and push each with github_git, naming it; its default path is this conversation's own checkout of it.`,
-    );
-  }
-  if (session.cloneInto) {
-    parts.push(
-      `The owner chose where its repositories go on the machine: clone them under ${JSON.stringify(session.cloneInto)}, which github_git does by default.`,
-    );
-  }
-  return parts.join('\n\n');
-}
 
 const files = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`;
 
@@ -240,9 +216,11 @@ export class Contexts {
     }
     const checkpoints = await listContextToolCheckpoints(this.store.db, run.profileId, [...whole]);
     const policy = run.contextPolicy ?? run.profile.contextPolicy;
-    // About 32k tokens for large windows. A stable byte limit avoids changing the
-    // history prefix every time the tokenizer scale is recalibrated.
-    const budget = Math.min(112_000, Math.floor((policy.inputTokens - policy.outputTokens) * 0.6));
+    // Keep the allowance stable across tokenizer recalibrations.
+    const budget = Math.min(
+      TOOL_HISTORY_BYTES,
+      Math.floor((policy.inputTokens - policy.outputTokens) * 0.6),
+    );
     return withToolHistory(history, toolRecordsByRun(checkpoints, summary), run.id, cut, budget);
   }
 
@@ -259,7 +237,11 @@ export class Contexts {
     session: Session,
     history: Awaited<ReturnType<SessionReader['messages']>>,
     conversations: Awaited<ReturnType<typeof listConversations>>,
-  ): Promise<{ words: Said[]; speaker?: string }> {
+  ): Promise<{
+    words: Said[];
+    speaker?: string;
+    reviewSources?: { runId: string; text: string }[];
+  }> {
     if (
       run.subagent ||
       [AGENT_SESSION_CHANNEL, TASK_SESSION_CHANNEL, LEARNING_SESSION_CHANNEL].includes(
@@ -280,15 +262,23 @@ export class Contexts {
     const where =
       session.channel === GATEWAY_SESSION_CHANNEL ? 'owner' : { channel: session.channel, contact };
     const speaker = speakerLabel(where);
-    const words = history.flatMap((message) =>
-      message.role === 'user' &&
-      (message.purpose === undefined || message.purpose === 'answer') &&
-      !message.content.startsWith('[Scheduled:') &&
-      !(message.author && agents.has(message.author.id))
-        ? [{ text: message.content, from: speakerLabel(where, message.author) }]
+    const human = history.filter(
+      (message) =>
+        message.role === 'user' &&
+        (message.purpose === undefined || message.purpose === 'answer') &&
+        !message.content.startsWith('[Scheduled:') &&
+        !(message.author && agents.has(message.author.id)),
+    );
+    const words = human.map((message) => ({
+      text: message.content,
+      from: speakerLabel(where, message.author),
+    }));
+    const reviewSources = human.flatMap((message) =>
+      message.runId && message.runId !== run.id
+        ? [{ runId: message.runId, text: message.content }]
         : [],
     );
-    return { words, speaker };
+    return { words, speaker, reviewSources };
   }
 
   async context(
@@ -300,41 +290,39 @@ export class Contexts {
     const words = [...terms(run.input)].slice(0, 24);
 
     const session = await this.sessions.session(run.profileId, run.sessionId);
-    const projectIds = session.projectIds?.length
-      ? session.projectIds
-      : session.projectId
-        ? [session.projectId]
-        : [];
+    const projectIds =
+      session.channel === LEARNING_SESSION_CHANNEL
+        ? []
+        : await mentionedProjects(this.store.db, run.profileId, run.input, worker?.repositories);
 
     // Independent reads: whatever the request mentions, what the profile is busy with, whom it
     // talks to on its channels, and the turns since the record of what was compacted away.
     // `buildContext` is what decides how much of each survives.
-    const [matched, activities, conversations, transcript, project] = await Promise.all([
-      worker || session.channel === LEARNING_SESSION_CHANNEL
-        ? []
-        : searchMemories(this.store.db, run.profileId, words, 100, { projectIds }),
-      worker || session.channel === LEARNING_SESSION_CHANNEL
-        ? []
-        : this.runs.activities(run.profileId),
-      worker ? [] : listConversations(this.store.db, run.profileId),
-      this.sessions.uncompactedMessages(
-        run.profileId,
-        run.sessionId,
-        session.summarizedThroughId,
-        // Older checkpoints stored only a timestamp. After continuous-context stopped capping
-        // history at 40 turns, a missing through_id reloads the covered transcript beside the
-        // summary and blows the model window on long upgraded sessions.
-        session.summarizedThroughId ? undefined : session.summarizedUpTo,
-        historyBytes(run),
-      ),
-      !worker && session.projectId
-        ? this.store.db
-            .select()
-            .from(projects)
-            .where(and(eq(projects.profileId, run.profileId), eq(projects.id, session.projectId)))
-            .then(([row]) => row)
-        : null,
-    ]);
+    const [matched, activities, conversations, transcript, preferences, client] = await Promise.all(
+      [
+        worker || session.channel === LEARNING_SESSION_CHANNEL
+          ? []
+          : searchMemories(this.store.db, run.profileId, words, 100, { projectIds }),
+        worker || session.channel === LEARNING_SESSION_CHANNEL
+          ? []
+          : this.runs.activities(run.profileId),
+        worker ? [] : listConversations(this.store.db, run.profileId),
+        this.sessions.uncompactedMessages(
+          run.profileId,
+          run.sessionId,
+          session.summarizedThroughId,
+          // Older checkpoints stored only a timestamp. After continuous-context stopped capping
+          // history at 40 turns, a missing through_id reloads the covered transcript beside the
+          // summary and blows the model window on long upgraded sessions.
+          session.summarizedThroughId ? undefined : session.summarizedUpTo,
+          historyBytes(run),
+        ),
+        preferenceInstructions(this.store.db, run.profileId, projectIds),
+        session.channel === GATEWAY_SESSION_CHANNEL
+          ? readLastClient(this.store.db, run.profileId, session.id)
+          : null,
+      ],
+    );
 
     // Each look back carries its own brief and stands alone. Its conversation's earlier looks
     // back taught nothing to this one, and re-sending them cost a quarter of a million tokens a
@@ -349,12 +337,7 @@ export class Contexts {
         ? []
         : workspaceTopics(
             run.input,
-            [
-              ...(project ? [project.name] : []),
-              ...(workspaces?.knowledge?.names ??
-                session.folders?.map((folder) => basename(folder)) ??
-                []),
-            ],
+            workspaces?.knowledge?.names ?? [],
             workspaces?.knowledge?.technologies ?? [],
           );
     const scoped = topics.length
@@ -377,10 +360,13 @@ export class Contexts {
       matched,
       Date.parse(run.createdAt),
     );
-    const pinned =
-      !worker && session.projectId
-        ? await memoriesOfProject(this.store.db, run.profileId, session.projectId)
-        : [];
+    const pinned = worker
+      ? []
+      : (
+          await Promise.all(
+            projectIds.map((id) => memoriesOfProject(this.store.db, run.profileId, id)),
+          )
+        ).flat();
     const ranked = rankMemories(run.input, memories, quality);
     const seeds = [
       ...new Map(
@@ -391,13 +377,11 @@ export class Contexts {
       ).values(),
     ].slice(0, 12);
     const connected = await expand(this.store.db, run.profileId, seeds);
-    const assigned = projectIds.length
-      ? await projectsOf(this.store.db, run.profileId, [
-          ...new Set(
-            connected.flatMap(({ path }) => path.flatMap(({ source, target }) => [source, target])),
-          ),
-        ])
-      : new Map<string, string[]>();
+    const assigned = await projectsOf(this.store.db, run.profileId, [
+      ...new Set(
+        connected.flatMap(({ path }) => path.flatMap(({ source, target }) => [source, target])),
+      ),
+    ]);
     const inScope = (key: string) =>
       assigned.get(key)?.some((id) => projectIds.includes(id)) ?? true;
     const associations = connected.filter(({ path }) =>
@@ -432,7 +416,7 @@ export class Contexts {
               ? topics
                   .map(({ name, stack }) => (stack ? `Stack: ${name}` : `Workspace: ${name}`))
                   .join(', ')
-              : project?.name,
+              : undefined,
             skills: availableSkills(library, servers, {
               worktrees: Boolean(workspaces?.worktrees),
             }).map(({ name, description }) => ({
@@ -459,25 +443,6 @@ export class Contexts {
         'Your final response is a factual report to the principal agent, not a message to the owner.',
       ].join('\n\n');
     }
-    // A project bound to a GitHub repository is cloned, fetched, pulled and pushed with the
-    // App's token through github_git; any other repository with git and the SSH keys.
-    const github = project?.githubRepositoryId
-      ? /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(project.repositoryUrl)?.[1]
-      : undefined;
-    const gitWay = github
-      ? ` Clone, fetch, pull and push it with github_git (repository ${github}), not git in the shell, which reaches GitHub only with SSH keys; use git in the shell for everything local.`
-      : '';
-    const several =
-      !worker && session.projectIds?.length
-        ? await this.store.db
-            .select({ name: projects.name, url: projects.repositoryUrl })
-            .from(projects)
-            .where(
-              and(eq(projects.profileId, run.profileId), inArray(projects.id, session.projectIds)),
-            )
-        : [];
-    // Whatever the folders say: a conversation that clones into one of the owner's has its
-    // checkouts there, and one with a worktree works on its source.
     const signals =
       !worker && workspaces?.worktrees && this.worktrees
         ? worktreeSignals(
@@ -486,15 +451,7 @@ export class Contexts {
             Boolean(workspaces.worktrees.files),
           )
         : { steady: [], turn: [] };
-    const workspace = worker
-      ? ''
-      : [workspaceGuidance(session, several), ...signals.steady].filter(Boolean).join('\n\n');
-    const projectGuidance = project
-      ? session.remoteMachineId
-        ? `This conversation belongs to the coding project ${JSON.stringify(project.name)}. Repository: ${project.repositoryUrl}.${gitWay} This conversation targets one of the owner's machines; clone the repository there into a dedicated checkout before changing files, and keep all project work on that machine.`
-        : `This conversation belongs to the coding project ${JSON.stringify(project.name)}. Repository: ${project.repositoryUrl}.${gitWay} Use this conversation's checkout directory: ${JSON.stringify(await projectCheckout(run.profileId, project.id, session.id))}. ${github ? 'If it is not checked out yet, clone it with github_git, which clones into that path by default,' : 'If it is not checked out yet, create its parent directory with mkdir -p and clone this repository into that path'} before changing files. Keep this conversation's work in that checkout and report commands and verification performed.`
-      : undefined;
-    const guidance = [workspace, projectGuidance, workerGuidance].filter((part): part is string =>
+    const guidance = [...signals.steady, workerGuidance].filter((part): part is string =>
       Boolean(part),
     );
     const model = run.model ?? run.profile.model;
@@ -516,13 +473,17 @@ export class Contexts {
       library,
       scale,
       ...(workspaces?.worktrees ? { worktrees: true } : {}),
-      ...(!worker && workspaces?.machine ? { machine: workspaces.machine } : {}),
+      channel: session.channel,
+      client,
+      ...(!worker && (session.remoteMachineId || workspaces?.machine)
+        ? { machine: workspaces?.machine ?? { files: false }, machineId: session.remoteMachineId }
+        : {}),
       ...(workspaces?.toolTokens ? { toolTokens: workspaces.toolTokens } : {}),
-      ...(!worker && workspaces?.delegates ? { delegates: true } : {}),
       ...(judged.relevance ? { relevance: judged.relevance } : {}),
       ...(judged.skill ? { suggestedSkill: judged.skill } : {}),
       ...(this.settings ? { timeZone: await this.settings.timeZone() } : {}),
       memories,
+      preferences,
       signals: quality,
       associations,
       onRecall: (memory, reason, path) =>
@@ -563,6 +524,9 @@ export class Contexts {
     const people = await this.people(run, session, history, conversations);
     const result = {
       ...built,
+      ...(people.reviewSources?.length && !run.call && !run.group
+        ? { reviewSources: people.reviewSources }
+        : {}),
       ...(previous ? { historyCursor: { id: previous.id, createdAt: previous.createdAt } } : {}),
       ...(people.words.length ? { words: people.words } : {}),
       ...(people.speaker ? { speaker: people.speaker } : {}),

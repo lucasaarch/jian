@@ -11,7 +11,7 @@ afterEach(() => vi.restoreAllMocks());
 /** A gateway on the test database, with a machine and one files task of each age running. */
 async function prepared(role: 'all' | 'api' | 'worker') {
   const services = await testServices();
-  const profile = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const profile = await services.profiles.createProfile({ name: 'Owner' });
   const machine = await services.remote.create({ name: 'Studio' });
   const young = new Date(Date.now() - 5_000);
   const old = new Date(Date.now() - 10 * 60_000);

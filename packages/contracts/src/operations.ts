@@ -123,7 +123,6 @@ import {
   sessionModelSchema,
   sessionObjectiveInputSchema,
   sessionPinSchema,
-  sessionProtectionSchema,
   sessionRenameSchema,
   sessionSchema,
   submitSchema,
@@ -136,7 +135,6 @@ import {
   liveCallDefaultsSchema,
   modelDefaultsInputSchema,
   modelDefaultsRecordSchema,
-  modelSelectionSchema,
   providerAccountPatchSchema,
   providerInputSchema,
   providerModelListSchema,
@@ -224,13 +222,6 @@ import {
 } from './skills.js';
 import { sshKeyCreateSchema, sshKeySchema } from './ssh.js';
 import { panelUsageSchema } from './telemetry.js';
-import {
-  terminalInputSchema,
-  terminalParamsSchema,
-  terminalSchema,
-  terminalSizeSchema,
-  terminalWriteSchema,
-} from './terminals.js';
 import {
   updateAttemptSchema,
   updateComponentSchema,
@@ -354,10 +345,6 @@ export const toolStepParamsSchema = z.strictObject({
   toolCallId: z.string().min(1).max(MAX_PATH_PARAM),
 });
 
-export const learningSettingsSchema = z.strictObject({
-  model: modelSelectionSchema.nullable(),
-  dailyTokens: z.number().int().positive().max(1_000_000_000).nullable(),
-});
 export const learningHistoryInput = z.strictObject({ sessionId: z.uuid() });
 export const skillRestoreSchema = z.strictObject({
   version: z.number().int().positive(),
@@ -418,21 +405,6 @@ export const operations: Operation[] = [
     access: 'admin',
     body: archiveDecisionSchema,
     response: librarySkillSchema,
-  },
-  {
-    method: 'GET',
-    path: `${profile}/learning/settings`,
-    operationId: 'getLearningSettings',
-    access: 'admin',
-    response: learningSettingsSchema,
-  },
-  {
-    method: 'PUT',
-    path: `${profile}/learning/settings`,
-    operationId: 'setLearningSettings',
-    access: 'admin',
-    body: learningSettingsSchema,
-    response: learningSettingsSchema,
   },
   {
     method: 'GET',
@@ -1888,14 +1860,6 @@ export const operations: Operation[] = [
     response: sessionRecordSchema,
   },
   {
-    method: 'PUT',
-    path: `${session}/protection`,
-    operationId: 'setSessionProtection',
-    access: 'admin',
-    body: sessionProtectionSchema,
-    response: sessionRecordSchema,
-  },
-  {
     method: 'GET',
     path: '/v1/push/key',
     operationId: 'getPushKey',
@@ -2370,57 +2334,12 @@ export const operations: Operation[] = [
   },
   {
     method: 'GET',
-    path: `${profile}/terminals`,
-    operationId: 'listTerminals',
+    path: `${session}/processes/:processId/stream`,
+    operationId: 'streamSessionProcess',
     access: 'admin',
-    response: z.array(terminalSchema),
-  },
-  {
-    method: 'POST',
-    path: `${profile}/terminals`,
-    operationId: 'openTerminal',
-    access: 'admin',
-    body: terminalInputSchema,
-    response: terminalSchema,
-    status: 201,
-  },
-  {
-    method: 'GET',
-    path: `${profile}/terminals/:terminalId/stream`,
-    operationId: 'streamTerminal',
-    access: 'admin',
-    params: terminalParamsSchema,
+    params: agentProcessParamsSchema,
     response: z.string(),
     stream: true,
-  },
-  {
-    method: 'POST',
-    path: `${profile}/terminals/:terminalId/input`,
-    operationId: 'writeTerminal',
-    access: 'admin',
-    params: terminalParamsSchema,
-    body: terminalWriteSchema,
-    response: z.null(),
-    status: 204,
-  },
-  {
-    method: 'POST',
-    path: `${profile}/terminals/:terminalId/resize`,
-    operationId: 'resizeTerminal',
-    access: 'admin',
-    params: terminalParamsSchema,
-    body: terminalSizeSchema,
-    response: z.null(),
-    status: 204,
-  },
-  {
-    method: 'DELETE',
-    path: `${profile}/terminals/:terminalId`,
-    operationId: 'closeTerminal',
-    access: 'admin',
-    params: terminalParamsSchema,
-    response: z.null(),
-    status: 204,
   },
   {
     method: 'GET',

@@ -20,8 +20,8 @@ import { testServices } from './helpers/services.js';
 
 it('lets every agent use every machine, and runs a task through the worker', async () => {
   const services = await testServices();
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
-  const other = await services.profiles.createProfile({ name: 'Other', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
+  const other = await services.profiles.createProfile({ name: 'Other' });
   const created = await services.remote.create({ name: 'MacBook' });
 
   expect(created.token).toHaveLength(43);
@@ -192,7 +192,7 @@ async function nextTask(
 it('refuses agents a worker on another release, and hands that worker only its update', async () => {
   await onRelease('1.2.0', async () => {
     const services = await testServices();
-    const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+    const owner = await services.profiles.createProfile({ name: 'Owner' });
     const machine = await services.remote.create({ name: 'MacBook' });
     const capabilities = 'computer-macos-v1,update-npm';
 
@@ -424,7 +424,7 @@ it('authenticates the worker API with its machine token, not the gateway admin t
 
 it('queues computer-use tasks when the worker advertises computer-macos-v1', async () => {
   const services = await testServices();
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
   const created = await services.remote.create({ name: 'MacBook' });
 
   await services.remote.poll(
@@ -473,7 +473,7 @@ it('queues computer-use tasks when the worker advertises computer-macos-v1', asy
 
 it('keeps a locked Mac online and still queues Computer Use and shell (no soft 409)', async () => {
   const services = await testServices();
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
   const created = await services.remote.create({ name: 'Locked Mac' });
 
   await services.remote.poll(
@@ -542,7 +542,7 @@ it('keeps a locked Mac online and still queues Computer Use and shell (no soft 4
 
 it('queues computer-use tasks for Linux workers advertising computer-linux-v1', async () => {
   const services = await testServices();
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
   const created = await services.remote.create({ name: 'Desk Linux' });
 
   await services.remote.poll(
@@ -580,7 +580,7 @@ it('queues computer-use tasks for Linux workers advertising computer-linux-v1', 
 
 it('queues computer-use tasks for Windows workers advertising computer-windows-v1', async () => {
   const services = await testServices();
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
   const created = await services.remote.create({ name: 'Desk Win' });
 
   await services.remote.poll(
@@ -622,7 +622,7 @@ it('queues computer-use tasks for Windows workers advertising computer-windows-v
 
 it('accepts a large remote result that previously hit the default 256 KiB body limit', async () => {
   const services = await testServices();
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
   const created = await services.remote.create({ name: 'Shot' });
   const pending = services.remote.execute(owner.id, created.id, { command: 'printf shot' });
   let polled: Awaited<ReturnType<typeof services.remote.poll>> = { task: null };
@@ -701,7 +701,7 @@ it('finds only an online app for the browser, and only the machine a conversatio
 
 it('drives the app’s browser through the machine, and keeps no page in the task’s row', async () => {
   const services = await testServices();
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
   const app = await services.remote.create({ name: 'Studio' });
   await services.remote.poll(app.id, `Bearer ${app.token}`, 'darwin-arm64', 'browser-v1');
   const browser = machineBrowser(services.remote);
@@ -736,7 +736,7 @@ it('drives the app’s browser through the machine, and keeps no page in the tas
 
 it('moves on from an app looking elsewhere, and says so when none is looking', async () => {
   const services = await testServices();
-  const owner = await services.profiles.createProfile({ name: 'Owner', instructions: 'Help.' });
+  const owner = await services.profiles.createProfile({ name: 'Owner' });
   const app = await services.remote.create({ name: 'Studio' });
   await services.remote.poll(app.id, `Bearer ${app.token}`, 'darwin-arm64', 'browser-v1');
 
@@ -777,7 +777,6 @@ it('remembers whether the owner last wrote from the desktop app, whichever came 
   const services = await testServices();
   const owner = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai' as const, modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   } as never);
   const session = await services.sessions.createGatewaySession(owner.id, {});
@@ -796,8 +795,10 @@ it('remembers whether the owner last wrote from the desktop app, whichever came 
     expect(await last()).toBeNull();
     await write('from-the-app', { 'x-jian-client': 'desktop' });
     expect(await last()).toBe('desktop');
-    await write('from-the-web');
-    expect(await last()).toBeNull();
+    await write('from-the-web', { 'x-jian-panel': '1' });
+    expect(await last()).toBe('web');
+    await write('from-a-phone', { 'user-agent': 'Mozilla/5.0 (iPhone) Mobile' });
+    expect(await last()).toBe('mobile');
     // Any other value is nobody: only the app's own word counts.
     await write('from-elsewhere', { 'x-jian-client': 'something' });
     expect(await last()).toBeNull();
@@ -910,7 +911,7 @@ describe('what each run is told it can do with the web', () => {
 
   it('loads the skill for this run, and leaves an owner’s own of that name alone', async () => {
     const services = await testServices();
-    const owner = await services.profiles.createProfile({ name: 'Atlas', instructions: 'Help.' });
+    const owner = await services.profiles.createProfile({ name: 'Atlas' });
     const load = () => {
       const run = {
         id: 'r',
@@ -934,7 +935,7 @@ describe('what each run is told it can do with the web', () => {
   });
 });
 
-it('asks for approval only when the study reaches the owner’s computer', async () => {
+it('uses the native browser when watched or reusing a page', async () => {
   const services = await testServices();
   const inspected = { screenshot: new Uint8Array([1]), archive: new Uint8Array([2]), snapshot: {} };
   let watching = false;
@@ -948,18 +949,21 @@ it('asks for approval only when the study reaches the owner’s computer', async
   const web = new WebSearch(services.store, undefined as never, fetch, browser as never);
   const run = { id: 'r', profileId: scope.profileId, sessionId: scope.sessionId } as Run;
   const tool = web.tools(run, false, browser as never).inspect_page as unknown as {
-    actsHere: (input: unknown, callId: string) => Promise<boolean>;
+    execute: (input: unknown, options: object) => Promise<unknown>;
   };
-
-  await expect(tool.actsHere({ url: 'https://example.test' }, 'away')).resolves.toBe(false);
-  // A page already open is only there, whoever is looking: the app answers for it.
-  await expect(tool.actsHere({ reusePage: true }, 'reuse')).resolves.toBe(true);
+  const visit = async (reusePage: boolean) => {
+    const url = 'https://example.test';
+    const sentinel = new Error('native inspection');
+    inspect.mockRejectedValueOnce(sentinel);
+    await expect(tool.execute({ url, reusePage }, {})).rejects.toBe(sentinel);
+  };
+  await visit(true);
   watching = true;
-  await expect(tool.actsHere({ url: 'https://example.test' }, 'here')).resolves.toBe(true);
+  await visit(false);
 });
 
 describe('what a chat works on', () => {
-  const input = { name: 'Atlas', instructions: 'Help.' };
+  const input = { name: 'Atlas' };
   const folder = '/synthetic/projects/atlas';
   const repository = async (
     services: Awaited<ReturnType<typeof testServices>>,

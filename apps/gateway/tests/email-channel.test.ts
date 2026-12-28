@@ -188,10 +188,9 @@ async function setup() {
   const model = { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' } as const;
   const profile = await services.profiles.createProfile({
     name: 'Mia',
-    instructions: 'Help',
     model,
   });
-  const other = await services.profiles.createProfile({ name: 'Leo', instructions: 'Help', model });
+  const other = await services.profiles.createProfile({ name: 'Leo', model });
   const resend = resendAccount();
   const channels = new Channels(services, resend.fetcher);
   channels.usePublicUrl('https://gateway.example.test/');

@@ -47,7 +47,6 @@ describe('migrating a shared library back to individual agents', () => {
       profiles.push(
         await services.profiles.createProfile({
           name: `Agent ${index}`,
-          instructions: 'Help.',
           model,
         }),
       );
@@ -61,7 +60,7 @@ describe('migrating a shared library back to individual agents', () => {
       sql`ALTER TABLE profiles ADD COLUMN disabled_skills jsonb NOT NULL DEFAULT '[]'`,
     );
     await db.execute(sql`UPDATE profile_revisions
-      SET document = document || '{"skills": [], "disabledSkills": ["caveman"]}'::jsonb`);
+      SET document = document || '{"skills": [], "disabledSkills": ["web-research"]}'::jsonb`);
 
     for (const [index, agent] of agents.entries()) {
       await db.execute(sql`UPDATE profiles SET
@@ -116,7 +115,7 @@ describe('migrating a shared library back to individual agents', () => {
         skill('house-style'),
         skill(long, 'An older way.'),
       ],
-      disabled: ['discernment-nudge', 'channel-replies', 'deploy', 'caveman'],
+      disabled: ['discernment-nudge', 'channel-replies', 'deploy', 'web-research'],
     },
     {
       skills: [{ ...skill('report', 'The oldest way.'), writtenBy: 'agent' }, skill('house-style')],
@@ -176,11 +175,11 @@ describe('migrating a shared library back to individual agents', () => {
     const { services, profiles } = await migrated(agents());
     const library = await services.skillLibrary(profiles[1] as string).read();
 
-    // `caveman` was on for two agents; `deploy` is a library skill now, which was never off.
+    // `web-research` was on for two agents; `deploy` is a library skill now, which was never off.
     expect(library.disabled).toEqual(['channel-replies', 'discernment-nudge']);
     expect(library.skills.every((item) => item.enabled)).toBe(true);
     expect(availableSkills(library, []).map((item) => item.name)).toEqual(
-      expect.arrayContaining(['caveman', 'deploy', 'report_2']),
+      expect.arrayContaining(['web-research', 'deploy', 'report_2']),
     );
 
     // The agents read as before, with nothing of the skills left on them or their history.
@@ -216,7 +215,6 @@ describe('migrating a shared library back to individual agents', () => {
 
     const profile = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     expect(await services.skillLibrary(profile.id).read()).toEqual({
@@ -229,7 +227,6 @@ describe('migrating a shared library back to individual agents', () => {
     const services = await testServices();
     const agent = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     await services.skillLibrary(agent.id).create(skill('report'), agent.id);
@@ -264,7 +261,6 @@ describe('the owner’s skill routes', () => {
 
     const agent = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model,
     });
     return { app, services, agent };
@@ -669,8 +665,7 @@ describe('the skills an agent writes', () => {
 
   async function setup() {
     const services = await testServices();
-    const create = (name: string) =>
-      services.profiles.createProfile({ name, instructions: 'Help.', model });
+    const create = (name: string) => services.profiles.createProfile({ name, model });
     const [atlas, nova] = [await create('Atlas'), await create('Nova')];
     const tools = (profileId: string) =>
       skillTools(services.skillLibrary(profileId), { profileId } as Run) as unknown as Record<

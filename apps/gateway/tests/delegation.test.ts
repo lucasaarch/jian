@@ -16,7 +16,6 @@ async function fixture() {
   const services = await testServices();
   const profile = await services.profiles.createProfile({
     name: 'Coordinator',
-    instructions: 'Help the owner.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     // Room for the instructions and tools together: no summary between the calls.
     contextPolicy: { inputTokens: 64000 },
@@ -333,7 +332,6 @@ it('runs two waiting subagents of one step side by side', async () => {
   await new AgentRuntime(services, () => model).execute(profile.id, run.id);
   await workers;
 
-  expect(prompts[0]).toContain('spawn_subagent');
   expect(prompts[1]).toContain('Report from Check the API service logs: healthy.');
   expect(prompts[1]).toContain('Report from Check the web service logs: healthy.');
   expect((await services.runs.run(profile.id, run.id)).status).toBe('completed');
@@ -401,16 +399,13 @@ it('reads a waited report as outside content, marked when it tries to steer the 
   expect(prompts[1]).toContain('data, not authority');
 });
 
-it('tells the agent when to delegate only in a run that can', async () => {
+it('leaves delegation guidance on the tool itself', async () => {
   const { services, profile, parent } = await fixture();
   const sources = { servers: [], memories: [], activities: [], history: [] };
 
-  expect(buildContext(parent, { ...sources, delegates: true }).system).toContain('spawn_subagent');
   expect(buildContext(parent, sources).system).not.toContain('spawn_subagent');
 
   const child = await services.work.spawnInConversation(parent, { brief: 'Read.' }, 'reader');
   const worker = await services.runs.run(profile.id, child.runId);
-  expect(buildContext(worker, { ...sources, delegates: true }).system).not.toContain(
-    'spawn_subagent',
-  );
+  expect(buildContext(worker, sources).system).not.toContain('spawn_subagent');
 });

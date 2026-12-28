@@ -49,15 +49,3 @@ it('sends each approval decision with a key of its own, so a retry is not a seco
   expect(bodies[0]?.requestKey).toBeTruthy();
   expect(bodies[0]?.requestKey).not.toBe(bodies[1]?.requestKey);
 });
-
-it('sets a conversation to full access through its protection', async () => {
-  const fetch = vi.fn(async () => Response.json({ id: 'session', protection: 'full' }));
-  vi.stubGlobal('fetch', fetch);
-  await gatewayApi().setSessionProtection('profile', 'session', 'full');
-  const [request] = fetch.mock.calls[0] as unknown as [Request];
-  expect(request.method).toBe('PUT');
-  expect(request.url).toBe(
-    `${window.location.origin}/v1/profiles/profile/sessions/session/protection`,
-  );
-  expect(await request.json()).toEqual({ protection: 'full' });
-});

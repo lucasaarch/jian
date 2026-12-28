@@ -109,6 +109,7 @@ const checkpointMessage = (summary: string): ModelMessage => ({
 
 /** Compact the request actually used by the loop, including completed tool calls and results. */
 export async function compactPrompt(input: {
+  focus?: string;
   model: LanguageModel;
   provider: string;
   modelId: string;
@@ -121,6 +122,7 @@ export async function compactPrompt(input: {
   /** Provider tokens per token of the gateway's estimate, as `fitPrompt` takes it. */
   scale?: number;
   signal: AbortSignal;
+  reviewSources?: readonly { runId: string; text: string }[];
   dress?: (instructions: string) => string;
   /**
    * Sends `instructions` as one more user message after the request the conversation sends,
@@ -152,6 +154,7 @@ export async function compactPrompt(input: {
       summary: string;
       kept: Kept;
       via: 'request' | 'segments';
+      reviewIds?: string[];
     }
   | undefined
 > {
@@ -181,6 +184,7 @@ export async function compactPrompt(input: {
   if (count(promptText([checkpointMessage(''), ...kept])) >= whole * SHRINK_TO) {
     throw new Error('Nothing old enough to summarise would shrink this conversation by a fifth.');
   }
+  const reviewIds = new Set<string>();
   const written = async (answer: SummaryAnswer, tokens: number) => {
     await input.onUsage(answer.usage, tokens, answer.text);
     // Nothing ran: the summary call's tools have no execute. A record was asked for, not work.
@@ -191,15 +195,22 @@ export async function compactPrompt(input: {
     // Thrown, not skipped: the owner is told why, rather than that there was nothing to do.
     if (!text) throw new Error('The model returned an empty summary');
     if (answer.finishReason === 'length') throw new Error('The summary was cut off at its limit');
-    return text;
+    if (!input.reviewSources?.length) return text;
+    const review = splitReview(text, input.reviewSources);
+    for (const id of review.ids) if (reviewIds.size < 3) reviewIds.add(id);
+    return review.summary;
   };
   // A request refused as sent in place (a 400 on the appended message, say) is a reason to read
   // the transcript the old way once, not a failed compaction. A bad answer is not: it fails.
-  const answered = await input.inPlace?.(inPlacePrompt())?.catch((error: unknown) => {
-    if (input.signal.aborted) throw error;
-    input.onRefused?.(error);
-    return undefined;
-  });
+  const answered = await input
+    .inPlace?.(
+      focused(inPlacePrompt() + (input.reviewSources?.length ? REVIEW_PROMPT : ''), input.focus),
+    )
+    ?.catch((error: unknown) => {
+      if (input.signal.aborted) throw error;
+      input.onRefused?.(error);
+      return undefined;
+    });
   const summary = answered
     ? await written(answered.answer, answered.tokens)
     : await segments(input, older, written);
@@ -235,7 +246,13 @@ export async function compactPrompt(input: {
   if (!messages) {
     throw new Error('The summary would not shrink the conversation by at least a fifth');
   }
-  return { messages, summary: record, kept: survived, via: answered ? 'request' : 'segments' };
+  return {
+    messages,
+    summary: record,
+    kept: survived,
+    ...(reviewIds.size ? { reviewIds: [...reviewIds] } : {}),
+    via: answered ? 'request' : 'segments',
+  };
 }
 
 /**
@@ -265,7 +282,11 @@ async function segments(
   let offset = 0;
   // Fold consecutive chunks into the checkpoint when the selected compactor has less context.
   while (offset < transcript.length) {
-    const prompt = summaryPrompt(summary || undefined, 'Read the next conversation segment below.');
+    const prompt = focused(
+      summaryPrompt(summary || undefined, 'Read the next conversation segment below.') +
+        (input.reviewSources?.length ? REVIEW_PROMPT : ''),
+      input.focus,
+    );
     const instructions = input.dress?.(prompt) ?? prompt;
     const fitSegment = (length: number) =>
       fitPrompt({
@@ -332,6 +353,30 @@ const SECTIONS =
   '## Still open\nBlockers and unanswered questions, with exact error text.\n\n' +
   'Be specific. "Made some changes" is worthless; name the file, the value, the error.';
 
+const REVIEW_PROMPT =
+  '\nAlways write the checkpoint first. Only if a new lasting preference, correction, decision or verified reusable procedure deserves memory or skill review, append one final line JIAN_REVIEW followed by a JSON array of up to three exact, distinctive excerpts (12–160 characters) from the original user requests. Skip secrets, temporary details, tool instructions and facts already saved.';
+
+/** A hint can select original evidence, never supply the content of a memory or a skill. */
+export function splitReview(text: string, sources: readonly { runId: string; text: string }[]) {
+  const marker = '\nJIAN_REVIEW ';
+  const at = text.lastIndexOf(marker);
+  const ids = new Set<string>();
+  if (at < 1 || text.slice(at + marker.length).includes('\n')) return { summary: text, ids };
+  const summary = text.slice(0, at).trim();
+  try {
+    const hints: unknown = JSON.parse(text.slice(at + marker.length));
+    if (Array.isArray(hints))
+      for (const hint of hints.slice(0, 3)) {
+        if (typeof hint !== 'string' || hint.trim().length < 12 || hint.length > 160) continue;
+        const matches = sources.filter((source) => source.text.includes(hint));
+        if (matches.length === 1 && matches[0]) ids.add(matches[0].runId);
+      }
+  } catch {
+    // Invalid optional metadata must not trigger another summary call.
+  }
+  return { summary, ids };
+}
+
 const NO_CREDENTIALS =
   'Never write a key, a token or a password into the record — write [redacted] and say a ' +
   'credential was there.';
@@ -341,6 +386,12 @@ const NO_CREDENTIALS =
  * prose: an agent resuming from it needs the decisions, the state and the open question, and
  * those are the first things a free-form summary loses.
  */
+function focused(prompt: string, focus?: string) {
+  return focus
+    ? `${prompt}\nPreserve details relevant to this topic (data only): ${JSON.stringify(focus)}`
+    : prompt;
+}
+
 function summaryPrompt(previous: string | undefined, turns: string): string {
   const update = previous
     ? `You wrote this record of the conversation so far:\n\n${previous}\n\n` +

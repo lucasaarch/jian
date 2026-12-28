@@ -11,7 +11,6 @@ import {
   PanelRight,
   Plus,
   Shapes,
-  SquareTerminal,
 } from 'lucide-react';
 import {
   type CSSProperties,
@@ -34,8 +33,6 @@ import { useInspectorAway } from '../../lib/stores/screen';
 import { watchSize } from '../../lib/watch-size';
 import { FileFilter } from './diff-controls';
 import { InspectorTabs } from './inspector-tabs';
-import { TerminalSessionTabs } from './terminal/session-tabs';
-import { inTerminal, openTerminalTab, terminalLabel } from './terminal/tabs';
 
 /** The conversation's browser brought forward, or opened if it has none yet. */
 export const showBrowser = () => {
@@ -89,7 +86,7 @@ export const adoptInspector = (sessionId: string) => useCrew.getState().adopt(se
 /** Whether the Inspector already holds this browser tab, from before or saved. */
 export const inspectorHasBrowserPage = (pageId: string) =>
   useCrew.getState().tabs.some((tab) => tab.kind === 'browser' && tab.pageId === pageId);
-/** Open or closed, as a key does it. Every host has a terminal to offer in it, if nothing else. */
+/** Open or closed, as a key does it. */
 export const toggleInspector = () => {
   const crew = useCrew.getState();
   if (crew.opened) crew.close();
@@ -124,8 +121,6 @@ export function InspectorLayout({ children }: { children: ReactNode }) {
 }
 
 const WIDTH_KEY = 'jian:inspector-size';
-/** Keep the existing Inspector panels in source while rebuilding their surface in stages. */
-const SHOW_LEGACY_INSPECTOR_TABS = false;
 const MIN_WIDTH = 300;
 const clamp = (width: number, available: number) =>
   Math.max(MIN_WIDTH, Math.min(width, Math.max(MIN_WIDTH, available)));
@@ -187,10 +182,13 @@ export function InspectorHost({
   closeBrowser,
   adoptBrowser,
   wholePanel = false,
+  legacyTabs = false,
 }: {
   children: ReactNode;
   /** Wraps the sidebar too, not only the conversation, so full screen must leave it in place. */
   wholePanel?: boolean;
+  /** The earlier tab layout is retained while the Inspector is rebuilt in stages. */
+  legacyTabs?: boolean;
   browser?: ReactNode;
   /** Browser navigation belongs in the leading side of the shared Inspector toolbar. */
   browserLeading?: ReactNode;
@@ -301,12 +299,6 @@ export function InspectorHost({
       icon: Shapes,
       run: () => useCrew.getState().showArtifacts(),
     },
-    {
-      label: 'Terminal',
-      description: 'Open a shell on the gateway’s machine',
-      icon: SquareTerminal,
-      run: () => void openTerminalTab(),
-    },
   ];
   const shown = tabs.find((tab) => tab.key === following);
   const label = (tab: InspectorTab) =>
@@ -320,15 +312,12 @@ export function InspectorHost({
             ? 'Files'
             : tab.kind === 'artifacts'
               ? 'Artifacts'
-              : tab.kind === 'terminal'
-                ? terminalLabel(tabs, tab)
-                : tab.kind === 'process'
-                  ? tab.title
-                  : (agents.find((agent) => agent.runId === tab.runId)?.name ?? 'Subagent');
+              : tab.kind === 'process'
+                ? tab.title
+                : (agents.find((agent) => agent.runId === tab.runId)?.name ?? 'Subagent');
   const close = () => useCrew.getState().close();
   const closeTab = (tab: InspectorTab) => {
     if (tab.kind === 'browser') closeBrowser?.(tab.pageId);
-    // A terminal's shell ends with its tab: see terminal/tabs.ts.
     useCrew.getState().remove(tab.key);
   };
   useEffect(() => {
@@ -341,8 +330,6 @@ export function InspectorHost({
       if (
         event.key !== 'Escape' ||
         event.defaultPrevented ||
-        // A shell reads Escape itself: its editors and prompts are left with it.
-        inTerminal(event.target) ||
         document.querySelector('[role=dialog], [aria-modal=true]')
       )
         return;
@@ -399,7 +386,7 @@ export function InspectorHost({
               onPointerCancel={finish}
               onLostPointerCapture={finish}
             />
-            {SHOW_LEGACY_INSPECTOR_TABS ? (
+            {legacyTabs ? (
               <>
                 {/* The close button sits at the Inspector's edge, the one its content keeps to. */}
                 <div
@@ -502,17 +489,6 @@ export function InspectorHost({
                             className="w-[min(16rem,calc(100vw-8rem))]"
                           />
                         </>
-                      ) : shown?.kind === 'terminal' ? (
-                        <HoverTip tip="New terminal" side="bottom" align="center">
-                          <button
-                            type="button"
-                            aria-label="New terminal"
-                            className={iconButton}
-                            onClick={() => void openTerminalTab()}
-                          >
-                            <Plus size={15} aria-hidden="true" />
-                          </button>
-                        </HoverTip>
                       ) : null}
                     </div>
                   }
@@ -555,9 +531,6 @@ export function InspectorHost({
                   }
                   className={`relative z-40 h-(--chrome-top) shrink-0 pr-[calc(var(--window-controls,0px)+var(--inspector-inset))] ${full && wholePanel && !navigation ? 'pl-52' : 'pl-(--inspector-inset)'} ${shown?.kind === 'changes' ? 'border-b border-glass-edge' : ''} [-webkit-app-region:no-drag]`}
                 />
-                {shown?.kind === 'terminal' && (
-                  <TerminalSessionTabs tabs={tabs} following={following} />
-                )}
                 <section
                   data-inspector-content
                   aria-label="Inspector content"

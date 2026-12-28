@@ -59,7 +59,8 @@ export function MemoryPreview({
     <div
       ref={card}
       role="tooltip"
-      className="glass-sidebar pointer-events-none absolute z-10 grid w-72 max-w-[calc(100%-1rem)] gap-1.5 p-3 text-ink [overflow-wrap:anywhere]"
+      style={{ '--glass-tint': colorsByKind[node.kind] } as React.CSSProperties}
+      className="glass-tinted rounded-surface pointer-events-none absolute z-10 grid w-72 max-w-[calc(100%-1rem)] gap-1.5 p-3 text-ink [overflow-wrap:anywhere]"
     >
       <div className="flex items-center gap-2 text-xs capitalize text-muted">
         <span

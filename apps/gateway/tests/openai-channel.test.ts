@@ -30,7 +30,6 @@ async function setup({ allowAll = true } = {}) {
   const app = createApp({ ...services, channels, token, logger: false });
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
 
@@ -143,7 +142,6 @@ describe('the OpenAI-compatible door of an API channel', () => {
     try {
       const colleague = await f.services.profiles.createProfile({
         name: 'Nova',
-        instructions: 'Help',
         model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       });
       const other = (
@@ -397,59 +395,6 @@ describe('the OpenAI-compatible door of an API channel', () => {
     }
   });
 
-  it('starts a conversation on Auto, refuses Full, and keeps Ask or Auto once asked', async () => {
-    const f = await setup();
-
-    try {
-      const refused = await f.chat(ask('Delete the build folder', { protection: 'full' }));
-
-      expect(refused.statusCode).toBe(403);
-      expect(refused.json().error).toEqual({
-        message: 'API channels allow protection up to auto.',
-        type: 'permission_error',
-        code: 'forbidden',
-      });
-      expect(await f.services.runs.activities(f.profile.id)).toEqual([]);
-
-      const opening = [
-        { role: 'system', content: 'You are a helpful assistant.' },
-        { role: 'user', content: 'Tidy the build folder' },
-      ];
-      const first = await f.turn({ model: 'default', messages: opening });
-      expect((await f.sessionOf(first.run.sessionId)).protection).toBe('auto');
-
-      const history = [
-        ...opening,
-        { role: 'assistant', content: 'Done' },
-        { role: 'user', content: 'Now the cache' },
-      ];
-      await f.turn({ model: 'default', protection: 'ask', messages: history });
-      expect((await f.sessionOf(first.run.sessionId)).protection).toBe('ask');
-
-      // A later message that says nothing about protection leaves it where it was asked.
-      const later = [
-        ...history,
-        { role: 'assistant', content: 'Done' },
-        { role: 'user', content: 'And the logs' },
-      ];
-      await f.turn({ model: 'default', messages: later });
-      expect((await f.sessionOf(first.run.sessionId)).protection).toBe('ask');
-
-      await f.turn({
-        model: 'default',
-        protection: 'auto',
-        messages: [
-          ...later,
-          { role: 'assistant', content: 'Done' },
-          { role: 'user', content: 'Go' },
-        ],
-      });
-      expect((await f.sessionOf(first.run.sessionId)).protection).toBe('auto');
-    } finally {
-      await f.app.close();
-    }
-  });
-
   it('resolves a model by id, preferring the provider the gateway prefers', async () => {
     const f = await setup();
 
@@ -473,7 +418,7 @@ describe('the OpenAI-compatible door of an API channel', () => {
     }
   });
 
-  it('keeps the protection and model a conversation was given across its turns', async () => {
+  it('keeps the model a conversation was given across its turns', async () => {
     const f = await setup();
 
     try {
@@ -485,7 +430,6 @@ describe('the OpenAI-compatible door of an API channel', () => {
         {
           model: 'gpt-6-luna',
           reasoning_effort: 'high',
-          protection: 'ask',
           messages: history,
         },
         'Here is the plan.',
@@ -506,14 +450,12 @@ describe('the OpenAI-compatible door of an API channel', () => {
       expect(second.run.sessionId).toBe(first.run.sessionId);
       expect((await f.services.runs.run(f.profile.id, second.run.id)).input).toBe('Ship it');
       const session = await f.sessionOf(first.run.sessionId);
-      expect(session.protection).toBe('ask');
       expect(session.model).toEqual({
         providerId: f.providers.openai.id,
         modelId: 'gpt-6-luna',
         reasoningEffort: 'high',
       });
 
-      // `default` goes back to the Model defaults; the protection stays as it was asked.
       await f.turn({
         model: 'default',
         messages: [
@@ -526,7 +468,6 @@ describe('the OpenAI-compatible door of an API channel', () => {
       });
       const after = await f.sessionOf(first.run.sessionId);
       expect(after.model).toBeUndefined();
-      expect(after.protection).toBe('ask');
     } finally {
       await f.app.close();
     }
@@ -579,7 +520,7 @@ describe('the OpenAI-compatible door of an API channel', () => {
 });
 
 describe('API channel conversations through the webhook', () => {
-  it('start on Auto and the Model defaults, and take the same fields and refusals', async () => {
+  it('start on the Model defaults, and take the same fields and refusals', async () => {
     const f = await setup();
 
     try {
@@ -594,7 +535,6 @@ describe('API channel conversations through the webhook', () => {
           payload: { actorId: 'ada', chatId: 'ada', ...payload },
         });
 
-      // None of the new fields: Auto, and the model the gateway's defaults name.
       const [accepted] = await Promise.all([
         ingress({ text: 'Hello', requestKey: 'one' }),
         f.answer('Hi'),
@@ -602,26 +542,21 @@ describe('API channel conversations through the webhook', () => {
       expect(accepted.statusCode).toBe(202);
       const run = await f.services.runs.run(f.profile.id, accepted.json().runId);
       const session = await f.sessionOf(run.sessionId);
-      expect(session.protection).toBe('auto');
       expect(session.model).toBeUndefined();
       expect(run.modelSelection).toEqual({
         providerId: f.providers.openai.id,
         modelId: 'gpt-6-luna',
       });
 
-      expect(
-        (await ingress({ text: 'Go', requestKey: 'two', protection: 'full' })).statusCode,
-      ).toBe(403);
       expect((await ingress({ text: 'Go', requestKey: 'three', model: 'nope' })).statusCode).toBe(
         400,
       );
       const [changed] = await Promise.all([
-        ingress({ text: 'Go', requestKey: 'four', protection: 'ask', model: 'gpt-6-luna' }),
+        ingress({ text: 'Go', requestKey: 'four', model: 'gpt-6-luna' }),
         f.answer('Going'),
       ]);
       expect(changed.statusCode).toBe(202);
       const kept = await f.sessionOf(run.sessionId);
-      expect(kept.protection).toBe('ask');
       expect(kept.model).toEqual({ providerId: f.providers.openai.id, modelId: 'gpt-6-luna' });
 
       // `default` with an effort: the Model defaults' model, at that effort.

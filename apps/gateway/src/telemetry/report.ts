@@ -1,4 +1,4 @@
-import { protectionModeSchema, sessionArtifactTypeSchema } from '@jian/contracts';
+import { sessionArtifactTypeSchema } from '@jian/contracts';
 import { count, eq, sql } from 'drizzle-orm';
 import { listMcpServers } from '../mcp/repository.js';
 import type { Queryable } from '../storage/database.js';
@@ -17,7 +17,6 @@ import { add, appOfServer, num, rowsOf, tally } from './vocabulary.js';
 import { workUsage } from './work.js';
 
 const TYPES = new Set<string>(sessionArtifactTypeSchema.options);
-const MODES = new Set<string>(protectionModeSchema.options);
 
 /** What the installation is: how big, on what, with what connected. No names, no addresses. */
 export async function installationFacts(db: Queryable) {
@@ -86,12 +85,6 @@ async function holdings(db: Queryable) {
     db,
     sql`select type as key, count(*) as n from session_artifacts group by type`,
   );
-  // The owner's own conversations: the gateway's internal ones (a look back, a task) ask nothing.
-  const protection = await rowsOf<{ key: string | null; n: unknown }>(
-    db,
-    sql`select protection as key, count(*) as n from sessions
-        where channel not in ('learning', 'task') group by protection`,
-  );
   return {
     artifacts: tally(artifacts, (type) => (type && TYPES.has(type) ? type : 'other')),
     artifacts_public: num(row?.artifacts_public),
@@ -104,7 +97,6 @@ async function holdings(db: Queryable) {
       agent: num(row?.skills_agent),
       imported: num(row?.skills_imported),
     },
-    sessions_by_protection: tally(protection, (mode) => (mode && MODES.has(mode) ? mode : 'other')),
     devices: num(row?.devices),
     push_subscriptions: num(row?.push_subscriptions),
     email_domains: num(row?.email_domains),

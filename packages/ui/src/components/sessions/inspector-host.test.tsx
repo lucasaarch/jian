@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCrew } from '../../lib/stores/crew';
 import { MIN_CHAT_WIDTH, useLayout } from '../../lib/stores/layout';
 import { focusInspector, InspectorHost, toggleInspector } from './inspector-host';
+import { InspectorPageTools } from './inspector-opener';
 
 const KEY = 'jian:inspector-size';
 const page = (id: string, title = '', url = '') => ({
@@ -326,7 +327,7 @@ it('closes without losing its tabs, and opens again where it was', () => {
   expect(crew().item?.number).toBe(7);
 });
 
-it('opens and closes from its key, on a host with no browser too: a terminal is always offered', () => {
+it('opens and closes from its key, on a host with no browser too', () => {
   clean();
   useCrew.setState({ openBrowser: undefined });
   toggleInspector();
@@ -368,20 +369,89 @@ it('follows the host: names, new tabs and those gone, keeping the others in plac
 });
 
 const inTabs = () => [...element.querySelectorAll('[role=tab]')].map((tab) => tab.textContent);
-const shownWith = async (openBrowser?: () => void) => {
+const showLegacyTabs = async (openBrowser?: () => void) => {
   root = createRoot(element);
   await act(async () =>
     root?.render(
-      <InspectorHost browser={<p>Page</p>} {...(openBrowser ? { openBrowser } : {})}>
+      <InspectorHost legacyTabs browser={<p>Page</p>} {...(openBrowser ? { openBrowser } : {})}>
         Chat
       </InspectorHost>,
     ),
   );
 };
 
+it.each([true, false])(
+  'opens the current chat’s Artifacts with browser support set to %s',
+  async (browser) => {
+    useCrew.setState({
+      tabs: [],
+      opened: false,
+      following: undefined,
+      openBrowser: browser ? vi.fn() : undefined,
+    });
+    root = createRoot(element);
+    await act(async () => root?.render(<InspectorPageTools sessionId="atlas" />));
+    expect(
+      [...element.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')),
+    ).toEqual(browser ? ['Artifacts', 'Browser'] : ['Artifacts']);
+    await act(async () =>
+      element.querySelector<HTMLButtonElement>('[aria-label="Artifacts"]')?.click(),
+    );
+    expect(crew().opened).toBe(true);
+    expect(crew().tabs.find((tab) => tab.key === crew().following)).toMatchObject({
+      kind: 'artifacts',
+      sessionId: 'atlas',
+    });
+  },
+);
+
+it('offers Browser alone before the first message creates a conversation', async () => {
+  const openBrowser = vi.fn();
+  useCrew.setState({ tabs: [], opened: false, following: undefined });
+  root = createRoot(element);
+  await act(async () =>
+    root?.render(
+      <InspectorHost openBrowser={openBrowser}>
+        <InspectorPageTools />
+      </InspectorHost>,
+    ),
+  );
+  expect(
+    [...element.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')),
+  ).toEqual(['Browser']);
+  await act(async () => element.querySelector('button')?.click());
+  expect(openBrowser).toHaveBeenCalledOnce();
+  await act(async () =>
+    root?.render(
+      <InspectorHost>
+        <InspectorPageTools />
+      </InspectorHost>,
+    ),
+  );
+  expect(element.querySelector('button')).toBeNull();
+});
+
+it('restores browser pages even when the previous active tab was a terminal', async () => {
+  localStorage.setItem(
+    'jian-inspector',
+    JSON.stringify({
+      chat: {
+        tabs: [page('a'), { key: 'terminal:old', kind: 'terminal', terminalId: 'old' }],
+        opened: true,
+        following: 'terminal:old',
+      },
+    }),
+  );
+  vi.resetModules();
+  const { useCrew: restored } = await import('../../lib/stores/crew');
+  restored.getState().show('chat', []);
+  expect(restored.getState().tabs).toEqual([page('a')]);
+  expect(restored.getState().following).toBe('browser:a');
+});
+
 it('names a browser tab after its page, and offers the way to open another', async () => {
   useCrew.setState({ tabs: [page('one', 'Atlas Docs'), page('two', '', 'https://nova.test/')] });
-  await shownWith(() => {});
+  await showLegacyTabs(() => {});
 
   expect(inTabs()).toEqual(['Atlas Docs', 'https://nova.test/']);
   expect(element.querySelector('[aria-label="Open in inspector"]')).not.toBeNull();
@@ -390,7 +460,7 @@ it('names a browser tab after its page, and offers the way to open another', asy
 it('opens empty with what it can open, and the last tab closed comes back to that', async () => {
   const openBrowser = vi.fn();
   useCrew.setState({ tabs: [], following: undefined, opened: true });
-  await shownWith(openBrowser);
+  await showLegacyTabs(openBrowser);
 
   const offer = [...element.querySelectorAll('button')].find((button) =>
     button.textContent?.startsWith('Browser'),
@@ -410,9 +480,9 @@ it('opens empty with what it can open, and the last tab closed comes back to tha
   expect(element.textContent).toContain('Keep something open');
 });
 
-it('offers a terminal on a host with no browser, where its last tab closed leaves that', async () => {
+it('keeps the Inspector free of shell controls even without a browser', async () => {
   useCrew.setState({ tabs: [page('one', 'Atlas')], following: 'browser:one' });
-  await shownWith();
+  await showLegacyTabs();
 
   await act(async () =>
     element.querySelector<HTMLButtonElement>('[aria-label="Close Atlas tab"]')?.click(),
@@ -421,7 +491,7 @@ it('offers a terminal on a host with no browser, where its last tab closed leave
   expect(crew().opened).toBe(true);
   expect(
     [...element.querySelectorAll('button')].map((button) => button.textContent?.slice(0, 8)),
-  ).toContain('Terminal');
+  ).not.toContain('Terminal');
 });
 
 it('offers Files for projects the gateway holds, several included, and not on a machine', async () => {
@@ -436,7 +506,7 @@ it('offers Files for projects the gateway holds, several included, and not on a 
     worktrees: false,
     projects: true,
   });
-  await shownWith();
+  await showLegacyTabs();
 
   // Several projects have no one checkout to diff, and still have files to read.
   expect(offer('Changes')).toBeUndefined();

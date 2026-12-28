@@ -130,6 +130,7 @@ export const modelSelectionSchema = z.strictObject({
 
 export const modelRoleSchema = z.enum([
   'conversation',
+  'learning',
   'channel',
   'compaction',
   'image',
@@ -157,6 +158,7 @@ const optionalRoleSelection = z
 
 export const modelDefaultsInputSchema = z.strictObject({
   conversation: roleSelection,
+  learning: roleSelection,
   channel: roleSelection.describe(
     'Deprecated compatibility field. Channel replies use the conversation model.',
   ),
@@ -315,6 +317,7 @@ export type LiveCallDefaults = z.infer<typeof liveCallDefaultsSchema>;
 // Missing keys inherit. An explicit null keeps automatic model selection and 'disabled' stays off.
 export const agentOverridesSchema = z.strictObject({
   conversation: modelSelectionSchema.nullable().optional(),
+  learning: modelSelectionSchema.nullable().optional(),
   channel: modelSelectionSchema
     .nullable()
     .optional()
@@ -328,7 +331,7 @@ export const agentOverridesSchema = z.strictObject({
 export const agentDefaultsPatchSchema = z
   .strictObject({
     values: agentOverridesSchema,
-    inherit: z.array(agentOverridesSchema.keyof()).max(7),
+    inherit: z.array(agentOverridesSchema.keyof()).max(8),
   })
   .refine(
     ({ values, inherit }) => inherit.every((key) => !Object.hasOwn(values, key)),

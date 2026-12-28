@@ -33,7 +33,6 @@ async function chat(judge?: Judge) {
   );
   const profile = await services.profiles.createProfile({
     name: 'Atlas',
-    instructions: 'Help.',
     model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
   });
   const channel = await channels.connect(profile.id, {

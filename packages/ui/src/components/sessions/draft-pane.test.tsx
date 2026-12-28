@@ -13,38 +13,25 @@ vi.mock('./context-ring', () => ({ ContextRing: () => null }));
 // The menus are stood in for by what they hand back: the owner's choice of each.
 const chosen = vi.hoisted(() => ({
   model: undefined as unknown,
-  protection: undefined as string | undefined,
   apply: [] as Array<() => void>,
 }));
 const applyChoices = () => {
   for (const apply of chosen.apply.splice(0)) apply();
 };
 vi.mock('./model-picker', () => ({
-  SessionModel: ({ onDraftChange }: { onDraftChange: (model: unknown) => void }) => {
+  useSessionModel: ({ onDraftChange }: { onDraftChange: (model: unknown) => void }) => {
     chosen.apply.push(() => onDraftChange(chosen.model));
-    return null;
+    return { buttons: null, entries: [] };
   },
 }));
-vi.mock('./workspace-picker', () => ({ ProjectPicker: () => null, PlacePicker: () => null }));
-vi.mock('./protection-menu', () => ({
-  SessionProtection: ({
-    draft,
-    onDraftChange,
-  }: {
-    draft: string;
-    onDraftChange: (protection: string) => void;
-  }) => {
-    if (chosen.protection) chosen.apply.push(() => onDraftChange(chosen.protection as string));
-    return <span data-protection={draft} />;
-  },
-}));
+vi.mock('./workspace-picker', () => ({ PlacePicker: () => null }));
 
 const profile = {
   id: '00000000-0000-4000-8000-000000000001',
   name: 'Atlas',
   avatar: null,
 } as unknown as Profile;
-const session = { id: '00000000-0000-4000-8000-000000000002', protection: 'ask' };
+const session = { id: '00000000-0000-4000-8000-000000000002' };
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -75,7 +62,6 @@ const render = async (api: Partial<GatewayApi>) => {
             } as unknown as GatewayApi
           }
           profile={profile}
-          project={null}
           opened={opened}
           sent={sent}
           refresh={() => {}}
@@ -316,32 +302,14 @@ const model = {
   fast: true,
 };
 
-it('starts from the protection the last new chat left', async () => {
-  chosen.model = undefined;
-  chosen.protection = undefined;
-  await render({
-    settings: (async () => ({
-      timeZone: 'UTC',
-      timeZoneSource: 'host',
-      newChatProtection: 'auto',
-    })) as never,
-  });
-  await flush();
-
-  expect(element.querySelector('[data-protection]')?.getAttribute('data-protection')).toBe('auto');
-});
-
 it('sends this chat its choices, and still sends when remembering them fails', async () => {
-  const setSessionProtection = vi.fn(async () => session);
   const send = vi.fn(async () => ({ id: 'run' }));
   client.setQueryData(keys.modelDefaults, { conversation: null, updatedAt: 'now' });
   chosen.model = model;
-  chosen.protection = 'auto';
   await render({
     createGatewaySession: vi.fn(async () => session) as never,
     renameSession: vi.fn(async () => session) as never,
     setSessionModel: vi.fn(async () => session) as never,
-    setSessionProtection: setSessionProtection as never,
     send: send as never,
     setModelDefaults: vi.fn(async () => {
       throw new Error('Older gateway.');
@@ -356,7 +324,6 @@ it('sends this chat its choices, and still sends when remembering them fails', a
   await press();
   await flush();
 
-  expect(setSessionProtection).toHaveBeenCalledWith(profile.id, session.id, 'auto');
   expect(send).toHaveBeenCalledOnce();
   expect(opened).toHaveBeenCalledWith(session.id);
 });

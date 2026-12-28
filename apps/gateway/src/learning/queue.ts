@@ -3,18 +3,35 @@ import { type SQL, sql } from 'drizzle-orm';
 import { rows } from '../memories/graph.js';
 import type { Queryable } from '../storage/database.js';
 
-const BATCH_SIZE = 4;
-const MAX_WAIT_MS = 30 * 60_000;
 export const PRIORITY_REVIEW = 3;
+// Priorities 0–3 on existing installations describe unscreened turns.
+export const REQUESTED_REVIEW = 4;
 
-// Retries already paid for a review, so they keep their own backoff and need no new batch.
-export function experienceBatchReady(profile: SQL, now: string) {
+/** Only original turns of this conversation can be promoted. Never revive forgotten evidence. */
+export async function requestReview(
+  db: Queryable,
+  profileId: string,
+  sessionId: string,
+  ids: string[],
+) {
+  if (!ids.length) return;
+  await db.execute(sql`update learning_experiences e set priority=${REQUESTED_REVIEW},available_at=now()
+    from runs r where r.id=e.id and r.session_id=${sessionId} and r.profile_id=${profileId}
+      and e.profile_id=r.profile_id and e.outcome is null and e.review_id is null
+      and r.subagent is null and r.call is null and r.status='completed'
+      and r.id in (${sql.join(
+        ids.map((id) => sql`${id}::uuid`),
+        sql`,`,
+      )})
+      and not exists(select 1 from memory_suppressions f where f.profile_id=e.profile_id and f.forgotten_at>=r.created_at)`);
+}
+
+export function requestedReviews(profile: SQL, now: string) {
   return sql`exists (
     select 1 from learning_experiences e left join runs r on r.id=e.review_id
     where e.profile_id=${profile} and e.outcome is null and e.available_at<=${now}
+      and (e.priority>=${REQUESTED_REVIEW} or e.attempts>0)
       and (r.id is null or r.status in ('completed','failed','cancelled','interrupted'))
-    having count(*) >= ${BATCH_SIZE} or bool_or(e.priority >= ${PRIORITY_REVIEW}
-      or e.attempts > 0 or e.created_at <= ${new Date(Date.parse(now) - MAX_WAIT_MS).toISOString()})
   )`;
 }
 
@@ -73,7 +90,13 @@ export type Item = {
   resume: number;
   note?: string | null;
 };
-export async function pending(tx: Queryable, p: string, now: string, force?: string) {
+export async function pending(
+  tx: Queryable,
+  p: string,
+  now: string,
+  force?: string,
+  requestedOnly = false,
+) {
   // The run lease is the reservation. A crashed worker is recovered by the normal run queue.
   return rows<Item>(
     tx,
@@ -82,7 +105,7 @@ export async function pending(tx: Queryable, p: string, now: string, force?: str
  from learning_experiences e join runs u on u.id=e.id join sessions s on s.id=u.session_id
  left join runs review on review.id=e.review_id left join learning_review_items last_item on last_item.review_id=e.review_id and last_item.item='run:'||e.id
  where e.profile_id=${p} and e.outcome is null
- and (${force ? sql`true` : experienceBatchReady(sql`${p}`, now)})
+ and (${force ? sql`true` : sql`e.priority >= ${REQUESTED_REVIEW} or e.attempts>0`})
  and (e.available_at<=${now} or (e.id=${force ?? null} and e.review_id is null))
  and (review.id is null or review.status in ('completed','failed','cancelled','interrupted'))
  union all
@@ -91,14 +114,14 @@ export async function pending(tx: Queryable, p: string, now: string, force?: str
  case when last_item.partial_note is not null then last_item.progress else 0 end,last_item.partial_note
  from learning_skill_jobs j join skills k using(profile_id,name,version) left join runs review on review.id=j.review_id
  left join learning_review_items last_item on last_item.review_id=j.review_id and last_item.item='skill:'||k.name and last_item.version=k.version
- where j.profile_id=${p} and j.available_at<=now() and not k.archived
+ where j.profile_id=${p} and (${!requestedOnly} or j.attempts>0) and j.available_at<=now() and not k.archived
  and (review.id is null or review.status in ('completed','failed','cancelled','interrupted'))
  union all
  select 'memory:'||m.key,(select ev.run_id from memory_evidence ev join runs r on r.id=ev.run_id join sessions s on s.id=r.session_id where ev.profile_id=m.profile_id and ev.key=m.key and ev.version=m.version and s.channel<>'learning' order by ev.created_at desc limit 1),
  m.generation,m.version,1,null,null,null,j.attempts,j.available_at,octet_length(m.content),32000,case when last_item.partial_note is not null then last_item.progress else 0 end,last_item.partial_note
  from memory_jobs j join memories m using(profile_id,key,version) left join runs review on review.id=j.review_id
  left join learning_review_items last_item on last_item.review_id=j.review_id and last_item.item='memory:'||m.key and last_item.generation=m.generation and last_item.version=m.version
- where j.profile_id=${p} and j.available_at<=now() and m.valid_until is null and not m.disputed
+ where j.profile_id=${p} and (${!requestedOnly} or j.attempts>0) and j.available_at<=now() and m.valid_until is null and not m.disputed
  and (review.id is null or review.status in ('completed','failed','cancelled','interrupted')))
  select * from pending order by
  (item=('run:'||coalesce(${force ?? null}::text,''))) desc,

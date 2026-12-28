@@ -208,12 +208,10 @@ describe('the export route', () => {
     const model = { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' } as const;
     const owner = await services.profiles.createProfile({
       name: 'Owner',
-      instructions: 'x',
       model,
     });
     const other = await services.profiles.createProfile({
       name: 'Other',
-      instructions: 'x',
       model,
     });
     const session = await services.sessions.createSession(owner.id, { channel: 'api' });
@@ -281,7 +279,6 @@ describe('the export route', () => {
     apps.push(app);
     const owner = await services.profiles.createProfile({
       name: 'Owner',
-      instructions: 'x',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
     });
     const session = await services.sessions.createSession(owner.id, { channel: 'api' });

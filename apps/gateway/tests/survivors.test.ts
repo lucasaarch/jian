@@ -568,7 +568,6 @@ describe('a compaction in a run', () => {
     const services = await testServices();
     const profile = await services.profiles.createProfile({
       name: 'Atlas',
-      instructions: 'Help.',
       model: { provider: 'openai', modelId: 'test', apiKeyEnv: 'JIAN_PROVIDER_TEST' },
       // Room for the tools: nothing is compacted until the owner asks.
       contextPolicy: { inputTokens: 200_000, outputTokens: 8_000 },
@@ -578,7 +577,6 @@ describe('a compaction in a run', () => {
         ? await services.sessions.createGatewaySession(profile.id, {})
         : await services.sessions.createSession(profile.id, { title: 'Plan', channel });
     // Writing a file is an action, which would otherwise wait for the owner's approval.
-    await services.sessions.setProtection(profile.id, session.id, { protection: 'full' });
     for (let index = 0; index < 6; index++) {
       await insertMessage(services.store.db, {
         id: randomUUID(),

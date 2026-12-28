@@ -8,7 +8,7 @@ import { stageRuntime } from '../../gateway/src/artifacts/runtime.ts';
 /**
  * The local gateway the packaged app runs, in .gateway/, which after-pack copies into the app's
  * resources: the gateway bundled into one file with everything it uses, beside the
- * dependencies a bundle cannot hold — sharp and the terminals' node-pty are native code, PGlite
+ * dependencies a bundle cannot hold — sharp and node-pty for background commands are native code, PGlite
  * loads its WebAssembly from its own files — installed for this machine. Each platform and CPU
  * is packaged on one of its own.
  */

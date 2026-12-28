@@ -2,7 +2,6 @@ import { modelSchema } from '@jian/contracts';
 import { generateText, Output } from 'ai';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
-import { plainDescription } from '../src/agent/guard.js';
 import { withClaudeCodeIdentity } from '../src/providers/claude-subscription.js';
 import { leastReasoningOptions } from '../src/providers/effort.js';
 import { resolveModel } from '../src/providers/models.js';
@@ -65,31 +64,4 @@ it('leaves the effort alone where a model has no such setting', () => {
 
   expect(leastReasoningOptions(older)).toBeUndefined();
   expect(leastReasoningOptions(plain)).toBeUndefined();
-});
-
-it('writes a readable card when the model could not', () => {
-  expect(
-    plainDescription({
-      toolName: 'run_command',
-      kind: 'machine',
-      input: { command: 'git clone https://example.com/repo.git', timeoutMs: 120000 },
-    }),
-  ).toEqual({
-    title: 'Run a command',
-    detail: 'git clone https://example.com/repo.git',
-    confirmLabel: 'Run',
-  });
-  expect(
-    plainDescription({ toolName: 'edit_file', kind: 'machine', input: { path: '/w/app.ts' } }),
-  ).toMatchObject({ title: 'Edit a file', detail: '/w/app.ts', confirmLabel: 'Edit' });
-  expect(
-    plainDescription(
-      { toolName: 'mcp__github_create_issue_1a2b3c4d', kind: 'service', input: { title: 'Bug' } },
-      { server: 'github', tool: 'create_issue' },
-    ),
-  ).toMatchObject({
-    title: "Use github's create_issue",
-    detail: 'title: Bug',
-    confirmLabel: 'Approve',
-  });
 });
